@@ -697,7 +697,7 @@ Latest results are not on Play; they live in History.
 ### 8.4 Stats (calm, minimal reading)
 Season picker at the top (defaults to the current season). Sections, in order:
 1. **Standings:** a ranked list. Each row: rank, name, W–L, win %, the form strip of the last 10 (amber = win, `track` = loss, empty = no match), and small muted text "Plays Julian most · K/D 2.08". The leader's row carries the ♛.
-2. **Hot streak:** "Arsalan has won 3 in a row" with "Season best: Rauf, 11 wins" under it. Hidden when nobody is on a streak.
+2. **Hot streak:** "Arsalan has won 3 in a row" with "Season best: Rauf, 11 wins" under it. Hidden when nobody has won at least 2 in a row (one win isn't a streak).
 3. **Head to head:** one row per pair, names and win counts at each end, a thin split bar in the two players' series colours.
 4. **Win % by role:** roles as rows (icon + name), players as columns. Cells show "57%" with the match count "(7)"; cells tint toward amber with win rate; "no games" cells stay empty.
 5. **Most picked heroes:** top 8 as thin horizontal bars (amber for wins, `track` for losses) with a small hero tile and "7 picks".
@@ -920,7 +920,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 6. **Play (done 2026-12-11):** season line, wheel with animation and haptics, the Spin setup sheet (tonight's players and roles), result and buttons. One-screen check on 390×844 and 360×740.
 7. **Face-off + picker + save (done 2026-12-11):** plates, Gorhom bottom-sheet picker, steppers, winner, save, undo, offline queue, sign-in sheet for guests.
 8. **History (done 2026-12-11):** list, search, season picker, admin edit (bottom sheet) and delete, pending badges.
-9. **Stats:** standings list with form, hot streak + season best, head to head, win % by role, most picked heroes, season picker.
+9. **Stats (done 2026-12-11):** standings list with form, hot streak + season best, head to head, win % by role, most picked heroes, season picker.
 10. **Settings:** game accounts, the admin groups (users and logins, players, roles, season close, leagues, Mobile Legends hero sync), CSV export, About, signed-in row.
 11. **MLBB connector:** steps 2–7 of section 11 (step 1 should already be done): link, Fill from game, Import, hero sync, cached portraits, security rules, connector acceptance checks.
 12. **Polish:** Reduce Motion, accessibility labels, empty states (new season with 0 matches, 1 player selected, guest with no data), small-screen pass, app icon and splash (the split-disc mark under an amber pointer on `#111827`, wordmark "Arena").
