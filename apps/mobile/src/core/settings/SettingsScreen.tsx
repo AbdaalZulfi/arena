@@ -15,8 +15,8 @@ import { Group, Row } from '@/src/ui/List';
 import { Text } from '@/src/ui/Text';
 
 /**
- * Settings (PLAN.md 8.6). Admins see Players (people and their sign-in), Season, Leagues and the current game's own
- * groups (MLBB: Roles, Mobile Legends); everyone sees About and the sign-in row. Game accounts
+ * Settings (PLAN.md 8.6). Admins see Players (people and their sign-in), the current game's own groups, Leagues and, last,
+ * Season (closing one is the riskiest action); everyone sees About and the sign-in row. Game accounts
  * arrive with the connector (milestone 11).
  */
 export function SettingsScreen() {
@@ -28,14 +28,12 @@ export function SettingsScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.root} keyboardShouldPersistTaps="handled">
-      <Text variant="title">Settings</Text>
-
       {isAdmin && (
         <>
           {current && <PlayersGroup key={`p${current.id}`} leagueId={current.id} />}
           {current && ModuleSettings && <ModuleSettings key={`m${current.id}`} leagueId={current.id} isAdmin={isAdmin} />}
-          {current && <SeasonGroup key={`s${current.id}`} leagueId={current.id} />}
           <LeaguesGroup />
+          {current && <SeasonGroup key={`s${current.id}`} leagueId={current.id} />}
         </>
       )}
 

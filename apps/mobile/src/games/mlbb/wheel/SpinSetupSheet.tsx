@@ -6,7 +6,7 @@ import {
 } from '@gorhom/bottom-sheet';
 import { X } from 'lucide-react-native';
 import { useCallback, useEffect, useState, type Ref } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Tonight } from '@/src/games/mlbb/wheel/useTonight';
@@ -15,9 +15,9 @@ import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
+import { Toggle } from '@/src/ui/Toggle';
 
 /** React Native Web ignores trackColor.true and needs its own props for the on state. */
-const webSwitch = { activeTrackColor: colors.text, activeThumbColor: colors.bg } as object;
 
 export interface SetupPlayer {
   id: number;
@@ -86,13 +86,10 @@ export function SpinSetupSheet({ ref, players, roles, tonight, onDone }: Props) 
           {players.map((p, i) => (
             <View key={p.id} style={[styles.row, i > 0 && styles.divider]}>
               <Text style={styles.flex}>{p.name}</Text>
-              <Switch
+              <Toggle
                 accessibilityLabel={`${p.name} playing tonight`}
                 value={!draft.offPlayers.includes(p.id)}
                 onValueChange={(on) => toggle('offPlayers', p.id, on)}
-                trackColor={{ false: colors.track, true: colors.text }}
-                thumbColor={colors.bg}
-                {...webSwitch}
               />
             </View>
           ))}
@@ -109,13 +106,10 @@ export function SpinSetupSheet({ ref, players, roles, tonight, onDone }: Props) 
               <View key={r.id} style={[styles.row, i > 0 && styles.divider]}>
                 <Icon size={iconSize.md} strokeWidth={iconStroke} color={line} />
                 <Text style={styles.flex}>{r.name}</Text>
-                <Switch
+                <Toggle
                   accessibilityLabel={`${r.name} on the wheel tonight`}
                   value={!draft.offRoles.includes(r.id)}
                   onValueChange={(on) => toggle('offRoles', r.id, on)}
-                  trackColor={{ false: colors.track, true: colors.text }}
-                  thumbColor={colors.bg}
-                  {...webSwitch}
                 />
               </View>
             );

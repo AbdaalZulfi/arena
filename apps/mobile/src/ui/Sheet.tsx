@@ -19,11 +19,13 @@ interface Props {
   /** Defaults to fitting its content. */
   snapPoints?: string[];
   onDismiss?: () => void;
+  /** Icon buttons in the header, before the close icon (e.g. delete). */
+  actions?: ReactNode;
   children: ReactNode;
 }
 
 /** A titled bottom sheet with a close icon (Gorhom, PLAN.md 8). Content scrolls. */
-export function Sheet({ ref, title, snapPoints, onDismiss, children }: Props) {
+export function Sheet({ ref, title, snapPoints, onDismiss, actions, children }: Props) {
   const insets = useSafeAreaInsets();
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -47,6 +49,7 @@ export function Sheet({ ref, title, snapPoints, onDismiss, children }: Props) {
           <Text variant="heading" style={styles.flex} numberOfLines={1}>
             {title}
           </Text>
+          {actions}
           <IconButton icon={X} label="Close" onPress={() => ref.current?.dismiss()} />
         </View>
         {children}
