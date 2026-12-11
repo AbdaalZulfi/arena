@@ -6,8 +6,8 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <!-- Same line as Portfolio-Core-Api (PLAN.md 4.3). -->
-        <version>3.5.10</version>
+        <!-- Spring Boot 4 (decided 2026-12-11; PLAN.md 4.3). -->
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
@@ -26,7 +26,7 @@
              Data JPA, Flyway, Security, springdoc etc. arrive in milestone 3 (PLAN.md section 14). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -39,7 +39,7 @@
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

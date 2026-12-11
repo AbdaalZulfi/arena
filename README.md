@@ -6,7 +6,7 @@ Friends league tracker. MLBB first, league "Seven Sins". The full brief is [PLAN
 
 | Path | What |
 |---|---|
-| `api/` | Spring Boot 3.5 API, Java 21, Maven wrapper |
+| `api/` | Spring Boot 4.2 API, Java 21, Maven wrapper |
 | `apps/mobile/` | Expo app (Expo Router, TypeScript) |
 | `packages/shared/` | TypeScript stats maths, types, generated API client |
 | `games/` | Game definitions (one JSON per game), embedded in the API jar |

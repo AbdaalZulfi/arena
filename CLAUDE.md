@@ -13,7 +13,7 @@
 - Game-specific values come from `games/<id>.json`; no `if (game === "mlbb")` in screens.
 
 ## API (api/)
-- Spring Boot 3.5.x, Java 21, records for DTOs with Bean Validation, Lombok only on JPA entities.
+- Spring Boot 4.2.x (not 3.5: Boot 4 starters, Jackson 3, test annotations in `org.springframework.boot.<module>.test.autoconfigure`), Java 21, records for DTOs with Bean Validation, Lombok only on JPA entities.
 - Flyway migrations in `src/main/resources/db/migration`, `ddl-auto=validate`.
 
 ## Mobile (apps/mobile/)

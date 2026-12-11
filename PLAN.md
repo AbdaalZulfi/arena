@@ -8,7 +8,7 @@ Players spin a wheel to draw who plays whom and in which role. They face off on 
 
 This file is the complete brief. v2 replaces the original plan (`PLAN-v1-original.md`, kept for history) with the decisions made on 2026-12-11:
 
-- Spring Boot 3.5 + Java 21 API
+- Spring Boot 4 + Java 21 API
 - The existing Postgres on the portfolio VPS
 - One mixed monorepo
 - Real user accounts with one admin
@@ -22,7 +22,7 @@ Work through the milestones in section 14 in order.
 
 | Topic | v1 | v2 |
 |---|---|---|
-| API | Fastify + Node + TypeScript | **Spring Boot 3.5.x + Java 21**, Maven wrapper, Flyway, springdoc-openapi |
+| API | Fastify + Node + TypeScript | **Spring Boot 4.2.x + Java 21**, Maven wrapper, Flyway, springdoc-openapi |
 | Validation / shared types | zod schemas shared with the app | Bean Validation on Java records; **OpenAPI spec → generated TypeScript client** for the app |
 | Database | New Postgres in our own Compose | **Existing Postgres 17.9** (`portfolio_db` container on the portfolio VPS), new database `arena` with its own user |
 | Hosting | Caddy in our Compose | **`arena.abdaalrana.com`** behind the VPS's existing reverse proxy; same GitHub Actions → Docker Hub → SSH deploy as Portfolio-Core-Api |
@@ -44,7 +44,7 @@ Work through the milestones in section 14 in order.
 |---|---|
 | Client | React Native with Expo (managed workflow), TypeScript strict, Expo Router |
 | Bottom sheets | `@gorhom/bottom-sheet` everywhere a sheet is used (hero picker, edit match, Fill from game, sign-in prompt) |
-| Server | Spring Boot 3.5.x (same line as Portfolio-Core-Api), Java 21, Spring MVC with virtual threads, Spring Data JPA, Flyway, Spring Security (JWT), springdoc-openapi |
+| Server | Spring Boot 4.2.x, Java 21, Spring MVC with virtual threads, Spring Data JPA, Flyway, Spring Security (JWT), springdoc-openapi |
 | Database | PostgreSQL 17.9 on the portfolio VPS: database `arena`, user `arena`. Single source of truth. The Google Sheet is retired; CSV export replaces it |
 | API address | `https://arena.abdaalrana.com/v1` |
 | Name | **Arena**. A multi-game app: games → leagues → seasons → matches. MLBB is game #1; Seven Sins is league #1 |
@@ -327,8 +327,8 @@ arena/
 - Check current versions of each package (Context7 or the package docs) when adding it. Don't rely on versions remembered from training.
 
 ### 4.3 Server stack
-- Spring Boot 3.5.x on Java 21, matching Portfolio-Core-Api so the same habits apply. `spring.threads.virtual.enabled=true`.
-- Starters: web, data-jpa, validation, security, actuator (health only, not public), cache (Caffeine).
+- Spring Boot 4.2.x on Java 21 (moved from 3.5 before milestone 2, because 3.5's open-source support has ended). Portfolio-Core-Api stays on 3.5, so Boot 4 differences apply: modular starters, Jackson 3 by default, test slices in their own `*-test` starters and packages (e.g. `org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`). Check the Boot 4 docs rather than copying portfolio code verbatim. `spring.threads.virtual.enabled=true`.
+- Starters: webmvc, data-jpa, validation, security, actuator (health only, not public), cache (Caffeine). Tests: `spring-boot-starter-webmvc-test` (plus the matching `*-test` starter for each module that has one, e.g. security).
 - Flyway (`flyway-core` + `flyway-database-postgresql`), with `ddl-auto=validate`.
 - springdoc-openapi (webmvc). Swagger UI is enabled in local dev only.
 - JWT: `jjwt` (same as the portfolio), HS256 with `JWT_SECRET` (≥ 32 bytes).
