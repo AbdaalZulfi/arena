@@ -1,15 +1,16 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { LogOut } from 'lucide-react-native';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Download, LogOut } from 'lucide-react-native';
+import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
+import { WEB_URL } from '@/src/core/config';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
 import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
 import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
 import { gameModules } from '@/src/games/registry';
-import { space } from '@/src/theme/tokens';
+import { colors, iconSize, iconStroke, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Group, Row } from '@/src/ui/List';
 import { Text } from '@/src/ui/Text';
@@ -19,6 +20,9 @@ import { Text } from '@/src/ui/Text';
  * Season (closing one is the riskiest action); everyone sees About and the sign-in row. Game accounts
  * arrive with the connector (milestone 11).
  */
+// The web app offers the Android download, except on iPhones and iPads (no APKs there).
+const offerApk = Platform.OS === 'web' && !/iPhone|iPad|iPod/.test(globalThis.navigator?.userAgent ?? '');
+
 export function SettingsScreen() {
   const router = useRouter();
   const { session, me, state } = useSession();
@@ -44,6 +48,12 @@ export function SettingsScreen() {
             {Constants.expoConfig?.version ?? '–'}
           </Text>
         </Row>
+        {offerApk && (
+          <Row divider onPress={() => void Linking.openURL(`${WEB_URL}/arena.apk`)} label="Get the Android app">
+            <Text style={styles.flex}>Get the Android app</Text>
+            <Download size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+          </Row>
+        )}
         <Row divider>
           <Text variant="label" muted style={styles.flex}>
             Game data and assets © Moonton.

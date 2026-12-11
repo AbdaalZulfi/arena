@@ -1,4 +1,4 @@
-name: Rollback API
+name: "Production: roll back the API"
 
 on:
   workflow_dispatch:
