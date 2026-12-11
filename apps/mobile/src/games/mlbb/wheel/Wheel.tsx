@@ -115,9 +115,7 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
                   ) : (
                     <Path d={sector(c, R, r, a0, a1)} fill={role.fill} stroke={colors.bg} strokeWidth={3} />
                   )}
-                  {compact ? (
-                    <RoleGlyph icon={role.icon} x={tx} y={ty} size={iconPx} rotate={upright} />
-                  ) : (
+                  {!compact && (
                   <SvgText
                     x={tx}
                     y={ty}
@@ -134,6 +132,14 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
               );
               })}
           </Svg>
+          {/* Role icons as views over the ring, inside the rotating layer: an icon nested in the SVG
+              ignores its position in the Android app and lands in the corner. */}
+          {compact &&
+            roles.map((role, i) => {
+              const mid = (360 / roleCount) * (i + 0.5);
+              const [tx, ty] = point(c, (R + r) / 2, mid);
+              return <RoleGlyph key={role.name} icon={role.icon} x={tx} y={ty} size={iconPx} rotate={mid} />;
+            })}
         </Animated.View>
 
         <Animated.View style={[StyleSheet.absoluteFill, innerStyle]}>
@@ -229,8 +235,10 @@ const styles = StyleSheet.create({
 function RoleGlyph({ icon, x, y, size, rotate }: { icon?: string | null; x: number; y: number; size: number; rotate: number }) {
   const Icon = roleIcon(icon);
   return (
-    <G transform={`rotate(${rotate} ${x} ${y})`}>
-      <Icon x={x - size / 2} y={y - size / 2} size={size} strokeWidth={2} color="#FFFFFF" />
-    </G>
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size, transform: [{ rotate: `${rotate}deg` }] }}>
+      <Icon size={size} strokeWidth={2} color="#FFFFFF" />
+    </View>
   );
 }

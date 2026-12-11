@@ -93,9 +93,10 @@ const styles = StyleSheet.create({
   crown: { fontSize: 20, lineHeight: 24 },
   avatar: { marginBottom: space.sm },
   fire: {
+    // Out on the corner, so it covers as little of the face as possible on small circles.
     position: 'absolute',
-    right: -6,
-    bottom: -4,
+    right: -12,
+    bottom: -6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 1,

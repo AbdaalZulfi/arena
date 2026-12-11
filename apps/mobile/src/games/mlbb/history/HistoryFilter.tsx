@@ -61,7 +61,7 @@ export function HistoryFilterSheet({ ref, boot, filter, onChange, count }: Sheet
   };
 
   return (
-    <Sheet ref={ref} title="Filter matches">
+    <Sheet ref={ref} title="Filter matches" tallWhenSmall>
       <Text variant="label" muted>
         Players
       </Text>

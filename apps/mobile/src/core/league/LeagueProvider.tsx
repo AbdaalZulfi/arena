@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import { useApi } from '@/src/core/session/SessionProvider';
+import { useLeagueEvents } from '@/src/core/league/useLeagueEvents';
 import { kv } from '@/src/core/storage/kv';
 
 type League = components['schemas']['LeagueDto'];
@@ -46,6 +47,9 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
     const current = leagues.find((l) => l.id === chosen) ?? leagues[0] ?? null;
     return { leagues, current, select, loading: query.isPending };
   }, [query.data, query.isPending, chosen, select]);
+
+  // Live updates for the league on screen (other phones' saves appear without a reload).
+  useLeagueEvents(value.current?.id ?? null);
 
   return <LeagueContext.Provider value={value}>{children}</LeagueContext.Provider>;
 }
