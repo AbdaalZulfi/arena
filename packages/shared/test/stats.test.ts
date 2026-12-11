@@ -16,6 +16,7 @@ import {
   playerLine,
   seasonBestStreak,
   signatureHero,
+  faceHero,
   standings,
   winRateByRole,
   type StatsMatch,
@@ -224,6 +225,73 @@ describe("edge cases", () => {
     expect(winRateByRole(ms, RAUF).size).toBe(0);
     expect(mostPickedHeroes(ms, heroNames)).toEqual([]);
     expect(signatureHero(ms, RAUF, heroNames)).toBeNull();
+  });
+
+  describe("face hero (won with most)", () => {
+    const ALICE = 901;
+    const BRODY = 902;
+    const CLINT = 903;
+    const names = new Map([[ALICE, "Alice"], [BRODY, "Brody"], [CLINT, "Clint"]]);
+    const play = (no: number, role: string, hero: number, won: boolean): StatsMatch => ({
+      ...m(no, RAUF, ABDAAL, won ? RAUF : ABDAAL, 1, 0, role),
+      character1Id: hero,
+    });
+
+    it("prefers wins over picks", () => {
+      // Alice: 3 picks, 1 win. Brody: 2 picks, 2 wins.
+      const ms = [play(1, "Mage", ALICE, false), play(2, "Mage", ALICE, false), play(3, "Mage", ALICE, true), play(4, "Marksman", BRODY, true), play(5, "Marksman", BRODY, true)];
+      expect(faceHero(ms, RAUF, names)).toEqual({ characterId: BRODY, picks: 2, wins: 2 });
+    });
+
+    it("breaks a wins tie on picks, then the role he plays most, then the name", () => {
+      // Alice 1 win in 2 picks, Brody 1 win in 1 pick: picks decide.
+      expect(faceHero([play(1, "Mage", ALICE, true), play(2, "Mage", ALICE, false), play(3, "Marksman", BRODY, true)], RAUF, names)?.characterId).toBe(ALICE);
+      // Brody and Clint 1 win in 1 pick each; Rauf plays more Tank rounds: Clint (Tank) wins it.
+      const roles = new Map([[BRODY, ["Marksman"]], [CLINT, ["Tank"]]]);
+      const ms = [play(1, "Marksman", BRODY, true), play(2, "Tank", CLINT, true), { ...m(3, RAUF, ABDAAL, ABDAAL, 0, 1, "Tank") }];
+      expect(faceHero(ms, RAUF, names, roles)?.characterId).toBe(CLINT);
+      // Without roles: the name (Brody before Clint).
+      expect(faceHero(ms, RAUF, names)?.characterId).toBe(BRODY);
+    });
+
+    it("falls back to most picked when he hasn't won yet, and null with no picks", () => {
+      expect(faceHero([play(1, "Mage", ALICE, false), play(2, "Mage", ALICE, false), play(3, "Tank", CLINT, false)], RAUF, names)?.characterId).toBe(ALICE);
+      expect(faceHero([], RAUF, names)).toBeNull();
+    });
+  });
+
+  describe("signature hero ties", () => {
+    // Rauf plays Alice (Mage) twice and Brody (Marksman) twice; he has played more Marksman rounds.
+    const ALICE = 901;
+    const BRODY = 902;
+    const names = new Map([[ALICE, "Alice"], [BRODY, "Brody"]]);
+    const pick = (no: number, role: string, hero: number | null): StatsMatch => ({
+      ...m(no, RAUF, ABDAAL, RAUF, 1, 0, role),
+      character1Id: hero,
+    });
+    const ms = [pick(1, "Mage", ALICE), pick(2, "Mage", ALICE), pick(3, "Marksman", BRODY), pick(4, "Marksman", BRODY), pick(5, "Marksman", null)];
+
+    it("goes to the hero of the role he has played most", () => {
+      const roles = new Map([[ALICE, ["Mage"]], [BRODY, ["Marksman"]]]);
+      expect(signatureHero(ms, RAUF, names, roles)).toEqual({ characterId: BRODY, picks: 2 });
+    });
+
+    it("counts a two-role hero's better role", () => {
+      const roles = new Map([[ALICE, ["Mage", "Marksman"]], [BRODY, ["Marksman"]]]);
+      // Both now score 3 Marksman rounds, so the name decides.
+      expect(signatureHero(ms, RAUF, names, roles)).toEqual({ characterId: ALICE, picks: 2 });
+    });
+
+    it("falls back to the name when roles tie or are unknown", () => {
+      expect(signatureHero(ms, RAUF, names)).toEqual({ characterId: ALICE, picks: 2 });
+      const roles = new Map([[ALICE, ["Tank"]], [BRODY, ["Tank"]]]);
+      expect(signatureHero(ms, RAUF, names, roles)).toEqual({ characterId: ALICE, picks: 2 });
+    });
+
+    it("never lets roles beat more picks", () => {
+      const roles = new Map([[ALICE, ["Mage"]], [BRODY, ["Marksman"]]]);
+      expect(signatureHero([...ms, pick(6, "Mage", ALICE)], RAUF, names, roles)).toEqual({ characterId: ALICE, picks: 3 });
+    });
   });
 
   it("mirror picks count once per side", () => {

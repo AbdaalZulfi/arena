@@ -15,6 +15,7 @@ import {
   mostPickedHeroes,
   netWins,
   playerHeroes,
+  faceHero,
   signatureHero,
   winRateByRole,
   type HeroPicks,
@@ -29,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { NetWinsChart } from '@/src/games/mlbb/stats/NetWinsChart';
+import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { RivalryRow } from '@/src/games/mlbb/stats/RivalryRow';
 import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
@@ -43,6 +45,8 @@ export interface SeasonStats {
   rows: PlayerLine[];
   leaderId: number | null;
   heroNames: Map<number, string>;
+  /** Each hero's one or two roles (signatureHero's tie-break). */
+  heroRoles: Map<number, string[]>;
 }
 
 interface Props {
@@ -86,6 +90,20 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
       backgroundStyle={styles.sheet}
       handleIndicatorStyle={styles.handle}>
       <View style={styles.header}>
+        {view?.kind === 'player' && (
+          <View style={styles.face}>
+            <PlayerFace
+              name={nameOf(view.userId)}
+              hero={(() => {
+                const pick = faceHero(stats.matches, view.userId, stats.heroNames, stats.heroRoles);
+                return pick ? (boot.heroes.find((h) => h.id === pick.characterId) ?? null) : null;
+              })()}
+              roles={boot.roles}
+              size={40}
+              crowned={view.userId === stats.leaderId}
+            />
+          </View>
+        )}
         <Text variant="heading" style={styles.flex} numberOfLines={1}>
           {title}
           {view?.kind === 'player' && view.userId === stats.leaderId ? <Text variant="heading" color={colors.winner}> ♛</Text> : null}
@@ -118,7 +136,7 @@ function PlayerView({
   const line = stats.rows[rank];
   if (!line) return null;
   const strip = form(stats.matches, userId, 10);
-  const sig = signatureHero(stats.matches, userId, stats.heroNames);
+  const sig = signatureHero(stats.matches, userId, stats.heroNames, stats.heroRoles);
   const byRole = winRateByRole(stats.matches, userId);
   const roles = boot.roles
     .filter((r) => r.active)
@@ -354,6 +372,7 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.surface, borderRadius: 0, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
   handle: { backgroundColor: colors.track },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.edge, paddingRight: space.sm },
+  face: { marginRight: space.md },
   body: { paddingHorizontal: space.edge, gap: space.xs },
   flex: { flex: 1 },
   gapXs: { gap: space.xs },
