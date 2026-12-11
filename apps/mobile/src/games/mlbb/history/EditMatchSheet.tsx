@@ -350,8 +350,8 @@ const styles = StyleSheet.create({
   slotEmpty: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.track, backgroundColor: colors.surface },
   heroLink: { textDecorationLine: 'underline', color: colors.textMuted, textAlign: 'center' },
   // The count along the top of the portrait, as on Face-off.
-  killBadge: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center', paddingVertical: 2, backgroundColor: 'rgba(17,24,39,0.72)' },
-  killBadgeText: { fontFamily: fonts.extraBold, fontSize: 22, lineHeight: 28, color: colors.text },
+  killBadge: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center', paddingVertical: 2, backgroundColor: colors.overlay },
+  killBadgeText: { fontFamily: fonts.extraBold, fontSize: 22, lineHeight: 28, color: colors.onOverlay },
   centre: { width: 52, alignItems: 'center' },
   score: { fontFamily: fonts.extraBold, fontSize: 20, lineHeight: 26 },
   hint: { textAlign: 'center' },

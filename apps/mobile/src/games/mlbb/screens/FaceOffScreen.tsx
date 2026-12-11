@@ -385,9 +385,9 @@ const styles = StyleSheet.create({
     top: 0,
     alignItems: 'center',
     paddingVertical: 2,
-    backgroundColor: 'rgba(17,24,39,0.72)',
+    backgroundColor: colors.overlay,
   },
-  killBadgeText: { fontFamily: fonts.extraBold, fontSize: 24, lineHeight: 30, color: colors.text },
+  killBadgeText: { fontFamily: fonts.extraBold, fontSize: 24, lineHeight: 30, color: colors.onOverlay },
   heroLink: { textDecorationLine: 'underline', color: colors.textMuted },
   flex: { flex: 1 },
 });
