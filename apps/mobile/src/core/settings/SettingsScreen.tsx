@@ -12,6 +12,7 @@ import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
 import { NameSheet } from '@/src/core/settings/NameSheet';
+import { versionLabel } from '@/src/core/shell/useAppUpdates';
 import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
 import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
 import { gameModules } from '@/src/games/registry';
@@ -59,7 +60,7 @@ export function SettingsScreen() {
         <Row>
           <Text style={styles.flex}>Version</Text>
           <Text muted numeric>
-            {Constants.expoConfig?.version ?? '–'}
+            {versionLabel(Constants.expoConfig?.version ?? '–')}
           </Text>
         </Row>
         {offerApk && (

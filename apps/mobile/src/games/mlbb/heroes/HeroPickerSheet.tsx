@@ -118,6 +118,8 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
       ref={ref}
       snapPoints={['88%']}
       enableDynamicSizing={false}
+      // Opened from Face-off or from inside the History edit sheet: stack on top, keep that one open.
+      stackBehavior="push"
       backdropComponent={backdrop}
       onDismiss={() => {
         endSearch();

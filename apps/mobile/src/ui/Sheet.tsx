@@ -9,6 +9,7 @@ import { useCallback, type ReactNode, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useUiScale } from '@/src/theme/scale';
 import { colors, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
@@ -16,16 +17,27 @@ import { Text } from '@/src/ui/Text';
 interface Props {
   ref: RefObject<BottomSheetModal | null>;
   title: string;
+  /** Replaces the title text with your own control (e.g. a selector); `title` stays as its fallback. */
+  heading?: ReactNode;
   /** Defaults to fitting its content. */
   snapPoints?: string[];
+  /** In small windows (split screen, pop-up) open tall (92%) instead of fitting the content. */
+  tallWhenSmall?: boolean;
   onDismiss?: () => void;
+  /**
+   * Opened from inside another sheet: "push" keeps that one open underneath (Gorhom's default,
+   * "switch", hides it and could fail to bring it back on web).
+   */
+  stack?: "push" | "switch";
   /** Icon buttons in the header, before the close icon (e.g. delete). */
   actions?: ReactNode;
   children: ReactNode;
 }
 
 /** A titled bottom sheet with a close icon (Gorhom, PLAN.md 8). Content scrolls. */
-export function Sheet({ ref, title, snapPoints, onDismiss, actions, children }: Props) {
+export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismiss, stack, actions, children }: Props) {
+  const small = useUiScale() < 0.9;
+  const points = snapPoints ?? (tallWhenSmall && small ? ['92%'] : undefined);
   const insets = useSafeAreaInsets();
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -36,9 +48,10 @@ export function Sheet({ ref, title, snapPoints, onDismiss, actions, children }: 
   return (
     <BottomSheetModal
       ref={ref}
-      snapPoints={snapPoints}
-      enableDynamicSizing={!snapPoints}
+      snapPoints={points}
+      enableDynamicSizing={!points}
       onDismiss={onDismiss}
+      stackBehavior={stack ?? "switch"}
       backdropComponent={backdrop}
       backgroundStyle={styles.sheet}
       handleIndicatorStyle={styles.handle}
@@ -46,9 +59,13 @@ export function Sheet({ ref, title, snapPoints, onDismiss, actions, children }: 
       keyboardBlurBehavior="restore">
       <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section }]}>
         <View style={styles.header}>
-          <Text variant="heading" style={styles.flex} numberOfLines={1}>
-            {title}
-          </Text>
+          {heading ? (
+            <View style={styles.flex}>{heading}</View>
+          ) : (
+            <Text variant="heading" style={styles.flex} numberOfLines={1}>
+              {title}
+            </Text>
+          )}
           {actions}
           <IconButton icon={X} label="Close" onPress={() => ref.current?.dismiss()} />
         </View>

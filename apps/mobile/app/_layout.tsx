@@ -17,6 +17,7 @@ import 'react-native-reanimated';
 import { LeagueProvider } from '@/src/core/league/LeagueProvider';
 import { queryClient, queryPersister } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
+import { useAppUpdates } from '@/src/core/shell/useAppUpdates';
 import { colors } from '@/src/theme/tokens';
 import { ToastProvider } from '@/src/ui/Toast';
 
@@ -70,6 +71,7 @@ export default function RootLayout() {
 function Shell() {
   const { ready, me } = useSession();
   const segments = useSegments();
+  useAppUpdates();
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
