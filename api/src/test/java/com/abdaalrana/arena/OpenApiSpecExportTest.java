@@ -38,7 +38,7 @@ class OpenApiSpecExportTest extends IntegrationTest {
         // Stable output: drop the server URL (test host), sort every object's keys, pretty-print.
         ((ObjectNode) spec).remove("servers");
         String pretty = json.rebuild().enable(SerializationFeature.INDENT_OUTPUT).build()
-                .writeValueAsString(sorted(spec)) + "\n";
+                .writeValueAsString(sorted(spec)).replace("\r\n", "\n") + "\n"; // LF on every OS
         Files.writeString(SPEC, pretty, StandardCharsets.UTF_8);
     }
 
