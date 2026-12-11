@@ -1,30 +1,83 @@
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import {
+  SchibstedGrotesk_400Regular,
+  SchibstedGrotesk_500Medium,
+  SchibstedGrotesk_700Bold,
+  SchibstedGrotesk_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/schibsted-grotesk';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { DarkTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
+import { LeagueProvider } from '@/src/core/league/LeagueProvider';
+import { queryClient, queryPersister } from '@/src/core/query/client';
+import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
 import { colors } from '@/src/theme/tokens';
 
 export { ErrorBoundary } from 'expo-router';
 
-const arenaTheme = {
+SplashScreen.preventAutoHideAsync();
+
+const theme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    primary: colors.gold,
+    primary: colors.text,
     background: colors.bg,
-    card: colors.surface1,
-    text: colors.ink,
-    border: colors.line,
+    card: colors.bg,
+    text: colors.text,
+    border: colors.border,
   },
 };
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    SchibstedGrotesk_400Regular,
+    SchibstedGrotesk_500Medium,
+    SchibstedGrotesk_700Bold,
+    SchibstedGrotesk_800ExtraBold,
+  });
+
+  if (!fontsLoaded && !fontError) return null;
+
   return (
-    <ThemeProvider value={arenaTheme}>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-      </Stack>
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <PersistQueryClientProvider client={queryClient} persistOptions={{ persister: queryPersister }}>
+        <SessionProvider>
+          <LeagueProvider>
+            <ThemeProvider value={theme}>
+              <StatusBar style="light" />
+              <Shell />
+            </ThemeProvider>
+          </LeagueProvider>
+        </SessionProvider>
+      </PersistQueryClientProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+/** Waits for the stored sign-in, then enforces the first-sign-in password change (PLAN.md 7). */
+function Shell() {
+  const { ready, me } = useSession();
+  const segments = useSegments();
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync();
+  }, [ready]);
+
+  if (!ready) return null;
+  const onPasswordScreen = segments[0] === 'change-password';
+  if (me?.mustChangePassword && !onPasswordScreen) return <Redirect href="/change-password" />;
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="sign-in" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="change-password" options={{ gestureEnabled: false }} />
+    </Stack>
   );
 }

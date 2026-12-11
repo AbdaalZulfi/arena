@@ -1,5 +1,5 @@
-import { PlaceholderScreen } from '@/src/components/PlaceholderScreen';
+import { ModuleScreen } from '@/src/core/shell/ModuleScreen';
 
-export default function HistoryScreen() {
-  return <PlaceholderScreen title="History" milestone="milestone 8" />;
+export default function HistoryTab() {
+  return <ModuleScreen screen="History" />;
 }

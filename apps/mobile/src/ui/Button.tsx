@@ -1,0 +1,57 @@
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+
+import { colors, fonts, radius, space } from '@/src/theme/tokens';
+import { Text } from '@/src/ui/Text';
+
+interface Props {
+  title: string;
+  onPress: () => void;
+  /** primary = the screen's one main action (near-white); quiet = an in-card action; danger. */
+  kind?: 'primary' | 'quiet' | 'danger';
+  disabled?: boolean;
+  busy?: boolean;
+}
+
+/** Text buttons are only for primary actions (Spin, Face-off, Save match, Sign in, Done). */
+export function Button({ title, onPress, kind = 'primary', disabled, busy }: Props) {
+  const fg = kind === 'primary' ? colors.onAccent : kind === 'danger' ? colors.danger : colors.text;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: disabled || busy, busy }}
+      onPress={onPress}
+      disabled={disabled || busy}
+      style={({ pressed }) => [
+        styles.root,
+        kind === 'primary' && styles.primary,
+        kind === 'quiet' && styles.quiet,
+        kind === 'danger' && styles.danger,
+        pressed && styles.pressed,
+        (disabled || busy) && styles.disabled,
+      ]}>
+      {busy ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <Text variant="subheading" style={{ fontFamily: fonts.bold }} color={fg}>
+          {title}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    minHeight: 52,
+    paddingHorizontal: space.edge,
+    borderRadius: radius.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primary: { backgroundColor: colors.accent },
+  quiet: { backgroundColor: colors.surfaceRaised },
+  danger: { borderWidth: 1, borderColor: colors.danger },
+  pressed: { opacity: 0.85 },
+  disabled: { opacity: 0.4 },
+});

@@ -1,5 +1,5 @@
-import { PlaceholderScreen } from '@/src/components/PlaceholderScreen';
+import { SettingsScreen } from '@/src/core/settings/SettingsScreen';
 
-export default function SettingsScreen() {
-  return <PlaceholderScreen title="Settings" milestone="milestone 10" />;
+export default function SettingsTab() {
+  return <SettingsScreen />;
 }

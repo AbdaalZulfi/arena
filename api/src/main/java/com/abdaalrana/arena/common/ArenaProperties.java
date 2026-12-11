@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.common;
 
 import java.time.Duration;
+import java.util.List;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -12,7 +13,9 @@ public record ArenaProperties(
         Jwt jwt,
         BootstrapAdmin bootstrapAdmin,
         Connectors connectors,
-        RateLimits rateLimits) {
+        RateLimits rateLimits,
+        /** Browser origins allowed to call the API (dev web preview only; phones need none). Empty = CORS off. */
+        List<String> corsOrigins) {
 
     public record Jwt(String secret, Duration accessTtl, Duration refreshTtl) {
     }

@@ -8,6 +8,7 @@
   "scripts": {
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "lint": "pnpm -r --if-present lint"
+    "lint": "pnpm -r --if-present lint",
+    "mobile:web": "cd apps/mobile && npx expo start --web --port 8081"
   }
 }

@@ -39,11 +39,24 @@ pnpm -r typecheck
 pnpm -r test
 
 # Mobile
-cd apps/mobile && pnpm start       # Expo dev server
+cd apps/mobile && pnpm start       # Expo dev server (phones need a dev build: MMKV is a native module)
+pnpm mobile:web                    # browser preview on http://localhost:8081
 
 # API image (build context is the repo root)
 docker build -f api/Dockerfile -t arena-api .
 ```
+
+## Browser preview against a local API
+
+The Expo web build is for development only. Point it at a local API in `apps/mobile/.env.local` (git-ignored):
+
+```sh
+EXPO_PUBLIC_API_URL=http://localhost:18090
+```
+
+Run the API image locally with `CORS_ORIGINS=http://localhost:8081` (CORS is off unless set; phones never need it), the `prod,seed` profiles and local-only `ADMIN_BOOTSTRAP_*` values, then `pnpm mobile:web`.
+
+Node: React Native 0.88 wants Node 22.13+ (24 recommended). If Corepack is broken, run pnpm as `npx pnpm@12.29.0`; `npx expo install` needs a `pnpm` command on the PATH.
 
 ## Branches
 

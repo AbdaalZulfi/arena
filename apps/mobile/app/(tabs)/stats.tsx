@@ -1,5 +1,5 @@
-import { PlaceholderScreen } from '@/src/components/PlaceholderScreen';
+import { ModuleScreen } from '@/src/core/shell/ModuleScreen';
 
-export default function StatsScreen() {
-  return <PlaceholderScreen title="Stats" milestone="milestone 9" />;
+export default function StatsTab() {
+  return <ModuleScreen screen="Stats" />;
 }

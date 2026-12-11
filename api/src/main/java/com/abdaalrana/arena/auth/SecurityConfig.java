@@ -8,6 +8,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.abdaalrana.arena.common.ArenaProperties;
 import com.abdaalrana.arena.common.RateLimiter;
@@ -24,7 +26,7 @@ public class SecurityConfig {
         AccountGateFilter gate = new AccountGateFilter(users, errors);
         http
                 .csrf(c -> c.disable())
-                .cors(c -> c.disable())
+                .cors(c -> c.configurationSource(cors(props)))
                 .httpBasic(b -> b.disable())
                 .formLogin(f -> f.disable())
                 .logout(l -> l.disable())
@@ -51,5 +53,20 @@ public class SecurityConfig {
                 .addFilterAfter(new WriteRateLimitFilter(limiter, props.rateLimits().writesPerMinute(), errors),
                         AccountGateFilter.class);
         return http.build();
+    }
+
+    /** CORS only for the configured dev origins; with none configured, browsers get no CORS headers. */
+    private static UrlBasedCorsConfigurationSource cors(ArenaProperties props) {
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        var origins = props.corsOrigins() == null ? java.util.List.<String>of()
+                : props.corsOrigins().stream().map(String::trim).filter(o -> !o.isEmpty()).toList();
+        if (origins.isEmpty()) return source;
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOrigins(origins);
+        config.setAllowedMethods(java.util.List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"));
+        config.setAllowedHeaders(java.util.List.of("Authorization", "Content-Type", "Idempotency-Key", "Last-Event-ID"));
+        config.setMaxAge(3600L);
+        source.registerCorsConfiguration("/v1/**", config);
+        return source;
     }
 }
