@@ -52,6 +52,8 @@ export interface ArenaSession {
   restore(): Promise<SessionState>;
   signIn(username: string, password: string): Promise<Me>;
   changePassword(currentPassword: string, newPassword: string): Promise<Me>;
+  /** After the user edits their own details (their name): keep the new copy and tell listeners. */
+  updateMe(me: Me): Promise<void>;
   signOut(): Promise<void>;
   /**
    * A current access token (refreshing first if needed), for requests the typed client can't make,
@@ -196,6 +198,11 @@ export function createArenaSession(options: ArenaSessionOptions): ArenaSession {
         accessToken ?? undefined);
       if (!res.ok) throw await errorOf(res);
       return accept((await res.json()) as TokenResponse);
+    },
+    async updateMe(me) {
+      if (state.status === "guest" || !refreshToken) return;
+      await options.store.save({ refreshToken, me });
+      setState(state.status === "offline" ? { status: "offline", me } : { status: "signedIn", me });
     },
     async signOut() {
       const token = refreshToken;

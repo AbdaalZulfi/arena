@@ -533,6 +533,17 @@
         "required" : [ "active", "name", "sortOrder" ],
         "type" : "object"
       },
+      "NameRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
       "Noun" : {
         "properties" : {
           "many" : {
@@ -1365,6 +1376,34 @@
           }
         },
         "tags" : [ "auth-controller" ]
+      }
+    },
+    "/v1/me/name" : {
+      "put" : {
+        "operationId" : "rename",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NameRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Me"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "me-controller" ]
       }
     },
     "/v1/mlbb/heroes" : {

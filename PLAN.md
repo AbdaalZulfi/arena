@@ -642,6 +642,7 @@ The admin account is created by the bootstrap rule (section 3.1), not by the see
 - **Sign out:** the last row of Settings (signed-in name, "Change password", `log-out` icon button). It calls `/auth/logout`, clears secure storage and keeps the cached read data.
 - A queued offline save needs a valid session to sync. If the user was signed out meanwhile, the queue waits and History shows "Sign in to sync 1 match."
 - **There is no user profile** (decided 2026-12-11): no profile screen, no own-photo upload, no avatar in the header.
+- **Names (decided 2026-12-12):** the username is only for signing in and is never shown publicly (guests see names only). The **name** is what everyone sees, and each player can change their own in Settings ("Your name", `PUT /v1/me/name`); the admin can rename anyone (Players › ⋯ › Rename, `PATCH /v1/admin/users/:id`). Rules in one place (`PlayerNames`): 1-40 letters, digits, spaces and .'_-, trimmed (inner spaces collapsed), unique ignoring case. A rename records `lists.updated` (members) in each of the player's leagues so open apps refresh. Guests keep browsing (no pseudonyms, user decision).
 
 ---
 

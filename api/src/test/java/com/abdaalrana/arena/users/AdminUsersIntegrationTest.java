@@ -16,6 +16,9 @@ import com.abdaalrana.arena.support.IntegrationTest;
 
 class AdminUsersIntegrationTest extends IntegrationTest {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.abdaalrana.arena.events.EventsLogRepository eventsLog;
+
     @Test
     void theAdminGivesAPlayerALoginWithATemporaryPassword() {
         String admin = accessToken(createUser(UserRole.ADMIN));
@@ -79,6 +82,48 @@ class AdminUsersIntegrationTest extends IntegrationTest {
         String newName = unique("Renamed ");
         assertThat(patch("/v1/admin/users/" + a.getId(), Map.of("name", newName), admin)).hasStatusOk();
         assertThat(users.findById(a.getId()).orElseThrow().getName()).isEqualTo(newName);
+    }
+
+    @Test
+    void aPlayerChangesTheirOwnName() {
+        UserAccount me = createUser(UserRole.PLAYER);
+        String token = accessToken(me);
+        String newName = unique("Night  Owl");
+
+        MvcTestResult renamed = putJson("/v1/me/name", Map.of("name", "  " + newName + " "), token);
+        assertThat(renamed).hasStatusOk();
+        String expected = newName.replaceAll("\\s+", " "); // trimmed, inner spaces collapsed
+        assertThat(read(renamed).get("name").asString()).isEqualTo(expected);
+        assertThat(users.findById(me.getId()).orElseThrow().getName()).isEqualTo(expected);
+        assertThat(read(get("/v1/me", token)).get("name").asString()).isEqualTo(expected);
+        // The same name in another case is still theirs.
+        assertThat(putJson("/v1/me/name", Map.of("name", expected.toUpperCase()), token)).hasStatusOk();
+    }
+
+    @Test
+    void ownNamesFollowTheSameRules() {
+        UserAccount me = createUser(UserRole.PLAYER);
+        UserAccount other = createPlayerWithoutLogin();
+        String token = accessToken(me);
+        assertError(putJson("/v1/me/name", Map.of("name", "   "), token), 400, "BAD_NAME");
+        assertError(putJson("/v1/me/name", Map.of("name", "x".repeat(41)), token), 400, "BAD_NAME");
+        assertError(putJson("/v1/me/name", Map.of("name", "<b>me</b>"), token), 400, "BAD_NAME");
+        assertError(putJson("/v1/me/name", Map.of("name", other.getName().toLowerCase()), token), 409, "NAME_TAKEN");
+        assertThat(putJson("/v1/me/name", Map.of("name", "Guest"), null)).hasStatus(401);
+        assertThat(users.findById(me.getId()).orElseThrow().getName()).isEqualTo(me.getName());
+    }
+
+    @Test
+    void aRenameTellsTheirLeaguesToRefresh() {
+        League league = newLeague();
+        long before = eventsLog.version();
+        assertThat(putJson("/v1/me/name", Map.of("name", unique("Renamed ")), league.a().token())).hasStatusOk();
+        assertThat(eventsLog.version()).isGreaterThan(before);
+        // Renaming to the same name records nothing.
+        long after = eventsLog.version();
+        String current = users.findById(league.a().userId()).orElseThrow().getName();
+        assertThat(putJson("/v1/me/name", Map.of("name", current), league.a().token())).hasStatusOk();
+        assertThat(eventsLog.version()).isEqualTo(after);
     }
 
     @Test

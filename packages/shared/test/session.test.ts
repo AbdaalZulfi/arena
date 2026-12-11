@@ -148,6 +148,20 @@ describe("createArenaSession", () => {
     expect(mem.peek()?.refreshToken).toBe("r2");
   });
 
+  it("keeps an edited name and tells listeners; does nothing for guests", async () => {
+    const { session, mem } = setup();
+    await session.updateMe({ id: 1, name: "Ghost", username: "x", role: "PLAYER", mustChangePassword: false });
+    expect(session.getState().status).toBe("guest");
+    const me = await session.signIn("rauf", "right-password");
+    const seen: string[] = [];
+    session.subscribe((st) => seen.push(st.status === "guest" ? "guest" : (st.me?.name ?? "")));
+    await session.updateMe({ ...me, name: "Night Owl" });
+    expect(session.getState()).toEqual({ status: "signedIn", me: { ...me, name: "Night Owl" } });
+    expect(mem.peek()?.me?.name).toBe("Night Owl");
+    expect(mem.peek()?.refreshToken).toBe("r1");
+    expect(seen).toEqual(["Night Owl"]);
+  });
+
   it("signs out: forgets the sign-in and tells the server", async () => {
     const { session, server, mem } = setup();
     await session.signIn("rauf", "right-password");

@@ -26,12 +26,15 @@ public class AdminUserService {
     private final PasswordEncoder encoder;
     private final TokenService tokens;
     private final Clock clock;
+    private final PlayerNames names;
 
-    public AdminUserService(UserRepository users, PasswordEncoder encoder, TokenService tokens, Clock clock) {
+    public AdminUserService(UserRepository users, PasswordEncoder encoder, TokenService tokens, Clock clock,
+            PlayerNames names) {
         this.users = users;
         this.encoder = encoder;
         this.tokens = tokens;
         this.clock = clock;
+        this.names = names;
     }
 
     @Transactional(readOnly = true)
@@ -57,7 +60,7 @@ public class AdminUserService {
     }
 
     @Transactional
-    public AdminUser update(Long id, UpdateUserRequest req) {
+    public AdminUser update(Long id, UpdateUserRequest req, Long actorUserId) {
         UserAccount user = require(id);
         boolean losesAdmin = user.getRole() == UserRole.ADMIN && !user.isDisabled()
                 && ((req.role() != null && req.role() != UserRole.ADMIN) || Boolean.TRUE.equals(req.disabled()));
@@ -67,13 +70,7 @@ public class AdminUserService {
         if (req.role() == UserRole.ADMIN && !user.hasLogin()) {
             throw ApiException.badRequest("LOGIN_REQUIRED", "Give " + user.getName() + " a login first.");
         }
-        if (req.name() != null && !req.name().trim().equals(user.getName())) {
-            String name = req.name().trim();
-            users.findByName(name).ifPresent(other -> {
-                throw ApiException.conflict("NAME_TAKEN", "Another player is already called " + name + ".");
-            });
-            user.setName(name);
-        }
+        if (req.name() != null) names.rename(user, req.name(), actorUserId);
         if (req.role() != null) user.setRole(req.role());
         if (req.disabled() != null) {
             if (req.disabled() && !user.isDisabled()) {

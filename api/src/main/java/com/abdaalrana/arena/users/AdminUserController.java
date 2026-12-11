@@ -1,5 +1,9 @@
 package com.abdaalrana.arena.users;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+
+import com.abdaalrana.arena.auth.AuthUser;
+
 import java.util.List;
 
 import jakarta.validation.Valid;
@@ -44,8 +48,9 @@ public class AdminUserController {
     }
 
     @PatchMapping("/{id}")
-    public AdminUser update(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest body) {
-        return service.update(id, body);
+    public AdminUser update(@AuthenticationPrincipal AuthUser actor, @PathVariable Long id,
+            @Valid @RequestBody UpdateUserRequest body) {
+        return service.update(id, body, actor.id());
     }
 
     @PostMapping("/{id}/reset-password")
