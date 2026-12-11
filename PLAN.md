@@ -959,19 +959,20 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
     - The acceptance checklist below green.
 
 ### Acceptance checklist
-- [ ] The seeded season shows Rauf 21–8, Arsalan 14–18, Abdaal 11–20, the head-to-head values, and the hot streak "Arsalan has won 3 in a row" / season best "Rauf, 11 wins" (section 3.8).
-- [ ] Spin to saved match takes under 30 seconds and needs no scrolling on the Play screen.
-- [ ] A match saved on phone A appears on phone B within 2 seconds (SSE).
-- [ ] No player name is ever coloured in the UI; the winner is amber with a ♛.
-- [ ] The picker shows no pick history.
-- [ ] Undo within 10 s frees the match number; an admin delete leaves a gap.
-- [ ] Closing a season keeps the old one viewable and starts at Match 1.
-- [ ] A new player or role added in Settings appears on the wheel, picker, stats and history without an app update.
-- [ ] A second league (even of the same game) can be created and switched to; its data never mixes with Seven Sins.
-- [ ] A guest can browse everything but can't write anything; every write endpoint returns 401 without a token and 403 for the wrong role.
-- [ ] A new account must change its password before doing anything; a reused refresh token signs out that device.
-- [ ] Passwords, tokens and MLBB codes never appear in logs.
-- [ ] The portfolio site and API keep working unchanged after Arena is deployed.
+Run 2026-12-12 against production (read-only) and a local copy (anything that writes). 12 of 13 pass; **live updates fail** (the app has no live-update client yet).
+- [x] The seeded season shows Rauf 21–8, Arsalan 14–18, Abdaal 11–20, the head-to-head values, and the hot streak "Arsalan has won 3 in a row" / season best "Rauf, 11 wins" (section 3.8). *Production as a guest: all three records, head to head 11–3 / 9–8 / 10–5, Arsalan "now on 3", Rauf "biggest streak: 11 wins".*
+- [x] Spin to saved match takes under 30 seconds and needs no scrolling on the Play screen. *Play fits 390×844 without scrolling; spin to saved is 9 taps (spin, Face-off, hero, hero — the picker opens the other side by itself — kills, winner, save) with 3.6 s of wheel time. Not timed with a person.*
+- [ ] A match saved on phone A appears on phone B within 2 seconds (SSE). **Fails:** the API sends events (`aSavedMatchReachesListenersOfThatLeague`), but the app never opens `/events`; phone B only sees the match when it reloads its data.
+- [x] No player name is ever coloured in the UI; the winner is amber with a ♛. *Names use the text colours everywhere (podium, rows, History, race legend beside a coloured dot); only the winner/leader is amber with ♛.*
+- [x] The picker shows no pick history. *Names and portraits only.*
+- [x] Undo within 10 s frees the match number; an admin delete leaves a gap. *`undoWithinTenSecondsFreesTheNumber`, `undoIsOnlyForTheSaverInsideTheWindowOnTheLatestMatch`; the delete test asserts the gap.*
+- [x] Closing a season keeps the old one viewable and starts at Match 1. *`closingASeasonStartsANewOneAtMatchOneAndKeepsTheOld`; locally Season 1 stayed readable as "Season 1 (ended)".*
+- [x] A new player or role added in Settings appears on the wheel, picker, stats and history without an app update. *Locally a fourth player appeared on the wheel (6 pairs) and in Stats at once. Roles now come from Moonton (the roles editor was removed).*
+- [x] A second league (even of the same game) can be created and switched to; its data never mixes with Seven Sins. *Locally "Weekend Cup": switcher in the header, empty Stats and History.*
+- [x] A guest can browse everything but can't write anything; every write endpoint returns 401 without a token and 403 for the wrong role. *Production: 9 write routes return 401 for a guest, reads 200; `onlyMembersAndTheAdminCanSave`, `playersCannotUseAdminRoutes` for 403.*
+- [x] A new account must change its password before doing anything; a reused refresh token signs out that device. *`PASSWORD_CHANGE_REQUIRED` gate test; `refreshRotatesAndReuseEndsTheWholeSignIn`, `otherSignInsSurviveWhenOneIsRevokedByReuse`.*
+- [x] Passwords, tokens and MLBB codes never appear in logs. *Production API log and Nginx access logs: no JWTs, Bearer headers, refresh tokens, temporary passwords or invite fragments; "password" appears only in route names.*
+- [x] The portfolio site and API keep working unchanged after Arena is deployed. *abdaalrana.com 200, its public API endpoints 200, its containers never restarted, its Nginx files untouched since March and October.*
 
 ---
 
