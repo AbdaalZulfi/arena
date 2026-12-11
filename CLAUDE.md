@@ -6,11 +6,12 @@
 
 ## Hard rules from the plan
 - The winner is stored, never derived from kills (matches 22, 30, 31 prove it).
-- No player colours in the UI; only the winner is gold (with a ♛).
+- No player colours in the UI; only the winner is amber (with a ♛).
 - The hero picker never shows pick history or win rates.
 - All timestamps are `timestamptz` / `Instant`, UTC. Never `LocalDateTime`.
 - Secrets only from env. Never log passwords, JWTs, refresh tokens, MLBB codes or session tokens.
-- Game-specific values come from `games/<id>.json`; no `if (game === "mlbb")` in screens.
+- Shared core + one module per game (PLAN.md 1.1). Core code (auth, users, leagues, seasons, events, app shell) never imports a game module; MLBB lives in its own module, and a new game gets its own module instead of bending MLBB's 1v1 model.
+- A user is the player; the login is optional. One game account per user per game. No uploads (initials avatars, synced hero portraits).
 
 ## API (api/)
 - Spring Boot 4.2.x (not 3.5: Boot 4 starters, Jackson 3, test annotations in `org.springframework.boot.<module>.test.autoconfigure`), Java 21, records for DTOs with Bean Validation, Lombok only on JPA entities.
@@ -24,4 +25,4 @@
 ## Mobile (apps/mobile/)
 - Expo SDK 58, Expo Router. Use `npx expo install <pkg>` so versions match the SDK.
 - `@gorhom/bottom-sheet` for every bottom sheet.
-- Design tokens live in `src/theme/tokens.ts` (PLAN.md section 9).
+- Design: the approved "Scorecard" canvas (link in PLAN.md 8) and the semantic tokens in PLAN.md 9.1, in `src/theme/tokens.ts`. Icons from `lucide-react-native` only; secondary actions are icon-only buttons with accessibility labels; Schibsted Grotesk only.

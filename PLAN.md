@@ -1,6 +1,6 @@
 # Arena: build plan (v2)
 
-**Arena** is a place for friends to track their games against each other, across **multiple games**. Each person can **connect their accounts from different games** (MLBB first, others later), and Arena keeps leagues, seasons, head-to-heads and stats for every game in one app.
+**Arena** is a place for friends to track their games against each other, across **multiple games**. Each player can **connect one account per game** (their MLBB account, later Fortnite and others) (MLBB first, others later), and Arena keeps leagues, seasons, head-to-heads and stats for every game in one app.
 
 **The first game is Mobile Legends: Bang Bang (MLBB).** The first league is **Seven Sins**, our MLBB 1v1 league (Abdaal, Rauf, Arsalan). Everything is designed so that adding a second game means a new *game definition* plus an optional *connector*, not a rewrite (section 1.1).
 
@@ -35,6 +35,12 @@ Work through the milestones in section 14 in order.
 | BattleID uniqueness | Per season | **Per league** |
 | Timestamps | `timestamptz` | `timestamptz`, **JVM and Hibernate pinned to UTC**. This avoids the naive-timestamp problem that forced Portfolio-Core-Api to pin `TZ=Asia/Bahrain` |
 | Release | 12 milestones with an MVP cut suggested | **Everything ships together** (section 14) |
+| Design | Night indigo + gold, podium, rings, race chart, chips everywhere | **"Scorecard"** (section 9): minimal, dark first, restrained radii (6 / 10), lucide icons, icon-only secondary buttons, Spin setup sheet, left-vs-right Face-off, quieter Stats. Approved 2026-12-11 |
+| Players vs logins | `people` (players) and `users` (logins) linked 1:1 | **One `users` table**: a user is the player, the login is optional (Flyway V2, milestone 4b) |
+| Game accounts | One per person per game | One per **user** per game (one MLBB, one Fortnite, ...) |
+| Multiple games | One set of screens driven by a game definition | **Shared core + one module per game** with its own match model, stats and screens (section 1.1). MLBB is module #1 |
+| Uploads | Player photos and hero pictures | **None.** Avatars are initials; hero portraits come from the connector's monthly sync |
+| Sync dot | Green/grey/red dot in the header | Removed; an offline note appears in History only while offline |
 
 ---
 
@@ -50,11 +56,11 @@ Work through the milestones in section 14 in order.
 | Name | **Arena**. A multi-game app: games → leagues → seasons → matches. MLBB is game #1; Seven Sins is league #1 |
 | Arena accounts | Username + password. The admin creates every account and hands over a temporary password that must be changed on first sign-in. Roles: `ADMIN`, `PLAYER`. One account per player; the admin is also a player (Abdaal) |
 | Guests | Anyone with the app can view stats and history without signing in. Every write needs an account |
-| Game accounts | Each person can link one account per game (MLBB first) through that game's connector. These are *game* accounts, separate from Arena accounts |
+| Game accounts | Each player can link **one account per game** (one MLBB, one Fortnite, ...) through that game's connector. These are *game* accounts, separate from the Arena login |
 | Sync | Every phone reads from the API. Live updates over Server-Sent Events (SSE), with polling as fallback |
-| Hero art | Priority: our own upload → cached official portrait (signed-in, setting on) → initials on the role colour |
+| Hero art | Official portrait from the connector's monthly sync (signed-in only) → initials on the role colour. No uploads |
 | MLBB connector | Our own, inside the Spring API (section 11). No third-party API ever sees a player's Role ID, verification code or session token |
-| Theme | Dark only. Night indigo with one gold accent (section 9) |
+| Theme | **"Scorecard"** (section 9): dark first, flat `#111827` ground, layered surfaces, near-white primary button, amber `#FBBF24` only for the winner. Semantic tokens, so light can come later. Approved canvas: https://claude.ai/artifact/XuB2TkZFY7A5LwWAgQZTM7 |
 | Platforms | iOS and Android. Expo web is a nice-to-have, not a goal |
 | Release | One release containing every milestone in section 14, distributed through EAS internal builds |
 
@@ -67,9 +73,8 @@ Work through the milestones in section 14 in order.
 | Generic term (code, DB, API) | MLBB name in the UI | Meaning |
 |---|---|---|
 | game | Mobile Legends | A supported game, defined by a game definition + optional connector |
-| user | account | An Arena login (username + password). Belongs to at most one person |
-| person | player | A friend. Global across games and leagues. May or may not have a user account |
-| game account | MLBB account | A person's linked account in one game (Role ID + Zone ID for MLBB) |
+| user | player | A friend. Global across games and leagues. Has an **optional login** (username + password); a player without one appears in matches but can't sign in |
+| game account | MLBB account | A user's linked account in one game, **at most one per game** (Role ID + Zone ID for MLBB) |
 | league | Seven Sins | A friend group playing one game, with its own players, roles and seasons |
 | character | hero | What you pick in a match. Per game |
 | role | role | A category for the draw wheel (Fighter, Tank…). Per league |
@@ -104,7 +109,13 @@ The API loads these files at startup (they are copied into the jar as classpath 
 }
 ```
 
-The app reads everything game-specific from this: labels, stepper range, default roles, account fields, and what "Fill from game" asks for. Screens never contain `if (game === "mlbb")`.
+The shared core reads its game-specific labels from this file: names, account fields for linking, default roles, score range and match-ref format.
+
+**Shared core + one module per game** (decided 2026-12-11). Games differ too much for one set of screens: MLBB is a 1v1 with heroes and a wheel; a party game like Mafia has many players, hidden roles and rounds. So Arena is split:
+- **Core (every game):** logins and players (users), game accounts (one per game per user), leagues, league members, seasons, the events log and live updates, admin and Settings, the app shell (tabs, league switcher, sign-in).
+- **Game module (per game):** its own match model and tables, its own write and read endpoints, its own stats, and **its own screens** (Play, Face-off-style entry, Stats, History) in the app. The core picks the module from the league's `gameId`.
+- **MLBB is module #1**: everything in sections 3.5–3.8, 5 (`matches`, `characters`, `roles`), 8.1–8.5 and 11 is the MLBB module. Its tables and endpoints keep their current names; new games add their own (e.g. `mafia_rounds`) instead of bending the 1v1 `matches` table.
+- Code layout: the API keeps core packages (auth, users, leagues, seasons, events) apart from `games/mlbb/...`; the app keeps core screens apart from `apps/mobile/src/games/mlbb/...`. Don't build generic abstractions for games we haven't designed; draw the boundary so the next module can slot in.
 
 **Connector interface (Java), `api/src/main/java/.../connector/GameConnector.java`.** Every game's connector is a Spring bean implementing it. MLBB is the first (section 11).
 
@@ -121,16 +132,16 @@ public interface GameConnector {
 }
 ```
 
-A `ConnectorRegistry` maps game id → bean. A connector is only registered when its feature flag is on (`CONNECTOR_MLBB=on`). The server maps `ExternalMatch` sides to Arena persons through their linked game accounts (`game_accounts.external_id`).
+A `ConnectorRegistry` maps game id → bean. A connector is only registered when its feature flag is on (`CONNECTOR_MLBB=on`). The server maps `ExternalMatch` sides to Arena users through their linked game accounts (`game_accounts.external_id`).
 
 **App shape**
 - A **league switcher** in the header: tap the league name and pick another league (each shows its game icon). The last used one is remembered. With only one league, it's just a label.
 - Every tab (Play, Stats, History, Settings) works on the current league.
 - **Settings › My game accounts** (signed in): one row per supported game. "Link" runs that game's connector flow; linked rows show the in-game name, rank and avatar, plus "Unlink".
-- **Settings › Admin › Leagues** (admin): create a league (choose a game, name), and add people to it.
-- Stats are per league and season. A person's page can later show all their leagues across games side by side.
+- **Settings › Admin › Leagues** (admin): create a league (choose a game, name), and add players to it.
+- Stats are per league and season. A player's page can later show all their leagues across games side by side.
 
-**Adding game #2 later** = add `games/<id>.json`, seed its characters, optionally write a connector bean, then create a league for it. Nothing else changes.
+**Adding game #2 later** = a game definition (`games/<id>.json`), a new game module (its match tables, endpoints, stats and screens, designed for how that game is played), optionally a connector, then a league for it. The core (logins, players, leagues, seasons, live updates, Settings) doesn't change.
 
 ---
 
@@ -141,7 +152,7 @@ A `ConnectorRegistry` maps game id → bean. A connector is only registered when
    - **Seven Sins**: our group (Abdaal, Rauf, Arsalan). Matches 1–43, plus a stats block.
 2. We added the Season Log, Dashboard, Lists and Media tabs. Lists holds players, roles, 133 heroes with roles and the current season name.
 3. **Three new matches** (44–46, Abdaal vs Rauf) were added from result screenshots. Julian (45) and Vale (46) are best guesses (Appendix A).
-4. **Web app "Arena"** (single `index.html`). It went through these iterations, and every item below is a requirement for the new app:
+4. **Web app "Arena"** (single `index.html`). It went through these iterations. The behaviour below still holds; where it names visuals (gold, podium, rings, race chart), sections 8 and 9 replace them:
    - The wheel and the Spin button fit on **one phone screen with no scrolling**.
    - **No colour per player** in the UI. Players are neutral; only the **winner gets gold**.
    - **Bottom tab bar**: Play, Stats, History, Settings.
@@ -160,11 +171,11 @@ A `ConnectorRegistry` maps game id → bean. A connector is only registered when
 ## 3. Domain rules
 
 ### 3.1 Accounts and permissions
-- A **user** has a username (3–24 chars, `a-z 0-9 _ .`, stored lowercase, so unique case-insensitively), a password hash, a role (`ADMIN` or `PLAYER`), an optional link to one **person** (unique), a `must_change_password` flag and an optional `disabled_at`.
-- **Bootstrap:** on first start, if no admin exists, the API creates one from `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD`, linked to the person named in `ADMIN_BOOTSTRAP_PERSON` (Abdaal; created if it doesn't exist yet, and the seed reuses it by name), with `must_change_password = true`. After that, these env vars are ignored and should be removed.
-- **Creating accounts (admin only):** pick an existing person (or create one), choose a username, and the server generates a 12-character temporary password. It is **shown once** to the admin and never stored in plain text. The new user must change it at first sign-in.
+- **A user is a player** (decided 2026-12-11: the separate `people` table merges into `users`). A user has a display name (unique, e.g. "Rauf"), a role (`ADMIN` or `PLAYER`), and an **optional login**: a username (3–24 chars, `a-z 0-9 _ .`, stored lowercase) plus a password hash, a `must_change_password` flag and an optional `disabled_at`. A player without a login can be in matches but can't sign in.
+- **Bootstrap:** on first start, if no admin exists, the API creates one from `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD`, as the player named in `ADMIN_BOOTSTRAP_PERSON` (Abdaal; an existing player with that name gets the login, otherwise one is created, and the seed reuses it by name), with `must_change_password = true`. After that, these env vars are ignored and should be removed.
+- **Giving a login (admin only):** pick an existing player (or add a new one), choose a username, and the server generates a 12-character temporary password. It is **shown once** to the admin and never stored in plain text. The new user must change it at first sign-in.
 - **Password reset (admin only):** same as creation: a new temporary password, `must_change_password = true`, and all of that user's sessions are revoked.
-- **Disable (admin only):** sets `disabled_at` and revokes all sessions. The person and their matches stay.
+- **Disable (admin only):** sets `disabled_at` and revokes all sessions. The player and their matches stay.
 - There is always at least one enabled admin; the API refuses to disable or demote the last one.
 
 **Permission matrix** (G = guest, P = player, A = admin):
@@ -176,15 +187,15 @@ A `ConnectorRegistry` maps game id → bean. A connector is only registered when
 | Save a match | | ✓ (leagues they're a member of) | ✓ |
 | Undo own match within 10 s | | ✓ | ✓ |
 | Edit any match / delete any match from History | | | ✓ |
-| Change own password, own player photo | | ✓ | ✓ |
+| Change own password | | ✓ | ✓ |
 | Link / unlink **own** game account | | ✓ | ✓ |
 | Link / unlink **someone else's** game account | | | ✓ |
 | See cached official hero portraits | | ✓ | ✓ |
-| Players, roles, heroes, hero pictures, leagues, close season | | | ✓ |
-| Create / reset / disable accounts, revoke sessions | | | ✓ |
+| Players, roles, heroes (sync now), leagues, close season | | | ✓ |
+| Give / reset / disable logins, revoke sessions | | | ✓ |
 
 ### 3.2 Players
-- A person has a name, an optional photo and, per league, an `active` flag. Removing a player from a league sets `active = false`; their past matches stay and still count in old seasons.
+- A player (user) has a name and, per league, an `active` flag. No photos: avatars are initials. Removing a player from a league sets `active = false`; their past matches stay and still count in old seasons.
 - "Playing tonight" on the Play screen is a temporary subset of active players. Everyone is selected by default; it's kept on the device only.
 - Players have **no colour in the UI**. In charts only, each player gets a series colour by their order in the league's player list (section 9.3). It marks who's who and never means winning or losing.
 
@@ -195,7 +206,7 @@ A `ConnectorRegistry` maps game id → bean. A connector is only registered when
 - The **match role is the round's role** drawn by the wheel. It often differs from a hero's own primary role: Julian (Fighter) has been played in Mage and Assassin rounds, Lesley (Marksman) in an Assassin round, Edith (Tank) and Yi Sun-shin (Assassin) in Marksman rounds. Store both `match.role` and `character.primary_role`; never validate one against the other.
 
 ### 3.4 Heroes
-- 133 heroes with a primary role (`seed/mlbb/heroes.csv`). Seeded on first run. The admin can add new heroes when MLBB releases them; the connector's daily sync also adds them.
+- 133 heroes with a primary role (`seed/mlbb/heroes.csv`). Seeded on first run. New heroes arrive through the connector's monthly sync (or "sync now" in Settings); the admin can also add one by hand.
 - A hero may be picked by both players in the same match (mirror matches: Brody vs Brody, Hanabi vs Hanabi, Selena vs Selena). No bans, no uniqueness rule.
 
 ### 3.5 Matches
@@ -234,11 +245,10 @@ Rules learned from the real data:
 - **Season-best streak** = the longest run of consecutive wins at any point in the season. Shown under the headline ("Best this season: Rauf · 11W"). Ties → league order.
 - **Head to head (A vs B)** = wins of A over B and of B over A, in matches between them only.
 - **Win % by role** = per player per role: wins / matches in that role, with the match count. "No games" when zero.
-- **Best role** = highest win % among roles with at least 2 matches. Ties → more matches, then alphabetical.
 - **Signature hero** = the player's most-picked hero (ties alphabetical).
 - **Most picked heroes** = picks counted across both sides; wins = picks where that side won. Top 8 by picks, ties alphabetical.
-- **Season race** = for each player, cumulative wins after match 0..N.
-- **Most played role** = the role with the most matches (ties alphabetical). Matches without a role (imports) are skipped in every role stat; unknown heroes are skipped in every hero stat.
+- Matches without a role (imports) are skipped in every role stat; unknown heroes are skipped in every hero stat.
+- **Not shown (user decision, 2026-12-11):** most played role (roles are drawn at random), best role, season race, total kills. Their functions leave `packages/shared` in the V2 cleanup. K/D is shown only as small text.
 
 **Reference values** for the seeded season (46 matches). Recomputed from `seed/mlbb/matches.csv` on 2026-12-11; they match v1.
 
@@ -248,7 +258,7 @@ Rules learned from the real data:
 | Arsalan | 32 | 14 | 18 | 43.8% | 38 | 53 | 0.72 | 3 | 7 |
 | Abdaal | 31 | 11 | 20 | 35.5% | 39 | 52 | 0.75 | 2 | 4 |
 
-Head to head: Rauf 11–3 Abdaal; Arsalan 9–8 Abdaal; Rauf 10–5 Arsalan. Most picked hero: Brody (7). Most played role: Marksman (16). Hot streak headline: Arsalan · 3W. Season best: Rauf · 11W.
+Head to head: Rauf 11–3 Abdaal; Arsalan 9–8 Abdaal; Rauf 10–5 Arsalan. Most picked hero: Brody (7). Hot streak headline: Arsalan · 3W. Season best: Rauf · 11W.
 
 ---
 
@@ -264,7 +274,7 @@ Head to head: Rauf 11–3 Abdaal; Arsalan 9–8 Abdaal; Rauf 10–5 Arsalan. Mos
                                                            │ arena-api (Spring Boot, J21)  │
                                                            │ Security/JWT · Flyway · SSE   │
                                                            │ connectors/mlbb               │
-                                                           │ /data/uploads (volume)        │
+                                                           │ /data/uploads (portrait cache)│
                                                            └──────────────┬────────────────┘
                                                                           │ docker network
                                                            ┌──────────────▼────────────────┐
@@ -316,11 +326,12 @@ arena/
 - Expo SDK (latest stable), Expo Router (file-based tabs), TypeScript strict.
 - `@tanstack/react-query` for server data, persisted with `react-native-mmkv`. The app opens with the last synced data instantly, then refetches.
 - Generated API client from `packages/shared` (OpenAPI types + a small fetch wrapper that adds the access token and refreshes it on 401).
-- `react-native-reanimated` + `react-native-gesture-handler` for the wheel, podium, rings and bars.
+- `react-native-reanimated` + `react-native-gesture-handler` for the wheel, bars and sheets.
 - `react-native-svg` for charts and icons, or `@shopify/react-native-skia` if wheel performance needs it (start with SVG + Reanimated).
 - **`@gorhom/bottom-sheet`** for the hero picker, edit match, Fill from game, and the "Sign in to save" prompt.
 - `expo-secure-store` for the refresh token. The access token stays in memory only.
-- `expo-image` for pictures (caching, and sends the auth header for portrait requests), `expo-image-picker` + `expo-image-manipulator` for uploads (resize to 512px, JPEG 0.8).
+- `expo-image` for hero portraits (caching, sends the auth header, falls back to initials). No image picker: there are no uploads.
+- `lucide-react-native` (+ `react-native-svg`) for every icon; Schibsted Grotesk through `expo-font`.
 - `expo-haptics`: a light tick as the wheel slows, a success haptic on save.
 - Fonts with `expo-font`: Inter (400/500/600/700) and Barlow Condensed (600/700).
 - An SSE client for React Native (choose at milestone 3, e.g. `react-native-sse`), or `fetch` streaming.
@@ -334,7 +345,7 @@ arena/
 - JWT: Spring Security's OAuth2 resource server (Nimbus) with an HS256 key from `JWT_SECRET` (base64, ≥ 32 bytes; the app refuses to start without it). No extra JWT library. Every request reloads the user from the database (`AccountGateFilter`), so disabling, demoting or resetting an account takes effect immediately, not when the 15-minute token expires.
 - Passwords: Spring Security `Argon2PasswordEncoder` (argon2id; needs BouncyCastle). Check the current factory method in the docs when implementing.
 - Rate limiting: a small in-memory sliding-window limiter (`common/RateLimiter`, Caffeine-backed so keys expire). One API instance, so no shared store is needed. Client IPs come from the proxy's `X-Forwarded-For` (`server.forward-headers-strategy: native`, trusted for local/private addresses only).
-- Images: Thumbnailator resizes to fit 512px; TwelveMonkeys adds WebP reading. Content is checked by magic bytes and a 40-megapixel cap before decoding; everything is stored as JPEG with a content-hashed name. Only `UPLOAD_DIR/people` and `UPLOAD_DIR/characters` are served.
+- Images: there are no user uploads (decided 2026-12-11). Thumbnailator (+ TwelveMonkeys for WebP) re-encodes the official portraits the connector downloads; they are served only through the signed-in `/portraits/:id`. The milestone 4 upload endpoints and `/uploads` static serving are removed with the V2 cleanup.
 - Encryption of connector sessions: `javax.crypto` AES-256-GCM (section 11).
 - Outbound HTTP for the connector: Spring `RestClient` on the JDK `HttpClient`.
 - DTOs are Java **records** with Bean Validation annotations. Lombok is allowed on JPA entities only.
@@ -352,7 +363,7 @@ arena/
 | `JWT_SECRET` | ≥ 32 random bytes, base64 |
 | `CONNECTOR_TOKEN_KEY` | 32 random bytes, base64 (AES-256-GCM key for game sessions) |
 | `PUBLIC_URL` | `https://arena.abdaalrana.com` |
-| `UPLOAD_DIR` | `/data/uploads` (Docker volume) |
+| `UPLOAD_DIR` | `/data/uploads` (Docker volume; the connector's portrait cache) |
 | `ADMIN_BOOTSTRAP_USERNAME` / `_PASSWORD` / `_PERSON` | first start only (section 3.1) |
 | `CONNECTOR_MLBB` | `on` / `off` |
 | `MLBB_AUTH_BASE`, `MLBB_DATA_BASE`, `MLBB_STATS_BASE`, `MLBB_ACADEMY_BASE`, route names | captured in section 11, step 1. Never committed |
@@ -369,23 +380,18 @@ create table games (
   active      boolean not null default true
 );
 
-create table people (                            -- friends, global across games and leagues
-  id          bigserial primary key,
-  name        text not null unique,
-  photo_path  text,
-  created_at  timestamptz not null default now()
-);
-
-create table users (                             -- Arena logins
+create table users (                             -- players; the login is optional
   id                   bigserial primary key,
-  username             text not null unique check (username = lower(username)),  -- stored lowercase
-  password_hash        text not null,            -- argon2id
-  role                 text not null check (role in ('ADMIN','PLAYER')),
-  person_id            bigint unique references people(id),
+  name                 text not null unique,     -- display name, e.g. 'Rauf'
+  username             text unique check (username = lower(username)),  -- null = no login
+  password_hash        text,                     -- argon2id; null = no login
+  role                 text not null default 'PLAYER' check (role in ('ADMIN','PLAYER')),
   must_change_password boolean not null default true,
   disabled_at          timestamptz,
   created_at           timestamptz not null default now(),
-  last_login_at        timestamptz
+  last_login_at        timestamptz,
+  check ((username is null) = (password_hash is null)),
+  check (role = 'PLAYER' or username is not null)  -- an admin always has a login
 );
 
 create table refresh_tokens (                    -- one row per issued refresh token; rotated on use
@@ -401,9 +407,9 @@ create table refresh_tokens (                    -- one row per issued refresh t
 );
 create index on refresh_tokens (user_id) where revoked_at is null;
 
-create table game_accounts (                     -- a person's linked account in one game
+create table game_accounts (                     -- a user's linked account in one game (one per game)
   id                  bigserial primary key,
-  person_id           bigint not null references people(id),
+  user_id             bigint not null references users(id),
   game_id             text   not null references games(id),
   external_id         text   not null,           -- MLBB: "roleId:zoneId"
   display_name        text, rank text, avatar_url text,
@@ -412,7 +418,7 @@ create table game_accounts (                     -- a person's linked account in
   status              text not null default 'linked' check (status in ('linked','needs_relink','unlinked')),
   linked_at           timestamptz not null default now(),
   last_used_at        timestamptz,
-  unique (person_id, game_id),
+  unique (user_id, game_id),                    -- one account per game per user
   unique (game_id, external_id)
 );
 
@@ -426,10 +432,10 @@ create table leagues (
 
 create table league_members (                    -- who plays in a league, and in what order
   league_id   bigint not null references leagues(id),
-  person_id   bigint not null references people(id),
+  user_id     bigint not null references users(id),
   sort_order  int    not null default 0,         -- list order; also chart series order
   active      boolean not null default true,
-  primary key (league_id, person_id)
+  primary key (league_id, user_id)
 );
 
 create table roles (                             -- per league, used by the wheel
@@ -449,7 +455,7 @@ create table characters (                        -- heroes for MLBB; per game
   name               text not null,
   primary_role       text not null,              -- the character's own role (free text)
   external_id        text,                       -- MLBB hero id
-  image_path         text,                       -- our own upload; always wins
+  image_path         text,                       -- unused (no uploads); dropped in V2
   remote_image_url   text,                       -- source URL from the connector sync
   cached_image_path  text,                       -- our server copy of the official portrait
   cached_image_at    timestamptz,
@@ -475,11 +481,11 @@ create table matches (
   season_id          bigint not null references seasons(id),
   match_no           int    not null,                          -- 1..n within season
   role               text,                                     -- round role (nullable for imports)
-  person1_id         bigint not null references people(id),
+  player1_id         bigint not null references users(id),
   character1_id      bigint references characters(id),
-  person2_id         bigint not null references people(id),
+  player2_id         bigint not null references users(id),
   character2_id      bigint references characters(id),
-  winner_id          bigint not null references people(id),
+  winner_id          bigint not null references users(id),
   score1             int not null default 0 check (score1 >= 0),  -- MLBB: kills
   score2             int not null default 0 check (score2 >= 0),
   external_ref       text,                                     -- MLBB: BattleID
@@ -489,8 +495,8 @@ create table matches (
   created_by_user_id bigint references users(id),              -- null for seed rows
   created_at         timestamptz not null default now(),
   deleted_at         timestamptz,                              -- admin delete from History (soft)
-  check (person1_id <> person2_id),
-  check (winner_id in (person1_id, person2_id)),
+  check (player1_id <> player2_id),
+  check (winner_id in (player1_id, player2_id)),
   unique (season_id, match_no)
 );
 create index on matches (season_id) where deleted_at is null;
@@ -523,8 +529,9 @@ create table events_log (                        -- audit trail; also feeds SSE
 ```
 
 ### 5.1 Notes
-- "Player" in the UI = `people` + `league_members`; "account" = `users`; "hero" = `characters`; "kills" = `score1/score2`.
-- The `arena` DB user owns only the `arena` database. It has no access to `portfolio_db`'s own database, and vice versa.
+- "Player" in the UI = `users` (+ `league_members` per league); "login" = the optional username/password on a user; "hero" = `characters`; "kills" = `score1/score2`.
+- **Schema change still to ship (Flyway `V2`):** V1 (live on the VPS) has separate `people` and `users`. V2 moves `people.name` into `users`, turns every login-less person into a user without a login, repoints `game_accounts`, `league_members` and `matches` to `users`, renames `person1_id/person2_id` to `player1_id/player2_id`, and drops `people`, `people.photo_path` and `characters.image_path` (no uploads). It must keep every existing match and the seeded Seven Sins data.
+- The `arena` DB user owns only the `arena` database and has no rights on the portfolio's tables.
 - A nightly job deletes `connector_debug` rows older than 7 days, expired `refresh_tokens` older than 30 days, and expired `connector_cache` rows.
 
 ### 5.2 Match numbering (must be one transaction)
@@ -549,11 +556,11 @@ Base URL `https://arena.abdaalrana.com/v1`. JSON everywhere. League-scoped route
 ### 6.1 Auth
 | Method & path | Auth | Body → result |
 |---|---|---|
-| `POST /auth/login` | G | `{ username, password, deviceName }` → `{ accessToken, refreshToken, user }`. Access token: JWT, 15 min, claims `sub`, `role`, `personId`. Refresh token: 256-bit random, opaque |
+| `POST /auth/login` | G | `{ username, password, deviceName }` → `{ accessToken, refreshToken, user }`. Access token: JWT, 15 min, claims `sub`, `role`. Refresh token: 256-bit random, opaque |
 | `POST /auth/refresh` | G | `{ refreshToken }` → a new pair. The old token is marked used. **Reusing a used token revokes the whole family** (likely theft) |
 | `POST /auth/logout` | P | `{ refreshToken }` → revokes that family |
 | `PUT /auth/password` | P | `{ currentPassword, newPassword }`. Min 10 chars, not equal to the username. Clears `must_change_password`, ends **every** sign-in and returns a fresh token pair (same shape as login) |
-| `GET /me` | P | `{ id, username, role, person, mustChangePassword }` |
+| `GET /me` | P | `{ id, name, username, role, mustChangePassword }` |
 
 - While `must_change_password` is true, every endpoint except `/auth/*`, `GET /me` and the public reads returns `403 PASSWORD_CHANGE_REQUIRED`.
 - Login answers `401 BAD_CREDENTIALS` for both an unknown user and a wrong password, in similar time (always run the hash check).
@@ -564,13 +571,12 @@ Base URL `https://arena.abdaalrana.com/v1`. JSON everywhere. League-scoped route
 |---|---|
 | `GET /games` (global) | Supported games and their definitions, plus which connectors are enabled |
 | `GET /leagues` (global) | All leagues with their game |
-| `GET /people` (global) | People with photo and linked game-account profile fields (name, rank, avatar). Never sessions |
+| `GET /players` (global) | Players (id, name, whether they have a login) with linked game-account profile fields (in-game name, rank, avatar). Never usernames, sessions or tokens |
 | `GET /bootstrap` | Everything for one league: `{ league, game, season, seasons, members, roles, characters, matches (current season), version }` |
 | `GET /seasons` | All seasons, newest first |
 | `GET /seasons/:id/matches` | Matches of a season (season picker in Stats and History) |
-| `GET /events` | SSE stream for the league. Each event: `{ id, kind, payload, version }`. Supports `Last-Event-ID`. Comment heartbeat every 25 s. Sends `X-Accel-Buffering: no`. Kinds: `match.created` / `match.updated` (payload: the match), `match.deleted` / `match.undone` (`{ id, matchNo, seasonId }`), `lists.updated` (`{ list: "members" | "roles" }`), `season.closed`, and the global `league.created`, `characters.updated`, `media.updated`, which reach every league's listeners. A reconnect can repeat one event: dedupe by `id` |
+| `GET /events` | SSE stream for the league. Each event: `{ id, kind, payload, version }`. Supports `Last-Event-ID`. Comment heartbeat every 25 s. Sends `X-Accel-Buffering: no`. Kinds: `match.created` / `match.updated` (payload: the match), `match.deleted` / `match.undone` (`{ id, matchNo, seasonId }`), `lists.updated` (`{ list: "members" | "roles" }`), `season.closed`, and the global `league.created`, `characters.updated`, which reach every league's listeners. A reconnect can repeat one event: dedupe by `id` |
 | `GET /export/seasons/:seasonId.csv` | CSV of a season |
-| `GET /uploads/...` | Our own uploads (player photos, hero pictures). Public static files with long cache headers and content-hashed names |
 | `GET /portraits/:characterId` (global) | **P.** The cached official portrait. `404` if none is cached. Never served to guests |
 
 `version` = the max `events_log.id`. The client sends `?since=<version>`, and the server answers `304` when nothing changed.
@@ -578,25 +584,22 @@ Base URL `https://arena.abdaalrana.com/v1`. JSON everywhere. League-scoped route
 ### 6.3 Write
 | Method & path | Auth | Body / notes |
 |---|---|---|
-| `POST /matches` | P (member) / A | `{ role, person1Id, character1Id, person2Id, character2Id, winnerId, score1, score2, externalRef? }` + header `Idempotency-Key`. Current season only. Returns the match with `matchNo` |
+| `POST /matches` | P (member) / A | `{ role, player1Id, character1Id, player2Id, character2Id, winnerId, score1, score2, externalRef? }` + header `Idempotency-Key`. Current season only. Returns the match with `matchNo` |
 | `DELETE /matches/:id/undo` | P or A, creator only, ≤ 10 s | Hard delete. `409 UNDO_TOO_LATE` past 10 s or if a later match exists |
 | `PATCH /matches/:id` | A | Any match field (fix mistakes from History) |
 | `DELETE /matches/:id` | A | Soft delete |
-| `PUT /members` | A | `[{ personId?, name, sortOrder, active }]`. Replaces the league's player list (new names create people; missing ones → `active=false`) |
+| `PUT /members` | A | `[{ userId?, name, sortOrder, active }]`. Replaces the league's player list (new names create players without a login; missing ones → `active=false`) |
 | `PUT /roles` | A | `[{ id?, name, sortOrder, active, color?, icon? }]`. Same pattern |
 | `POST /characters`, `PATCH /characters/:id` (global) | A | `{ gameId, name, primaryRole }` |
 | `POST /leagues` (global) | A | `{ gameId, name }` → creates the league with the game's default roles and "Season 1" |
 | `POST /seasons/close` | A | `{ confirm: "CLOSE", newName }`. One transaction; `409` if the name exists |
-| `POST /media/person/:id` (global) | P (own person) / A | multipart `file` (jpeg/png/webp, ≤ 5 MB, checked by content, not extension). Resized to 512px, stored, sets `photo_path` |
-| `POST /media/character/:id` (global) | A | Same, for hero pictures |
-| `DELETE /media/person/:id`, `DELETE /media/character/:id` | same as upload | Removes the picture |
 
 ### 6.4 Admin (global, **A**)
 | Method & path | Does |
 |---|---|
-| `GET /admin/users` | Accounts with role, person, status, last sign-in, active sessions |
-| `POST /admin/users` | `{ username, role, personId? or newPersonName? }` → `{ user, temporaryPassword }` (shown once) |
-| `PATCH /admin/users/:id` | `{ role?, personId?, disabled? }`. Can't remove the last enabled admin |
+| `GET /admin/users` | Every player with role, whether they have a login, status, last sign-in, active sessions |
+| `POST /admin/users/:id/login` | `{ username, role }` → `{ user, temporaryPassword }` (shown once). Gives an existing player a login. New players without a login come from `PUT /members` |
+| `PATCH /admin/users/:id` | `{ name?, role?, disabled? }`. Can't remove the last enabled admin |
 | `POST /admin/users/:id/reset-password` | → `{ temporaryPassword }`, revokes all sessions |
 | `DELETE /admin/users/:id/sessions` | Revokes all refresh-token families (sign out everywhere) |
 
@@ -606,7 +609,7 @@ Run once on the VPS: `docker compose run --rm arena-api --spring.profiles.active
 The seed runner is **idempotent**: it skips any step whose data already exists. It:
 1. Creates game `mlbb` from `games/mlbb.json`.
 2. Imports `seed/mlbb/heroes.csv` as characters.
-3. Creates people Abdaal, Rauf, Arsalan.
+3. Creates players Abdaal, Rauf, Arsalan (without logins; Abdaal's comes from the bootstrap admin).
 4. Creates league "Seven Sins" with those three as members in that order, plus the default MLBB roles and "Season 1" as current.
 5. Imports `seed/mlbb/matches.csv` with `match_no` from the file and `source = 'seed'`. The optional `battle_id` column becomes `external_ref` (filled for matches 44–46, Appendix A).
 
@@ -617,139 +620,162 @@ The admin account is created by the bootstrap rule (section 3.1), not by the see
 ---
 
 ## 7. Auth on the phone
-- **Signed out (guest):** every tab works read-only. The header shows a small "Guest · Sign in" chip. Spin works. Tapping "Face-off" opens a bottom sheet: "Sign in to record matches" with the sign-in form inline.
-- **Sign-in screen:** Arena "A" mark, username, password, "Sign in". No sign-up link; the copy says "Ask the admin for an account."
+- **Signed out (guest):** every tab works read-only and Spin works. There is no account chip or avatar anywhere. Tapping "Face-off" opens a bottom sheet "Sign in to record matches" with the sign-in form inline; Settings ends with a "Sign in" row.
+- **Sign-in screen:** the Arena mark, username, password (with an `eye` icon button to show it), "Sign in". An `x` icon closes it back to guest mode. No sign-up link; the copy says "Ask the admin for an account."
 - **First sign-in:** goes straight to "Choose a new password" and can't be skipped.
 - **Tokens:** the refresh token is kept in `expo-secure-store`; the access token in memory. On launch, the app refreshes silently. On a 401 it refreshes once and retries; if that fails, it drops to guest mode with a toast "Signed out. Sign in again."
-- **Sign out:** Settings › Account › "Sign out". It calls `/auth/logout`, clears secure storage and keeps the cached read data.
+- **Sign out:** the last row of Settings (signed-in name, "Change password", `log-out` icon button). It calls `/auth/logout`, clears secure storage and keeps the cached read data.
 - A queued offline save needs a valid session to sync. If the user was signed out meanwhile, the queue waits and History shows "Sign in to sync 1 match."
+- **There is no user profile** (decided 2026-12-11): no profile screen, no own-photo upload, no avatar in the header.
 
 ---
 
 ## 8. Screens and behaviour
 
-Navigation: **bottom tabs**: Play, Stats, History, Settings. Icons: wheel, trophy, clock, sliders. The active tab is gold, with a small gold bar on top and a faint gold background. The top header is slim: logo mark "A", the app name "Arena" with the league name under it, the sync dot (green synced, grey syncing, red offline), and the account chip (initial avatar when signed in, "Sign in" when guest). The season appears as a gold badge on the Play screen.
+Approved design: the **"Scorecard"** canvas, https://claude.ai/artifact/XuB2TkZFY7A5LwWAgQZTM7 (11 frames, including a Decisions frame with the reasoning behind each choice). When this section and the canvas disagree, ask.
 
-### 8.1 Play: draw (must fit one phone screen, no scroll)
+**Principles:** minimal (one primary action per screen, more empty space, no decorative chips, badges, glows or step indicators); grouping by layered surfaces and hairlines, never shadows; **every secondary action is an icon-only button** (44px hit area, accessibility label); text buttons only for primary actions: Spin, Face-off, Save match, Sign in, Done, plus a few in-card actions (Link, Save changes, Close season).
+
+**Navigation:** bottom tabs Play, Stats, History, Settings with lucide icons `dices`, `trophy`, `history`, `settings`. The active tab is `text` colour, inactive `textMuted`; a soft spring on change. The header is slim: the Arena mark and the league name (tap to switch league when there is more than one). **No sync dot and no account chip.** Offline state appears only where it matters (8.5).
+
+### 8.1 Play (must fit one 390×844 screen with the tab bar, no scroll)
 Top to bottom:
-1. **Season strip** (one line): gold badge with the season name, "46 matches", "Leader ♛ Rauf 21–8".
-2. **Tonight's players**: chips with a gold dot when selected, grey when not. Tapping toggles one. Disabled while spinning.
-3. **Wheel**: size is `min(screenWidth − 32, screenHeight − header − tabbar − buttons − ~120)`, clamped 220–460.
-   - Outer ring: one slice per active role, in role colours, with the role name in white along the slice. Gold outer rim, gold pointer at the top centre.
-   - Inner disc: one slice per pair. Text is "Name" in white bold and "vs Name" smaller in muted grey. Alternating dark indigo fills with thin gold dividers.
-   - Centre hub: a circular button with a gold ring. It says "Spin" when idle, "…" while spinning and the drawn role (in its colour) when done. Tapping it spins, or after a draw goes to the face-off.
-   - Animation: pick the result first. The outer ring turns clockwise about 5 full turns plus the offset; the inner ring turns counter-clockwise about 6 turns. Duration 4 s, ease-out quart (`1-(1-t)^4`). Add a small random offset inside the target slice. Light haptic ticks as slices pass the pointer, slowing with the wheel. Honour Reduce Motion (jump straight to the result).
-4. **Result line** (after the spin): role pill, then "Rauf vs Arsalan" big.
-5. **Buttons**: before a spin, one full-width gold "Spin the wheel". After a spin, a small "Re-spin" plus a big gold "Face-off" (guests: opens the sign-in sheet).
-6. **Latest results** (below the fold is fine): the last 5 matches with role pill, "A vs B", score and the winner in gold.
+1. **Season line** (one line, muted): "Season 1 · 46 matches · Rauf leads 21–8".
+2. **Spin setup button:** a `sliders-horizontal` icon button near the wheel. It opens the Spin setup sheet (8.1.1).
+3. **Wheel:** size is `min(screenWidth − 40, screenHeight − header − tabbar − buttons − ~120)`, clamped 220–440.
+   - Outer ring: one flat slice per role in tonight's roles, in role fills, with small gaps between slices and the role name in white along the slice. No rim.
+   - Inner disc: a plain surface showing the pairs (one slice per pair of tonight's players): "Name" in `text`, "vs Name" in `textMuted`, separated by hairlines.
+   - Pointer: a small amber pointer at the top centre.
+   - Hub: a circular button showing the `dices` icon when idle and the drawn role's icon (in its colour) when done. Tapping it spins, or after a draw goes to the face-off.
+   - Animation: pick the result first. The outer ring turns clockwise about 5 full turns plus the offset; the inner disc counter-clockwise about 6. Duration 4 s, ease-out quart (`1-(1-t)^4`), with a small random offset inside the target slice. Light haptic ticks as slices pass the pointer. Honour Reduce Motion (jump straight to the result).
+4. **Result** (after a spin): the role (icon + name in its line colour) and "Rauf vs Arsalan".
+5. **Buttons:** before a spin, one full-width primary "Spin". After a spin, a `rotate-ccw` icon button (spin again) next to the primary "Face-off" (guests: opens the sign-in sheet).
 
-### 8.2 Play: face-off
-- Title "Face-off", subtitle "Match 47 · Fighter round. Lock in both heroes, set kills, mark the winner." Step chips: 1 Draw · 2 Face-off · 3 Save.
-- Three columns: **left plate | VS | right plate**.
-  - Plate: avatar circle (photo or first letter), name in Barlow Condensed, season record under it ("21W 8L · 72.4%"), and the in-game name and rank when linked.
-  - **Hero slot**: 4:5 card. Empty shows a dashed border and "＋ Choose hero". Set shows the hero picture (section 10 priority), or a big role icon on a role-tinted gradient, with the hero name over a dark gradient at the bottom.
-  - Kills stepper: − value +, clamped to the game's score range (0–5).
-  - "Mark winner" button. When chosen, the plate gets a gold outline and gold top bar, the button turns solid gold with "♛ Winner", and the other plate fades to 55%.
-  - Centre column: a huge gold "VS", the round's role pill, and "Head to head 11 – 3".
-- **Fill from game** (when the connector is on and either player is linked): opens a bottom sheet for the BattleID (paste or type), then fills both heroes, kills and the winner. The player still confirms the role and taps Save.
-- **Sticky save bar** above the tab bar: status on the left, "Back" and gold "Save match". Save is enabled only when both heroes and a winner are set.
-- After saving: success haptic, toast "Match 47 saved. Rauf wins.", an **Undo** link for 10 s (hard delete), then back to the draw screen.
+Latest results are not on Play; they live in History.
+
+#### 8.1.1 Spin setup (bottom sheet)
+- Title "Spin setup", an `x` icon button to close, a "Done" button.
+- **Players:** a toggle per active league player ("playing tonight"). Everyone is on by default.
+- **Roles:** a toggle per active league role ("on the wheel tonight"). All on by default.
+- Both are kept **on this phone only** and never change the league (the admin edits the real lists in Settings). Done is disabled with fewer than 2 players or no role.
+
+### 8.2 Face-off
+- Top: a `chevron-left` icon button (back to the draw) and the title "Match 47 · Fighter round".
+- **Two plates facing each other, left vs right, with "vs" between them** (the user chose this over a stacked layout). Each plate has:
+  - the player name and season record ("21W 8L · 72.4%"), plus in-game name and rank when linked;
+  - a **square hero slot**: empty shows "Choose hero" with a `plus` icon; set shows the portrait or initials tile (section 10) and the hero name under it;
+  - the kills stepper: `minus` / value / `plus` icon buttons, clamped to the game's score range (0–5);
+  - the mark-winner control. The winner's plate gets an amber edge and "♛ Winner"; the other plate dims to 55%.
+- Between the plates: "vs" and the head-to-head ("11 – 3").
+- **Fill from game** (connector on, either player linked): an icon button with the label "Fill from game" for screen readers. It opens a bottom sheet for the BattleID and fills both heroes, kills and the winner. The player still confirms and saves.
+- **Save match** is the one primary button at the bottom, enabled only when both heroes and a winner are set.
+- After saving: success haptic, toast "Match 47 saved. Rauf wins.", an **Undo** action for 10 s (hard delete), then back to Play.
 
 ### 8.3 Hero picker (bottom sheet)
-- Header: "Lock in a hero for" + the player name, a "Random" button and a close button.
-- Role tabs (horizontal scroll), each with its icon. The round's role is preselected and labelled "· this round". An "All" tab is last.
-- A grid of tiles, about 3 per row on phones, 6–7 on tablets. Each tile is a 64px rounded square on the role gradient showing the hero picture or **initials** (first two letters, or the initials of a two-word name: "Yi Sun-shin" → "YS"), with a small role icon in the corner and the name below.
-- The currently chosen hero has a gold border.
-- Search field at the bottom: typing searches all heroes, ignoring the role tab.
+- Header "Hero for Rauf", a `shuffle` icon button (random hero from the current tab) and an `x` icon button.
+- Role tabs (horizontal scroll) with each role's icon. The round's role is preselected and marked "this round". "All" is last.
+- A grid of 64px tiles, **4 per row** on a 390px phone (more on tablets): the official portrait, or initials on the role fill ("Yi Sun-shin" → "YS"), with the name below. The currently chosen hero has an amber outline.
+- Search field (with a `search` icon) at the bottom: typing searches all heroes, ignoring the tab.
 - Tapping a tile locks it in and closes the sheet. If the other side has no hero yet, the sheet reopens for them after 250 ms.
-- "Random" picks a random hero from the current tab.
 - **No pick history, win rates or "go-to" heroes in the picker** (anti-counterpick).
 
-### 8.4 Stats (visual first, minimal reading)
+### 8.4 Stats (calm, minimal reading)
 Season picker at the top (defaults to the current season). Sections, in order:
-1. **Podium**: 2nd, 1st, 3rd. Avatars, names, "21W 8L · 72.4%". Block heights scale with wins (40 + 110 × wins/maxWins px), animating up over 1 s. The leader gets a gold block, a glowing avatar ring and a ♛.
-2. **Headline numbers** (2×2 on phones): Matches and Total kills (counting up over 0.9 s); **Hot streak** ("Arsalan · 3W" large, "Best this season: Rauf · 11W" small underneath); Most played role.
-3. **Player cards**: a **win-rate ring** (86px, 8px stroke in the player's series colour, animating to the value), the name with a series-colour dot, in-game name and rank when linked, record, K/D, best role, signature hero, current and best streak, and a form strip of the last 10 (gold = win, dark blue = loss, empty = no match).
-4. **Season race**: a line chart of cumulative wins per match, one line per player in their series colour, 2.5px. Labels at the line ends ("Rauf 21") nudged apart to avoid overlap, light gridlines, a y-axis, and x ticks every 10 on wide screens. Lines draw in over 1.4 s. Press-and-drag shows a crosshair and tooltip: "After match N", that match's result and each player's total.
-5. **Head to head**: one row per pair, with names and win counts at each end and a split bar (each side's share in its series colour, 2px gap) that animates in.
-6. **Win rate by role**: a grid with roles as rows (role pill) and players as columns. Cells are gold with opacity 0.08 + 0.8 × winRate, dark text when above 55%. The cell shows "57%" with a small "(7)"; "no games" cells are dashed. Tap for a tooltip.
-7. **Most picked heroes**: top 8, as a horizontal bar per hero (gold for wins, dark blue for losses, scaled to the max picks), with "7 picks" on the right.
+1. **Standings:** a ranked list. Each row: rank, name, W–L, win %, the form strip of the last 10 (amber = win, `track` = loss, empty = no match), and small muted text "Plays Julian most · K/D 2.08". The leader's row carries the ♛.
+2. **Hot streak:** "Arsalan has won 3 in a row" with "Season best: Rauf, 11 wins" under it. Hidden when nobody is on a streak.
+3. **Head to head:** one row per pair, names and win counts at each end, a thin split bar in the two players' series colours.
+4. **Win % by role:** roles as rows (icon + name), players as columns. Cells show "57%" with the match count "(7)"; cells tint toward amber with win rate; "no games" cells stay empty.
+5. **Most picked heroes:** top 8 as thin horizontal bars (amber for wins, `track` for losses) with a small hero tile and "7 picks".
 
-All values in text stay white or muted; series colours appear only on marks (lines, rings, dots, bars). Tap any mark for a tooltip with exact numbers. Honour Reduce Motion.
+**Removed (user decision, 2026-12-11):** podium, win-rate rings, headline numbers, total kills, most played role (roles are drawn at random, so it only measures luck), best role, and the season race chart. K/D survives only as small text on the standings row.
+
+All text stays `text` / `textMuted`; series colours appear only on marks (bars, dots). Tap a mark for the exact numbers. Honour Reduce Motion.
 
 ### 8.5 History
-- Season picker and a search box (player, hero or role).
-- A list of cards, newest first. Each shows "#46", the role pill, "Abdaal (Xavier) 2–0 Rauf (Vale)" with the winner bold and gold with a ♛, and the time.
-- **Admin only:** swipe or long-press for **Edit** (the face-off form, prefilled, in a bottom sheet) and **Delete** (confirm; soft delete).
-- **Import from game** (connector on, signed in, own MLBB account linked): lists the user's recent matches, filtered to games where both sides are league members. Tick and import. Already-imported ones are greyed out. Imported matches have no role until someone sets it (admin edit).
-- Pending offline saves show a "Not synced yet" badge.
+- Title with a `search` icon button (search by player, hero or role) and the season picker. With the connector on and the user's MLBB account linked, an `import` icon button opens **Import from game**: recent matches where both sides are league players; tick and import; already-imported ones greyed out; imported matches have no role until the admin sets it.
+- A grouped list, newest first. Each row: "#46", the role icon, "Abdaal (Xavier) 2–0 Rauf (Vale)" with the winner amber and ♛, and the time.
+- **Admin only:** swiping a row reveals `pencil` (edit: the face-off form, prefilled, in a bottom sheet) and `trash-2` (delete, with confirm; soft delete).
+- **Offline:** a quiet line "Offline: matches will sync" with a `cloud-off` icon under the title, shown only while offline. Queued saves sit at the top marked "Waiting to sync".
 
 ### 8.6 Settings
-Cards, in this order. Cards marked *admin* are only shown to the admin. Guests see only About and a Sign in card.
-1. **Account**: username, linked player, "Change password", "Sign out".
-2. **My game accounts**: one row per game with a connector. Link / linked card / Unlink (section 11, step 5).
-3. **My photo**: tap to pick and upload your own player photo.
-4. **Display**: "Show official hero portraits" (on by default for signed-in users, since we cache them; off hides them on this phone).
-5. *Admin* **Users**: list of accounts, "Add account" (shows the temporary password once with a copy button), per user: reset password, change role, disable, sign out everywhere.
-6. *Admin* **Players and roles**: chips with ×, an "Add" input for each, drag to reorder, and one "Save" (PUT both lists). Help text: "Removing someone keeps their old matches."
-7. *Admin* **Season**: "Current season: Season 1". New name field (placeholder: next number, e.g. "Season 2"), "Type CLOSE to confirm", and a red outlined "Close season and start new one". Show progress and the result.
-8. *Admin* **Leagues**: create a league (game, name) and add people.
-9. *Admin* **Player photos** and **Hero pictures**: grids; tap to upload or replace, long-press to remove. "Sync heroes now" runs the connector hero sync.
-10. **Data**: "Export season as CSV" (share sheet).
-11. **About**: app version, server status, and credits: "Game data and assets © Moonton. Connector approach informed by ridwaanhall/rone-arena-api (BSD-3-Clause)."
+A grouped list, in this order. Groups marked *admin* are only shown to the admin. Guests see About and a Sign in row.
+1. **My game accounts:** one row per game with a connector. Link / linked (in-game name and rank) / Unlink (section 11, step 5).
+2. *Admin* **Users:** accounts with a `user-plus` icon button to add one (shows the temporary password once, with a copy action) and an `ellipsis` menu per user: reset password, change role, disable, sign out everywhere.
+3. *Admin* **Players** and **Roles:** chips with an `x` icon to remove and a `plus` to add; drag to reorder; one "Save changes". Help text: "Removing someone keeps their old matches."
+4. *Admin* **Season:** "Current season: Season 1", a new-name field (placeholder "Season 2"), "Type CLOSE to confirm", and a danger "Close season".
+5. *Admin* **Leagues:** a `plus` to create a league (game, name).
+6. *Admin* **Mobile Legends:** one row "Heroes, 133 heroes. Synced 1 Dec" with a `refresh-ccw` icon button to sync now (for a hero released mid-month).
+7. **Data:** a `download` icon row "Export season as CSV" (share sheet).
+8. **About:** app version and credits: "Game data and assets © Moonton. Connector approach informed by ridwaanhall/rone-arena-api (BSD-3-Clause)."
+9. **Signed in as Abdaal:** "Change password" and a `log-out` icon button. (Guests: "Sign in".)
+
+There is no profile, no own-photo upload, no player-photo or hero-picture upload, and no display toggle for portraits.
 
 ---
 
-## 9. Design system
+## 9. Design system: "Scorecard"
 
-### 9.1 Colour and type tokens
-```
-bg        #080B18   (with a soft violet glow top-right: rgba(91,72,255,.25), and a faint gold glow top-left)
-surface1  #11162E   cards
-surface2  #182042   inputs, tiles, empty bars
-line      #2A3366   borders, dividers
-ink       #EEF1FF   primary text
-mute      #96A0CC   secondary text
-gold      #F0BD4F   the one accent: winner, leader, primary buttons (gradient #FFD77A → #E8A925, text #1D1405)
-goldBg    #2B2310
-ok        #5FE0A0   sync dot only
-bad       #FF6F86   errors, the danger button
-loss      #3A4270   loss bars and form dots
-```
-- Fonts: **Inter** for UI (15px body, 13px labels) and **Barlow Condensed 700** for names, numbers, "VS" and titles (30px screen titles, 34–84px for VS).
-- Radius 10 (controls), 12–16 (cards), 999 (chips). Minimum touch target 44px.
-- Cards have a 1px `line` border and a subtle top highlight gradient.
+A quiet, flat dark board: the wheel carries the colour, and amber only ever means a win. Inspired by the user's Wolke-Wallet app (flat neutral ground, layered surfaces with hairlines, small radii, grouped list cards, bottom sheets with a grab handle, calm motion) minus its gradient cards and pill buttons. Dark is the primary theme; every colour is a **semantic token**, so a light theme later is only new values.
+
+### 9.1 Tokens (dark)
+| Token | Value | Use |
+|---|---|---|
+| `bg` | `#111827` | screen background (not pure black: it smears on scroll and makes white text glare) |
+| `surface` | `#1F2937` | grouped lists, sheets, plates |
+| `surfaceRaised` | `#2A3443` | inputs, tiles, pressed rows |
+| `border` | `#374151` | 1px hairlines and dividers |
+| `track` | `#4B5563` | loss marks, empty bars, toggles off |
+| `text` | `#F9FAFB` | primary text |
+| `textMuted` | `#9CA3AF` | secondary text |
+| `placeholder` | `#8B95A5` | input placeholders |
+| `accent` / `onAccent` | `#F9FAFB` / `#111827` | the primary button (near-white; no brand colour competes with the wheel or the winner) |
+| `winner` | `#FBBF24` | winner text, ♛, form wins, the pointer |
+| `winnerTint` | `rgba(251,191,36,.12)` | winner plate and cell tints |
+| `winnerEdge` | `#F59E0B` | winner plate edge, win bars |
+| `danger` | `#F87171` | errors, Close season |
+| `ok` | `#34D399` | success toasts only |
+| `scrim` | `rgba(0,0,0,.6)` | behind bottom sheets |
+
+Light values for the same tokens are previewed on the canvas's Brand frame, for later.
+
+- **Type:** **Schibsted Grotesk** only (via `expo-font`). Scale 28 / 22 / 17 / 15 / 13 / 12 px; weights 400 / 500 / 700 / 800; **tabular figures** for scores, records and percentages.
+- **Radius:** `6` for controls (buttons, inputs, tiles, chips), `10` for surfaces (lists, plates, sheets' top corners), full circle only for avatars and the wheel.
+- **Spacing:** 4pt grid; 20px screen edges; 24–28px between sections; 44px minimum touch target.
+- **Elevation:** `bg` → `surface` → `surfaceRaised` plus `border` hairlines. No shadows.
+- **Icons:** **`lucide-react-native`** (with `react-native-svg`), stroke 1.75, 20–24px. One family everywhere.
+- **Mark:** a split disc under an amber pointer, on `bg`. Wordmark "Arena" in Schibsted Grotesk 800.
 
 ### 9.2 Roles
-| Role | Colour | Icon |
+| Role | Fill (white text on it, ≥ 4.5:1) | Icon (lucide) |
 |---|---|---|
-| Fighter | #E4574A | sword |
-| Tank | #B97A40 | shield |
-| Assassin | #9B5DE5 | dagger |
-| Mage | #4D8DF6 | wand with sparkles |
-| Marksman | #E9B23B | crosshair / target |
-| Support | #3FBF8C | heart with a plus |
-| Extra roles | #4DA3FF, #FF8A3D, #2CC7C0, #C06BFF, #A8C23A, #E66FA0 (by name hash) | generic wheel icon |
+| Fighter | `#D34247` | `swords` |
+| Tank | `#935F35` | `shield` |
+| Assassin | `#654FBE` | `slice` (lucide has no dagger; closest blade) |
+| Mage | `#2B71D7` | `wand-sparkles` |
+| Marksman | `#C53B92` | `crosshair` |
+| Support | `#278552` | `heart-plus` |
+| Extra roles | `#0F7C84`, `#A33E6E`, `#4B6B8A`, `#6B7F2A`, `#B5523B`, `#3E7CB1` (by name hash; check 4.5:1 with white before adding) | `circle-dot` |
 
-Role pill = 14px icon + name in the role colour on a 16% tint of it.
+- No role is yellow or orange, so a role can never be mistaken for the winner.
+- **Role line colour** (role text and icons on dark surfaces) = the fill mixed 35% toward white (≥ 5.3:1 on `surface`).
 
 ### 9.3 Chart series (player identity in charts only)
-`#338CED` (blue), `#E76624` (orange), `#00A888` (aqua), then `#9887EF`, `#D28E05`, `#E24D8B`. Assigned by `league_members.sort_order`, never by rank, so a player keeps their colour all season.
+Okabe–Ito (colour-blind safe): `#56B4E9`, `#D55E00`, `#009E73`, then `#CC79A7`, `#0072B2`. Assigned by `league_members.sort_order`, never by rank (Seven Sins: Abdaal sky blue, Rauf vermillion, Arsalan green). Only on marks (bars, dots, split bars), never on names. At least 3:1 against `surface`.
 
 ### 9.4 Motion
-Wheel 4 s ease-out; podium, bars and rings 1–1.2 s `cubic-bezier(.2,.8,.2,1)`; race lines 1.4 s draw-in; count-ups 0.9 s. All off under Reduce Motion.
+Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars grow in over 400–600 ms `cubic-bezier(.2,.8,.2,1)`; sheets use Gorhom's default spring. No count-ups, no glows. Everything off under Reduce Motion.
 
 ---
 
 ## 10. Hero images
 
-**Priority on every tile:** our own upload (`image_path`) → cached official portrait (`cached_image_path`, signed-in users with the Display setting on) → initials on the role gradient with the role icon.
+**Priority on every tile:** the official portrait (`cached_image_path`, signed-in users only) → initials on the role fill. There are **no manual uploads** (decided 2026-12-11).
 
-- **Own uploads:** admin uploads per hero in Settings › Hero pictures. Public static files, shared to every phone.
-- **Official portraits (decided: cached on our server):** the connector's hero sync (section 11, step 2) reads each hero's portrait URL, downloads it **once**, re-encodes it to 256px WebP and stores it under `UPLOAD_DIR/portraits/mlbb/<externalId>.webp`. It re-downloads only when the source URL changes. Portraits are served by `GET /portraits/:characterId`, which **requires sign-in**, so the artwork isn't on a public URL.
+- **Official portraits:** the connector's hero sync (section 11, step 2) runs **monthly** (1st of the month, 04:00 UTC) and on demand from Settings › Mobile Legends › sync. It upserts heroes from Moonton's data, reads each portrait URL, downloads it **once**, re-encodes it to 256px WebP and stores it under `UPLOAD_DIR/portraits/mlbb/<externalId>.webp`. It re-downloads only when the source URL changes.
+- Portraits are served by `GET /portraits/:characterId`, which **requires sign-in**, so the artwork is never on a public URL. Guests see initials.
 - `expo-image` caches portraits on the phone and falls back to initials on any error, so a missing file never breaks a tile.
-- **Accepted risk:** these are Moonton's copyrighted images. Caching them is fine for a private friends app, but **before any public App Store / Play Store release**, turn the portrait sync off and delete the cache (`/portraits` returns 404), or get permission. Initials and own uploads keep the app complete without them.
-- The app never depends on official art: with the connector off, everything works with uploads and initials.
+- **Accepted risk:** these are Moonton's copyrighted images. Caching them is fine for a private friends app, but **before any public App Store / Play Store release**, turn the portrait sync off and delete the cache (`/portraits` returns 404), or get permission. Initials keep the app complete without them.
+- With the connector off, everything works with initials.
 
 ---
 
@@ -779,7 +805,7 @@ Wheel 4 s ease-out; podium, bars and rings 1–1.2 s `cubic-bezier(.2,.8,.2,1)`;
 - `MlbbRequestGate`: a fair single permit with a **minimum 1.5 s gap** between upstream calls, so a burst of requests never reaches Moonton faster than one per 1.5 s.
 - `MlbbAuth`: `sendCode(roleId, zoneId)`, `login(roleId, zoneId, vc)` → `{ jwt, token, expiresAt }` (expiry from the JWT `exp` claim), `logout(jwt)`.
 - `MlbbAccount`: `profile`, `seasons`, `recentMatches(seasonId, cursor)`, `matchDetail(battleId)`, `frequentHeroes`. Map raw responses into our own validated records; store raw JSON in `connector_debug` for 7 days.
-- `MlbbHeroes`: `syncCharacters()` pages through the hero source and upserts characters (name, primary role, `external_id`, `remote_image_url`), then downloads changed portraits (section 10). Match names by normalised form (lowercase, strip spaces and punctuation: "Popol and Kupa", "Yi Sun-shin", "X.Borg", "Chang'e"). Log unmatched names; never delete ours. Runs daily at 04:00 UTC (`@Scheduled`) and on demand.
+- `MlbbHeroes`: `syncCharacters()` pages through the hero source and upserts characters (name, primary role, `external_id`, `remote_image_url`), then downloads changed portraits (section 10). Match names by normalised form (lowercase, strip spaces and punctuation: "Popol and Kupa", "Yi Sun-shin", "X.Borg", "Chang'e"). Log unmatched names; never delete ours. Runs **monthly** (1st of the month, 04:00 UTC, `@Scheduled`) and on demand from Settings › Mobile Legends.
 - `ConnectorCache` (Postgres): hero list 24 h, profile 1 h, recent matches 2 min, **match detail forever** (a finished match never changes).
 - `SessionCrypto`: AES-256-GCM with `CONNECTOR_TOKEN_KEY`, a random 12-byte IV per encryption, stored as IV || ciphertext || tag. Decrypt only in memory for a call.
 
@@ -788,12 +814,12 @@ Wheel 4 s ease-out; podium, bars and rings 1–1.2 s `cubic-bezier(.2,.8,.2,1)`;
 **Step 4: our API endpoints** (generic; `:gameId` = `mlbb`).
 | Method & path | Auth | Does |
 |---|---|---|
-| `POST /accounts/:gameId/link/start` `{ personId, fields: { roleId, zoneId } }` | P (own person) / A | Calls `startLink`; the player gets a code in their in-game mail |
-| `POST /accounts/:gameId/link/finish` `{ personId, fields, code }` | P (own person) / A | Calls `finishLink`, encrypts and stores the session, saves profile fields. Returns the profile only, **never the token** |
-| `DELETE /accounts/:gameId/:personId` | P (own person) / A | Calls `unlink` and clears the session |
-| `GET /leagues/:id/connector/match/:ref` | P (member) | `matchDetail` through a linked member's session (cache first). Returns `{ characters: [c1, c2], scores: [s1, s2], winnerSide, durationSec, playedAt }` mapped to the league's people. `404 NOT_LEAGUE_MATCH` if both sides aren't league members |
-| `GET /leagues/:id/connector/recent/:personId` | P (own person) / A | `recentMatches`, each marked `alreadyImported` if its ref exists in this league |
-| `POST /leagues/:id/connector/import` `{ personId, refs: [...] }` | P (own person) / A | Creates matches in the current season (`source='import'`). Skips duplicates (per-league unique index). Leaves `role` empty |
+| `POST /accounts/:gameId/link/start` `{ userId, fields: { roleId, zoneId } }` | P (self) / A | Calls `startLink`; the player gets a code in their in-game mail |
+| `POST /accounts/:gameId/link/finish` `{ userId, fields, code }` | P (self) / A | Calls `finishLink`, encrypts and stores the session, saves profile fields. Returns the profile only, **never the token** |
+| `DELETE /accounts/:gameId/:userId` | P (self) / A | Calls `unlink` and clears the session |
+| `GET /leagues/:id/connector/match/:ref` | P (member) | `matchDetail` through a linked member's session (cache first). Returns `{ characters: [c1, c2], scores: [s1, s2], winnerSide, durationSec, playedAt }` mapped to the league's players. `404 NOT_LEAGUE_MATCH` if both sides aren't league members |
+| `GET /leagues/:id/connector/recent/:userId` | P (self) / A | `recentMatches`, each marked `alreadyImported` if its ref exists in this league |
+| `POST /leagues/:id/connector/import` `{ userId, refs: [...] }` | P (self) / A | Creates matches in the current season (`source='import'`). Skips duplicates (per-league unique index). Leaves `role` empty |
 | `POST /games/:gameId/characters/sync` | A | Runs `syncCharacters()` now |
 
 **Step 5: app features.**
@@ -806,7 +832,7 @@ Wheel 4 s ease-out; podium, bars and rings 1–1.2 s `cubic-bezier(.2,.8,.2,1)`;
 **Step 6: security rules (must-haves).**
 - Sessions are encrypted at rest, decrypted only in memory for a call, and **never** sent to the app, written to logs or returned by any endpoint.
 - Redact `authorization`, `x-token`, `vc`, `roleId`, `password`, `refreshToken` and `Authorization` in all request logging (one logging filter for the whole API).
-- Rate-limit `link/start` to 3 per person per 10 minutes, and `link/finish` to 5 tries per code.
+- Rate-limit `link/start` to 3 per user per 10 minutes, and `link/finish` to 5 tries per code.
 - When a token expires or Moonton answers 401, set `status = needs_relink` and show "Needs re-linking" in Settings. Never retry silently in a loop.
 - Feature flag `CONNECTOR_MLBB=on|off`. When off (or Moonton changes something), `GET /games` reports the connector as disabled, the app hides every connector button, and everything else works with manual entry.
 
@@ -828,7 +854,7 @@ Wheel 4 s ease-out; podium, bars and rings 1–1.2 s `cubic-bezier(.2,.8,.2,1)`;
 - Refetch on app foreground.
 - Don't refresh the face-off screen under the user while they're entering a match (apply incoming data after save or back).
 - Offline save: queue the match with its idempotency key and retry when online (after refreshing the session). Show "Saved on this phone, will sync" and a pending badge in History.
-- The sync dot in the header reflects the state.
+- No sync indicator in the header. Only while offline, History shows "Offline: matches will sync" and queued saves are marked "Waiting to sync" (8.5).
 
 ---
 
@@ -872,23 +898,24 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 1. **Repo scaffold:** Maven Spring Boot app in `api/`, pnpm workspace with `apps/mobile` and `packages/shared`, `games/mlbb.json`, CI (`ci.yml`), `.env.example`, `infra/`.
 2. **Shared stats:** pure TypeScript stats functions in `packages/shared` with unit tests that match section 3.8 exactly, including the "winner not derived from score" cases (matches 22, 30, 31) and both streaks.
 3. **API foundation:** Flyway V1 schema, game-definition loader, auth (login, refresh rotation, logout, password change, bootstrap admin, must-change gate), admin user endpoints, read endpoints, seed profile, OpenAPI → generated client in `packages/shared`.
-4. **API writes + live:** matches (numbering lock, idempotency, undo, soft delete), members, roles, characters, leagues, close season, media uploads, events log + SSE, CSV export, rate limits, error format, log redaction. Deploy to `arena.abdaalrana.com` (section 13) and run the seed.
-5. **App shell:** Expo Router tabs, theme tokens, fonts, header (league switcher, sync dot, account chip), React Query + MMKV, the generated client with token refresh, sign-in, first-password change, guest mode.
-6. **Play:** season strip, tonight chips, wheel with animation and haptics, result and buttons. One-screen check on 390×844 and 360×740.
+4. **API writes + live:** matches (numbering lock, idempotency, undo, soft delete), members, roles, characters, leagues, close season, media uploads (removed again in 4b), events log + SSE, CSV export, rate limits, error format, log redaction. Deploy to `arena.abdaalrana.com` (section 13) and run the seed.
+4b. **Model and scope cleanup (before the app):** Flyway V2 merges `people` into `users` (section 5.1) without losing data, renames match columns to `player1_id`/`player2_id`; `GET /people` → `GET /players`; admin "give a login" endpoint; remove the upload endpoints and `/uploads` serving; hero sync monthly + "sync now"; drop the cut stats from `packages/shared`; split API packages into core and `games/mlbb`; regenerate the client; migrate the VPS database.
+5. **App shell:** Expo Router tabs (lucide icons), the Scorecard tokens and Schibsted Grotesk, header (Arena mark, league switcher; no sync dot, no account chip), React Query + MMKV, the generated client with token refresh, sign-in, first-password change, guest mode, and the core/MLBB-module folder split.
+6. **Play:** season line, wheel with animation and haptics, the Spin setup sheet (tonight's players and roles), result and buttons. One-screen check on 390×844 and 360×740.
 7. **Face-off + picker + save:** plates, Gorhom bottom-sheet picker, steppers, winner, save, undo, offline queue, sign-in sheet for guests.
 8. **History:** list, search, season picker, admin edit (bottom sheet) and delete, pending badges.
-9. **Stats:** podium, headline numbers (both streaks), player cards, race chart with scrub, rivalries, role heat grid, hero bars, season picker.
-10. **Settings:** account, my photo, display, and the admin cards (users, players and roles, season close, leagues, photos, hero pictures), CSV export, About.
+9. **Stats:** standings list with form, hot streak + season best, head to head, win % by role, most picked heroes, season picker.
+10. **Settings:** game accounts, the admin groups (users and logins, players, roles, season close, leagues, Mobile Legends hero sync), CSV export, About, signed-in row.
 11. **MLBB connector:** steps 2–7 of section 11 (step 1 should already be done): link, Fill from game, Import, hero sync, cached portraits, security rules, connector acceptance checks.
-12. **Polish:** Reduce Motion, accessibility labels, empty states (new season with 0 matches, 1 player selected, guest with no data), small-screen pass, app icon and splash (gold "A" mark on #080B18, wordmark "Arena").
-13. **Game #2 readiness check:** add a throwaway `games/test.json` with 5 characters and no connector, create a league for it, play a match end to end, then delete it. No screen may need code changes.
+12. **Polish:** Reduce Motion, accessibility labels, empty states (new season with 0 matches, 1 player selected, guest with no data), small-screen pass, app icon and splash (the split-disc mark under an amber pointer on `#111827`, wordmark "Arena").
+13. **Module boundary check:** confirm the core (API packages and app folders) has no MLBB imports, and write a one-page sketch of how a second module (e.g. Mafia) would plug in: its tables, endpoints and screens. No throwaway game is built.
 14. **Ship:** EAS internal builds for all three phones, accounts created for Rauf and Arsalan, the acceptance checklist below green.
 
 ### Acceptance checklist
-- [ ] The seeded season shows Rauf 21–8, Arsalan 14–18, Abdaal 11–20, the head-to-head values, and Hot streak "Arsalan · 3W" / best "Rauf · 11W" (section 3.8).
+- [ ] The seeded season shows Rauf 21–8, Arsalan 14–18, Abdaal 11–20, the head-to-head values, and the hot streak "Arsalan has won 3 in a row" / season best "Rauf, 11 wins" (section 3.8).
 - [ ] Spin to saved match takes under 30 seconds and needs no scrolling on the Play screen.
 - [ ] A match saved on phone A appears on phone B within 2 seconds (SSE).
-- [ ] No player name is ever coloured in the UI; the winner is gold with a ♛.
+- [ ] No player name is ever coloured in the UI; the winner is amber with a ♛.
 - [ ] The picker shows no pick history.
 - [ ] Undo within 10 s frees the match number; an admin delete leaves a gap.
 - [ ] Closing a season keeps the old one viewable and starts at Match 1.
@@ -909,7 +936,6 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
   - match numbering under concurrent saves (20 parallel saves → 1..20, no duplicates)
   - idempotency, undo (frees the number, `UNDO_TOO_LATE`), soft delete leaves a gap
   - season close in one transaction, list replace with soft-deactivate
-  - image upload (content-type sniffing, size limit, resize)
   - SSE delivery, seed idempotency, and that responses and logs contain no secrets
   - connector: a fake upstream (MockWebServer or WireMock) for the 405-HTML back-off, the 1.5 s gate, `needs_relink` on 401, and encryption round-trip
 - **App:** component tests (Jest + React Native Testing Library) for the picker rules (no history shown, auto-open of the other side), face-off save enablement, and guest gating. One **Maestro** end-to-end flow: sign in → spin → face-off → pick heroes → kills → winner → save → appears in History and Stats.
@@ -919,7 +945,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 ## 16. Quality bar and accessibility
 - The Play screen fits without scrolling on a 390×844 phone with the tab bar showing (also test 360×740 Android).
 - Every touch target is at least 44px. Body text contrast is at least 4.5:1.
-- Identity is never by colour alone: chart legends plus labels at the line ends; the winner has both gold and a ♛.
+- Identity is never by colour alone: chart legends plus labels at the line ends; the winner has both amber and a ♛.
 - Screen-reader labels on the wheel hub, steppers, tiles and charts (charts get a text summary).
 - Respect Reduce Motion everywhere.
 
@@ -946,6 +972,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 | DNS A record `arena` → VPS, then `sudo certbot --nginx -d arena.abdaalrana.com` | Before the app ships | Abdaal, then certbot |
 | Set `ADMIN_BOOTSTRAP_PASSWORD` in the VPS .env, restart, sign in, change it, remove the bootstrap lines | Before first sign-in | Abdaal |
 | Nightly backup of the `arena` database and `arena_uploads` volume (section 13 step 6) | Before real use | Not set up yet |
+| Milestone 4b cleanup: V2 migration (people → users), uploads removed, monthly hero sync, cut stats removed, core / `games/mlbb` split; then migrate the VPS database | Before milestone 5 | Next |
 | Apple developer account for TestFlight, or Android-only internal builds at first | Milestone 14 | Abdaal |
 
 ---
@@ -954,4 +981,4 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 "Season 1", 46 matches. Columns: `match_no,role,player1,hero1,player2,hero2,winner,p1_kills,p2_kills,battle_id` (`battle_id` added in v2, empty except 44–46). Kills are each side's kills; the winner is recorded, not derived (see matches 22, 30 and 31). Matches 44–46 were read from result screenshots: Moskov, Clint, Minsitthar and Xavier are confident; **Julian (45) and Vale (46) are best guesses**. BattleIDs to store as `external_ref`: 44 = 495043812143576675, 45 = 495691682190375505, 46 = 496228020526431626.
 
 ## Appendix B: Heroes (`seed/mlbb/heroes.csv`)
-133 heroes with their primary role, from a 2026 hero list (MLBB S42). Columns: `name,role`. Official spellings ("Chang'e", "X.Borg", "Popol and Kupa", "Yi Sun-shin"). New heroes arrive through the connector's daily sync or the admin.
+133 heroes with their primary role, from a 2026 hero list (MLBB S42). Columns: `name,role`. Official spellings ("Chang'e", "X.Borg", "Popol and Kupa", "Yi Sun-shin"). New heroes arrive through the connector's monthly sync, "sync now", or the admin.
