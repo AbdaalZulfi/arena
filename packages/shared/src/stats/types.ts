@@ -60,3 +60,17 @@ export interface HeroPicks {
   /** Picks where that side won. */
   wins: number;
 }
+
+export interface NetWinsPoint {
+  matchNo: number;
+  opponentId: number;
+  won: boolean;
+  /** Wins minus losses after this match. */
+  net: number;
+}
+
+export interface Race {
+  matchNos: number[];
+  /** Per user: wins minus losses at the start (index 0) and after each league match. */
+  series: Map<number, number[]>;
+}

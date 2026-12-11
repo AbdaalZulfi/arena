@@ -12,6 +12,8 @@ import type {
   RoleRecord,
   StatsMatch,
   StreakHolder,
+  NetWinsPoint,
+  Race,
 } from "./types";
 
 /** Matches in time order (save order = matchNo). Never mutates the input. */
@@ -214,4 +216,65 @@ export function signatureHero(
   }
   const ranked = [...picks].map(([characterId, count]) => ({ characterId, picks: count })).sort(byPicksThenName(names));
   return ranked[0] ?? null;
+}
+
+/** Every pick of one player, most picked first (ties alphabetical); wins = picks they won with. */
+export function playerHeroes(
+  matches: readonly StatsMatch[],
+  userId: number,
+  names: ReadonlyMap<number, string>,
+  limit = 5,
+): HeroPicks[] {
+  const tally = new Map<number, HeroPicks>();
+  for (const match of matches) {
+    if (!involves(match, userId)) continue;
+    const { characterId, won } = sideOf(match, userId);
+    if (characterId === null) continue;
+    const row = tally.get(characterId) ?? { characterId, picks: 0, wins: 0 };
+    tally.set(characterId, { characterId, picks: row.picks + 1, wins: row.wins + (won ? 1 : 0) });
+  }
+  return [...tally.values()].sort(byPicksThenName(names)).slice(0, limit);
+}
+
+// ---------------------------------------------------------------- net wins
+
+/**
+ * Wins minus losses after each of the player's matches, in season order (the "Season so far"
+ * line on the player sheet). Empty when they haven't played.
+ */
+export function netWins(matches: readonly StatsMatch[], userId: number): NetWinsPoint[] {
+  let net = 0;
+  return inSeasonOrder(matches)
+    .filter((match) => involves(match, userId))
+    .map((match) => {
+      const won = match.winnerId === userId;
+      net += won ? 1 : -1;
+      return { matchNo: match.matchNo, opponentId: match.player1Id === userId ? match.player2Id : match.player1Id, won, net };
+    });
+}
+
+/**
+ * The season race: for every player, wins minus losses after each league match (index 0 is the
+ * start, so every line begins at 0; a player who sat a match out keeps their value). `matchNos[i]`
+ * is the match after which `series[id][i + 1]` holds.
+ */
+export function race(matches: readonly StatsMatch[], userIds: readonly number[]): Race {
+  const ordered = inSeasonOrder(matches);
+  const net = new Map(userIds.map((id) => [id, 0]));
+  const series = new Map(userIds.map((id) => [id, [0]]));
+  for (const match of ordered) {
+    for (const id of userIds) {
+      if (involves(match, id)) net.set(id, net.get(id)! + (match.winnerId === id ? 1 : -1));
+      series.get(id)!.push(net.get(id)!);
+    }
+  }
+  return { matchNos: ordered.map((m) => m.matchNo), series };
+}
+
+/** Winners of the last `count` meetings between two players, oldest first. */
+export function recentMeetings(matches: readonly StatsMatch[], aId: number, bId: number, count = 5): number[] {
+  return inSeasonOrder(matches)
+    .filter((match) => involves(match, aId) && involves(match, bId))
+    .slice(-count)
+    .map((match) => match.winnerId);
 }

@@ -39,9 +39,10 @@ export const type = {
   small: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
 } as const;
 
+/** Tight corners (user decision 2026-12-11: "a bit less round"): 4 for controls, 6 for cards and sheets. */
 export const radius = {
-  control: 6,
-  surface: 10,
+  control: 4,
+  surface: 6,
   full: 999,
 } as const;
 
@@ -59,8 +60,13 @@ export const space = {
 export const iconSize = { sm: 18, md: 20, lg: 24 } as const;
 export const iconStroke = 1.75;
 
-/** Chart series, Okabe–Ito (colour-blind safe), assigned by league member order. Marks only. */
-export const series = ['#56B4E9', '#D55E00', '#009E73', '#CC79A7', '#0072B2'] as const;
+/**
+ * Chart series (PLAN.md 9.3), assigned by league member order, marks only (text keeps text colours).
+ * Blue, orange, aqua, violet, green, magenta: validated on the dark card (#1F2937) for lightness,
+ * contrast and colour-blind separation of neighbours; the first three also pass every pair. No yellow:
+ * amber means wins. A 7th+ player is drawn grey.
+ */
+export const series = ['#338CED', '#E76624', '#00A888', '#9887EF', '#0AAC23', '#E24D8B'] as const;
 
 /** A role's text/icon colour on dark surfaces: its fill mixed 35% toward white (PLAN.md 9.2). */
 export function roleLine(fill: string): string {

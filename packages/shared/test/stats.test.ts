@@ -9,6 +9,10 @@ import {
   hotStreak,
   leader,
   mostPickedHeroes,
+  netWins,
+  race,
+  recentMeetings,
+  playerHeroes,
   playerLine,
   seasonBestStreak,
   signatureHero,
@@ -102,11 +106,51 @@ describe("reference season (PLAN.md 3.8, 46 matches)", () => {
     expect(signatureHero(seasonOne, ARSALAN, heroNames)).toEqual({ characterId: heroId("Brody"), picks: 5 });
   });
 
+  it("net wins track the season (Rauf peaks at +16 after 25, ends +13)", () => {
+    const rauf = netWins(seasonOne, RAUF);
+    expect(rauf).toHaveLength(29);
+    expect(rauf[0]).toEqual({ matchNo: 1, opponentId: ABDAAL, won: true, net: 1 });
+    expect(Math.max(...rauf.map((p) => p.net))).toBe(16);
+    expect(rauf.find((p) => p.net === 16)?.matchNo).toBe(25);
+    expect(rauf.at(-1)?.net).toBe(13);
+    expect(netWins(seasonOne, ARSALAN).at(-1)?.net).toBe(-4);
+    expect(netWins([], RAUF)).toEqual([]);
+  });
+
+  it("the race holds every player's net after each league match", () => {
+    const r = race(seasonOne, PLAYERS);
+    expect(r.matchNos).toHaveLength(46);
+    for (const id of PLAYERS) expect(r.series.get(id)).toHaveLength(47);
+    expect(r.series.get(RAUF)![0]).toBe(0);
+    expect(r.series.get(RAUF)!.at(-1)).toBe(13);
+    expect(r.series.get(ARSALAN)!.at(-1)).toBe(-4);
+    expect(r.series.get(ABDAAL)!.at(-1)).toBe(-9);
+    // Rauf sat out match 12 (Arsalan v Abdaal): his value carries over.
+    const i = r.matchNos.indexOf(12) + 1;
+    expect(r.series.get(RAUF)![i]).toBe(r.series.get(RAUF)![i - 1]);
+  });
+
+  it("recent meetings list the winners between two players, oldest first", () => {
+    // Rauf v Arsalan: ... 40 Rauf, 42 Arsalan, 43 Arsalan.
+    expect(recentMeetings(seasonOne, RAUF, ARSALAN, 3)).toEqual([RAUF, ARSALAN, ARSALAN]);
+    expect(recentMeetings(seasonOne, ARSALAN, ABDAAL, 2)).toEqual([ABDAAL, ARSALAN]);
+    expect(recentMeetings([], RAUF, ARSALAN)).toEqual([]);
+  });
+
+  it("player heroes count only that player's side", () => {
+    const heroes = playerHeroes(seasonOne, ARSALAN, heroNames, 3);
+    expect(heroes[0]).toMatchObject({ characterId: heroId("Brody"), picks: 5 });
+    expect(heroes).toHaveLength(3);
+    const total = playerHeroes(seasonOne, RAUF, heroNames, 99).reduce((n, h) => n + h.picks, 0);
+    expect(total).toBeLessThanOrEqual(29);
+  });
+
   it("does not depend on the order matches arrive in", () => {
     const shuffled = [...seasonOne].reverse();
     expect(standings(shuffled, PLAYERS)).toEqual(standings(seasonOne, PLAYERS));
     expect(form(shuffled, ARSALAN)).toEqual(form(seasonOne, ARSALAN));
     expect(hotStreak(shuffled, PLAYERS)).toEqual(hotStreak(seasonOne, PLAYERS));
+    expect(netWins(shuffled, RAUF)).toEqual(netWins(seasonOne, RAUF));
   });
 });
 

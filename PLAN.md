@@ -695,14 +695,23 @@ Latest results are not on Play; they live in History.
 - **No pick history, win rates or "go-to" heroes in the picker** (anti-counterpick).
 
 ### 8.4 Stats (calm, minimal reading)
-Season picker at the top (defaults to the current season). Sections, in order:
-1. **Standings:** a ranked list. Each row: rank, name, W–L, win %, the form strip of the last 10 (amber = win, `track` = loss, empty = no match), and small muted text "Plays Julian most · K/D 2.08". The leader's row carries the ♛.
-2. **Hot streak:** "Arsalan has won 3 in a row" with "Season best: Rauf, 11 wins" under it. Hidden when nobody has won at least 2 in a row (one win isn't a streak).
-3. **Head to head:** one row per pair, names and win counts at each end, a thin split bar in the two players' series colours.
-4. **Win % by role:** roles as rows (icon + name), players as columns. Cells show "57%" with the match count "(7)"; cells tint toward amber with win rate; "no games" cells stay empty.
-5. **Most picked heroes:** top 8 as thin horizontal bars (amber for wins, `track` for losses) with a small hero tile and "7 picks".
+Reworked 2026-12-11 (user decision): the screen must stay readable on a phone as players are added. **Rule: no card on the overview grows by more than one row per player; pairs and full lists live in bottom sheets.** Season picker at the top (defaults to the current season).
 
-**Removed (user decision, 2026-12-11):** podium, win-rate rings, headline numbers, total kills, most played role (roles are drawn at random, so it only measures luck), best role, and the season race chart. K/D survives only as small text on the standings row.
+**Overview cards, in order:**
+1. **Standings:** one row per player: rank, name (♛ for the leader), a `flame` icon with the count when they have won 2+ in a row (this replaces the hot streak card), the form strip of the last 10 (amber = win, `track` = loss, empty = no match), W–L and win %, a chevron. Tapping a row opens **that player's sheet**.
+2. **Season race:** every player's wins minus losses after each league match, one smooth line per player (monotone curve through the real values, 1.75px) in their series colour (section 9.3), the leader drawn on top, across the full card width with only a hairline at zero. **No labels on the plot** (user decision: names beside the lines crowded it); who's who is one row under it, "● Rauf +13 ● Arsalan −4 ● Abdaal −9" (dot in the series colour, name and score in text colours, standings order). Touching the plot moves a marker and that row shows everyone at that match. Re-added 2026-12-11 by user decision.
+3. **Rivalries:** the 2 pairs who have played each other most, as a **tug of war**: the leader on the left, both scores large at the ends, the rope split in the two players' series colours with a white tick at 50/50, and "17 played" under it. "See all" opens every pair, most matches first, in the same form.
+4. **Most picked:** the top 4 heroes as tiles with "7 picks". "See all" opens every picked hero as ranked bars (amber wins, `track` losses).
+
+**Player sheet:** "1st of 3 in Season 1", the record at scoreboard size ("21–8", ExtraBold) with "72.4% won", the last 10 as ten tall segments, their **biggest streak** ("Biggest streak: 11 wins in a row", and whether they are on one now), tiles for K/D, matches and most-played hero, then:
+- **Season so far:** the one chart. A line of wins minus losses after each match, above zero tinted amber, below zero grey, the peak and latest value labelled. Tap a point for "Match 25 vs Arsalan, Won, now +16". (Chosen over a multi-player race: one series per sheet stays readable with any number of players.)
+- **Head to head:** one row per opponent, a bar of the player's share and "11–3".
+- **By role:** every role as a row (icon, name, bar, "80% (10)"), most played first; roles with no games say so.
+- **Top heroes:** their 5 most picked heroes.
+
+No player series colours anywhere in Stats now: amber means wins, `track` means losses.
+
+**Removed (user decision, 2026-12-11):** podium, win-rate rings, headline numbers, total kills, most played role (roles are drawn at random, so it only measures luck), best role, and and the hot streak card (folded into the standings rows and player sheets). K/D lives on the player sheet. (The season race chart was cut and then re-added in emphasis form, see above.)
 
 All text stays `text` / `textMuted`; series colours appear only on marks (bars, dots). Tap a mark for the exact numbers. Honour Reduce Motion.
 
@@ -755,7 +764,7 @@ A quiet, flat dark board: the wheel carries the colour, and amber only ever mean
 Light values for the same tokens are previewed on the canvas's Brand frame, for later.
 
 - **Type:** **Schibsted Grotesk** only (via `expo-font`). Scale 28 / 22 / 17 / 15 / 13 / 12 px; weights 400 / 500 / 700 / 800; **tabular figures** for scores, records and percentages.
-- **Radius:** `6` for controls (buttons, inputs, tiles, chips), `10` for surfaces (lists, plates, sheets' top corners), full circle only for avatars and the wheel.
+- **Radius:** `4` for controls (buttons, inputs, tiles, chips), `6` for surfaces (lists, plates, sheets' top corners); tightened from 6/10 on 2026-12-11 (user: "a bit less round"), full circle only for avatars and the wheel.
 - **Spacing:** 4pt grid; 20px screen edges; 24–28px between sections; 44px minimum touch target.
 - **Elevation:** `bg` → `surface` → `surfaceRaised` plus `border` hairlines. No shadows.
 - **Icons:** **`lucide-react-native`** (with `react-native-svg`), stroke 1.75, 20–24px. One family everywhere.
@@ -776,7 +785,7 @@ Light values for the same tokens are previewed on the canvas's Brand frame, for 
 - **Role line colour** (role text and icons on dark surfaces) = the fill mixed 35% toward white (≥ 5.3:1 on `surface`).
 
 ### 9.3 Chart series (player identity in charts only)
-Okabe–Ito (colour-blind safe): `#56B4E9`, `#D55E00`, `#009E73`, then `#CC79A7`, `#0072B2`. Assigned by `league_members.sort_order`, never by rank (Seven Sins: Abdaal sky blue, Rauf vermillion, Arsalan green). Only on marks (bars, dots, split bars), never on names. At least 3:1 against `surface`.
+Six hues, validated on the dark card (`#1F2937`) for lightness band, contrast (3:1+) and colour-blind separation of neighbours; the first three also pass every pair (lines cross): `#338CED` blue, `#E76624` orange, `#00A888` aqua, `#9887EF` violet, `#0AAC23` green, `#E24D8B` magenta. No yellow, because amber means wins. Assigned by `league_members.sort_order`, never by rank (Seven Sins: Abdaal blue, Rauf orange, Arsalan aqua); a 7th+ player is drawn grey. Only on marks (lines, dots, bars), never on names or numbers. Replaced the Okabe–Ito set on 2026-12-11: its sky blue was too light and its dark blue under 3:1 on the dark card.
 
 ### 9.4 Motion
 Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars grow in over 400–600 ms `cubic-bezier(.2,.8,.2,1)`; sheets use Gorhom's default spring. No count-ups, no glows. Everything off under Reduce Motion.
@@ -920,7 +929,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 6. **Play (done 2026-12-11):** season line, wheel with animation and haptics, the Spin setup sheet (tonight's players and roles), result and buttons. One-screen check on 390×844 and 360×740.
 7. **Face-off + picker + save (done 2026-12-11):** plates, Gorhom bottom-sheet picker, steppers, winner, save, undo, offline queue, sign-in sheet for guests.
 8. **History (done 2026-12-11):** list, search, season picker, admin edit (bottom sheet) and delete, pending badges.
-9. **Stats (done 2026-12-11):** standings list with form, hot streak + season best, head to head, win % by role, most picked heroes, season picker.
+9. **Stats (done 2026-12-11, reworked the same day):** overview cards (standings, hot streak, rivalries, most picked) that open bottom sheets: a player sheet with the season-so-far line, head to head and by role; all rivalries; all heroes. Season picker.
 10. **Settings:** game accounts, the admin groups (users and logins, players, roles, season close, leagues, Mobile Legends hero sync), CSV export, About, signed-in row.
 11. **MLBB connector:** steps 2–7 of section 11 (step 1 should already be done): link, Fill from game, Import, hero sync, cached portraits, security rules, connector acceptance checks.
 12. **Polish:** Reduce Motion, accessibility labels, empty states (new season with 0 matches, 1 player selected, guest with no data), small-screen pass, app icon and splash (the split-disc mark under an amber pointer on `#111827`, wordmark "Arena").
