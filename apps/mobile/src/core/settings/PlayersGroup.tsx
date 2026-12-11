@@ -1,62 +1,345 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import type { components } from '@arena/shared';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Clipboard from 'expo-clipboard';
+import { Copy, Ellipsis, Plus, RotateCcw } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
-import { Group } from '@/src/ui/List';
-import { OrderedList, type OrderedItem } from '@/src/ui/OrderedList';
+import { colors, fonts, radius, space } from '@/src/theme/tokens';
+import { Button } from '@/src/ui/Button';
+import { Chip } from '@/src/ui/Chip';
+import { Field } from '@/src/ui/Field';
+import { IconButton } from '@/src/ui/IconButton';
+import { Group, Row } from '@/src/ui/List';
+import { Sheet } from '@/src/ui/Sheet';
+import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
 
-interface Member extends OrderedItem {
-  userId: number | null;
+type AdminUser = components['schemas']['AdminUser'];
+type Member = components['schemas']['MemberDto'];
+type Role = AdminUser['role'];
+
+interface Person {
+  member: Member;
+  user: AdminUser | undefined;
+}
+
+type SheetView = { kind: 'actions'; person: Person } | { kind: 'login'; person: Person } | { kind: 'password'; name: string; password: string };
+
+const suggestUsername = (name: string) => name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 24);
+
+/** "Can sign in as @rauf, admin" / "No login yet" / "Sign-in turned off". */
+function status(user: AdminUser | undefined): string {
+  if (!user?.hasLogin) return 'No login yet';
+  if (user.disabled) return `Sign-in turned off (@${user.username})`;
+  return [`Can sign in as @${user.username}`, user.role === 'ADMIN' ? 'admin' : null, user.mustChangePassword ? 'temporary password' : null]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /**
- * Settings › Players (admin, PLAN.md 8.6): who plays in this league, in order. The order also sets
- * each player's chart colour (PLAN.md 9.3). A new name creates that person; removing keeps their
- * old matches. Giving someone a login is in Users.
+ * Settings › Players (admin, PLAN.md 8.6): the people in this league, one row each, and everything
+ * about them in one ⋯ menu: let them sign in, reset password, make admin, turn sign-in off, sign
+ * out everywhere, remove from the league. Every action applies at once. Adding a name creates the
+ * person and puts them in the league; their chart colour follows the order they joined.
  */
 export function PlayersGroup({ leagueId }: { leagueId: number }) {
-  const { session } = useSession();
+  const { session, me } = useSession();
   const queryClient = useQueryClient();
   const toast = useToast();
   const league = useLeagueCore(leagueId);
-  const saved = useMemo<Member[]>(() => {
-    const members = [...(league.data?.members ?? [])].sort((a, b) => Number(b.active) - Number(a.active) || a.sortOrder - b.sortOrder);
-    return members.map((m) => ({ key: `u${m.userId}`, userId: m.userId, name: m.name, active: m.active }));
-  }, [league.data]);
-  const [items, setItems] = useState<Member[]>(saved);
-  const [saving, setSaving] = useState<boolean>(false);
+  const users = useQuery({
+    queryKey: ['admin', 'users'],
+    queryFn: async () => {
+      const { data, error } = await session.client.GET('/v1/admin/users');
+      if (error || !data) throw new Error('Could not load users');
+      return data;
+    },
+  });
+  const sheet = useRef<BottomSheetModal>(null);
+  const [view, setView] = useState<SheetView | null>(null);
+  const [newName, setNewName] = useState<string>('');
+  const [username, setUsername] = useState<string>('');
+  const [role, setRole] = useState<Role>('PLAYER');
+  const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setItems(saved), [saved]);
+  const [rowError, setRowError] = useState<string | null>(null);
 
-  const dirty = JSON.stringify(items.map((i) => [i.key, i.name, i.active])) !== JSON.stringify(saved.map((i) => [i.key, i.name, i.active]));
+  const members = [...(league.data?.members ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+  const people: Person[] = members.map((m) => ({ member: m, user: users.data?.find((u) => u.id === m.userId) }));
+  const active = people.filter((p) => p.member.active);
+  const removed = people.filter((p) => !p.member.active);
 
-  const save = async () => {
-    setSaving(true);
+  const refresh = () => queryClient.invalidateQueries();
+
+  const open = (next: SheetView) => {
     setError(null);
-    const body = items.map((m, i) => ({ userId: m.userId, name: m.name, active: m.active, sortOrder: i }));
-    const { error: e, response } = await session.client.PUT('/v1/leagues/{leagueId}/members', { params: { path: { leagueId } }, body });
-    setSaving(false);
-    if (!response.ok) return setError(apiMessage(e, "Couldn't save the players."));
-    await queryClient.invalidateQueries();
-    toast.show({ message: 'Players saved.' });
+    setView(next);
+    if (next.kind === 'login') {
+      setUsername(suggestUsername(next.person.member.name));
+      setRole('PLAYER');
+    }
+    sheet.current?.present();
   };
 
+  /** Saves the league's member list with one change applied (PUT replaces the whole list). */
+  const saveMembers = async (change: (list: { userId: number | null; name: string; active: boolean }[]) => typeof list, fallback: string) => {
+    const list = change(members.map((m) => ({ userId: m.userId as number | null, name: m.name, active: m.active })));
+    const body = list.map((m, i) => ({ ...m, sortOrder: i }));
+    const { error: e, response } = await session.client.PUT('/v1/leagues/{leagueId}/members', { params: { path: { leagueId } }, body });
+    if (!response.ok) {
+      setRowError(apiMessage(e, fallback));
+      return false;
+    }
+    setRowError(null);
+    await refresh();
+    return true;
+  };
+
+  const add = async () => {
+    const name = newName.trim();
+    if (!name) return;
+    const existing = members.find((m) => m.name.toLowerCase() === name.toLowerCase());
+    if (existing?.active) return setRowError(`${existing.name} is already in the league.`);
+    const ok = await saveMembers(
+      (list) => (existing ? list.map((m) => (m.userId === existing.userId ? { ...m, active: true } : m)) : [...list, { userId: null, name, active: true }]),
+      "Couldn't add that player.",
+    );
+    if (ok) {
+      setNewName('');
+      toast.show({ message: `${existing?.name ?? name} is in the league.` });
+    }
+  };
+
+  const setActive = async (person: Person, on: boolean) => {
+    const ok = await saveMembers(
+      (list) => list.map((m) => (m.userId === person.member.userId ? { ...m, active: on } : m)),
+      on ? "Couldn't bring them back." : "Couldn't remove them.",
+    );
+    if (ok) {
+      sheet.current?.dismiss();
+      toast.show({ message: on ? `${person.member.name} is back in the league.` : `${person.member.name} is out of the league. Their old matches stay.` });
+    }
+  };
+
+  /** Runs one admin call with shared busy and error handling; returns its data, or null on failure. */
+  async function act<T>(call: () => Promise<{ data?: T; error?: unknown; response: Response }>, fallback: string): Promise<T | null> {
+    setBusy(true);
+    setError(null);
+    try {
+      const { data, error: e, response } = await call();
+      if (!response.ok) {
+        setError(apiMessage(e, fallback));
+        return null;
+      }
+      await refresh();
+      return (data ?? ({} as T)) as T;
+    } catch {
+      setError("Couldn't reach the server. Try again.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const giveLogin = async (person: Person) => {
+    if (!username.trim()) return setError('Enter a username.');
+    const result = await act(
+      () =>
+        session.client.POST('/v1/admin/users/{id}/login', {
+          params: { path: { id: person.member.userId } },
+          body: { username: username.trim(), role },
+        }),
+      "Couldn't set up their sign-in.",
+    );
+    if (result) setView({ kind: 'password', name: person.member.name, password: result.temporaryPassword });
+  };
+
+  const resetPassword = async (person: Person) => {
+    const result = await act(
+      () => session.client.POST('/v1/admin/users/{id}/reset-password', { params: { path: { id: person.member.userId } } }),
+      "Couldn't reset the password.",
+    );
+    if (result) setView({ kind: 'password', name: person.member.name, password: result.temporaryPassword });
+  };
+
+  const update = async (person: Person, body: { role?: Role; disabled?: boolean }, done: string) => {
+    const result = await act(
+      () => session.client.PATCH('/v1/admin/users/{id}', { params: { path: { id: person.member.userId } }, body }),
+      "Couldn't save that change.",
+    );
+    if (result) {
+      sheet.current?.dismiss();
+      toast.show({ message: done });
+    }
+  };
+
+  const signOutEverywhere = async (person: Person) => {
+    const result = await act(
+      () => session.client.DELETE('/v1/admin/users/{id}/sessions', { params: { path: { id: person.member.userId } } }),
+      "Couldn't sign them out.",
+    );
+    if (result) {
+      sheet.current?.dismiss();
+      toast.show({ message: `${person.member.name} is signed out on every device.` });
+    }
+  };
+
+  const title = view?.kind === 'password' ? view.name : view ? view.person.member.name : 'Player';
+
   return (
-    <Group title="Players" help="Removing someone keeps their old matches. The order sets each player's chart colour.">
-      <OrderedList
-        items={items}
-        onChange={setItems}
-        create={(name) => ({ key: `new-${name}-${Date.now()}`, userId: null, name, active: true })}
-        addPlaceholder="Add a player"
-        noun="player"
-        dirty={dirty}
-        saving={saving}
-        onSave={save}
-        error={error}
-      />
-    </Group>
+    <>
+      <Group title="Players" help="Removing someone keeps their old matches.">
+        {active.map((p, i) => (
+          <Row key={p.member.userId} divider={i > 0}>
+            <View style={styles.flex}>
+              <Text numberOfLines={1}>
+                {p.member.name}
+                {p.member.userId === me?.id ? <Text muted> (you)</Text> : null}
+              </Text>
+              <Text variant="small" muted numberOfLines={1}>
+                {users.isPending ? ' ' : status(p.user)}
+              </Text>
+            </View>
+            <IconButton icon={Ellipsis} label={`Actions for ${p.member.name}`} onPress={() => open({ kind: 'actions', person: p })} />
+          </Row>
+        ))}
+        {removed.map((p) => (
+          <Row key={p.member.userId} divider>
+            <Text muted style={styles.flex} numberOfLines={1}>
+              {p.member.name} (removed)
+            </Text>
+            <IconButton icon={RotateCcw} label={`Bring ${p.member.name} back`} color={colors.textMuted} onPress={() => setActive(p, true)} />
+          </Row>
+        ))}
+        <Row divider={people.length > 0}>
+          <TextInput
+            value={newName}
+            onChangeText={setNewName}
+            onSubmitEditing={add}
+            placeholder="Add a player"
+            placeholderTextColor={colors.placeholder}
+            accessibilityLabel="New player's name"
+            returnKeyType="done"
+            style={styles.input}
+          />
+          <IconButton icon={Plus} label="Add player" onPress={add} />
+        </Row>
+        {rowError && (
+          <Row divider>
+            <Text color={colors.danger}>{rowError}</Text>
+          </Row>
+        )}
+      </Group>
+
+      <Sheet ref={sheet} title={title} onDismiss={() => setView(null)}>
+        {view?.kind === 'actions' && (
+          <>
+            <Text muted>{status(view.person.user)}</Text>
+            <View style={styles.actions}>
+              {!view.person.user?.hasLogin ? (
+                <Action label={`Let ${view.person.member.name} sign in`} hint="Gives them a username and a temporary password." onPress={() => open({ kind: 'login', person: view.person })} />
+              ) : (
+                <>
+                  <Action label="Reset password" hint="Gives them a new temporary password." onPress={() => resetPassword(view.person)} />
+                  <Action
+                    label={view.person.user.role === 'ADMIN' ? 'Make a player' : 'Make an admin'}
+                    onPress={() =>
+                      update(
+                        view.person,
+                        { role: view.person.user!.role === 'ADMIN' ? 'PLAYER' : 'ADMIN' },
+                        `${view.person.member.name} is now ${view.person.user!.role === 'ADMIN' ? 'a player' : 'an admin'}.`,
+                      )
+                    }
+                  />
+                  <Action
+                    label={view.person.user.disabled ? 'Turn sign-in back on' : 'Turn sign-in off'}
+                    hint={view.person.user.disabled ? undefined : 'They can no longer sign in. Their matches stay.'}
+                    onPress={() =>
+                      update(
+                        view.person,
+                        { disabled: !view.person.user!.disabled },
+                        view.person.user!.disabled ? `${view.person.member.name} can sign in again.` : `${view.person.member.name} can no longer sign in.`,
+                      )
+                    }
+                  />
+                  <Action
+                    label="Sign out everywhere"
+                    hint={`${view.person.user.activeSessions} ${view.person.user.activeSessions === 1 ? 'device' : 'devices'} signed in.`}
+                    onPress={() => signOutEverywhere(view.person)}
+                  />
+                </>
+              )}
+              <Action label="Remove from the league" hint="Their old matches stay. You can bring them back." danger onPress={() => setActive(view.person, false)} />
+            </View>
+            {busy && <Text muted>Working…</Text>}
+          </>
+        )}
+
+        {view?.kind === 'login' && (
+          <>
+            <Field inSheet label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} placeholder="rauf" />
+            <Text variant="label" muted>
+              Role
+            </Text>
+            <View style={styles.chips}>
+              <Chip label="Player" on={role === 'PLAYER'} onPress={() => setRole('PLAYER')} />
+              <Chip label="Admin" on={role === 'ADMIN'} onPress={() => setRole('ADMIN')} />
+            </View>
+            <Button title="Let them sign in" onPress={() => giveLogin(view.person)} busy={busy} />
+          </>
+        )}
+
+        {view?.kind === 'password' && (
+          <>
+            <Text muted>Temporary password for {view.name}. It's shown only now; they choose their own when they first sign in.</Text>
+            <View style={styles.password}>
+              <Text selectable style={styles.passwordText}>
+                {view.password}
+              </Text>
+              <IconButton
+                icon={Copy}
+                label="Copy the password"
+                onPress={async () => {
+                  await Clipboard.setStringAsync(view.password);
+                  toast.show({ message: 'Password copied.' });
+                }}
+              />
+            </View>
+            <Button title="Done" kind="quiet" onPress={() => sheet.current?.dismiss()} />
+          </>
+        )}
+
+        {error && <Text color={colors.danger}>{error}</Text>}
+      </Sheet>
+    </>
   );
 }
+
+function Action({ label, hint, danger, onPress }: { label: string; hint?: string; danger?: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+      <Text color={danger ? colors.danger : colors.text}>{label}</Text>
+      {hint && (
+        <Text variant="small" muted>
+          {hint}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  input: { flex: 1, minHeight: 44, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineWidth: 0 },
+  actions: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  action: { paddingHorizontal: space.lg, paddingVertical: space.md, gap: 2, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.bg },
+  pressed: { backgroundColor: colors.surfaceRaised },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  password: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
+  passwordText: { flex: 1, fontFamily: fonts.bold, fontSize: 22, letterSpacing: 1 },
+});

@@ -61,7 +61,7 @@ export const sheetStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
+  sheet: { backgroundColor: colors.surface, borderRadius: 0, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
   handle: { backgroundColor: colors.track },
   header: { flexDirection: 'row', alignItems: 'center', marginRight: -space.sm },
   body: { paddingHorizontal: space.edge, gap: space.md },

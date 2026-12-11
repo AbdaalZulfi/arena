@@ -15,12 +15,3 @@ export function useLeagueCore(leagueId: number | null) {
     },
   });
 }
-
-/** Moves item i one step up (-1) or down (+1); returns a new array. */
-export function moved<T>(list: T[], i: number, by: -1 | 1): T[] {
-  const j = i + by;
-  if (j < 0 || j >= list.length) return list;
-  const next = [...list];
-  [next[i], next[j]] = [next[j]!, next[i]!];
-  return next;
-}

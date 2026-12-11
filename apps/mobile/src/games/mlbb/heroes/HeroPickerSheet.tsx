@@ -159,7 +159,7 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
 }
 
 const styles = StyleSheet.create({
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
+  sheet: { backgroundColor: colors.surface, borderRadius: 0, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
   handle: { backgroundColor: colors.track },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.edge, paddingRight: space.sm, paddingBottom: space.sm },
   roundLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

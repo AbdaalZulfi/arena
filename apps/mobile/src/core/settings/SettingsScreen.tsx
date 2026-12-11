@@ -8,7 +8,6 @@ import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
 import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
 import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
-import { UsersGroup } from '@/src/core/settings/UsersGroup';
 import { gameModules } from '@/src/games/registry';
 import { space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
@@ -16,7 +15,7 @@ import { Group, Row } from '@/src/ui/List';
 import { Text } from '@/src/ui/Text';
 
 /**
- * Settings (PLAN.md 8.6). Admins see Users, Players, Season, Leagues and the current game's own
+ * Settings (PLAN.md 8.6). Admins see Players (people and their sign-in), Season, Leagues and the current game's own
  * groups (MLBB: Roles, Mobile Legends); everyone sees About and the sign-in row. Game accounts
  * arrive with the connector (milestone 11).
  */
@@ -33,7 +32,6 @@ export function SettingsScreen() {
 
       {isAdmin && (
         <>
-          <UsersGroup />
           {current && <PlayersGroup key={`p${current.id}`} leagueId={current.id} />}
           {current && ModuleSettings && <ModuleSettings key={`m${current.id}`} leagueId={current.id} isAdmin={isAdmin} />}
           {current && <SeasonGroup key={`s${current.id}`} leagueId={current.id} />}
@@ -50,7 +48,7 @@ export function SettingsScreen() {
         </Row>
         <Row divider>
           <Text variant="label" muted style={styles.flex}>
-            Game data and assets © Moonton. Connector approach informed by ridwaanhall/rone-arena-api (BSD-3-Clause).
+            Game data and assets © Moonton.
           </Text>
         </Row>
       </Group>

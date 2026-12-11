@@ -278,7 +278,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
 }
 
 const styles = StyleSheet.create({
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
+  sheet: { backgroundColor: colors.surface, borderRadius: 0, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
   handle: { backgroundColor: colors.track },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.edge, paddingRight: space.sm },
   body: { paddingHorizontal: space.edge, paddingBottom: space.lg, gap: space.md },

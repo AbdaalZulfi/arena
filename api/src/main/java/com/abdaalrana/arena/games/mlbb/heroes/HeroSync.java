@@ -8,6 +8,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,19 +29,23 @@ import com.abdaalrana.arena.games.mlbb.MlbbModule;
 @Service
 public class HeroSync {
 
+    private static final Logger log = LoggerFactory.getLogger(HeroSync.class);
+
     private final Optional<HeroSource> source;
     private final CharacterRepository characters;
     private final GameRepository games;
     private final EventLog events;
     private final Clock clock;
+    private final MlbbModule module;
 
     public HeroSync(Optional<HeroSource> source, CharacterRepository characters, GameRepository games, EventLog events,
-            Clock clock) {
+            Clock clock, MlbbModule module) {
         this.source = source;
         this.characters = characters;
         this.games = games;
         this.events = events;
         this.clock = clock;
+        this.module = module;
     }
 
     /** True when a hero source is configured (MLBB_HERO_LIST_URL). */
@@ -57,20 +63,38 @@ public class HeroSync {
             byName.put(normalise(c.getName()), c);
             if (c.getExternalId() != null) byExternal.put(c.getExternalId(), c);
         }
+        // The game's own roles (Moonton's six), matched without caring about case, so a hero always
+        // lands on roles the wheel and picker know.
+        Map<String, String> known = new HashMap<>();
+        for (var r : module.definition().defaultRoles()) known.put(r.name().toLowerCase(Locale.ROOT), r.name());
         int added = 0;
         int updated = 0;
         for (HeroSource.SourceHero h : from.fetchAll()) {
             CharacterEntity hero = h.externalId() == null ? null : byExternal.get(h.externalId());
             if (hero == null) hero = byName.get(normalise(h.name()));
+            String primary = h.primaryRole() == null ? null : known.get(h.primaryRole().trim().toLowerCase(Locale.ROOT));
+            String second = h.secondaryRole() == null ? null : known.get(h.secondaryRole().trim().toLowerCase(Locale.ROOT));
+            if (primary == null) {
+                if (hero == null) {
+                    log.warn("Skipping new hero {}: role {} isn't one of the game's roles.", h.name(), h.primaryRole());
+                    continue;
+                }
+                log.warn("Keeping {}'s role {}: Moonton's {} isn't one of the game's roles.", hero.getName(), hero.getPrimaryRole(), h.primaryRole());
+                primary = hero.getPrimaryRole();
+            }
+            if (second != null && second.equals(primary)) second = null;
+            if (h.secondaryRole() != null && !h.secondaryRole().isBlank() && second == null && !h.secondaryRole().trim().equalsIgnoreCase(primary)) {
+                log.warn("Dropping {}'s second role {}: not one of the game's roles.", h.name(), h.secondaryRole());
+            }
             if (hero == null) {
-                hero = new CharacterEntity(MlbbModule.GAME_ID, h.name(), h.primaryRole());
+                hero = new CharacterEntity(MlbbModule.GAME_ID, h.name(), primary);
                 added++;
             } else {
                 updated++;
             }
             hero.setExternalId(h.externalId());
-            hero.setPrimaryRole(h.primaryRole());
-            hero.setSecondaryRole(h.secondaryRole());
+            hero.setPrimaryRole(primary);
+            hero.setSecondaryRole(second);
             hero.setRemoteImageUrl(h.portraitUrl());
             characters.save(hero);
         }
