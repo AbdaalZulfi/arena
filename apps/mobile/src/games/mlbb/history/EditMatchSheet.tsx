@@ -157,7 +157,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
           }}
           style={styles.heroRow}>
           {hero ? (
-            <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, heroRole?.color)} icon={heroRole?.icon} size={44} />
+            <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, heroRole?.color)} icon={heroRole?.icon} size={44} portraitId={hero.hasPortrait ? hero.id : null} />
           ) : (
             <View style={styles.heroEmpty}>
               <Plus size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />

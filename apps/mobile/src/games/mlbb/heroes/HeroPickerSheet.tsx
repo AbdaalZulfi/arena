@@ -37,7 +37,7 @@ interface Props {
 }
 
 /**
- * The hero picker (PLAN.md 8.3): the heroes of the round's role only (no role tabs), search across
+ * The hero picker (PLAN.md 8.3): the heroes of the round's role (either of a hero's two roles; no role tabs), search across
  * all heroes, and a random pick. Deliberately shows no pick history or win rates.
  */
 export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, selectedId, onPick, onDismissed }: Props) {
@@ -57,7 +57,8 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q) return active.filter((h) => h.name.toLowerCase().includes(q));
-    return active.filter((h) => h.primaryRole === roundRole);
+    // A hero can have two roles (Moonton's data): it's offered in a round of either.
+    return active.filter((h) => h.primaryRole === roundRole || h.secondaryRole === roundRole);
   }, [active, roundRole, query]);
 
   // Fixed columns with an even gap, so a short last row lines up from the left (not spread out).
@@ -121,15 +122,16 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
         columnWrapperStyle={styles.gridRow}
         ListEmptyComponent={<Text muted style={styles.empty}>No hero matches “{query}”.</Text>}
         renderItem={({ item }: { item: Hero }) => {
-          const s = style(item.primaryRole);
+          // In a round, every tile wears the round's role; search results wear the hero's main role.
+          const s = style(query.trim() ? item.primaryRole : roundRole);
           return (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${item.name}, ${item.primaryRole}`}
+              accessibilityLabel={`${item.name}, ${item.secondaryRole ? `${item.primaryRole} and ${item.secondaryRole}` : item.primaryRole}`}
               accessibilityState={{ selected: item.id === selectedId }}
               onPress={() => pick(item)}
               style={[styles.cell, { width: cellWidth }]}>
-              <HeroTile name={item.name} fill={s.fill} icon={s.icon} size={TILE} selected={item.id === selectedId} />
+              <HeroTile name={item.name} fill={s.fill} icon={s.icon} size={TILE} selected={item.id === selectedId} portraitId={item.hasPortrait ? item.id : null} />
               <Text variant="small" numberOfLines={1} style={[styles.cellName, { maxWidth: cellWidth }]}>
                 {item.name}
               </Text>

@@ -53,6 +53,11 @@ export interface ArenaSession {
   signIn(username: string, password: string): Promise<Me>;
   changePassword(currentPassword: string, newPassword: string): Promise<Me>;
   signOut(): Promise<void>;
+  /**
+   * A current access token (refreshing first if needed), for requests the typed client can't make,
+   * such as an image view loading a signed-in-only portrait. Null when signed out or offline.
+   */
+  accessToken(): Promise<string | null>;
 }
 
 const AUTH_PATH = "/v1/auth/";
@@ -180,6 +185,10 @@ export function createArenaSession(options: ArenaSessionOptions): ArenaSession {
       const res = await postJson("/v1/auth/login", { username, password, deviceName: options.deviceName });
       if (!res.ok) throw await errorOf(res);
       return accept((await res.json()) as TokenResponse);
+    },
+    async accessToken() {
+      if (!accessToken && refreshToken) await refresh();
+      return accessToken;
     },
     async changePassword(currentPassword, newPassword) {
       if (!accessToken && !(await refresh())) throw new SessionError("SIGNED_OUT", "Sign in again.", 401);

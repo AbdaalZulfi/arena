@@ -33,6 +33,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/v1/auth/login", "/v1/auth/refresh").permitAll()
+                        .requestMatchers(HttpMethod.GET, PublicRoutes.SIGNED_IN_GETS).authenticated()
+                        .requestMatchers(HttpMethod.HEAD, PublicRoutes.SIGNED_IN_GETS).authenticated()
                         .requestMatchers(HttpMethod.GET, PublicRoutes.PUBLIC_GETS).permitAll()
                         .requestMatchers(HttpMethod.HEAD, PublicRoutes.PUBLIC_GETS).permitAll()
                         .requestMatchers("/actuator/health", "/v3/api-docs", "/v3/api-docs/**", "/error").permitAll()

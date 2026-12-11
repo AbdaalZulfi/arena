@@ -8,6 +8,12 @@ public final class PublicRoutes {
     /** Path prefixes whose GETs (and HEADs) are public: core reads and every game module's reads. */
     private static final String[] PREFIXES = {"/v1/games", "/v1/leagues", "/v1/players", "/v1/mlbb"};
 
+    /** Reads under a public prefix that still need sign-in: hero portraits are Moonton's artwork (PLAN.md 10). */
+    private static final String[] SIGNED_IN_PREFIXES = {"/v1/mlbb/portraits"};
+
+    /** The signed-in-only reads as ant patterns, for SecurityConfig (matched before PUBLIC_GETS). */
+    public static final String[] SIGNED_IN_GETS = {"/v1/mlbb/portraits/**"};
+
     /** The same as ant patterns, for SecurityConfig. */
     public static final String[] PUBLIC_GETS = patterns();
 
@@ -27,6 +33,9 @@ public final class PublicRoutes {
         String method = request.getMethod();
         if (!"GET".equals(method) && !"HEAD".equals(method)) return false;
         String path = request.getRequestURI().substring(request.getContextPath().length());
+        for (String prefix : SIGNED_IN_PREFIXES) {
+            if (path.equals(prefix) || path.startsWith(prefix + "/")) return false;
+        }
         for (String prefix : PREFIXES) {
             if (path.equals(prefix) || path.startsWith(prefix + "/")) return true;
         }

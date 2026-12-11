@@ -794,13 +794,15 @@ Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars gr
 
 ## 10. Hero images
 
-**Priority on every tile:** the official portrait (`cached_image_path`, signed-in users only) → initials on the role fill. There are **no manual uploads** (decided 2026-12-11).
+**Priority on every tile:** the official portrait (signed-in users only) → initials on the role fill. There are **no manual uploads** (decided 2026-12-11).
 
-- **Official portraits:** the connector's hero sync (section 11, step 2) runs **monthly** (1st of the month, 04:00 UTC) and on demand from Settings › Mobile Legends › sync. It upserts heroes from Moonton's data, reads each portrait URL, downloads it **once**, re-encodes it to 256px WebP and stores it under `UPLOAD_DIR/portraits/mlbb/<externalId>.webp`. It re-downloads only when the source URL changes.
-- Portraits are served by `GET /mlbb/portraits/:heroId`, which **requires sign-in**, so the artwork is never on a public URL. Guests see initials.
-- `expo-image` caches portraits on the phone and falls back to initials on any error, so a missing file never breaks a tile.
-- **Accepted risk:** these are Moonton's copyrighted images. Caching them is fine for a private friends app, but **before any public App Store / Play Store release**, turn the portrait sync off and delete the cache (`/mlbb/portraits` returns 404), or get permission. Initials keep the app complete without them.
-- With the connector off, everything works with initials.
+- **Built 2026-12-11. Our server is the only thing that talks to Moonton** (user decision): the hero sync reads Moonton's public hero list (the one the official hero page uses; no player login needed) and **stores heroes and portraits in our database**. The app only ever calls our API.
+- **Sync:** monthly (1st of the month, 04:00 UTC) and on demand (`POST /v1/mlbb/heroes/sync`, Settings › Mobile Legends). One paged POST for the list (at least 1.5 s between pages), then each portrait that is **new or whose source URL changed** is downloaded once (250 ms apart) and stored as bytes in `character_portraits` (PNG/JPEG/WebP, max 1 MB). The 150px face crop (`head`) is used as is; all 133 take about 2.2 MB. A second sync with nothing changed downloads nothing (about 3 s). A failed download never stops the rest.
+- **Two roles:** Moonton lists 35 heroes with two roles (e.g. Esmeralda: Tank, then Mage). We keep both (`primary_role`, `secondary_role`, migration V4); the picker offers a hero in a round of **either** role, and in a round every tile wears that round's role. Moonton's roles replace ours on sync (user decision: a hero can have two roles, so Moonton's are correct).
+- **Config (server .env, not the repo):** `MLBB_HERO_LIST_URL` (the POST URL; empty = sync off, initials only) and `MLBB_PORTRAIT_HOSTS` (the only hosts portraits may come from: https, no redirects, no other port). Independent of `CONNECTOR_MLBB`, which is for player accounts (section 11).
+- Portraits are served by `GET /v1/mlbb/portraits/:heroId`, which **requires sign-in** (an explicit exception to the public `/v1/mlbb` reads), with a private 30-day cache and an ETag. `HeroDto.hasPortrait` tells the app when to ask. Guests see initials.
+- **Phones:** `expo-image` sends the sign-in header and keeps each portrait in its disk cache. The web dev preview fetches through the signed-in client instead (an `<img>` can't send headers). The initials are always drawn underneath, so a slow or failed portrait still leaves a complete tile.
+- **Accepted risk:** these are Moonton's copyrighted images. Caching them is fine for a private friends app, but **before any public App Store / Play Store release**, clear `MLBB_PORTRAIT_HOSTS`, empty `character_portraits` (`/mlbb/portraits` then returns 404), or get permission. Initials keep the app complete without them.
 
 ---
 
@@ -931,7 +933,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 8. **History (done 2026-12-11):** list, search, season picker, admin edit (bottom sheet) and delete, pending badges.
 9. **Stats (done 2026-12-11, reworked the same day):** overview cards (standings, hot streak, rivalries, most picked) that open bottom sheets: a player sheet with the season-so-far line, head to head and by role; all rivalries; all heroes. Season picker.
 10. **Settings:** game accounts, the admin groups (users and logins, players, roles, season close, leagues, Mobile Legends hero sync), CSV export, About, signed-in row.
-11. **MLBB connector:** steps 2–7 of section 11 (step 1 should already be done): link, Fill from game, Import, hero sync, cached portraits, security rules, connector acceptance checks.
+11. **MLBB connector:** steps 2–7 of section 11: link, Fill from game, Import, security rules, connector acceptance checks. **Hero sync and stored portraits are done (2026-12-11, section 10)**; the hero list endpoint was found from the official hero page (no account needed). Account endpoints still need step 1 with a real login.
 12. **Polish:** Reduce Motion, accessibility labels, empty states (new season with 0 matches, 1 player selected, guest with no data), small-screen pass, app icon and splash (the split-disc mark under an amber pointer on `#111827`, wordmark "Arena").
 13. **Module boundary check:** confirm the core (API packages and app folders) has no MLBB imports, and write a one-page sketch of how a second module (e.g. Mafia) would plug in: its tables, endpoints and screens. No throwaway game is built.
 14. **Ship:** EAS internal builds for all three phones, accounts created for Rauf and Arsalan, the acceptance checklist below green.

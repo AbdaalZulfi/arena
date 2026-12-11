@@ -265,7 +265,7 @@ function HeroesView({ boot, heroes }: { boot: MlbbBootstrap; heroes: HeroPicks[]
             style={[styles.heroRow, i > 0 && styles.divider]}
             accessible
             accessibilityLabel={`${name}: ${h.picks} picks, ${h.wins} won`}>
-            <HeroTile name={name} fill={roleFill(hero?.primaryRole ?? '', role?.color)} icon={role?.icon} size={36} />
+            <HeroTile name={name} fill={roleFill(hero?.primaryRole ?? '', role?.color)} icon={role?.icon} size={36} portraitId={hero?.hasPortrait ? hero.id : null} />
             <View style={[styles.flex, styles.gapXs]}>
               <View style={styles.line}>
                 <Text variant="label" style={styles.flex} numberOfLines={1}>

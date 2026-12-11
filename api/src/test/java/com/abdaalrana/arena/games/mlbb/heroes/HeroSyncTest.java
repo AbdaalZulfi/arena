@@ -27,7 +27,7 @@ class HeroSyncTest extends IntegrationTest {
     @Test
     void syncNowWithoutTheConnectorSaysSo() {
         String admin = accessToken(createUser(UserRole.ADMIN));
-        assertError(postJson("/v1/mlbb/heroes/sync", Map.of(), admin), 409, "CONNECTOR_OFF");
+        assertError(postJson("/v1/mlbb/heroes/sync", Map.of(), admin), 409, "CONNECTOR_OFF"); // no MLBB_HERO_LIST_URL in tests
         assertError(postJson("/v1/mlbb/heroes/sync", Map.of(), accessToken(createUser(UserRole.PLAYER))), 403, "FORBIDDEN");
     }
 
@@ -37,9 +37,9 @@ class HeroSyncTest extends IntegrationTest {
         seed.run();
         int before = characters.findByGameIdOrderByNameAsc("mlbb").size();
         HeroSource moonton = () -> List.of(
-                new HeroSource.SourceHero("Yi Sun-Shin", "Assassin", "77", "https://img.test/77.png"), // name differs in case
-                new HeroSource.SourceHero("X Borg", "Fighter", "88", "https://img.test/88.png"),        // punctuation differs
-                new HeroSource.SourceHero("Brandnew", "Mage", "999", "https://img.test/999.png"));
+                new HeroSource.SourceHero("Yi Sun-Shin", "Assassin", null, "77", "https://img.test/77.png"), // name differs in case
+                new HeroSource.SourceHero("X Borg", "Fighter", null, "88", "https://img.test/88.png"),        // punctuation differs
+                new HeroSource.SourceHero("Brandnew", "Mage", "Support", "999", "https://img.test/999.png"));
         HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock);
 
         HeroSyncResult result = sync.sync(null);
@@ -51,6 +51,7 @@ class HeroSyncTest extends IntegrationTest {
         assertThat(yss.getExternalId()).isEqualTo("77");
         assertThat(yss.getRemoteImageUrl()).isEqualTo("https://img.test/77.png");
         assertThat(characters.findByGameIdAndName("mlbb", "X.Borg").orElseThrow().getExternalId()).isEqualTo("88");
+        assertThat(characters.findByGameIdAndName("mlbb", "Brandnew").orElseThrow().getSecondaryRole()).isEqualTo("Support");
         assertThat(games.findById("mlbb").orElseThrow().getCharactersSyncedAt()).isEqualTo(result.syncedAt());
 
         // A second run matches by Moonton id: nothing new.

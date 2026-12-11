@@ -190,7 +190,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
                 onPress={() => openPicker(side)}
                 style={[styles.slot, { width: slot, height: slot }, !hero && styles.slotEmpty]}>
                 {hero ? (
-                  <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, heroStyle?.color)} icon={heroStyle?.icon} size={slot} />
+                  <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, heroStyle?.color)} icon={heroStyle?.icon} size={slot} portraitId={hero.hasPortrait ? hero.id : null} />
                 ) : (
                   <>
                     <Plus size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />

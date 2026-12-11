@@ -28,18 +28,18 @@ import com.abdaalrana.arena.games.mlbb.MlbbModule;
 public class HeroAdminController {
 
     private final CharacterRepository characters;
-    private final HeroSync sync;
+    private final HeroRefresh refresh;
     private final EventLog events;
 
-    public HeroAdminController(CharacterRepository characters, HeroSync sync, EventLog events) {
+    public HeroAdminController(CharacterRepository characters, HeroRefresh refresh, EventLog events) {
         this.characters = characters;
-        this.sync = sync;
+        this.refresh = refresh;
         this.events = events;
     }
 
     @PostMapping("/v1/mlbb/heroes/sync")
     public HeroSyncResult syncNow(@AuthenticationPrincipal AuthUser user) {
-        return sync.sync(user.id());
+        return refresh.run(user.id());
     }
 
     @PostMapping("/v1/mlbb/heroes")

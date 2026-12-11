@@ -1,0 +1,149 @@
+package com.abdaalrana.arena.games.mlbb.connector;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+
+import com.abdaalrana.arena.common.ApiException;
+import com.abdaalrana.arena.common.ArenaProperties;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroSource;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+/**
+ * Moonton's public hero list, the one the official hero page reads (PLAN.md 11 step 2): a JSON POST
+ * with paging, answered with each hero's id, name, role and portrait URLs. Needs no player login.
+ * On when MLBB_HERO_LIST_URL is set. Moonton's firewall answers bursts with HTML and 405: we stop and
+ * report UPSTREAM_RATE_LIMITED rather than retry in a loop.
+ */
+@Component
+@ConditionalOnExpression("!'${arena.connectors.mlbb-heroes.list-url:}'.isBlank()")
+class MlbbHeroSource implements HeroSource {
+
+    private static final Logger log = LoggerFactory.getLogger(MlbbHeroSource.class);
+    private static final int PAGE_SIZE = 100;
+    private static final int MAX_PAGES = 10;
+    /** PLAN.md 11: at least 1.5 s between calls to Moonton's API. */
+    private static final long GAP_MS = 1500;
+
+    private final RestClient http = MlbbHttp.client();
+    private final String url;
+
+    MlbbHeroSource(ArenaProperties props) {
+        this.url = props.connectors().mlbbHeroes().listUrl();
+    }
+
+    @Override
+    public List<SourceHero> fetchAll() {
+        List<SourceHero> out = new ArrayList<>();
+        for (int page = 1; page <= MAX_PAGES; page++) {
+            if (page > 1) pause();
+            Page answer = fetch(page);
+            List<Rec> records = answer.data() == null || answer.data().records() == null ? List.of() : answer.data().records();
+            for (Rec r : records) {
+                SourceHero hero = map(r);
+                if (hero != null) out.add(hero);
+            }
+            int total = answer.data() == null ? 0 : answer.data().total();
+            if (records.size() < PAGE_SIZE || out.size() >= total) break;
+        }
+        if (out.isEmpty()) throw upstream("Moonton's hero list came back empty.");
+        return out;
+    }
+
+    private Page fetch(int page) {
+        try {
+            Page answer = http.post()
+                    .uri(url)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .header("Origin", "https://www.mobilelegends.com")
+                    .header("Referer", "https://www.mobilelegends.com/")
+                    .header("x-lang", "en")
+                    .body(new Query(PAGE_SIZE, page, List.of(), List.of()))
+                    .retrieve()
+                    .body(Page.class);
+            if (answer == null || answer.code() != 0) throw upstream("Moonton's hero list answered with an error.");
+            return answer;
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 405) {
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "UPSTREAM_RATE_LIMITED",
+                        "Moonton is limiting requests right now. Try the sync again in a few minutes.");
+            }
+            throw upstream("Moonton's hero list answered " + e.getStatusCode().value() + ".");
+        } catch (ApiException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn("Hero list request failed: {}", e.getMessage());
+            throw upstream("Couldn't reach Moonton's hero list.");
+        }
+    }
+
+    /** Our hero from one record; null (logged) when a field we need is missing. */
+    static SourceHero map(Rec r) {
+        HeroData h = r == null || r.data() == null || r.data().hero() == null ? null : r.data().hero().data();
+        if (h == null || h.heroid() == null || h.name() == null || h.name().isBlank()) return null;
+        List<String> roles = h.sortlabel() == null ? List.of()
+                : h.sortlabel().stream().filter(s -> s != null && !s.isBlank()).map(String::trim).distinct().toList();
+        String role = roles.isEmpty() ? null : roles.get(0);
+        String second = roles.size() > 1 ? roles.get(1) : null;
+        if (role == null) {
+            log.info("Skipping hero {} from Moonton: no role.", h.name());
+            return null;
+        }
+        // "head" is the 150px face crop, made for small tiles; the hero's own "head" is the fallback.
+        String portrait = firstNonBlank(r.data().head(), h.head());
+        return new SourceHero(h.name().trim(), role, second, String.valueOf(h.heroid()), portrait);
+    }
+
+    private static String firstNonBlank(String a, String b) {
+        if (a != null && !a.isBlank()) return a;
+        return b != null && !b.isBlank() ? b : null;
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(GAP_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static ApiException upstream(String message) {
+        return new ApiException(HttpStatus.BAD_GATEWAY, "UPSTREAM_ERROR", message);
+    }
+
+    record Query(int pageSize, int pageIndex, List<Object> filters, List<Object> sorts) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Page(int code, Data data) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Data(int total, List<Rec> records) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Rec(RecData data) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RecData(String head, Hero hero) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Hero(HeroData data) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record HeroData(Integer heroid, String name, String head, List<String> sortlabel) {
+    }
+}

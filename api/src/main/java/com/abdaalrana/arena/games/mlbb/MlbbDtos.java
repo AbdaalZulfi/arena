@@ -22,10 +22,12 @@ public final class MlbbDtos {
     }
 
     /** A hero. hasPortrait: a synced official portrait exists (served to signed-in users only). */
-    public record HeroDto(Long id, String name, String primaryRole, boolean hasPortrait, boolean active) {
+    public record HeroDto(Long id, String name, String primaryRole, @ApiNullable String secondaryRole, boolean hasPortrait,
+            boolean active) {
 
         public static HeroDto of(CharacterEntity c) {
-            return new HeroDto(c.getId(), c.getName(), c.getPrimaryRole(), c.getCachedImagePath() != null, c.isActive());
+            return new HeroDto(c.getId(), c.getName(), c.getPrimaryRole(), c.getSecondaryRole(), c.getPortraitAt() != null,
+                    c.isActive());
         }
     }
 
@@ -73,6 +75,7 @@ public final class MlbbDtos {
             @ApiNullable Boolean active) {
     }
 
-    public record HeroSyncResult(int added, int updated, Instant syncedAt) {
+    /** One sync: heroes added and updated from Moonton's list, portraits downloaded (new or changed). */
+    public record HeroSyncResult(int added, int updated, int portraits, Instant syncedAt) {
     }
 }

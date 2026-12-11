@@ -436,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mlbb/portraits/{heroId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portrait"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/players": {
         parameters: {
             query?: never;
@@ -548,10 +564,13 @@ export interface components {
             id: number;
             name: string;
             primaryRole: string;
+            secondaryRole?: string | null;
         };
         HeroSyncResult: {
             /** Format: int32 */
             added: number;
+            /** Format: int32 */
+            portraits: number;
             /** Format: date-time */
             syncedAt: string;
             /** Format: int32 */
@@ -1425,6 +1444,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MatchDto"][];
+                };
+            };
+        };
+    };
+    portrait: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                heroId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
                 };
             };
         };

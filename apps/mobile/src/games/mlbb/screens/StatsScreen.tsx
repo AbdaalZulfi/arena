@@ -173,7 +173,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
                     const name = hero?.name ?? '?';
                     return (
                       <View key={h.characterId} style={styles.hero} accessible accessibilityLabel={`${name}, ${h.picks} picks`}>
-                        <HeroTile name={name} fill={roleFill(hero?.primaryRole ?? '', role?.color)} icon={role?.icon} size={44} />
+                        <HeroTile name={name} fill={roleFill(hero?.primaryRole ?? '', role?.color)} icon={role?.icon} size={44} portraitId={hero?.hasPortrait ? hero.id : null} />
                         <Text variant="small" numberOfLines={1}>
                           {name}
                         </Text>

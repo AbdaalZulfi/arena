@@ -8,9 +8,9 @@ import java.util.List;
  */
 public interface HeroSource {
 
-    /** Every hero Moonton lists: name, primary role, Moonton's id and portrait URL. */
+    /** Every hero Moonton lists: name, primary and second role, Moonton's id and portrait URL. */
     List<SourceHero> fetchAll();
 
-    record SourceHero(String name, String primaryRole, String externalId, String portraitUrl) {
+    record SourceHero(String name, String primaryRole, String secondaryRole, String externalId, String portraitUrl) {
     }
 }

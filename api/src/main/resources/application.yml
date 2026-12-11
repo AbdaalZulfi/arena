@@ -60,6 +60,11 @@ arena:
     person: ${ADMIN_BOOTSTRAP_PERSON:}
   connectors:
     mlbb: ${CONNECTOR_MLBB:off}
+    # Hero list and portraits (public data, no player login). Hosts stay in the server .env, not the repo.
+    mlbb-heroes:
+      list-url: ${MLBB_HERO_LIST_URL:}
+      portrait-hosts: ${MLBB_PORTRAIT_HOSTS:}
+      gap: 250ms
   rate-limits:
     login-failures-per-user: 5
     login-attempts-per-ip: 20

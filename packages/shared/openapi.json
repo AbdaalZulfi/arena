@@ -287,6 +287,9 @@
           },
           "primaryRole" : {
             "type" : "string"
+          },
+          "secondaryRole" : {
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "active", "hasPortrait", "id", "name", "primaryRole" ],
@@ -295,6 +298,10 @@
       "HeroSyncResult" : {
         "properties" : {
           "added" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "portraits" : {
             "format" : "int32",
             "type" : "integer"
           },
@@ -307,7 +314,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "added", "syncedAt", "updated" ],
+        "required" : [ "added", "portraits", "syncedAt", "updated" ],
         "type" : "object"
       },
       "LeagueCoreDto" : {
@@ -1736,6 +1743,46 @@
           }
         },
         "tags" : [ "mlbb-read-controller" ]
+      }
+    },
+    "/v1/mlbb/portraits/{heroId}" : {
+      "get" : {
+        "operationId" : "portrait",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "heroId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/png" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/webp" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
       }
     },
     "/v1/players" : {

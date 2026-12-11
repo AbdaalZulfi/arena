@@ -4,23 +4,27 @@ import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
+import { SheetTextInput } from '@/src/ui/SheetTextInput';
 import { Text } from '@/src/ui/Text';
 
 interface Props extends TextInputProps {
   label: string;
   /** Adds an eye icon button that shows or hides the text. */
   secret?: boolean;
+  /** Inside a bottom sheet: moves the sheet with the keyboard on phones. */
+  inSheet?: boolean;
 }
 
-export function Field({ label, secret, style, ...rest }: Props) {
+export function Field({ label, secret, inSheet, style, ...rest }: Props) {
   const [hidden, setHidden] = useState<boolean>(true);
+  const Input = inSheet ? SheetTextInput : TextInput;
   return (
     <View style={styles.root}>
       <Text variant="label" muted>
         {label}
       </Text>
       <View style={styles.box}>
-        <TextInput
+        <Input
           {...rest}
           accessibilityLabel={label}
           secureTextEntry={secret ? hidden : false}
@@ -51,5 +55,5 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingLeft: space.md,
   },
-  input: { flex: 1, minHeight: 48, color: colors.text, fontFamily: fonts.regular, fontSize: 15 },
+  input: { flex: 1, minHeight: 48, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineWidth: 0 },
 });

@@ -28,7 +28,19 @@ public record ArenaProperties(
         }
     }
 
-    public record Connectors(boolean mlbb) {
+    /** mlbb: the account connector (milestone 11). mlbbHeroes: the hero list and portrait sync. */
+    public record Connectors(boolean mlbb, MlbbHeroes mlbbHeroes) {
+    }
+
+    /**
+     * Where the hero sync reads Moonton's public hero list (a POST URL) and the only hosts portraits may
+     * be downloaded from. Empty list URL = sync off; the app shows initials. gap = pause between calls.
+     */
+    public record MlbbHeroes(String listUrl, List<String> portraitHosts, Duration gap) {
+
+        public boolean listConfigured() {
+            return listUrl != null && !listUrl.isBlank();
+        }
     }
 
     /** PLAN.md 6.1: login failures per username and attempts per IP per 15 min; writes per user per minute. */

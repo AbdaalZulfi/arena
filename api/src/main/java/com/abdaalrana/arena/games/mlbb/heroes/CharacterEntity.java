@@ -32,17 +32,20 @@ public class CharacterEntity {
     @Column(name = "primary_role")
     private String primaryRole;
 
+    /** A second role Moonton lists for the hero (e.g. Esmeralda: Tank, then Mage); null when it has one. */
+    @Column(name = "secondary_role")
+    private String secondaryRole;
+
     @Column(name = "external_id")
     private String externalId;
 
     @Column(name = "remote_image_url")
     private String remoteImageUrl;
 
-    @Column(name = "cached_image_path")
-    private String cachedImagePath;
 
-    @Column(name = "cached_image_at")
-    private Instant cachedImageAt;
+    /** When a portrait was stored (table character_portraits); null = initials only. */
+    @Column(name = "portrait_at")
+    private Instant portraitAt;
 
     private boolean active = true;
 
