@@ -160,7 +160,7 @@ A `ConnectorRegistry` maps game id → bean. A connector is only registered when
 ## 3. Domain rules
 
 ### 3.1 Accounts and permissions
-- A **user** has a username (3–24 chars, `a-z 0-9 _ .`, case-insensitive unique), a password hash, a role (`ADMIN` or `PLAYER`), an optional link to one **person** (unique), a `must_change_password` flag and an optional `disabled_at`.
+- A **user** has a username (3–24 chars, `a-z 0-9 _ .`, stored lowercase, so unique case-insensitively), a password hash, a role (`ADMIN` or `PLAYER`), an optional link to one **person** (unique), a `must_change_password` flag and an optional `disabled_at`.
 - **Bootstrap:** on first start, if no admin exists, the API creates one from `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD`, linked to the person named in `ADMIN_BOOTSTRAP_PERSON` (Abdaal; created if it doesn't exist yet, and the seed reuses it by name), with `must_change_password = true`. After that, these env vars are ignored and should be removed.
 - **Creating accounts (admin only):** pick an existing person (or create one), choose a username, and the server generates a 12-character temporary password. It is **shown once** to the admin and never stored in plain text. The new user must change it at first sign-in.
 - **Password reset (admin only):** same as creation: a new temporary password, `must_change_password = true`, and all of that user's sessions are revoked.
@@ -310,7 +310,7 @@ arena/
 ```
 
 - **Stats maths lives in `packages/shared`** as pure TypeScript functions with unit tests against section 3.8. The server returns raw data; the app computes stats. The server doesn't duplicate the maths unless a summary endpoint is needed later.
-- **API contract:** springdoc serves `/v3/api-docs`. `pnpm --filter shared gen:api` generates the TypeScript types and client into `packages/shared/src/api/`. CI regenerates them and fails if the committed output differs, so the app can't drift from the API.
+- **API contract:** springdoc serves `/v3/api-docs` (off in prod). The API test suite writes it to `packages/shared/openapi.json` (keys sorted, stable), and `pnpm --filter @arena/shared gen:api` turns that into `packages/shared/src/api/schema.ts`; `createArenaClient` wraps it with `openapi-fetch`. Every DTO property is **required unless annotated `@ApiNullable`**, so the TypeScript types say exactly what can be null. CI fails if either generated file is stale, so the app can't drift from the API. The shared package uses TypeScript 6 (TypeScript 7 has no compiler API, which the generator needs).
 
 ### 4.2 Client stack
 - Expo SDK (latest stable), Expo Router (file-based tabs), TypeScript strict.
@@ -331,7 +331,7 @@ arena/
 - Starters: webmvc, data-jpa, validation, security, actuator (health only, not public), cache (Caffeine). Tests: `spring-boot-starter-webmvc-test` (plus the matching `*-test` starter for each module that has one, e.g. security).
 - Flyway (`flyway-core` + `flyway-database-postgresql`), with `ddl-auto=validate`.
 - springdoc-openapi (webmvc). Swagger UI is enabled in local dev only.
-- JWT: `jjwt` (same as the portfolio), HS256 with `JWT_SECRET` (≥ 32 bytes).
+- JWT: Spring Security's OAuth2 resource server (Nimbus) with an HS256 key from `JWT_SECRET` (base64, ≥ 32 bytes; the app refuses to start without it). No extra JWT library. Every request reloads the user from the database (`AccountGateFilter`), so disabling, demoting or resetting an account takes effect immediately, not when the 15-minute token expires.
 - Passwords: Spring Security `Argon2PasswordEncoder` (argon2id; needs BouncyCastle). Check the current factory method in the docs when implementing.
 - Rate limiting: Bucket4j (in-memory; a single instance is fine).
 - Images: Thumbnailator (resize to 512px). Store as JPEG or WebP.
@@ -362,7 +362,6 @@ arena/
 ## 5. Database schema (PostgreSQL 17, Flyway `V1__init.sql`)
 
 ```sql
-create extension if not exists citext;
 
 create table games (
   id          text primary key,                 -- 'mlbb'
@@ -379,7 +378,7 @@ create table people (                            -- friends, global across games
 
 create table users (                             -- Arena logins
   id                   bigserial primary key,
-  username             citext not null unique,
+  username             text not null unique check (username = lower(username)),  -- stored lowercase
   password_hash        text not null,            -- argon2id
   role                 text not null check (role in ('ADMIN','PLAYER')),
   person_id            bigint unique references people(id),
@@ -553,10 +552,10 @@ Base URL `https://arena.abdaalrana.com/v1`. JSON everywhere. League-scoped route
 | `POST /auth/login` | G | `{ username, password, deviceName }` → `{ accessToken, refreshToken, user }`. Access token: JWT, 15 min, claims `sub`, `role`, `personId`. Refresh token: 256-bit random, opaque |
 | `POST /auth/refresh` | G | `{ refreshToken }` → a new pair. The old token is marked used. **Reusing a used token revokes the whole family** (likely theft) |
 | `POST /auth/logout` | P | `{ refreshToken }` → revokes that family |
-| `PUT /auth/password` | P | `{ currentPassword, newPassword }`. Min 10 chars, not equal to the username. Clears `must_change_password` and revokes the user's other families |
+| `PUT /auth/password` | P | `{ currentPassword, newPassword }`. Min 10 chars, not equal to the username. Clears `must_change_password`, ends **every** sign-in and returns a fresh token pair (same shape as login) |
 | `GET /me` | P | `{ id, username, role, person, mustChangePassword }` |
 
-- While `must_change_password` is true, every endpoint except `/auth/*` and `GET /me` returns `403 PASSWORD_CHANGE_REQUIRED`.
+- While `must_change_password` is true, every endpoint except `/auth/*`, `GET /me` and the public reads returns `403 PASSWORD_CHANGE_REQUIRED`.
 - Login answers `401 BAD_CREDENTIALS` for both an unknown user and a wrong password, in similar time (always run the hash check).
 - Rate limits: login 5 failures per username per 15 min and 20 per IP per 15 min (`429`); writes 60/min per user.
 
@@ -845,7 +844,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
    create database arena owner arena;
    revoke all on database arena from public;
    ```
-   (`citext` is created by Flyway's V1. If the `arena` user can't create extensions, run `create extension citext;` in the `arena` database once as superuser.)
+   (No extensions are needed: usernames are stored lowercase instead of using `citext`.)
 3. **Reverse proxy:** first find what serves `abdaalrana.com/api` today (`sudo ss -tlpn | grep -E ':80|:443'`, then look at `/etc/nginx/sites-enabled/` or the Caddyfile). The proxy config isn't in either portfolio repo. Add a server block for `arena.abdaalrana.com` → `127.0.0.1:8081` with a Let's Encrypt certificate. For `/v1/leagues/*/events`, turn buffering off and raise the read timeout (Nginx: `proxy_buffering off; proxy_read_timeout 1h;`). Snippets for Nginx and Caddy go in `infra/proxy/`.
 4. **Compose:** `~/opt/projects/arena/docker-compose.yml` with one service `arena-api`:
    - image `<dockerhub-user>/arena-api:latest`

@@ -1,0 +1,34 @@
+package com.abdaalrana.arena.games;
+
+import java.util.List;
+
+import com.abdaalrana.arena.common.ApiNullable;
+
+/** A game definition, loaded from games/<id>.json (PLAN.md 1.1). */
+public record GameDefinition(
+        String id,
+        String name,
+        String shortName,
+        Noun characterNoun,
+        List<RoleDefault> defaultRoles,
+        Score score,
+        @ApiNullable MatchRef matchRef,
+        List<AccountField> accountFields,
+        String seedCharacters,
+        @ApiNullable String connector) {
+
+    public record Noun(String one, String many) {
+    }
+
+    public record RoleDefault(String name, @ApiNullable String color, @ApiNullable String icon) {
+    }
+
+    public record Score(String label, int min, int max) {
+    }
+
+    public record MatchRef(String label, String pattern) {
+    }
+
+    public record AccountField(String key, String label) {
+    }
+}

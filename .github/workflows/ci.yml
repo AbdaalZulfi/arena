@@ -25,6 +25,10 @@ jobs:
           java-version: "21"
           cache: maven
       - run: chmod +x mvnw && ./mvnw -B verify
+      # The build rewrites packages/shared/openapi.json; a diff means the committed spec is stale.
+      - name: OpenAPI spec is up to date
+        working-directory: .
+        run: git diff --exit-code -- packages/shared/openapi.json
 
   js:
     name: Shared + mobile (typecheck, test)
@@ -38,5 +42,7 @@ jobs:
           node-version: "24"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Generated API types match the spec
+        run: pnpm --filter @arena/shared gen:api && git diff --exit-code -- packages/shared/src/api/schema.ts
       - run: pnpm -r typecheck
       - run: pnpm -r test

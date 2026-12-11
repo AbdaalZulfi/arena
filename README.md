@@ -22,9 +22,16 @@ Friends league tracker. MLBB first, league "Seven Sins". The full brief is [PLAN
 ## Commands
 
 ```sh
-# API
-cd api && ./mvnw verify            # build + tests
-cd api && ./mvnw spring-boot:run   # http://localhost:8080/actuator/health
+# API (tests need Docker running: they start Postgres with Testcontainers)
+cd api && ./mvnw verify            # build + tests; also rewrites packages/shared/openapi.json
+
+# Run locally against a local Postgres database "arena" (see infra/.env.example for all variables)
+cd api && JWT_SECRET=$(openssl rand -base64 32) SPRING_DATASOURCE_USERNAME=... SPRING_DATASOURCE_PASSWORD=... \
+  ADMIN_BOOTSTRAP_USERNAME=abdaal ADMIN_BOOTSTRAP_PASSWORD=... ADMIN_BOOTSTRAP_PERSON=Abdaal \
+  ./mvnw spring-boot:run -Dspring-boot.run.profiles=local,seed
+
+# Regenerate the TypeScript API types after changing endpoints or DTOs
+pnpm --filter @arena/shared gen:api
 
 # JS workspace (from the repo root)
 pnpm install

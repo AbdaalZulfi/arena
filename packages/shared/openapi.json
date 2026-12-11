@@ -1,0 +1,1045 @@
+{
+  "components" : {
+    "schemas" : {
+      "AccountField" : {
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "key", "label" ],
+        "type" : "object"
+      },
+      "AdminUser" : {
+        "properties" : {
+          "activeSessions" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "disabled" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lastLoginAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "mustChangePassword" : {
+            "type" : "boolean"
+          },
+          "person" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/PersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "role" : {
+            "enum" : [ "ADMIN", "PLAYER" ],
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "activeSessions", "disabled", "id", "mustChangePassword", "role", "username" ],
+        "type" : "object"
+      },
+      "BootstrapDto" : {
+        "properties" : {
+          "characters" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CharacterDto"
+            },
+            "type" : "array"
+          },
+          "game" : {
+            "$ref" : "#/components/schemas/GameDto"
+          },
+          "league" : {
+            "$ref" : "#/components/schemas/LeagueDto"
+          },
+          "matches" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatchDto"
+            },
+            "type" : "array"
+          },
+          "members" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MemberDto"
+            },
+            "type" : "array"
+          },
+          "roles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RoleDto"
+            },
+            "type" : "array"
+          },
+          "season" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/SeasonDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "seasons" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SeasonDto"
+            },
+            "type" : "array"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "characters", "game", "league", "matches", "members", "roles", "seasons", "version" ],
+        "type" : "object"
+      },
+      "CharacterDto" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "hasPortrait" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "imageUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "primaryRole" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "hasPortrait", "id", "name", "primaryRole" ],
+        "type" : "object"
+      },
+      "CreateUserRequest" : {
+        "properties" : {
+          "newPersonName" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : [ "string", "null" ]
+          },
+          "personId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "role" : {
+            "enum" : [ "ADMIN", "PLAYER" ],
+            "type" : "string"
+          },
+          "username" : {
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "role", "username" ],
+        "type" : "object"
+      },
+      "CreatedUser" : {
+        "properties" : {
+          "temporaryPassword" : {
+            "type" : "string"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/AdminUser"
+          }
+        },
+        "required" : [ "temporaryPassword", "user" ],
+        "type" : "object"
+      },
+      "GameAccountDto" : {
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "displayName" : {
+            "type" : [ "string", "null" ]
+          },
+          "gameId" : {
+            "type" : "string"
+          },
+          "rank" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "gameId", "status" ],
+        "type" : "object"
+      },
+      "GameDefinition" : {
+        "properties" : {
+          "accountFields" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountField"
+            },
+            "type" : "array"
+          },
+          "characterNoun" : {
+            "$ref" : "#/components/schemas/Noun"
+          },
+          "connector" : {
+            "type" : [ "string", "null" ]
+          },
+          "defaultRoles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RoleDefault"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "matchRef" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/MatchRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "score" : {
+            "$ref" : "#/components/schemas/Score"
+          },
+          "seedCharacters" : {
+            "type" : "string"
+          },
+          "shortName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountFields", "characterNoun", "defaultRoles", "id", "name", "score", "seedCharacters", "shortName" ],
+        "type" : "object"
+      },
+      "GameDto" : {
+        "properties" : {
+          "connectorEnabled" : {
+            "type" : "boolean"
+          },
+          "definition" : {
+            "$ref" : "#/components/schemas/GameDefinition"
+          }
+        },
+        "required" : [ "connectorEnabled", "definition" ],
+        "type" : "object"
+      },
+      "LeagueDto" : {
+        "properties" : {
+          "gameId" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "gameId", "id", "name" ],
+        "type" : "object"
+      },
+      "LoginRequest" : {
+        "properties" : {
+          "deviceName" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : [ "string", "null" ]
+          },
+          "password" : {
+            "maxLength" : 256,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "username" : {
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "password", "username" ],
+        "type" : "object"
+      },
+      "MatchDto" : {
+        "properties" : {
+          "character1Id" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "character2Id" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "externalRef" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "matchNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "person1Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "person2Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "role" : {
+            "type" : [ "string", "null" ]
+          },
+          "score1" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "score2" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "winnerId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "id", "matchNo", "person1Id", "person2Id", "score1", "score2", "source", "winnerId" ],
+        "type" : "object"
+      },
+      "MatchRef" : {
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "pattern" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "label", "pattern" ],
+        "type" : "object"
+      },
+      "Me" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "mustChangePassword" : {
+            "type" : "boolean"
+          },
+          "person" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/PersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "role" : {
+            "enum" : [ "ADMIN", "PLAYER" ],
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "mustChangePassword", "role", "username" ],
+        "type" : "object"
+      },
+      "MemberDto" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "personId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "photoUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "name", "personId", "sortOrder" ],
+        "type" : "object"
+      },
+      "Noun" : {
+        "properties" : {
+          "many" : {
+            "type" : "string"
+          },
+          "one" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "many", "one" ],
+        "type" : "object"
+      },
+      "PasswordChangeRequest" : {
+        "properties" : {
+          "currentPassword" : {
+            "maxLength" : 256,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "deviceName" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : [ "string", "null" ]
+          },
+          "newPassword" : {
+            "maxLength" : 256,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "currentPassword", "newPassword" ],
+        "type" : "object"
+      },
+      "PersonDto" : {
+        "properties" : {
+          "gameAccounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GameAccountDto"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "photoUrl" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "gameAccounts", "id", "name" ],
+        "type" : "object"
+      },
+      "PersonRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "RefreshRequest" : {
+        "properties" : {
+          "refreshToken" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "refreshToken" ],
+        "type" : "object"
+      },
+      "RoleDefault" : {
+        "properties" : {
+          "color" : {
+            "type" : [ "string", "null" ]
+          },
+          "icon" : {
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
+      "RoleDto" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "color" : {
+            "type" : [ "string", "null" ]
+          },
+          "icon" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "id", "name", "sortOrder" ],
+        "type" : "object"
+      },
+      "Score" : {
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "max" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "min" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "label", "max", "min" ],
+        "type" : "object"
+      },
+      "SeasonDto" : {
+        "properties" : {
+          "current" : {
+            "type" : "boolean"
+          },
+          "endedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "current", "id", "name", "startedAt" ],
+        "type" : "object"
+      },
+      "TemporaryPassword" : {
+        "properties" : {
+          "temporaryPassword" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "temporaryPassword" ],
+        "type" : "object"
+      },
+      "TokenResponse" : {
+        "properties" : {
+          "accessToken" : {
+            "type" : "string"
+          },
+          "accessTokenExpiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "refreshToken" : {
+            "type" : "string"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/Me"
+          }
+        },
+        "required" : [ "accessToken", "accessTokenExpiresAt", "refreshToken", "user" ],
+        "type" : "object"
+      },
+      "UpdateUserRequest" : {
+        "properties" : {
+          "disabled" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "personId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "role" : {
+            "enum" : [ "ADMIN", "PLAYER" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "securitySchemes" : {
+      "bearer" : {
+        "bearerFormat" : "JWT",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  },
+  "info" : {
+    "title" : "Arena API",
+    "version" : "v1"
+  },
+  "openapi" : "3.1.0",
+  "paths" : {
+    "/v1/admin/users" : {
+      "get" : {
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AdminUser"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-user-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateUserRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreatedUser"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "admin-user-controller" ]
+      }
+    },
+    "/v1/admin/users/{id}" : {
+      "patch" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUser"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-user-controller" ]
+      }
+    },
+    "/v1/admin/users/{id}/reset-password" : {
+      "post" : {
+        "operationId" : "resetPassword",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TemporaryPassword"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-user-controller" ]
+      }
+    },
+    "/v1/admin/users/{id}/sessions" : {
+      "delete" : {
+        "operationId" : "revokeSessions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "admin-user-controller" ]
+      }
+    },
+    "/v1/auth/login" : {
+      "post" : {
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/v1/auth/logout" : {
+      "post" : {
+        "operationId" : "logout",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/v1/auth/password" : {
+      "put" : {
+        "operationId" : "changePassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/v1/auth/refresh" : {
+      "post" : {
+        "operationId" : "refresh",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/v1/games" : {
+      "get" : {
+        "operationId" : "list_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/GameDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "games-controller" ]
+      }
+    },
+    "/v1/leagues" : {
+      "get" : {
+        "operationId" : "leagues",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LeagueDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "league-read-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/bootstrap" : {
+      "get" : {
+        "operationId" : "bootstrap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "since",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BootstrapDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "league-read-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/seasons" : {
+      "get" : {
+        "operationId" : "seasons",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SeasonDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "league-read-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/seasons/{seasonId}/matches" : {
+      "get" : {
+        "operationId" : "seasonMatches",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "seasonId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MatchDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "league-read-controller" ]
+      }
+    },
+    "/v1/me" : {
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Me"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/v1/people" : {
+      "get" : {
+        "operationId" : "people",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PersonDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "league-read-controller" ]
+      }
+    }
+  },
+  "security" : [ {
+    "bearer" : [ ]
+  } ]
+}

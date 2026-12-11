@@ -14,7 +14,10 @@
 
 ## API (api/)
 - Spring Boot 4.2.x (not 3.5: Boot 4 starters, Jackson 3, test annotations in `org.springframework.boot.<module>.test.autoconfigure`), Java 21, records for DTOs with Bean Validation, Lombok only on JPA entities.
-- Flyway migrations in `src/main/resources/db/migration`, `ddl-auto=validate`.
+- Flyway migrations in `src/main/resources/db/migration`, `ddl-auto=validate`. Never edit a migration that has shipped; add a new one.
+- DTO fields are required in the OpenAPI spec unless annotated `@ApiNullable` (`common/ApiNullable`). Annotate every field that can be null.
+- After changing an endpoint or DTO: `./mvnw verify` rewrites `packages/shared/openapi.json`, then run `pnpm --filter @arena/shared gen:api` and commit both files (CI checks they are current).
+- Integration tests extend `support/IntegrationTest` (Testcontainers Postgres; Docker must be running) and create their own uniquely named users.
 
 ## Mobile (apps/mobile/)
 - Expo SDK 58, Expo Router. Use `npx expo install <pkg>` so versions match the SDK.

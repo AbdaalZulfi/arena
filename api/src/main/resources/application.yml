@@ -6,6 +6,20 @@ spring:
       enabled: true
   jackson:
     time-zone: UTC
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:}
+    username: ${SPRING_DATASOURCE_USERNAME:}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
 
 server:
   port: 8080
@@ -22,3 +36,40 @@ management:
   endpoint:
     health:
       show-details: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  packages-to-scan: com.abdaalrana.arena
+
+arena:
+  public-url: ${PUBLIC_URL:http://localhost:8080}
+  jwt:
+    # Base64, at least 32 bytes. Required; the app refuses to start without it.
+    secret: ${JWT_SECRET:}
+    access-ttl: 15m
+    refresh-ttl: 90d
+  bootstrap-admin:
+    username: ${ADMIN_BOOTSTRAP_USERNAME:}
+    password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+    person: ${ADMIN_BOOTSTRAP_PERSON:}
+  connectors:
+    mlbb: ${CONNECTOR_MLBB:off}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+springdoc:
+  api-docs:
+    enabled: false
+
+---
+# Local dev against a Postgres on this machine (create database "arena" first).
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/arena}

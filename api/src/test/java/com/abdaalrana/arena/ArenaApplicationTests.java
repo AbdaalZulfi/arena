@@ -3,18 +3,11 @@ package com.abdaalrana.arena;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-class ArenaApplicationTests {
+import com.abdaalrana.arena.support.IntegrationTest;
 
-    @Autowired
-    private MockMvcTester mvc;
+class ArenaApplicationTests extends IntegrationTest {
 
     @Test
     void healthIsUp() {
@@ -30,5 +23,24 @@ class ArenaApplicationTests {
         assertThat(new ClassPathResource("games/mlbb.json").exists()).isTrue();
         assertThat(new ClassPathResource("seed/mlbb/heroes.csv").exists()).isTrue();
         assertThat(new ClassPathResource("seed/mlbb/matches.csv").exists()).isTrue();
+    }
+
+    @Test
+    void gamesArePublicAndCarryTheDefinition() {
+        assertThat(get("/v1/games", null))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$[0].definition.id")
+                .isEqualTo("mlbb");
+        assertThat(get("/v1/games", null)).bodyJson().extractingPath("$[0].connectorEnabled").isEqualTo(false);
+    }
+
+    @Test
+    void unknownRoutesUseTheErrorShape() {
+        assertError(get("/v1/nope", createAdminToken()), 404, "NOT_FOUND");
+    }
+
+    private String createAdminToken() {
+        return accessToken(createUser(com.abdaalrana.arena.users.UserRole.ADMIN));
     }
 }
