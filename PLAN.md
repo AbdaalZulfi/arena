@@ -724,7 +724,7 @@ All text stays `text` / `textMuted`; series colours appear only on marks (bars, 
 
 ### 8.6 Settings
 A grouped list, in this order. Groups marked *admin* are only shown to the admin. Guests see About and a Sign in row. **Built 2026-12-11** (milestone 10); the game's own groups (Roles, Mobile Legends) come from the module through the registry, so core never imports MLBB.
-1. **My game accounts:** one row per game with a connector. Link / linked (in-game name and rank) / Unlink (section 11, step 5).
+1. ~~**My game accounts**~~ dropped (user decision 2026-12-11): without match data from Moonton (section 11, step 1 result) a saved Role ID / Zone ID does nothing, so players don't enter one.
 2. *Admin* **Players** (merged with Users, user decision 2026-12-11): one row per person in the league, with their sign-in status ("No login yet", "Can sign in as @rauf", "admin", "sign-in turned off"). An `ellipsis` menu holds everything about that person, and each action applies at once: let them sign in (username and role; the temporary password is shown once, with a copy action), reset password, make admin / player, turn sign-in off / on, sign out everywhere, remove from the league (their matches stay; removed people are listed with a restore icon). A field with `plus` adds a person, which creates the user and puts them in the league. **No reordering**: chart colours follow the order people joined.
 3. ~~*Admin* **Roles**~~ removed: the roles are the game's own (Moonton's six), and the spin setup already chooses which ones a spin uses.
 4. *Admin* **Season:** "Current season: Season 1", a new-name field (placeholder "Season 2"), "Type CLOSE to confirm", and a danger "Close season".
@@ -824,7 +824,7 @@ Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars gr
 - The official website's sign-in is a POST to its base API: `base/sendVc` (send the code to the in-game mailbox), `base/login` (code → session), then `base/getBaseInfo` (profile: in-game name, level, rank level, avatar, country, role and zone id) with the session in `Authorization` and `X-Token` and the site's `X-ActId` / `X-AppId`.
 - **`sendVc` sits behind a human slider CAPTCHA** (Alibaba Cloud captcha) on the website. Our server can't send codes for players without getting past that bot protection, and **we won't build that**. So "Link my MLBB account" from inside Arena, as designed below, is **not possible** through the official website.
 - **The official website has no battle records or match history** (its menu: Home, News, Hero, Videos, Gallery, Fan art, Tools › Hero ranking, Payment, Redeem). "Fill from game" and "Import from game" therefore can't come from the website either.
-- Kept: **player tags** (Role ID, Zone ID) in Settings, and manual match entry. Possible later, only with the user's go-ahead: a player pastes the share link of a battle report from the game, if that page turns out to be public. Untested.
+- Kept: manual match entry. **Player tags were built and then dropped** the same day (nothing to use them for). Possible later, only with the user's go-ahead: a player pastes the share link of a battle report from the game, if that page turns out to be public. Untested.
 
 **Step 1: capture the real endpoints. A person does this once, with their own account. Do it EARLY (during milestone 2), because it decides whether the connector is possible at all.**
 1. On a computer, open the official MLBB website pages that offer sign-in with the in-game code, battle reports and the hero list.
