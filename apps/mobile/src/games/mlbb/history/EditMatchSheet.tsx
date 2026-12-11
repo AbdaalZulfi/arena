@@ -282,18 +282,27 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
       )}
 
       {match && (
-        <Sheet ref={deleteSheet} title={`Delete match ${match.matchNo}?`} stack="push">
-          <Text muted>It disappears from History and Stats. Its number stays taken, so later matches keep theirs.</Text>
+        <Sheet
+          ref={deleteSheet}
+          title={`Delete match ${match.matchNo}?`}
+          stack="push"
+          closable={false}
+          // Backing out (swipe down or tap outside) also leaves the edit sheet when it was opened only to delete.
+          onDismiss={() => {
+            if (confirmDelete) close();
+          }}
+          heading={
+            <View>
+              <Text variant="heading" numberOfLines={1}>
+                Delete match {match.matchNo}?
+              </Text>
+              <Text variant="label" muted numberOfLines={1}>
+                It leaves History and Stats. Its number stays taken.
+              </Text>
+            </View>
+          }>
           {error && <Text color={colors.danger}>{error}</Text>}
           <Button title="Delete match" kind="danger" onPress={remove} busy={busy} />
-          <Button
-            title="Keep it"
-            kind="quiet"
-            onPress={() => {
-              deleteSheet.current?.dismiss();
-              if (confirmDelete) close();
-            }}
-          />
         </Sheet>
       )}
 
