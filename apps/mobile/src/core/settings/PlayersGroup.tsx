@@ -8,6 +8,8 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
 import { useSession } from '@/src/core/session/SessionProvider';
+import { GameTagForm, tagSummary, useGameAccount } from '@/src/core/settings/GameTagForm';
+import { useGames } from '@/src/core/settings/LeaguesGroup';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -28,7 +30,11 @@ interface Person {
   user: AdminUser | undefined;
 }
 
-type SheetView = { kind: 'actions'; person: Person } | { kind: 'login'; person: Person } | { kind: 'password'; name: string; password: string };
+type SheetView =
+  | { kind: 'actions'; person: Person }
+  | { kind: 'login'; person: Person }
+  | { kind: 'tag'; person: Person }
+  | { kind: 'password'; name: string; password: string };
 
 const suggestUsername = (name: string) => name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 24);
 
@@ -52,6 +58,8 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const league = useLeagueCore(leagueId);
+  const games = useGames();
+  const game = games.data?.find((g) => g.definition.id === league.data?.game.definition.id);
   const users = useQuery({
     queryKey: ['admin', 'users'],
     queryFn: async () => {
@@ -240,6 +248,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
         {view?.kind === 'actions' && (
           <>
             <Text muted>{status(view.person.user)}</Text>
+            {game && game.definition.accountFields.length > 0 && <TagLine game={game} userId={view.person.member.userId} />}
             <View style={styles.actions}>
               {!view.person.user?.hasLogin ? (
                 <Action label={`Let ${view.person.member.name} sign in`} hint="Gives them a username and a temporary password." onPress={() => open({ kind: 'login', person: view.person })} />
@@ -274,6 +283,9 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
                   />
                 </>
               )}
+              {game && game.definition.accountFields.length > 0 && (
+                <Action label={`${game.definition.shortName} tag`} hint="Their Role ID and Zone ID, for match data later." onPress={() => open({ kind: 'tag', person: view.person })} />
+              )}
               <Action label="Remove from the league" hint="Their old matches stay. You can bring them back." danger onPress={() => setActive(view.person, false)} />
             </View>
             {busy && <Text muted>Working…</Text>}
@@ -292,6 +304,10 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
             </View>
             <Button title="Let them sign in" onPress={() => giveLogin(view.person)} busy={busy} />
           </>
+        )}
+
+        {view?.kind === 'tag' && game && (
+          <GameTagForm game={game} userId={view.person.member.userId} ownerName={view.person.member.name} inSheet onDone={() => sheet.current?.dismiss()} />
         )}
 
         {view?.kind === 'password' && (
@@ -317,6 +333,16 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
         {error && <Text color={colors.danger}>{error}</Text>}
       </Sheet>
     </>
+  );
+}
+
+/** "MLBB tag: Role ID 12345678, Zone ID 2001" in a person's menu. */
+function TagLine({ game, userId }: { game: NonNullable<ReturnType<typeof useGames>['data']>[number]; userId: number }) {
+  const account = useGameAccount(game.definition.id, userId);
+  return (
+    <Text variant="small" muted>
+      {game.definition.shortName} tag: {account.isPending ? '…' : account.data ? tagSummary(game, account.data.fields) : 'not saved'}
+    </Text>
   );
 }
 

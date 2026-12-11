@@ -45,6 +45,31 @@ public class MlbbModule implements GameModule {
         }
     }
 
+    /** MLBB's tag: Role ID (digits) and Zone ID (digits), stored as "roleId:zoneId" (PLAN.md 11 step 3). */
+    @Override
+    public String accountExternalId(java.util.Map<String, String> fields) {
+        String role = fields == null ? null : trim(fields.get("roleId"));
+        String zone = fields == null ? null : trim(fields.get("zoneId"));
+        if (role == null || !role.matches("\\d{4,12}")) {
+            throw ApiException.badRequest("BAD_ROLE_ID", "Role ID is the number under your name in your game profile, 4 to 12 digits.");
+        }
+        if (zone == null || !zone.matches("\\d{1,6}")) {
+            throw ApiException.badRequest("BAD_ZONE_ID", "Zone ID is the number in brackets next to your Role ID, up to 6 digits.");
+        }
+        return role + ":" + zone;
+    }
+
+    @Override
+    public java.util.Map<String, String> accountFields(String externalId) {
+        String[] parts = externalId == null ? new String[0] : externalId.split(":", 2);
+        if (parts.length != 2) return java.util.Map.of();
+        return java.util.Map.of("roleId", parts[0], "zoneId", parts[1]);
+    }
+
+    private static String trim(String s) {
+        return s == null ? null : s.trim();
+    }
+
     public GameDefinition definition() {
         return games.find(GAME_ID).orElseThrow(() -> new IllegalStateException("games/mlbb.json is missing"));
     }
