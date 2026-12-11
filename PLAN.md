@@ -708,8 +708,9 @@ All text stays `text` / `textMuted`; series colours appear only on marks (bars, 
 
 ### 8.5 History
 - Title with a `search` icon button (search by player, hero or role) and the season picker. With the connector on and the user's MLBB account linked, an `import` icon button opens **Import from game**: recent matches where both sides are league players; tick and import; already-imported ones greyed out; imported matches have no role until the admin sets it.
-- A grouped list, newest first. Each row: "#46", the role icon, "Abdaal (Xavier) 2–0 Rauf (Vale)" with the winner amber and ♛, and the time.
-- **Admin only:** swiping a row reveals `pencil` (edit: the face-off form, prefilled, in a bottom sheet) and `trash-2` (delete, with confirm; soft delete).
+- A list grouped by day (Today, Yesterday, "Thu 11 Dec"), newest first. Each row: "#46", the role icon, "Abdaal ♛ 2–0 Rauf" with the winner amber, the heroes under it ("Xavier vs Vale"), and the time. Search matches a player, hero, role or a match number ("#46").
+- The seeded matches (matches.csv has no dates) sit under **"Before Arena"** with no time, instead of showing the import time as if it were real.
+- **Admin only:** swiping a row reveals `pencil` (edit: role, heroes, kills and winner, prefilled, in a bottom sheet; only changed fields are sent) and `trash-2` (delete, with a confirm step; soft delete, so the number stays taken). Screen readers get both as row actions. Opening one row closes the other.
 - **Offline:** a quiet line "Offline: matches will sync" with a `cloud-off` icon under the title, shown only while offline. Queued saves sit at the top marked "Waiting to sync".
 
 ### 8.6 Settings
@@ -918,7 +919,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 5. **App shell (done 2026-12-11):** Expo Router tabs (lucide icons), the Scorecard tokens and Schibsted Grotesk, header (Arena mark, league switcher; no sync dot, no account chip), React Query + MMKV, the generated client with token refresh, sign-in, first-password change, guest mode, and the core/MLBB-module folder split.
 6. **Play (done 2026-12-11):** season line, wheel with animation and haptics, the Spin setup sheet (tonight's players and roles), result and buttons. One-screen check on 390×844 and 360×740.
 7. **Face-off + picker + save (done 2026-12-11):** plates, Gorhom bottom-sheet picker, steppers, winner, save, undo, offline queue, sign-in sheet for guests.
-8. **History:** list, search, season picker, admin edit (bottom sheet) and delete, pending badges.
+8. **History (done 2026-12-11):** list, search, season picker, admin edit (bottom sheet) and delete, pending badges.
 9. **Stats:** standings list with form, hot streak + season best, head to head, win % by role, most picked heroes, season picker.
 10. **Settings:** game accounts, the admin groups (users and logins, players, roles, season close, leagues, Mobile Legends hero sync), CSV export, About, signed-in row.
 11. **MLBB connector:** steps 2–7 of section 11 (step 1 should already be done): link, Fill from game, Import, hero sync, cached portraits, security rules, connector acceptance checks.
