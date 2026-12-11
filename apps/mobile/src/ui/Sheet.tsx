@@ -29,13 +29,15 @@ interface Props {
    * "switch", hides it and could fail to bring it back on web).
    */
   stack?: "push" | "switch";
+  /** false: no close icon; the backdrop or a swipe down closes it (one-action sheets). */
+  closable?: boolean;
   /** Icon buttons in the header, before the close icon (e.g. delete). */
   actions?: ReactNode;
   children: ReactNode;
 }
 
 /** A titled bottom sheet with a close icon (Gorhom, PLAN.md 8). Content scrolls. */
-export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismiss, stack, actions, children }: Props) {
+export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismiss, stack, closable = true, actions, children }: Props) {
   const small = useUiScale() < 0.9;
   const points = snapPoints ?? (tallWhenSmall && small ? ['92%'] : undefined);
   const insets = useSafeAreaInsets();
@@ -67,7 +69,7 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
             </Text>
           )}
           {actions}
-          <IconButton icon={X} label="Close" onPress={() => ref.current?.dismiss()} />
+          {closable && <IconButton icon={X} label="Close" onPress={() => ref.current?.dismiss()} />}
         </View>
         {children}
       </BottomSheetScrollView>

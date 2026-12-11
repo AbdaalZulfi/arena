@@ -3,7 +3,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, Dices, Minus, Plus } from 'lucide-react-native';
+import { ChevronLeft, Dices, Play, Plus, Save } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
 import type { FaceOffProps } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { useUiScale } from '@/src/theme/scale';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
@@ -57,7 +58,8 @@ interface FaceOffInnerProps {
 function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const uiScale = useUiScale();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { session } = useSession();
@@ -66,6 +68,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
   const [heroes, setHeroes] = useState<Record<Side, Hero | null>>({ left: null, right: null });
   const [kills, setKills] = useState<Record<Side, number>>({ left: 0, right: 0 });
   const [winner, setWinner] = useState<Side | null>(null);
+  // Heroes are locked with Start (every screen size); then a tap on a hero's card counts a kill.
+  const [started, setStarted] = useState<boolean>(false);
   const [picking, setPicking] = useState<Side>('left');
   const reopenFor = useRef<Side | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -87,9 +91,17 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
 
   // Plates share the width with the "vs" column.
   const plateWidth = Math.floor((width - space.edge * 2 - 44 - space.sm * 2) / 2);
-  const slot = Math.min(128, plateWidth - space.lg * 2);
-  // Narrow plates (small phones, split screen): no record line, and the name is the winner control.
-  const compact = plateWidth < 130;
+  // One way everywhere (user decision 2026-12-12): pick heroes, Start, tap a card for a kill (hold to
+  // take one back), tap a name to crown the winner, save from the middle. Small windows (narrow plates,
+  // or a short pop-up / split screen) only drop the record line and shrink the portrait.
+  const compact = plateWidth < 130 || uiScale < 0.9;
+  // The portrait also shrinks with a short window, so the plates never climb over the header.
+  const slot = Math.max(64, Math.min(128, plateWidth - space.lg * 2, height - insets.top - insets.bottom - 200));
+  const addKill = (side: Side, delta: 1 | -1) => {
+    setKills((k) => ({ ...k, [side]: Math.max(0, Math.min(scoreMax, k[side] + delta)) }));
+    if (delta > 0) Haptics.selectionAsync().catch(() => undefined);
+    else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+  };
 
   const openPicker = (side: Side) => {
     setPicking(side);
@@ -159,21 +171,58 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
     }
   };
 
-  const status = !heroes.left || !heroes.right ? 'Lock in both heroes.' : !winner ? (compact ? 'Tap a name to pick the winner.' : 'Mark the winner.') : 'Ready to save.';
+  // One short line under the title (user decision: concise, never two lines).
+  const status = !heroes.left || !heroes.right
+    ? 'Pick both heroes.'
+    : !started
+      ? compact
+        ? 'Tap ▶ to start.'
+        : 'Tap Start when ready.'
+      : !winner
+        ? 'Tap a hero per kill, a name to win.'
+        : 'Ready to save.';
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
       <View style={styles.top}>
         <IconButton icon={ChevronLeft} label="Back to the draw" onPress={leave} />
         <View style={styles.flex}>
-          <Text variant="heading">Match {nextNo}</Text>
-          <View style={styles.roleLine}>
-            <RoleIcon size={iconSize.sm} strokeWidth={iconStroke} color={roleColor} />
-            <Text variant="label" color={roleColor}>
-              {roleName} round
-            </Text>
+          <View style={styles.titleRow} accessible accessibilityLabel={`Match ${nextNo}, ${roleName} round`}>
+            <Text variant="heading">Match {nextNo}</Text>
+            <RoleIcon size={iconSize.md} strokeWidth={iconStroke} color={roleColor} />
           </View>
+          {/* The next step, changing as you go (errors in red). */}
+          <Text
+            variant="label"
+            numberOfLines={1}
+            muted={!error}
+            color={error ? colors.danger : undefined}
+            accessibilityLiveRegion="polite">
+            {error ?? status}
+          </Text>
         </View>
+        {/* Small windows: the action is a round button up here. Bigger screens: a full-width one at the bottom. */}
+        {compact && heroes.left && heroes.right ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={started ? 'Save match' : 'Start: lock in both heroes'}
+            accessibilityState={{ disabled: started && (!ready || saving) }}
+            disabled={started && (!ready || saving)}
+            onPress={() => (started ? void save() : setStarted(true))}
+            style={({ pressed }) => [
+              styles.headerAction,
+              !started || (ready && !saving) ? styles.headerActionOn : styles.headerActionOff,
+              pressed && styles.pressed,
+            ]}>
+            {started ? (
+              <Save size={iconSize.md} strokeWidth={iconStroke} color={ready && !saving ? colors.onAccent : colors.textMuted} />
+            ) : (
+              <Play size={iconSize.md} strokeWidth={iconStroke} color={colors.onAccent} />
+            )}
+          </Pressable>
+        ) : (
+          <View style={styles.headerAction} />
+        )}
       </View>
 
       <View style={styles.plates}>
@@ -188,8 +237,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
             <View
               key={side}
               style={[styles.plate, { width: plateWidth }, isWinner && styles.plateWinner, dimmed && styles.dimmed]}>
-              {compact ? (
-                <Pressable
+              <Pressable
                   accessibilityRole="radio"
                   accessibilityState={{ checked: isWinner }}
                   accessibilityLabel={`${nameOf(id)} won`}
@@ -202,24 +250,36 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
                     {nameOf(id)}
                   </Text>
                 </Pressable>
-              ) : (
-                <>
-                  <Text variant="subheading" numberOfLines={1}>
-                    {nameOf(id)}
-                  </Text>
-                  <Text variant="small" muted numeric numberOfLines={1}>
-                    {line.wins}W {line.losses}L · {formatWinPct(line.wins, line.played)}
-                  </Text>
-                </>
+              {!compact && (
+                <Text variant="small" muted numeric numberOfLines={1}>
+                  {line.wins}W {line.losses}L · {formatWinPct(line.wins, line.played)}
+                </Text>
               )}
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={hero ? `${nameOf(id)}'s hero: ${hero.name}. Change hero` : `Choose ${nameOf(id)}'s hero`}
-                onPress={() => openPicker(side)}
-                style={[styles.slot, { width: slot, height: slot }, !hero && styles.slotEmpty]}>
+                accessibilityLabel={
+                  started
+                    ? `${nameOf(id)}: ${kills[side]} kills. Tap for one more, hold to take one back`
+                    : hero
+                      ? `${nameOf(id)}'s hero: ${hero.name}. Change hero`
+                      : `Choose ${nameOf(id)}'s hero`
+                }
+                onPress={() => (started ? addKill(side, 1) : openPicker(side))}
+                onLongPress={started ? () => addKill(side, -1) : undefined}
+                delayLongPress={350}
+                style={({ pressed }) => [styles.slot, { width: slot, height: slot }, !hero && styles.slotEmpty, pressed && started && styles.slotPressed]}>
                 {hero ? (
-                  <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, heroStyle?.color)} icon={heroStyle?.icon} size={slot} portraitId={hero.hasPortrait ? hero.id : null} />
+                  <>
+                    <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, heroStyle?.color)} icon={heroStyle?.icon} size={slot} portraitId={hero.hasPortrait ? hero.id : null} />
+                    {started && (
+                      <View style={styles.killBadge} pointerEvents="none">
+                        <Text numeric style={styles.killBadgeText} fixed>
+                          {kills[side]}
+                        </Text>
+                      </View>
+                    )}
+                  </>
                 ) : (
                   <>
                     <Plus size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
@@ -229,40 +289,19 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
                   </>
                 )}
               </Pressable>
-              <Text variant="label" numberOfLines={1} muted={!hero}>
-                {hero?.name ?? '\u00A0'}
-              </Text>
-
-              <View style={styles.stepper} accessibilityLabel={`${nameOf(id)} kills`}>
-                <IconButton
-                  icon={Minus}
-                  label={`One kill less for ${nameOf(id)}`}
-                  disabled={kills[side] <= 0}
-                  onPress={() => setKills((k) => ({ ...k, [side]: Math.max(0, k[side] - 1) }))}
-                />
-                <Text variant="heading" numeric style={styles.killValue} accessibilityLabel={`${kills[side]} kills`}>
-                  {kills[side]}
-                </Text>
-                <IconButton
-                  icon={Plus}
-                  label={`One kill more for ${nameOf(id)}`}
-                  disabled={kills[side] >= scoreMax}
-                  onPress={() => setKills((k) => ({ ...k, [side]: Math.min(scoreMax, k[side] + 1) }))}
-                />
-              </View>
-
-              {!compact && (
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: isWinner }}
-                  accessibilityLabel={`${nameOf(id)} won`}
-                  onPress={() => setWinner(side)}
-                  style={[styles.winnerBtn, isWinner && styles.winnerBtnOn]}>
-                  <Text variant="label" style={{ fontFamily: fonts.bold }} color={isWinner ? colors.winner : colors.textMuted}>
-                    {isWinner ? '♛ Winner' : 'Mark winner'}
+              {started && hero ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`${nameOf(id)}'s hero: ${hero.name}. Change hero`} onPress={() => openPicker(side)} hitSlop={6}>
+                  <Text variant="label" numberOfLines={1} style={styles.heroLink}>
+                    {hero.name}
                   </Text>
                 </Pressable>
+              ) : (
+                <Text variant="label" numberOfLines={1} muted={!hero}>
+                  {hero?.name ?? '\u00A0'}
+                </Text>
               )}
+
+
             </View>
           );
           return i === 0 ? (
@@ -283,12 +322,15 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
         })}
       </View>
 
-      <View style={styles.footer}>
-        <Text variant="label" muted={!error} color={error ? colors.danger : undefined}>
-          {error ?? status}
-        </Text>
-        <Button title="Save match" onPress={save} disabled={!ready} busy={saving} />
-      </View>
+
+      {!compact && (
+        <Button
+          title={started ? 'Save match' : 'Start'}
+          onPress={() => (started ? void save() : setStarted(true))}
+          disabled={started ? !ready : !heroes.left || !heroes.right}
+          busy={saving}
+        />
+      )}
 
       <HeroPickerSheet
         ref={picker}
@@ -311,7 +353,10 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: space.edge },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: -space.sm },
-  roleLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  headerAction: { width: space.touch, height: space.touch, borderRadius: space.touch / 2, alignItems: 'center', justifyContent: 'center' },
+  headerActionOn: { backgroundColor: colors.accent },
+  headerActionOff: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   plates: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   plate: {
     alignItems: 'center',
@@ -328,20 +373,21 @@ const styles = StyleSheet.create({
   slot: { borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', gap: space.xs },
   slotEmpty: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.track, backgroundColor: colors.bg },
   slotLabel: { textAlign: 'center' },
-  stepper: { flexDirection: 'row', alignItems: 'center' },
-  killValue: { minWidth: 28, textAlign: 'center' },
-  winnerBtn: {
-    alignSelf: 'stretch',
-    minHeight: space.touch,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.control,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
   nameButton: { minHeight: 32, justifyContent: 'center', alignSelf: 'stretch', alignItems: 'center' },
-  winnerBtnOn: { borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },
   vs: { width: 44, alignItems: 'center', gap: space.xs },
-  footer: { gap: space.sm },
+  pressed: { opacity: 0.75 },
+  slotPressed: { transform: [{ scale: 0.96 }] },
+  // The count sits along the top of the portrait, clear of the hero's role icon in the corner.
+  killBadge: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    alignItems: 'center',
+    paddingVertical: 2,
+    backgroundColor: 'rgba(17,24,39,0.72)',
+  },
+  killBadgeText: { fontFamily: fonts.extraBold, fontSize: 24, lineHeight: 30, color: colors.text },
+  heroLink: { textDecorationLine: 'underline', color: colors.textMuted },
   flex: { flex: 1 },
 });

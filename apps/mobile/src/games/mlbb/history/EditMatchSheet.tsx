@@ -1,6 +1,7 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, Minus, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -38,15 +39,15 @@ interface Props {
   confirmDelete: boolean;
 }
 
-/** Portrait size: smaller in small windows (split screen, pop-up), where the sheet must fit. */
-const PORTRAIT = 56;
-const PORTRAIT_COMPACT = 40;
+/** Square portrait, as on Face-off: bigger now the steppers are gone, a little smaller in small windows. */
+const PORTRAIT = 112;
+const PORTRAIT_COMPACT = 92;
 
 /**
  * Admin fix from History (PLAN.md 8.5), laid out like the History scoreboard row it opens from:
  * the round as one row of role icons, then both sides with the live score between them. Tap a
- * portrait to change the hero, tap a name to crown the winner (as on a narrow Face-off), steppers
- * under each side for kills. Save sends only what changed (PATCH). Delete sits in the header as an
+ * portrait for a kill and hold it to take one back (as on Face-off), the pencil on it to change the hero,
+ * tap a name to crown the winner. Save sends only what changed (PATCH). Delete sits in the header as an
  * icon and asks first; it is a soft delete, so the match number stays taken. The sheet fits its content.
  */
 export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Props) {
@@ -134,58 +135,56 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
     const heroRole = hero ? boot.roles.find((r) => r.name === hero.primaryRole) : undefined;
     const score = n === 1 ? draft.score1 : draft.score2;
     const setScore = (v: number) => setDraft({ ...draft, [n === 1 ? 'score1' : 'score2']: v });
+    // Same as Face-off: tap the portrait for a kill, hold it to take one back.
+    const addKill = (delta: 1 | -1) => {
+      setScore(Math.max(0, Math.min(Math.max(scoreMax, score), score + delta)));
+      if (delta > 0) Haptics.selectionAsync().catch(() => undefined);
+      else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    };
+    const changeHero = () => {
+      setPicking(n);
+      picker.current?.present();
+    };
     const won = draft.winnerId === playerId;
+    const dimmed = !won;
     return (
-      <View style={styles.side}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={hero ? `${name}'s hero: ${hero.name}. Change hero` : `Choose ${name}'s hero`}
-          onPress={() => {
-            setPicking(n);
-            picker.current?.present();
-          }}
-          style={({ pressed }) => [styles.portrait, compact && styles.portraitCompact, pressed && styles.pressed]}>
-          {hero ? (
-            <HeroTile
-              name={hero.name}
-              fill={roleFill(hero.primaryRole, heroRole?.color)}
-              icon={heroRole?.icon}
-              size={portrait}
-              portraitId={hero.hasPortrait ? hero.id : null}
-              round
-            />
-          ) : (
-            <View style={[styles.heroEmpty, { width: portrait, height: portrait, borderRadius: portrait / 2 }]}>
-              <Plus size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
-            </View>
-          )}
-          <View style={styles.editBadge}>
-            <Pencil size={11} strokeWidth={2.5} color={colors.text} />
-          </View>
-        </Pressable>
+      <View style={[styles.card, won && styles.cardWon, dimmed && styles.cardDimmed]}>
         <Pressable
           accessibilityRole="radio"
           accessibilityState={{ checked: won }}
           accessibilityLabel={`${name} won`}
           hitSlop={6}
           onPress={() => setDraft({ ...draft, winnerId: playerId })}
-          style={[styles.nameButton, won && styles.nameButtonOn]}>
-          <Text style={styles.name} color={won ? colors.winner : colors.textMuted} numberOfLines={1}>
+          style={styles.nameButton}>
+          <Text variant="subheading" numberOfLines={1} color={won ? colors.winner : undefined}>
             {won ? `♛ ${name}` : name}
           </Text>
         </Pressable>
-        {!compact && (
-          <Text variant="small" muted numberOfLines={1}>
-            {hero?.name ?? 'No hero'}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={hero ? `${name}: ${score} kills. Tap for one more, hold to take one back` : `Choose ${name}'s hero`}
+          onPress={() => (hero ? addKill(1) : changeHero())}
+          onLongPress={hero ? () => addKill(-1) : undefined}
+          delayLongPress={350}
+          style={({ pressed }) => [styles.slot, { width: portrait, height: portrait }, !hero && styles.slotEmpty, pressed && styles.tapped]}>
+          {hero ? (
+            <>
+              <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, heroRole?.color)} icon={heroRole?.icon} size={portrait} portraitId={hero.hasPortrait ? hero.id : null} />
+              <View style={styles.killBadge} pointerEvents="none">
+                <Text numeric fixed style={styles.killBadgeText}>
+                  {score}
+                </Text>
+              </View>
+            </>
+          ) : (
+            <Plus size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
+          )}
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={hero ? `${name}'s hero: ${hero.name}. Change hero` : `Choose ${name}'s hero`} onPress={changeHero} hitSlop={6}>
+          <Text variant="label" numberOfLines={1} style={styles.heroLink}>
+            {hero?.name ?? 'Choose hero'}
           </Text>
-        )}
-        <View style={[styles.stepper, compact && styles.stepperCompact]}>
-          <IconButton icon={Minus} label={`One kill less for ${name}`} disabled={score <= 0} onPress={() => setScore(score - 1)} />
-          <Text variant="subheading" numeric style={styles.killValue}>
-            {score}
-          </Text>
-          <IconButton icon={Plus} label={`One kill more for ${name}`} onPress={() => setScore(Math.min(Math.max(scoreMax, score), score + 1))} />
-        </View>
+        </Pressable>
       </View>
     );
   };
@@ -197,6 +196,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
       <Sheet
         ref={ref}
         tallWhenSmall
+        closable={false}
         title={match ? `Match ${match.matchNo}` : 'Match'}
         heading={
           match && draft ? (
@@ -229,9 +229,9 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
         {match && draft && (
           <>
 
-            <View style={[styles.board, compact && styles.boardCompact]}>
+            <View style={styles.board}>
               {side(1)}
-              <View style={[styles.centre, { paddingTop: portrait / 2 - 12 }]} accessibilityLabel={`Score ${draft.score1} to ${draft.score2}`}>
+              <View style={styles.centre} accessibilityLabel={`Score ${draft.score1} to ${draft.score2}`}>
                 <Text numeric style={styles.score}>
                   <Text numeric style={styles.score} color={draft.winnerId === match.player1Id ? colors.winner : colors.text}>
                     {draft.score1}
@@ -246,7 +246,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
             </View>
             {!compact && (
               <Text variant="small" muted style={styles.hint}>
-                Tap a name to pick the winner, a portrait to change the hero.
+                Tap a portrait per kill (hold to undo), a name to win.
               </Text>
             )}
             {error && <Text color={colors.danger}>{error}</Text>}
@@ -282,18 +282,27 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
       )}
 
       {match && (
-        <Sheet ref={deleteSheet} title={`Delete match ${match.matchNo}?`} stack="push">
-          <Text muted>It disappears from History and Stats. Its number stays taken, so later matches keep theirs.</Text>
+        <Sheet
+          ref={deleteSheet}
+          title={`Delete match ${match.matchNo}?`}
+          stack="push"
+          closable={false}
+          // Backing out (swipe down or tap outside) also leaves the edit sheet when it was opened only to delete.
+          onDismiss={() => {
+            if (confirmDelete) close();
+          }}
+          heading={
+            <View>
+              <Text variant="heading" numberOfLines={1}>
+                Delete match {match.matchNo}?
+              </Text>
+              <Text variant="label" muted numberOfLines={1}>
+                It leaves History and Stats. Its number stays taken.
+              </Text>
+            </View>
+          }>
           {error && <Text color={colors.danger}>{error}</Text>}
           <Button title="Delete match" kind="danger" onPress={remove} busy={busy} />
-          <Button
-            title="Keep it"
-            kind="quiet"
-            onPress={() => {
-              deleteSheet.current?.dismiss();
-              if (confirmDelete) close();
-            }}
-          />
         </Sheet>
       )}
 
@@ -321,55 +330,29 @@ const styles = StyleSheet.create({
   roleList: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg },
   roleItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
   roleDivider: { borderTopWidth: 1, borderTopColor: colors.border },
-  board: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingVertical: space.lg,
+  board: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  tapped: { transform: [{ scale: 0.96 }] },
+  card: {
+    flex: 1,
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.md,
     paddingHorizontal: space.sm,
+    backgroundColor: colors.bg,
     borderRadius: radius.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.bg,
   },
-  side: { flex: 1, alignItems: 'center', gap: 2 },
-  portrait: { marginBottom: space.sm },
-  heroEmpty: {
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.track,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  editBadge: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: 2,
-    borderColor: colors.bg,
-  },
-  nameButton: {
-    maxWidth: '100%',
-    minHeight: 32,
-    justifyContent: 'center',
-    paddingHorizontal: space.sm,
-    borderRadius: radius.control,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  nameButtonOn: { borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },
-  name: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 21 },
-  stepper: { flexDirection: 'row', alignItems: 'center', marginTop: space.sm },
-  stepperCompact: { marginTop: 0 },
-  portraitCompact: { marginBottom: space.xs },
-  boardCompact: { paddingVertical: space.sm },
-  killValue: { minWidth: 24, textAlign: 'center' },
-  centre: { width: 64, alignItems: 'center' },
+  cardWon: { borderColor: colors.winnerEdge },
+  cardDimmed: { opacity: 0.6 },
+  nameButton: { minHeight: 32, justifyContent: 'center', alignSelf: 'stretch', alignItems: 'center' },
+  slot: { borderRadius: radius.control, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  slotEmpty: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.track, backgroundColor: colors.surface },
+  heroLink: { textDecorationLine: 'underline', color: colors.textMuted, textAlign: 'center' },
+  // The count along the top of the portrait, as on Face-off.
+  killBadge: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center', paddingVertical: 2, backgroundColor: 'rgba(17,24,39,0.72)' },
+  killBadgeText: { fontFamily: fonts.extraBold, fontSize: 22, lineHeight: 28, color: colors.text },
+  centre: { width: 52, alignItems: 'center' },
   score: { fontFamily: fonts.extraBold, fontSize: 20, lineHeight: 26 },
   hint: { textAlign: 'center' },
 });
