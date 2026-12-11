@@ -38,6 +38,8 @@ interface Props {
   hubIconColor: string;
   hubLabel: string;
   onHubPress: () => void;
+  /** Long press: spin again (a fresh draw), whatever the wheel is showing. */
+  onHubLongPress?: () => void;
   hubDisabled?: boolean;
   ref?: Ref<WheelHandle>;
 }
@@ -51,7 +53,7 @@ const INNER_TURNS = 6;
  * amber pointer and a hub button. The result is picked first; the rings then animate to it. Rings
  * turn in opposite directions; a light haptic tick fires as each role slice passes the pointer.
  */
-export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubLabel, onHubPress, hubDisabled, ref }: Props) {
+export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubLabel, onHubPress, onHubLongPress, hubDisabled, ref }: Props) {
   const reduceMotion = useReducedMotion();
   const outer = useSharedValue<number>(0);
   const inner = useSharedValue<number>(0);
@@ -178,6 +180,9 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
           accessibilityRole="button"
           accessibilityLabel={hubLabel}
           onPress={onHubPress}
+          onLongPress={onHubLongPress}
+          delayLongPress={450}
+          accessibilityHint={onHubLongPress ? 'Hold to spin again' : undefined}
           disabled={hubDisabled}
           style={[StyleSheet.absoluteFill, styles.hubWrap, { borderRadius: size / 2 }]}>
           {({ pressed }) => (

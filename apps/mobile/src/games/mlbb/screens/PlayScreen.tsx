@@ -1,15 +1,14 @@
-import { drawSpin, unorderedPairs } from '@arena/shared';
+import { drawSpin, headToHead, unorderedPairs } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Dices, RotateCcw, SlidersHorizontal, Users } from 'lucide-react-native';
+import { Dices, Play as PlayIcon, SlidersHorizontal, Users } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { useFlushPendingSaves } from '@/src/games/mlbb/saves';
-import { seasonLine } from '@/src/games/mlbb/seasonLine';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { SpinSetupSheet } from '@/src/games/mlbb/wheel/SpinSetupSheet';
 import { useTonight } from '@/src/games/mlbb/wheel/useTonight';
@@ -22,6 +21,7 @@ import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
+import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
 type Role = MlbbBootstrap['roles'][number];
@@ -50,6 +50,8 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   const { width } = useWindowDimensions();
   const wheel = useRef<WheelHandle>(null);
   const setup = useRef<BottomSheetModal>(null);
+  const resultSheet = useRef<BottomSheetModal>(null);
+  const resultOpen = useRef<boolean>(false);
   const scale = useUiScale();
   // Small windows give the Spin button's room to the wheel; you tap the wheel instead.
   const compact = scale < 0.9;
@@ -74,22 +76,30 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   const pairs = useMemo(() => unorderedPairs(players), [players]);
   const canSpin = roles.length > 0 && pairs.length > 0;
 
-  // PLAN.md 8.1: the wheel takes whatever height is left, clamped 220–440.
-  const size = Math.round(Math.min(520, Math.max(150, Math.min(width - space.sm * 2, areaHeight - 8))));
+  // PLAN.md 8.1: the wheel takes whatever height is left. The pointer sits 10 px above it, so leave
+  // room for that too; it never grows past the space (it used to, and the header clipped its top).
+  const size = Math.round(Math.max(96, Math.min(520, width - space.sm * 2, areaHeight - 18)));
 
   const spin = () => {
     if (!canSpin || phase === 'spinning') return;
     const draw = drawSpin(roles, players);
     setPhase('spinning');
     setResult(null);
+    if (resultOpen.current) resultSheet.current?.dismiss();
     wheel.current?.spinTo(draw.roleIndex, draw.pairIndex, () => {
       setResult({ role: draw.role, left: draw.pair.left, right: draw.pair.right });
       setPhase('done');
+      // The draw comes up in a sheet over the wheel, with Face-off (hold the wheel to spin again).
+      setTimeout(() => {
+        resultOpen.current = true;
+        resultSheet.current?.present();
+      }, 150);
     });
   };
 
   const faceOff = () => {
     if (!result) return;
+    if (resultOpen.current) resultSheet.current?.dismiss();
     if (!me) {
       router.push('/sign-in');
       return;
@@ -101,22 +111,28 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   };
 
   const ResultIcon = result ? roleIcon(result.role.icon) : Dices;
-  // The season line and spin setup live in the shared header (spin again too, on small screens).
-  const spinRef = useRef(spin);
-  spinRef.current = spin;
-  const season = seasonLine(boot);
+  // The header's subtitle is the next step (the standings live in Stats); spin setup sits beside it.
+  const step = !canSpin
+    ? 'Set up the wheel first'
+    : phase === 'spinning'
+      ? 'Spinning…'
+      : phase === 'done'
+        ? 'Tap for Face-off, hold to spin again'
+        : compact
+          ? 'Tap the wheel to spin'
+          : 'Tap the wheel or Spin';
   useHeaderSlot(
     {
-      subtitle: season,
-      actions: (
-        <>
-          {compact && phase === 'done' && <IconButton icon={RotateCcw} label="Spin again" onPress={() => spinRef.current()} />}
-          <IconButton icon={SlidersHorizontal} label="Spin setup" onPress={() => setup.current?.present()} disabled={phase === 'spinning'} />
-        </>
-      ),
+      subtitle: step,
+      actions: <IconButton icon={SlidersHorizontal} label="Spin setup" onPress={() => setup.current?.present()} disabled={phase === 'spinning'} />,
     },
-    [season, compact, phase],
+    [step, phase],
   );
+  const statsMatches = useMemo(
+    () => boot.matches.map((m) => ({ ...m, role: m.role ?? null, character1Id: m.character1Id ?? null, character2Id: m.character2Id ?? null })),
+    [boot],
+  );
+  const h2h = result ? headToHead(statsMatches, result.left.userId, result.right.userId) : null;
   const resultColor = result ? roleLine(roleFill(result.role.name, result.role.color)) : colors.text;
 
   return (
@@ -133,6 +149,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
             hubIconColor={resultColor}
             hubLabel={phase === 'done' && result ? `Go to face-off: ${result.role.name} round, ${result.left.name} vs ${result.right.name}` : 'Spin the wheel'}
             onHubPress={phase === 'done' ? faceOff : spin}
+            onHubLongPress={spin}
             hubDisabled={phase === 'spinning'}
           />
         )}
@@ -154,47 +171,48 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
           ))}
       </View>
 
-      <View style={[styles.result, compact && styles.resultCompact]} accessibilityLiveRegion="polite">
-        {result && (
-          <>
-            <View style={styles.roleLine}>
-              <ResultIcon size={iconSize.sm} strokeWidth={iconStroke} color={resultColor} />
-              <Text variant="label" color={resultColor}>
-                {result.role.name} round
+      {!compact && (
+        <Button title={phase === 'done' ? 'Spin again' : 'Spin'} onPress={spin} disabled={!canSpin} busy={phase === 'spinning'} />
+      )}
+
+      {/* The draw: who and which round on the left, Face-off on the right. Hold the wheel to spin again. */}
+      <Sheet
+        ref={resultSheet}
+        onDismiss={() => (resultOpen.current = false)}
+        closable={false}
+        title={result ? `${result.role.name} round` : 'The draw'}
+        heading={
+          result ? (
+            <View accessible accessibilityLabel={`${result.role.name} round, ${result.left.name} versus ${result.right.name}`}>
+              <View style={styles.roleLine}>
+                <ResultIcon size={iconSize.sm} strokeWidth={iconStroke} color={resultColor} />
+                <Text variant="label" color={resultColor}>
+                  {result.role.name} round
+                </Text>
+              </View>
+              <Text variant="heading" numberOfLines={1}>
+                {result.left.name} vs {result.right.name}
               </Text>
             </View>
-            <Text variant={compact ? "subheading" : "heading"} numberOfLines={1}>
-              {result.left.name} vs {result.right.name}
-            </Text>
-          </>
+          ) : undefined
+        }
+        actions={
+          result ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go to Face-off"
+              onPress={faceOff}
+              style={({ pressed }) => [styles.go, pressed && styles.pressed]}>
+              <PlayIcon size={iconSize.md} strokeWidth={iconStroke} color={colors.onAccent} />
+            </Pressable>
+          ) : undefined
+        }>
+        {result && h2h && !compact && (
+          <Text muted numeric>
+            Head to head {h2h.aWins}–{h2h.bWins}
+          </Text>
         )}
-      </View>
-
-      {compact ? (
-        // Small windows: one line, the same before and after a spin, so the wheel never jumps.
-        <View style={styles.hint}>
-          {canSpin && (
-            <Text variant="small" muted accessibilityLiveRegion="polite">
-              {phase === 'spinning' ? 'Spinning…' : phase === 'done' ? 'Tap the wheel for Face-off' : 'Tap the wheel to spin'}
-            </Text>
-          )}
-        </View>
-      ) : (
-        <View style={styles.buttons}>
-          {phase === 'done' ? (
-            <>
-              <IconButton icon={RotateCcw} label="Spin again" onPress={spin} />
-              <View style={styles.flex}>
-                <Button title="Face-off" onPress={faceOff} />
-              </View>
-            </>
-          ) : (
-            <View style={styles.flex}>
-              <Button title="Spin" onPress={spin} disabled={!canSpin} busy={phase === 'spinning'} />
-            </View>
-          )}
-        </View>
-      )}
+      </Sheet>
 
       <SpinSetupSheet
         ref={setup}
@@ -212,13 +230,11 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
 }
 
 const styles = StyleSheet.create({
-  hint: { height: 24, alignItems: 'center', justifyContent: 'center' },
   root: { flex: 1, paddingHorizontal: space.edge, paddingBottom: space.lg },
   area: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  result: { height: 64, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  resultCompact: { height: 44 },
   rootCompact: { paddingBottom: space.sm },
-  roleLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  buttons: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  roleLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   flex: { flex: 1 },
+  go: { width: space.touch, height: space.touch, borderRadius: space.touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent, marginRight: space.sm },
+  pressed: { opacity: 0.75 },
 });
