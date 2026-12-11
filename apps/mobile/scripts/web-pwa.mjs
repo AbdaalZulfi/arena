@@ -1,12 +1,33 @@
 // After `expo export --platform web`: make dist/ installable from the browser (PLAN.md 13).
 // iPhones use the web app from the home screen (no App Store), so index.html gets the
 // home-screen tags, a manifest and the app icon. Run from apps/mobile.
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const dist = 'dist';
 const bg = '#111827';
 
 copyFileSync('assets/images/icon.png', `${dist}/icon-1024.png`);
+
+// Android App Links (PLAN.md 7): lets the installed app open invite links (/welcome) instead of the
+// browser. The fingerprint is the SHA-256 of the app's signing certificate, which Expo holds.
+mkdirSync(`${dist}/.well-known`, { recursive: true });
+writeFileSync(
+  `${dist}/.well-known/assetlinks.json`,
+  JSON.stringify(
+    [
+      {
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: 'com.abdaalrana.arena',
+          sha256_cert_fingerprints: ['5A:C7:DF:67:29:72:FE:F3:66:DE:46:C3:F2:72:0D:F3:35:06:01:A9:A3:EA:96:81:32:79:2B:AC:D8:BC:4E:48'],
+        },
+      },
+    ],
+    null,
+    2,
+  ),
+);
 copyFileSync('assets/images/icon.png', `${dist}/apple-touch-icon.png`);
 
 writeFileSync(
