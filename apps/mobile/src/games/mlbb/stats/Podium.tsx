@@ -2,6 +2,8 @@ import { currentStreak, formatWinPct, type PlayerLine, type StatsMatch } from '@
 import { Flame } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import type { MlbbBootstrap } from '@/src/games/mlbb/api';
+import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -17,21 +19,19 @@ interface Props {
   matches: StatsMatch[];
   leaderId: number | null;
   nameOf: (id: number) => string;
+  /** The player's signature hero this season, for their face. */
+  faceOf: (id: number) => MlbbBootstrap['heroes'][number] | null;
+  roles: MlbbBootstrap['roles'];
   onOpen: (userId: number) => void;
 }
-
-const initialsOf = (name: string) => {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? words[0]![0]! + words[words.length - 1]![0]! : name.slice(0, 2)).toUpperCase();
-};
 
 /**
  * The top of the standings as a podium (PLAN.md 8.4): 2nd, 1st, 3rd from left to right, on solid
  * steps that touch, each with a lit top face and its place number set into it. A player stands on
- * their step: initials, name, win rate. The leader is larger, amber-ringed and crowned, and only
+ * their step: their face (the portrait of the hero they pick most), name, win rate. The leader is larger, amber-ringed and crowned, and only
  * their step's top face is amber. Tapping a spot opens that player's sheet.
  */
-export function Podium({ rows, matches, leaderId, nameOf, onOpen }: Props) {
+export function Podium({ rows, matches, leaderId, nameOf, faceOf, roles, onOpen }: Props) {
   const s = useUiScale();
   const order = [1, 0, 2].filter((i) => i < rows.length);
   return (
@@ -54,15 +54,8 @@ export function Podium({ rows, matches, leaderId, nameOf, onOpen }: Props) {
               <Text style={[styles.crown, { opacity: crowned ? 1 : 0 }]} color={colors.winner}>
                 ♛
               </Text>
-              <View
-                style={[
-                  styles.avatar,
-                  { width: avatar, height: avatar, borderRadius: avatar / 2 },
-                  crowned && styles.avatarCrowned,
-                ]}>
-                <Text fixed style={[styles.initials, { fontSize: Math.round(avatar * 0.34) }]}>
-                  {initialsOf(name)}
-                </Text>
+              <View style={styles.avatar}>
+                <PlayerFace name={name} hero={faceOf(r.userId)} roles={roles} size={avatar} crowned={crowned} />
                 {streak >= MIN_STREAK && (
                   <View style={styles.fire}>
                     <Flame size={11} strokeWidth={2.5} color={colors.winner} />
@@ -98,16 +91,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   stand: { alignItems: 'center', paddingHorizontal: 2, paddingBottom: space.sm },
   crown: { fontSize: 20, lineHeight: 24 },
-  avatar: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: space.sm,
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.track,
-  },
-  avatarCrowned: { borderWidth: 2, borderColor: colors.winner, backgroundColor: colors.winnerTint },
-  initials: { fontFamily: fonts.extraBold, color: colors.text, letterSpacing: 0.5 },
+  avatar: { marginBottom: space.sm },
   fire: {
     position: 'absolute',
     right: -6,

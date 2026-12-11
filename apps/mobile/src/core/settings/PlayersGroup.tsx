@@ -9,6 +9,7 @@ import { Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-n
 import { apiMessage } from '@/src/core/apiError';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { inviteMessage } from '@/src/core/session/invite';
+import { NameSheet } from '@/src/core/settings/NameSheet';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { useScaled } from '@/src/theme/scale';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
@@ -57,6 +58,20 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const league = useLeagueCore(leagueId);
+  const renameSheet = useRef<BottomSheetModal>(null);
+  const [renaming, setRenaming] = useState<Person | null>(null);
+  const rename = async (name: string): Promise<string | null> => {
+    if (!renaming) return null;
+    const old = renaming.member.name;
+    const { error } = await session.client.PATCH('/v1/admin/users/{id}', {
+      params: { path: { id: renaming.member.userId } },
+      body: { name },
+    });
+    if (error) return apiMessage(error, "Couldn't rename them.");
+    await queryClient.invalidateQueries();
+    toast.show({ message: `${old} is now ${name}.` });
+    return null;
+  };
   const users = useQuery({
     queryKey: ['admin', 'users'],
     queryFn: async () => {
@@ -255,11 +270,22 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
         )}
       </Group>
 
+      <NameSheet ref={renameSheet} title={`Rename ${renaming?.member.name ?? ''}`} current={renaming?.member.name ?? ''} onSave={rename} />
       <Sheet ref={sheet} title={title} onDismiss={() => setView(null)}>
         {view?.kind === 'actions' && (
           <>
             <Text muted>{status(view.person.user)}</Text>
             <View style={styles.actions}>
+              <Action
+                label="Rename"
+                hint="Changes the name everyone sees."
+                onPress={() => {
+                  const person = view.person;
+                  sheet.current?.dismiss();
+                  setRenaming(person);
+                  renameSheet.current?.present();
+                }}
+              />
               {!view.person.user?.hasLogin ? (
                 <Action label={`Let ${view.person.member.name} sign in`} hint="Gives them a username and a temporary password." onPress={() => open({ kind: 'login', person: view.person })} />
               ) : (

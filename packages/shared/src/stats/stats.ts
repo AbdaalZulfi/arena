@@ -202,19 +202,66 @@ export function mostPickedHeroes(
   return [...tally.values()].sort(byPicksThenName(names)).slice(0, limit);
 }
 
-/** The player's most-picked hero (ties alphabetical). Null when they have no known picks. */
+/**
+ * The player's most-picked hero, their face on the podium and in their sheet. Ties go to the hero
+ * whose role the player has played most (counting the round roles of their matches; a hero with two
+ * roles counts its better one), then alphabetical, so the pick is stable. Without `heroRoles` the
+ * role step is skipped. Null when they have no known picks.
+ */
 export function signatureHero(
   matches: readonly StatsMatch[],
   userId: number,
   names: ReadonlyMap<number, string>,
+  heroRoles?: ReadonlyMap<number, readonly string[]>,
 ): { characterId: number; picks: number } | null {
   const picks = new Map<number, number>();
+  const rounds = new Map<string, number>();
   for (const match of matches) {
     if (!involves(match, userId)) continue;
+    if (match.role) rounds.set(match.role, (rounds.get(match.role) ?? 0) + 1);
     const { characterId } = sideOf(match, userId);
     if (characterId !== null) picks.set(characterId, (picks.get(characterId) ?? 0) + 1);
   }
-  const ranked = [...picks].map(([characterId, count]) => ({ characterId, picks: count })).sort(byPicksThenName(names));
+  const roleScore = (characterId: number): number =>
+    Math.max(0, ...(heroRoles?.get(characterId) ?? []).map((role) => rounds.get(role) ?? 0));
+  const byName = byPicksThenName(names);
+  const ranked = [...picks]
+    .map(([characterId, count]) => ({ characterId, picks: count }))
+    .sort((x, y) => y.picks - x.picks || roleScore(y.characterId) - roleScore(x.characterId) || byName(x, y));
+  return ranked[0] ?? null;
+}
+
+/**
+ * The hero for a player's face in Stats (user decision 2026-12-12): the one they've won with most
+ * this season. Ties: more picks, then the role they play most (round roles of their matches; a
+ * two-role hero counts its better one), then alphabetical, so it's stable. With no wins yet it
+ * falls through to their most picked. Null when they have no known picks.
+ */
+export function faceHero(
+  matches: readonly StatsMatch[],
+  userId: number,
+  names: ReadonlyMap<number, string>,
+  heroRoles?: ReadonlyMap<number, readonly string[]>,
+): { characterId: number; picks: number; wins: number } | null {
+  const tally = new Map<number, { picks: number; wins: number }>();
+  const rounds = new Map<string, number>();
+  for (const match of matches) {
+    if (!involves(match, userId)) continue;
+    if (match.role) rounds.set(match.role, (rounds.get(match.role) ?? 0) + 1);
+    const { characterId, won } = sideOf(match, userId);
+    if (characterId === null) continue;
+    const row = tally.get(characterId) ?? { picks: 0, wins: 0 };
+    tally.set(characterId, { picks: row.picks + 1, wins: row.wins + (won ? 1 : 0) });
+  }
+  const roleScore = (characterId: number): number =>
+    Math.max(0, ...(heroRoles?.get(characterId) ?? []).map((role) => rounds.get(role) ?? 0));
+  const byName = byPicksThenName(names);
+  const ranked = [...tally]
+    .map(([characterId, row]) => ({ characterId, ...row }))
+    .sort(
+      (x, y) =>
+        y.wins - x.wins || y.picks - x.picks || roleScore(y.characterId) - roleScore(x.characterId) || byName(x, y),
+    );
   return ranked[0] ?? null;
 }
 

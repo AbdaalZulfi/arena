@@ -1,5 +1,6 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import {
+  faceHero,
   formatWinPct,
   headToHeadPairs,
   currentStreak,
@@ -18,6 +19,7 @@ import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
+import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { Podium } from '@/src/games/mlbb/stats/Podium';
 import { RaceChart } from '@/src/games/mlbb/stats/RaceChart';
 import { RivalryRow } from '@/src/games/mlbb/stats/RivalryRow';
@@ -61,7 +63,14 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((m) => m.userId);
     const rows = standings(matches, ids);
-    return { matches, ids, rows, leaderId: leader(rows)?.userId ?? null, heroNames: new Map(data.heroes.map((h) => [h.id, h.name])) };
+    return {
+      matches,
+      ids,
+      rows,
+      leaderId: leader(rows)?.userId ?? null,
+      heroNames: new Map(data.heroes.map((h) => [h.id, h.name])),
+      heroRoles: new Map(data.heroes.map((h) => [h.id, h.secondaryRole ? [h.primaryRole, h.secondaryRole] : [h.primaryRole]])),
+    };
   }, [boot.data, season.matches]);
 
   const raceData = useMemo(() => (stats ? race(stats.matches, stats.ids) : null), [stats]);
@@ -89,6 +98,12 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
         .sort((a, b) => b.played - a.played)
     : [];
   const heroes = stats ? mostPickedHeroes(stats.matches, stats.heroNames, 999) : [];
+  // A player's face: the portrait of the hero they've won with most this season (faceHero).
+  const faceOf = (userId: number) => {
+    if (!stats) return null;
+    const pick = faceHero(stats.matches, userId, stats.heroNames, stats.heroRoles);
+    return pick ? (data.heroes.find((h) => h.id === pick.characterId) ?? null) : null;
+  };
   const standingIds = stats?.rows.map((r) => r.userId) ?? [];
 
 
@@ -107,6 +122,8 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
                 matches={stats.matches}
                 leaderId={stats.leaderId}
                 nameOf={nameOf}
+                faceOf={faceOf}
+                roles={data.roles}
                 onOpen={(userId) => open({ kind: 'player', userId })}
               />
               {stats.rows.slice(3).map((r, j) => {
@@ -123,6 +140,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
                     <Text numeric muted style={styles.rank}>
                       {i + 1}
                     </Text>
+                    <PlayerFace name={nameOf(r.userId)} hero={faceOf(r.userId)} roles={data.roles} size={36} />
                     <View style={styles.flex}>
                       <View style={styles.nameLine}>
                         <Text style={styles.bold} numberOfLines={1}>

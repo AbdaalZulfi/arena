@@ -1,12 +1,17 @@
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { Download, LogOut } from 'lucide-react-native';
+import { ChevronRight, Download, LogOut } from 'lucide-react-native';
+import { useRef } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
+import { apiMessage } from '@/src/core/apiError';
 import { WEB_URL } from '@/src/core/config';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
+import { NameSheet } from '@/src/core/settings/NameSheet';
 import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
 import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
 import { gameModules } from '@/src/games/registry';
@@ -28,6 +33,15 @@ export function SettingsScreen() {
   const { session, me, state } = useSession();
   const { current } = useLeague();
   const isAdmin = me?.role === 'ADMIN';
+  const queryClient = useQueryClient();
+  const nameSheet = useRef<BottomSheetModal>(null);
+  const saveName = async (name: string): Promise<string | null> => {
+    const { data, error } = await session.client.PUT('/v1/me/name', { body: { name } });
+    if (error || !data) return apiMessage(error, "Couldn't change your name.");
+    await session.updateMe(data);
+    await queryClient.invalidateQueries();
+    return null;
+  };
   const ModuleSettings = current ? gameModules[current.gameId]?.Settings : undefined;
 
   return (
@@ -73,6 +87,13 @@ export function SettingsScreen() {
               </View>
               <IconButton icon={LogOut} label="Sign out" onPress={() => session.signOut()} />
             </Row>
+            <Row divider onPress={() => nameSheet.current?.present()} label={`Your name, ${me.name}. Change it`}>
+              <Text style={styles.flex}>Your name</Text>
+              <Text muted numberOfLines={1} style={styles.value}>
+                {me.name}
+              </Text>
+              <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+            </Row>
             <Row divider onPress={() => router.push('/change-password')} label="Change password">
               <Text style={styles.flex}>Change password</Text>
             </Row>
@@ -83,6 +104,7 @@ export function SettingsScreen() {
           </Row>
         )}
       </Group>
+      {me && <NameSheet ref={nameSheet} title="Your name" current={me.name} onSave={saveName} />}
     </ScrollView>
   );
 }
@@ -90,4 +112,5 @@ export function SettingsScreen() {
 const styles = StyleSheet.create({
   root: { padding: space.edge, paddingBottom: space.section * 2, gap: space.section },
   flex: { flex: 1 },
+  value: { maxWidth: '50%' },
 });
