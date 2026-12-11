@@ -1,29 +1,52 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { LogOut } from 'lucide-react-native';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
-import { colors, radius, space } from '@/src/theme/tokens';
+import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
+import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
+import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
+import { UsersGroup } from '@/src/core/settings/UsersGroup';
+import { gameModules } from '@/src/games/registry';
+import { space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
+import { Group, Row } from '@/src/ui/List';
 import { Text } from '@/src/ui/Text';
 
 /**
- * Settings (PLAN.md 8.6). Milestone 5 has About and the signed-in row; the game accounts and admin
- * groups arrive in milestone 10.
+ * Settings (PLAN.md 8.6). Admins see Users, Players, Season, Leagues and the current game's own
+ * groups (MLBB: Roles, Mobile Legends); everyone sees About and the sign-in row. Game accounts
+ * arrive with the connector (milestone 11).
  */
 export function SettingsScreen() {
   const router = useRouter();
   const { session, me, state } = useSession();
+  const { current } = useLeague();
+  const isAdmin = me?.role === 'ADMIN';
+  const ModuleSettings = current ? gameModules[current.gameId]?.Settings : undefined;
 
   return (
-    <ScrollView contentContainerStyle={styles.root}>
+    <ScrollView contentContainerStyle={styles.root} keyboardShouldPersistTaps="handled">
       <Text variant="title">Settings</Text>
+
+      {isAdmin && (
+        <>
+          <UsersGroup />
+          {current && <PlayersGroup key={`p${current.id}`} leagueId={current.id} />}
+          {current && ModuleSettings && <ModuleSettings key={`m${current.id}`} leagueId={current.id} isAdmin={isAdmin} />}
+          {current && <SeasonGroup key={`s${current.id}`} leagueId={current.id} />}
+          <LeaguesGroup />
+        </>
+      )}
 
       <Group title="About">
         <Row>
           <Text style={styles.flex}>Version</Text>
-          <Text muted numeric>{Constants.expoConfig?.version ?? '–'}</Text>
+          <Text muted numeric>
+            {Constants.expoConfig?.version ?? '–'}
+          </Text>
         </Row>
         <Row divider>
           <Text variant="label" muted style={styles.flex}>
@@ -44,46 +67,21 @@ export function SettingsScreen() {
               </View>
               <IconButton icon={LogOut} label="Sign out" onPress={() => session.signOut()} />
             </Row>
-            <Pressable accessibilityRole="button" accessibilityLabel="Change password" onPress={() => router.push('/change-password')}>
-              <Row divider>
-                <Text style={styles.flex}>Change password</Text>
-              </Row>
-            </Pressable>
+            <Row divider onPress={() => router.push('/change-password')} label="Change password">
+              <Text style={styles.flex}>Change password</Text>
+            </Row>
           </>
         ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Sign in" onPress={() => router.push('/sign-in')}>
-            <Row>
-              <Text style={styles.flex}>Sign in</Text>
-            </Row>
-          </Pressable>
+          <Row onPress={() => router.push('/sign-in')} label="Sign in">
+            <Text style={styles.flex}>Sign in</Text>
+          </Row>
         )}
       </Group>
     </ScrollView>
   );
 }
 
-function Group({ title, children }: { title?: string; children: React.ReactNode }) {
-  return (
-    <View style={styles.group}>
-      {title && (
-        <Text variant="label" muted>
-          {title}
-        </Text>
-      )}
-      <View style={styles.card}>{children}</View>
-    </View>
-  );
-}
-
-function Row({ divider, children }: { divider?: boolean; children: React.ReactNode }) {
-  return <View style={[styles.row, divider && styles.divider]}>{children}</View>;
-}
-
 const styles = StyleSheet.create({
-  root: { padding: space.edge, gap: space.section },
-  group: { gap: space.sm },
-  card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.md },
-  divider: { borderTopWidth: 1, borderTopColor: colors.border },
+  root: { padding: space.edge, paddingBottom: space.section * 2, gap: space.section },
   flex: { flex: 1 },
 });

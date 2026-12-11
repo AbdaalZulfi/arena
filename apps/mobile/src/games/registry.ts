@@ -4,6 +4,7 @@ import { FaceOffScreen } from '@/src/games/mlbb/screens/FaceOffScreen';
 import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
 import { PlayScreen } from '@/src/games/mlbb/screens/PlayScreen';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
+import { MlbbSettings } from '@/src/games/mlbb/settings/MlbbSettings';
 
 export interface ModuleScreenProps {
   leagueId: number;
@@ -31,5 +32,5 @@ export interface GameModuleScreens {
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen },
+  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, Settings: MlbbSettings },
 };

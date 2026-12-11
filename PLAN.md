@@ -723,14 +723,14 @@ All text stays `text` / `textMuted`; series colours appear only on marks (bars, 
 - **Offline:** a quiet line "Offline: matches will sync" with a `cloud-off` icon under the title, shown only while offline. Queued saves sit at the top marked "Waiting to sync".
 
 ### 8.6 Settings
-A grouped list, in this order. Groups marked *admin* are only shown to the admin. Guests see About and a Sign in row.
+A grouped list, in this order. Groups marked *admin* are only shown to the admin. Guests see About and a Sign in row. **Built 2026-12-11** (milestone 10); the game's own groups (Roles, Mobile Legends) come from the module through the registry, so core never imports MLBB.
 1. **My game accounts:** one row per game with a connector. Link / linked (in-game name and rank) / Unlink (section 11, step 5).
 2. *Admin* **Users:** accounts with a `user-plus` icon button to add one (shows the temporary password once, with a copy action) and an `ellipsis` menu per user: reset password, change role, disable, sign out everywhere.
-3. *Admin* **Players** and **Roles:** chips with an `x` icon to remove and a `plus` to add; drag to reorder; one "Save changes". Help text: "Removing someone keeps their old matches."
+3. *Admin* **Players** and **Roles:** rows with `chevron-up` / `chevron-down` to reorder (instead of drag: the order sets chart colours, so it must be precise, and arrows work with a screen reader), an `x` to remove (kept as inactive, shown as "removed" with a restore icon), a field with `plus` to add, one "Save changes". Help text: "Removing someone keeps their old matches."
 4. *Admin* **Season:** "Current season: Season 1", a new-name field (placeholder "Season 2"), "Type CLOSE to confirm", and a danger "Close season".
 5. *Admin* **Leagues:** a `plus` to create a league (game, name).
 6. *Admin* **Mobile Legends:** one row "Heroes, 133 heroes. Synced 1 Dec" with a `refresh-ccw` icon button to sync now (for a hero released mid-month).
-7. **Data:** a `download` icon row "Export season as CSV" (share sheet).
+7. ~~**Data:** export season as CSV~~ (dropped for now, user decision 2026-12-11; the endpoint stays).
 8. **About:** app version and credits: "Game data and assets © Moonton. Connector approach informed by ridwaanhall/rone-arena-api (BSD-3-Clause)."
 9. **Signed in as Abdaal:** "Change password" and a `log-out` icon button. (Guests: "Sign in".)
 
@@ -932,7 +932,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 7. **Face-off + picker + save (done 2026-12-11):** plates, Gorhom bottom-sheet picker, steppers, winner, save, undo, offline queue, sign-in sheet for guests.
 8. **History (done 2026-12-11):** list, search, season picker, admin edit (bottom sheet) and delete, pending badges.
 9. **Stats (done 2026-12-11, reworked the same day):** overview cards (standings, hot streak, rivalries, most picked) that open bottom sheets: a player sheet with the season-so-far line, head to head and by role; all rivalries; all heroes. Season picker.
-10. **Settings:** game accounts, the admin groups (users and logins, players, roles, season close, leagues, Mobile Legends hero sync), CSV export, About, signed-in row.
+10. **Settings (done 2026-12-11; game accounts come with milestone 11):** game accounts, the admin groups (users and logins, players, roles, season close, leagues, Mobile Legends hero sync), CSV export, About, signed-in row.
 11. **MLBB connector:** steps 2–7 of section 11: link, Fill from game, Import, security rules, connector acceptance checks. **Hero sync and stored portraits are done (2026-12-11, section 10)**; the hero list endpoint was found from the official hero page (no account needed). Account endpoints still need step 1 with a real login.
 12. **Polish:** Reduce Motion, accessibility labels, empty states (new season with 0 matches, 1 player selected, guest with no data), small-screen pass, app icon and splash (the split-disc mark under an amber pointer on `#111827`, wordmark "Arena").
 13. **Module boundary check:** confirm the core (API packages and app folders) has no MLBB imports, and write a one-page sketch of how a second module (e.g. Mafia) would plug in: its tables, endpoints and screens. No throwaway game is built.
