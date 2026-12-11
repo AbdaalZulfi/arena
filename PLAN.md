@@ -227,18 +227,18 @@ Rules learned from the real data:
 - **Played** = matches the player appears in. **Wins** = matches where they're the winner. **Losses** = played − wins.
 - **Win %** = wins / played, one decimal. "–" when played = 0.
 - **Kills** = the player's kills summed. **Deaths** = the opponent's kills in those matches. **K/D** = kills / deaths (if deaths = 0, show kills).
-- **Standings order**: wins descending, then win % descending.
+- **Standings order**: wins descending, then win % descending; still equal → league order.
 - **Leader** = top of the standings, if they've played at least one match.
 - **Form** = results in time order; last 10 on cards (oldest left), last 5 where space is tight.
 - **Current streak** = consecutive wins counted back from the player's latest match. **Hot streak headline** = the player with the highest current streak (ties: more recent last win first). Hidden when everyone's current streak is 0.
-- **Season-best streak** = the longest run of consecutive wins at any point in the season. Shown under the headline ("Best this season: Rauf · 11W").
+- **Season-best streak** = the longest run of consecutive wins at any point in the season. Shown under the headline ("Best this season: Rauf · 11W"). Ties → league order.
 - **Head to head (A vs B)** = wins of A over B and of B over A, in matches between them only.
 - **Win % by role** = per player per role: wins / matches in that role, with the match count. "No games" when zero.
-- **Best role** = highest win % among roles with at least 2 matches.
+- **Best role** = highest win % among roles with at least 2 matches. Ties → more matches, then alphabetical.
 - **Signature hero** = the player's most-picked hero (ties alphabetical).
 - **Most picked heroes** = picks counted across both sides; wins = picks where that side won. Top 8 by picks, ties alphabetical.
 - **Season race** = for each player, cumulative wins after match 0..N.
-- **Most played role** = the role with the most matches.
+- **Most played role** = the role with the most matches (ties alphabetical). Matches without a role (imports) are skipped in every role stat; unknown heroes are skipped in every hero stat.
 
 **Reference values** for the seeded season (46 matches). Recomputed from `seed/mlbb/matches.csv` on 2026-12-11; they match v1.
 
