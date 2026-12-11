@@ -1,0 +1,215 @@
+import { targetAngle } from '@arena/shared';
+import * as Haptics from 'expo-haptics';
+import type { LucideIcon } from 'lucide-react-native';
+import { useImperativeHandle, type Ref } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
+import { scheduleOnRN } from 'react-native-worklets';
+
+import { colors, fonts, iconStroke } from '@/src/theme/tokens';
+
+export interface WheelRole {
+  name: string;
+  fill: string;
+}
+
+export interface WheelHandle {
+  /** Animates both rings so the given slices stop under the pointer, then calls onDone. */
+  spinTo(roleIndex: number, pairIndex: number, onDone: () => void): void;
+}
+
+interface Props {
+  size: number;
+  roles: WheelRole[];
+  /** Inner disc slices: [left name, right name]. */
+  pairs: [string, string][];
+  hubIcon: LucideIcon;
+  hubIconColor: string;
+  hubLabel: string;
+  onHubPress: () => void;
+  hubDisabled?: boolean;
+  ref?: Ref<WheelHandle>;
+}
+
+const SPIN_MS = 4000;
+const OUTER_TURNS = 5;
+const INNER_TURNS = 6;
+
+/**
+ * The draw wheel (PLAN.md 8.1): a flat role ring with gaps, a plain disc with the pairs, a small
+ * amber pointer and a hub button. The result is picked first; the rings then animate to it. Rings
+ * turn in opposite directions; a light haptic tick fires as each role slice passes the pointer.
+ */
+export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubLabel, onHubPress, hubDisabled, ref }: Props) {
+  const reduceMotion = useReducedMotion();
+  const outer = useSharedValue<number>(0);
+  const inner = useSharedValue<number>(0);
+  const roleCount = Math.max(roles.length, 1);
+
+  useImperativeHandle(ref, () => ({
+    spinTo(roleIndex, pairIndex, onDone) {
+      const outerTo = targetAngle(roleIndex, roleCount, outer.value, OUTER_TURNS, 1, Math.random());
+      const innerTo = targetAngle(pairIndex, Math.max(pairs.length, 1), inner.value, INNER_TURNS, -1, Math.random());
+      if (reduceMotion) {
+        outer.value = outerTo;
+        inner.value = innerTo;
+        onDone();
+        return;
+      }
+      const easing = Easing.out(Easing.poly(4)); // ease-out quart
+      inner.value = withTiming(innerTo, { duration: SPIN_MS, easing });
+      outer.value = withTiming(outerTo, { duration: SPIN_MS, easing }, (finished) => {
+        if (finished) scheduleOnRN(onDone);
+      });
+    },
+  }));
+
+  // Haptic tick each time a new role slice reaches the pointer; they slow down with the wheel.
+  useAnimatedReaction(
+    () => Math.floor((((-outer.value % 360) + 360) % 360) / (360 / roleCount)),
+    (current, previous) => {
+      if (previous !== null && current !== previous) scheduleOnRN(tick);
+    },
+  );
+
+  const outerStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${outer.value}deg` }] }));
+  const innerStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${inner.value}deg` }] }));
+
+  const c = size / 2;
+  const R = c - 2;
+  const ringWidth = Math.max(34, size * 0.17);
+  const r = R - ringWidth;
+  const discR = r - 4;
+  const hubSize = Math.round(size * 0.26);
+
+  return (
+    <View style={{ width: size, height: size + 10 }} accessible accessibilityLabel={`Wheel with ${roles.length} roles and ${pairs.length} pairs`}>
+      <View style={{ width: size, height: size, marginTop: 10 }}>
+        <Animated.View style={[StyleSheet.absoluteFill, outerStyle]}>
+          <Svg width={size} height={size}>
+            {roles.map((role, i) => {
+              const a0 = (360 / roleCount) * i;
+              const a1 = (360 / roleCount) * (i + 1);
+              const mid = (a0 + a1) / 2;
+              const [tx, ty] = point(c, (R + r) / 2, mid);
+              // Reads upright when this slice stops under the pointer, which is the one that matters.
+              const upright = mid;
+              return (
+                <G key={role.name}>
+                  {roleCount === 1 ? (
+                    <Circle cx={c} cy={c} r={(R + r) / 2} stroke={role.fill} strokeWidth={ringWidth} fill="none" />
+                  ) : (
+                    <Path d={sector(c, R, r, a0, a1)} fill={role.fill} stroke={colors.bg} strokeWidth={3} />
+                  )}
+                  <SvgText
+                    x={tx}
+                    y={ty}
+                    fill="#FFFFFF"
+                    fontFamily={fonts.bold}
+                    fontSize={Math.max(11, Math.min(14, size * 0.034))}
+                    textAnchor="middle"
+                    alignmentBaseline="central"
+                    transform={`rotate(${upright} ${tx} ${ty})`}>
+                    {role.name}
+                  </SvgText>
+                </G>
+              );
+            })}
+          </Svg>
+        </Animated.View>
+
+        <Animated.View style={[StyleSheet.absoluteFill, innerStyle]}>
+          <Svg width={size} height={size}>
+            <Circle cx={c} cy={c} r={discR} fill={colors.surface} stroke={colors.border} strokeWidth={1} />
+            {pairs.length > 1 &&
+              pairs.map((_, i) => {
+                const [x, y] = point(c, discR, (360 / pairs.length) * i);
+                return <Line key={`l${i}`} x1={c} y1={c} x2={x} y2={y} stroke={colors.border} strokeWidth={1} />;
+              })}
+            {pairs.map(([a, b], i) => {
+              // A single pair fills the disc: put its label at the top, under the pointer.
+              const mid = pairs.length === 1 ? 0 : (360 / pairs.length) * (i + 0.5);
+              const dist = hubSize / 2 + (discR - hubSize / 2) * 0.5;
+              const [x, y] = point(c, dist, mid);
+              const upright = mid; // upright under the pointer, like the role labels
+              const fs = Math.max(11, Math.min(15, size * 0.036));
+              return (
+                <G key={`${a}-${b}`} transform={`rotate(${upright} ${x} ${y})`}>
+                  <SvgText x={x} y={y - fs * 0.55} fill={colors.text} fontFamily={fonts.bold} fontSize={fs} textAnchor="middle" alignmentBaseline="central">
+                    {a}
+                  </SvgText>
+                  <SvgText x={x} y={y + fs * 0.65} fill={colors.textMuted} fontFamily={fonts.regular} fontSize={fs * 0.86} textAnchor="middle" alignmentBaseline="central">
+                    {`vs ${b}`}
+                  </SvgText>
+                </G>
+              );
+            })}
+          </Svg>
+        </Animated.View>
+
+        <View style={[styles.hubWrap, StyleSheet.absoluteFill]} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hubLabel}
+            onPress={onHubPress}
+            disabled={hubDisabled}
+            style={({ pressed }) => [
+              styles.hub,
+              { width: hubSize, height: hubSize, borderRadius: hubSize / 2 },
+              pressed && styles.hubPressed,
+            ]}>
+            <HubIcon size={Math.round(hubSize * 0.38)} strokeWidth={iconStroke} color={hubIconColor} />
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Pointer: fixed at 12 o'clock, outside the rotating rings. */}
+      <View style={[styles.pointer, { left: c - 8 }]} pointerEvents="none">
+        <Svg width={16} height={14}>
+          <Path d="M0 0 H16 L8 14 Z" fill={colors.winner} />
+        </Svg>
+      </View>
+    </View>
+  );
+}
+
+function tick() {
+  Haptics.selectionAsync().catch(() => undefined);
+}
+
+/** A point at `radius` from the centre, `deg` degrees clockwise from 12 o'clock. */
+function point(c: number, radius: number, deg: number): [number, number] {
+  const rad = (deg * Math.PI) / 180;
+  return [c + radius * Math.sin(rad), c - radius * Math.cos(rad)];
+}
+
+/** An annular sector from a0 to a1 (degrees clockwise from 12 o'clock) between radii r and R. */
+function sector(c: number, R: number, r: number, a0: number, a1: number): string {
+  const large = a1 - a0 > 180 ? 1 : 0;
+  const [x0, y0] = point(c, R, a0);
+  const [x1, y1] = point(c, R, a1);
+  const [x2, y2] = point(c, r, a1);
+  const [x3, y3] = point(c, r, a0);
+  return `M${x0} ${y0} A${R} ${R} 0 ${large} 1 ${x1} ${y1} L${x2} ${y2} A${r} ${r} 0 ${large} 0 ${x3} ${y3} Z`;
+}
+
+const styles = StyleSheet.create({
+  hubWrap: { alignItems: 'center', justifyContent: 'center' },
+  hub: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  hubPressed: { backgroundColor: colors.border },
+  pointer: { position: 'absolute', top: 0 },
+});

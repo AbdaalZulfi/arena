@@ -5,6 +5,7 @@ import {
   SchibstedGrotesk_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/schibsted-grotesk';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { DarkTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -50,8 +51,10 @@ export default function RootLayout() {
         <SessionProvider>
           <LeagueProvider>
             <ThemeProvider value={theme}>
-              <StatusBar style="light" />
-              <Shell />
+              <BottomSheetModalProvider>
+                <StatusBar style="light" />
+                <Shell />
+              </BottomSheetModalProvider>
             </ThemeProvider>
           </LeagueProvider>
         </SessionProvider>
@@ -78,6 +81,7 @@ function Shell() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="sign-in" options={{ presentation: 'modal' }} />
       <Stack.Screen name="change-password" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="face-off" />
     </Stack>
   );
 }

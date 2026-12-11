@@ -1,0 +1,89 @@
+/**
+ * The wheel draw (PLAN.md 3.7) and the angle maths for the animation (PLAN.md 8.1). Pure: the
+ * random source is passed in, so tests are deterministic.
+ */
+
+/** Returns a number in [0, 1), like Math.random. */
+export type Random = () => number;
+
+export interface Pair<P> {
+  left: P;
+  right: P;
+}
+
+export interface Draw<R, P> {
+  role: R;
+  roleIndex: number;
+  pair: Pair<P>;
+  /** Index into unorderedPairs(players), i.e. the inner disc slice. */
+  pairIndex: number;
+}
+
+/** Every unordered pair, in list order: 3 players → [a,b], [a,c], [b,c]. */
+export function unorderedPairs<P>(players: readonly P[]): [P, P][] {
+  const pairs: [P, P][] = [];
+  players.forEach((a, i) => {
+    for (const b of players.slice(i + 1)) pairs.push([a, b]);
+  });
+  return pairs;
+}
+
+function pick(random: Random, count: number): number {
+  return Math.min(count - 1, Math.floor(random() * count));
+}
+
+/**
+ * One spin: a role uniformly at random, independently a pair uniformly at random, then a coin flip
+ * for who stands on the left. Needs at least one role and two players.
+ */
+export function drawSpin<R, P>(roles: readonly R[], players: readonly P[], random: Random = Math.random): Draw<R, P> {
+  if (roles.length === 0) throw new Error("The wheel needs at least one role");
+  const pairs = unorderedPairs(players);
+  if (pairs.length === 0) throw new Error("The wheel needs at least two players");
+  const roleIndex = pick(random, roles.length);
+  const pairIndex = pick(random, pairs.length);
+  const [a, b] = pairs[pairIndex]!;
+  const swap = random() < 0.5;
+  return { role: roles[roleIndex]!, roleIndex, pair: swap ? { left: b, right: a } : { left: a, right: b }, pairIndex };
+}
+
+/**
+ * Where a ring must stop (in degrees, clockwise) so slice `index` of `count` sits under the pointer
+ * at the top. Slices start at 12 o'clock and go clockwise, so slice i spans [i, i+1) × 360/count.
+ * `jitter` in [0, 1) places the pointer inside the slice (kept away from its edges), so the wheel
+ * doesn't always land dead centre.
+ *
+ * `from` is the ring's current angle; the result is at least `turns` full turns further in
+ * `direction` (1 = clockwise, -1 = counter-clockwise).
+ */
+export function targetAngle(
+  index: number,
+  count: number,
+  from: number,
+  turns: number,
+  direction: 1 | -1,
+  jitter = 0.5,
+): number {
+  const slice = 360 / count;
+  const within = slice * (0.15 + 0.7 * jitter); // stay 15% away from either edge
+  // The point of the slice that should end up at 0° (the pointer), in the ring's own frame.
+  const pointInSlice = index * slice + within;
+  // Rotating the ring by θ clockwise moves its point p to (p + θ) mod 360; we want that to be 0.
+  const restClockwise = mod(-pointInSlice, 360);
+  if (direction === 1) {
+    const base = from + turns * 360;
+    return base + mod(restClockwise - base, 360);
+  }
+  const base = from - turns * 360;
+  return base - mod(base - restClockwise, 360);
+}
+
+/** Which slice is under the pointer when the ring is rotated by `angle` degrees clockwise. */
+export function sliceAtPointer(angle: number, count: number): number {
+  const slice = 360 / count;
+  return Math.floor(mod(-angle, 360) / slice) % count;
+}
+
+function mod(n: number, m: number): number {
+  return ((n % m) + m) % m;
+}
