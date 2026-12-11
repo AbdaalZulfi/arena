@@ -4,10 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { Copy, Ellipsis, Plus, RotateCcw } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
 import { useSession } from '@/src/core/session/SessionProvider';
+import { inviteMessage } from '@/src/core/session/invite';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { useScaled } from '@/src/theme/scale';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
@@ -29,7 +30,10 @@ interface Person {
   user: AdminUser | undefined;
 }
 
-type SheetView = { kind: 'actions'; person: Person } | { kind: 'login'; person: Person } | { kind: 'password'; name: string; password: string };
+type SheetView =
+  | { kind: 'actions'; person: Person }
+  | { kind: 'login'; person: Person }
+  | { kind: 'password'; name: string; username: string; password: string };
 
 const suggestUsername = (name: string) => name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 24);
 
@@ -158,7 +162,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
         }),
       "Couldn't set up their sign-in.",
     );
-    if (result) setView({ kind: 'password', name: person.member.name, password: result.temporaryPassword });
+    if (result) setView({ kind: 'password', name: person.member.name, username: username.trim(), password: result.temporaryPassword });
   };
 
   const resetPassword = async (person: Person) => {
@@ -166,7 +170,20 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
       () => session.client.POST('/v1/admin/users/{id}/reset-password', { params: { path: { id: person.member.userId } } }),
       "Couldn't reset the password.",
     );
-    if (result) setView({ kind: 'password', name: person.member.name, password: result.temporaryPassword });
+    if (result) setView({ kind: 'password', name: person.member.name, username: person.user?.username ?? '', password: result.temporaryPassword });
+  };
+
+  // The invite: native share sheet on phones (WhatsApp and the rest), the browser's share sheet
+  // where there is one, otherwise the message is copied.
+  const shareInvite = async (v: { name: string; username: string; password: string }) => {
+    const message = inviteMessage(v.name, league.data?.league.name, v.username, v.password);
+    try {
+      if (Platform.OS === 'web' && !(globalThis.navigator as { share?: unknown } | undefined)?.share) throw new Error('no web share');
+      await Share.share({ message });
+    } catch {
+      await Clipboard.setStringAsync(message);
+      toast.show({ message: 'Invite copied. Paste it in a chat.' });
+    }
   };
 
   const update = async (person: Person, body: { role?: Role; disabled?: boolean }, done: string) => {
@@ -298,7 +315,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
 
         {view?.kind === 'password' && (
           <>
-            <Text muted>Temporary password for {view.name}. It's shown only now; they choose their own when they first sign in.</Text>
+            <Text muted>Temporary password, shown once.</Text>
             <View style={styles.password}>
               <Text selectable style={styles.passwordText}>
                 {view.password}
@@ -312,6 +329,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
                 }}
               />
             </View>
+            <Button title="Share invite" onPress={() => shareInvite(view)} />
             <Button title="Done" kind="quiet" onPress={() => sheet.current?.dismiss()} />
           </>
         )}
@@ -337,7 +355,7 @@ function Action({ label, hint, danger, onPress }: { label: string; hint?: string
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  input: { flex: 1, minHeight: 44, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineWidth: 0 },
+  input: { flex: 1, minHeight: 44, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
   actions: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   action: { paddingHorizontal: space.lg, paddingVertical: space.md, gap: 2, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.bg },
   pressed: { backgroundColor: colors.surfaceRaised },

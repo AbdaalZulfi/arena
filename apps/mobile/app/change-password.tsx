@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { invitePassword } from '@/src/core/session/invite';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { colors, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -21,7 +22,9 @@ export default function ChangePasswordScreen() {
   const insets = useSafeAreaInsets();
   const { session, me } = useSession();
   const forced = !!me?.mustChangePassword;
-  const [current, setCurrent] = useState<string>('');
+  // From an invite link: the temporary password is already known, so don't ask for it.
+  const [fromInvite] = useState<boolean>(() => forced && !!invitePassword.peek());
+  const [current, setCurrent] = useState<string>(() => (forced ? (invitePassword.peek() ?? '') : ''));
   const [next, setNext] = useState<string>('');
   const [repeat, setRepeat] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
@@ -33,6 +36,7 @@ export default function ChangePasswordScreen() {
     setError(null);
     try {
       await session.changePassword(current, next);
+      invitePassword.set(null);
       router.replace('/');
     } catch (e) {
       setError(e instanceof SessionError ? e.message : "Couldn't reach Arena. Check your connection.");
@@ -50,8 +54,10 @@ export default function ChangePasswordScreen() {
       </View>
       <View style={styles.body}>
         <Text variant="title">{forced ? 'Choose a new password' : 'Change password'}</Text>
-        {forced && <Text muted>Replace the temporary password the admin gave you.</Text>}
-        <Field label={forced ? 'Temporary password' : 'Current password'} secret value={current} onChangeText={setCurrent} />
+        {forced && (
+          <Text muted>{fromInvite ? `Welcome, ${me?.name ?? ''}!` : 'Replace your temporary password.'}</Text>
+        )}
+        {!fromInvite && <Field label={forced ? 'Temporary password' : 'Current password'} secret value={current} onChangeText={setCurrent} />}
         <Field label="New password (10+ characters)" secret value={next} onChangeText={setNext} autoComplete="new-password" />
         <Field label="Repeat new password" secret value={repeat} onChangeText={setRepeat} autoComplete="new-password" />
         {mismatch && <Text color={colors.danger}>The new passwords don't match.</Text>}
