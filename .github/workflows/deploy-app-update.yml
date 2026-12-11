@@ -1,0 +1,53 @@
+name: "Production: update the Android app"
+
+# Pushing to main sends the new app code to installed Android apps over EAS Update (PLAN.md 13):
+# they download it in the background and run it on the next launch, no reinstall. Only builds whose
+# native code matches (runtimeVersion "fingerprint") take it; a native change needs a new build.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/deploy-app-update.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-arena-app-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Publish to the production channel
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version comes from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Never ship a red build.
+      - run: pnpm -r typecheck
+      - run: pnpm -r test
+
+      - name: Publish the update
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_PUBLIC_API_URL: https://arena.abdaalrana.com/api
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'Manual update' }}
+        run: |
+          npx --yes eas-cli@latest update \
+            --branch production \
+            --platform android \
+            --message "$(printf '%s' "$COMMIT_MESSAGE" | head -n 1)" \
+            --non-interactive
+
+      - name: Summary
+        if: success()
+        run: echo "::notice::Sent the app update for ${{ github.sha }} to the production channel"

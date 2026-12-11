@@ -4,10 +4,10 @@ import {
   BottomSheetModal,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet';
-import { ArrowLeft, Search, SearchX, X } from 'lucide-react-native';
-import { useCallback, useMemo, useState, type Ref } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { Search, SearchX, X } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
@@ -15,7 +15,7 @@ import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { useScaled } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
-import { SheetTextInput } from '@/src/ui/SheetTextInput';
+import { SheetTextInput, type SheetTextInputRef } from '@/src/ui/SheetTextInput';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { Text } from '@/src/ui/Text';
@@ -24,6 +24,8 @@ type Hero = MlbbBootstrap['heroes'][number];
 type Role = MlbbBootstrap['roles'][number];
 
 const TILE = 64;
+/** The round search button, and the height of the bar it stretches into. */
+const PILL = 44;
 const GAP = space.md;
 
 interface Props {
@@ -41,9 +43,10 @@ interface Props {
 
 /**
  * The hero picker (PLAN.md 8.3): the heroes of the round's role (either of a hero's two roles; no role tabs) and a search
- * across all heroes. The search hides behind an icon in the header; tapping it grows the box across the header (the
- * title steps aside) with the keyboard up, so the keyboard can never cover it. The back arrow closes the search and
- * clears it. Deliberately shows no pick history or win rates.
+ * across all heroes. The search is a round icon in the header; tapping it stretches it into a fully rounded bar
+ * across the header while the title and the close icon fade, and focuses it (inside the tap, so iPhone Safari raises
+ * the keyboard). The x at the bar's right end clears it and shrinks it back. At the top, the keyboard never covers
+ * it. Reduce Motion: no animation. Deliberately shows no pick history or win rates.
  */
 export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, selectedId, onPick, onDismissed }: Props) {
   const insets = useSafeAreaInsets();
@@ -52,6 +55,19 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
   const searchSize = useScaled(15);
   const [focused, setFocused] = useState<boolean>(false);
   const [searching, setSearching] = useState<boolean>(false);
+  const [barWidth, setBarWidth] = useState<number>(0);
+  const input = useRef<SheetTextInputRef>(null);
+  const reduceMotion = useReducedMotion();
+  const open = useSharedValue<number>(0);
+  useEffect(() => {
+    open.value = reduceMotion ? (searching ? 1 : 0) : withTiming(searching ? 1 : 0, { duration: 220 });
+  }, [searching, reduceMotion, open]);
+  const pill = useAnimatedStyle(() => ({
+    width: interpolate(open.value, [0, 1], [PILL, Math.max(PILL, barWidth)]),
+    right: interpolate(open.value, [0, 1], [PILL + space.xs, 0]),
+  }));
+  const fadeOut = useAnimatedStyle(() => ({ opacity: 1 - open.value }));
+  const fadeIn = useAnimatedStyle(() => ({ opacity: open.value }));
 
   const style = useCallback(
     (roleName: string) => {
@@ -78,7 +94,12 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
     onPick(hero);
     close();
   };
+  const startSearch = () => {
+    setSearching(true);
+    input.current?.focus();
+  };
   const endSearch = () => {
+    input.current?.blur();
     setQuery('');
     setSearching(false);
   };
@@ -110,13 +131,30 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
       backgroundStyle={styles.sheet}
       handleIndicatorStyle={styles.handle}>
       <View style={styles.header}>
-        {searching ? (
-          <Animated.View entering={FadeIn.duration(150)} style={styles.searchRow}>
-            <IconButton icon={ArrowLeft} label="Close search" onPress={endSearch} />
-            <View style={[styles.search, focused && styles.searchFocused]}>
-              <Search size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+        <View style={styles.bar} onLayout={(e: LayoutChangeEvent) => setBarWidth(e.nativeEvent.layout.width)}>
+          <Animated.View style={[styles.flex, fadeOut]} pointerEvents={searching ? 'none' : 'auto'}>
+            <Text variant="heading" numberOfLines={1}>
+              Hero for {playerName}
+            </Text>
+            <View style={styles.roundLine}>
+              <RoundIcon size={iconSize.sm} strokeWidth={iconStroke} color={roleLine(round.fill)} />
+              <Text variant="label" color={roleLine(round.fill)}>
+                {roundRole} heroes
+              </Text>
+            </View>
+          </Animated.View>
+          <View style={styles.pillSlot} />
+          <Animated.View style={fadeOut} pointerEvents={searching ? 'none' : 'auto'}>
+            <IconButton icon={X} label="Close" onPress={close} />
+          </Animated.View>
+
+          <Animated.View style={[styles.pill, focused && styles.pillFocused, pill]}>
+            <View style={styles.pillIcon} pointerEvents="none">
+              <Search size={iconSize.md} strokeWidth={iconStroke} color={searching ? colors.textMuted : colors.text} />
+            </View>
+            <Animated.View style={[styles.pillInput, { width: Math.max(0, barWidth - PILL * 2) }, fadeIn]} pointerEvents={searching ? 'auto' : 'none'}>
               <SheetTextInput
-                autoFocus
+                ref={input}
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Search all heroes"
@@ -128,30 +166,16 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
                 onBlur={() => setFocused(false)}
                 style={[styles.searchInput, { fontSize: searchSize }]}
               />
-              {query.length > 0 && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setQuery('')} style={styles.clear}>
-                  <X size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-                </Pressable>
-              )}
-            </View>
+            </Animated.View>
+            {searching ? (
+              <Animated.View style={[styles.pillEnd, fadeIn]}>
+                <IconButton icon={X} label="Close search" onPress={endSearch} />
+              </Animated.View>
+            ) : (
+              <Pressable accessibilityRole="button" accessibilityLabel="Search all heroes" onPress={startSearch} style={StyleSheet.absoluteFill} />
+            )}
           </Animated.View>
-        ) : (
-          <Animated.View entering={FadeIn.duration(150)} style={styles.titleRow}>
-            <View style={styles.flex}>
-              <Text variant="heading" numberOfLines={1}>
-                Hero for {playerName}
-              </Text>
-              <View style={styles.roundLine}>
-                <RoundIcon size={iconSize.sm} strokeWidth={iconStroke} color={roleLine(round.fill)} />
-                <Text variant="label" color={roleLine(round.fill)}>
-                  {roundRole} heroes
-                </Text>
-              </View>
-            </View>
-            <IconButton icon={Search} label="Search all heroes" onPress={() => setSearching(true)} />
-            <IconButton icon={X} label="Close" onPress={close} />
-          </Animated.View>
-        )}
+        </View>
       </View>
 
       <BottomSheetFlatList
@@ -193,29 +217,30 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.surface, borderRadius: 0, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
   handle: { backgroundColor: colors.track },
   // One height for both header states, so nothing below jumps when the search opens.
-  header: { minHeight: 60, justifyContent: 'center', paddingLeft: space.edge, paddingRight: space.sm, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
-  titleRow: { flexDirection: 'row', alignItems: 'center' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: -space.sm },
-  clear: { padding: space.xs },
+  header: { paddingLeft: space.edge, paddingRight: space.sm, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  // One height for both states, so nothing below moves when the search opens.
+  bar: { height: 52, flexDirection: 'row', alignItems: 'center' },
+  pillSlot: { width: PILL + space.xs },
+  pill: {
+    position: 'absolute',
+    height: PILL,
+    borderRadius: PILL / 2,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  pillFocused: { borderColor: colors.text },
+  pillIcon: { position: 'absolute', left: 0, top: 0, bottom: 0, width: PILL - 2, alignItems: 'center', justifyContent: 'center' },
+  pillInput: { position: 'absolute', left: PILL - 8, top: 0, bottom: 0, justifyContent: 'center' },
+  pillEnd: { position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center' },
   roundLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   grid: { paddingHorizontal: space.edge, paddingTop: space.md, gap: GAP },
   gridRow: { justifyContent: 'flex-start', gap: GAP },
   cell: { alignItems: 'center', gap: space.xs },
   cellName: { textAlign: 'center' },
   empty: { textAlign: 'center', paddingVertical: space.section },
-  search: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.md,
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.control,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchFocused: { borderColor: colors.text },
   // outlineStyle: the browser's own focus ring; the box's border shows focus instead.
-  searchInput: { flex: 1, minHeight: 44, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
+  searchInput: { height: PILL - 2, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
   flex: { flex: 1 },
 });

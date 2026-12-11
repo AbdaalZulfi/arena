@@ -1,4 +1,4 @@
-name: Deploy API to Live
+name: "Production: deploy the API"
 
 # Merging into main is the production deploy (PLAN.md 13), like Portfolio-Core-Api.
 on:
