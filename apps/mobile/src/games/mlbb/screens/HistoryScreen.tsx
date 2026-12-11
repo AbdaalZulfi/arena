@@ -1,9 +1,8 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useRouter } from 'expo-router';
-import { CloudOff, History as HistoryIcon, ListFilter, Pencil, Trash2 } from 'lucide-react-native';
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { SectionList, StyleSheet, TextInput, View } from 'react-native';
-import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { CloudOff, History as HistoryIcon, ListFilter } from 'lucide-react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 
 import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
@@ -58,8 +57,8 @@ function group(matches: MlbbMatch[]): Section[] {
 
 /**
  * MLBB History (PLAN.md 8.5): newest first, grouped by day, filtered by players, the round's role or a
- * hero (header filter button; active filters as chips), season picker. Admins swipe a row for edit
- * and delete. Queued offline saves sit at the top.
+ * hero (header filter button; active filters as chips), season picker. Admins tap a row to edit or delete it.
+ * Queued offline saves sit at the top.
  */
 export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const boot = useMlbbBootstrap(leagueId);
@@ -71,7 +70,6 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const filterSheet = useRef<BottomSheetModal>(null);
   const [editing, setEditing] = useState<{ match: MlbbMatch; confirmDelete: boolean } | null>(null);
   const sheet = useRef<BottomSheetModal>(null);
-  const openRow = useRef<SwipeableMethods | null>(null);
 
   const selectedSeason = seasonId ?? boot.data?.core.season?.id ?? null;
   const season = useSeasonMatches(leagueId, boot.data, selectedSeason);
@@ -109,7 +107,6 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const nameOf = (id: number) => data.core.members.find((m) => m.userId === id)?.name ?? '?';
 
   const openSheet = (match: MlbbMatch, confirmDelete: boolean) => {
-    openRow.current?.close();
     setEditing({ match, confirmDelete });
     sheet.current?.present();
   };
@@ -190,10 +187,15 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
             />
           );
           if (!isAdmin) return line;
+          // Tap a row to edit it (delete is in the sheet's header).
           return (
-            <SwipeRow openRow={openRow} matchNo={m.matchNo} onEdit={() => openSheet(m, false)} onDelete={() => openSheet(m, true)}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Opens the match to edit or delete it"
+              onPress={() => openSheet(m, false)}
+              style={({ pressed }) => pressed && styles.rowPressed}>
               {line}
-            </SwipeRow>
+            </Pressable>
           );
         }}
         ListEmptyComponent={
@@ -219,38 +221,6 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
         confirmDelete={editing?.confirmDelete ?? false}
       />
     </>
-  );
-}
-
-interface SwipeRowProps {
-  openRow: RefObject<SwipeableMethods | null>;
-  matchNo: number;
-  onEdit: () => void;
-  onDelete: () => void;
-  children: ReactNode;
-}
-
-/** Admin row: swipe left for pencil and trash. Opening one row closes the one that was open. */
-function SwipeRow({ openRow, matchNo, onEdit, onDelete, children }: SwipeRowProps) {
-  const self = useRef<SwipeableMethods>(null);
-  return (
-    <Swipeable
-      ref={self}
-      friction={2}
-      rightThreshold={40}
-      overshootRight={false}
-      onSwipeableWillOpen={() => {
-        if (openRow.current && openRow.current !== self.current) openRow.current.close();
-        openRow.current = self.current;
-      }}
-      renderRightActions={() => (
-        <View style={styles.actions}>
-          <IconButton icon={Pencil} label={`Edit match ${matchNo}`} onPress={onEdit} />
-          <IconButton icon={Trash2} label={`Delete match ${matchNo}`} color={colors.danger} onPress={onDelete} />
-        </View>
-      )}>
-      {children}
-    </Swipeable>
   );
 }
 
@@ -378,6 +348,7 @@ function Side({
 }
 
 const styles = StyleSheet.create({
+  rowPressed: { opacity: 0.7 },
   root: { paddingBottom: space.section },
   grow: { flexGrow: 1 },
   header: { paddingHorizontal: space.edge, gap: space.xs, marginBottom: space.sm },
@@ -422,7 +393,6 @@ const styles = StyleSheet.create({
   filterDot: { position: 'absolute', top: 9, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.winner },
   score: { fontFamily: fonts.extraBold, fontSize: 18, lineHeight: 22 },
   dayRow: { flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: space.edge, paddingTop: space.lg, paddingBottom: space.xs },
-  actions: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm, backgroundColor: colors.surface },
   empty: { flex: 1 },
   flex: { flex: 1 },
 });

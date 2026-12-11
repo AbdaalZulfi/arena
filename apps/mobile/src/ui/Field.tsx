@@ -16,8 +16,9 @@ interface Props extends TextInputProps {
   inSheet?: boolean;
 }
 
-export function Field({ label, secret, inSheet, style, ...rest }: Props) {
+export function Field({ label, secret, inSheet, style, onFocus, onBlur, ...rest }: Props) {
   const [hidden, setHidden] = useState<boolean>(true);
+  const [focused, setFocused] = useState<boolean>(false);
   const Input = inSheet ? SheetTextInput : TextInput;
   const fontSize = useScaled(15);
   const minHeight = Math.max(44, useScaled(48));
@@ -26,12 +27,20 @@ export function Field({ label, secret, inSheet, style, ...rest }: Props) {
       <Text variant="label" muted>
         {label}
       </Text>
-      <View style={styles.box}>
+      <View style={[styles.box, focused && styles.focused]}>
         <Input
           {...rest}
           accessibilityLabel={label}
           secureTextEntry={secret ? hidden : false}
           placeholderTextColor={colors.placeholder}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
           style={[styles.input, { fontSize, minHeight }, style]}
         />
         {secret && (
@@ -58,5 +67,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingLeft: space.md,
   },
-  input: { flex: 1, minHeight: 48, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineWidth: 0 },
+  focused: { borderColor: colors.text },
+  // outlineStyle: no browser focus ring on web; the box's border shows focus instead.
+  input: { flex: 1, minHeight: 48, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
 });

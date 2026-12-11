@@ -1,5 +1,5 @@
 import type { Race } from '@arena/shared';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
@@ -67,10 +67,16 @@ function monotonePath(xs: number[], ys: number[]): string {
  * smooth line per player in their series colour, the leader on top, across the full width with
  * only a hairline at zero. Who's who sits in one row under the plot (colour dot, name, score in
  * text colours); touching the plot moves a marker and that row shows everyone at that match.
+ * Nothing reflows while scrubbing: the match label has its own line above the plot, the names keep
+ * the standings order and only their numbers change (fixed width). The touch is measured from the
+ * plot's own left edge (on web, locationX is relative to whichever SVG line is under the finger), and
+ * a vertical drag hands the touch back to the page scroll.
  */
 export function RaceChart({ race, memberIds, standingIds, nameOf }: Props) {
   const [width, setWidth] = useState<number>(0);
   const [active, setActive] = useState<number | null>(null);
+  const plotRef = useRef<ComponentRef<typeof View>>(null);
+  const left = useRef<number>(0);
   const steps = race.matchNos.length;
 
   const valueAt = (id: number, i: number) => race.series.get(id)?.[i] ?? 0;
@@ -84,18 +90,31 @@ export function RaceChart({ race, memberIds, standingIds, nameOf }: Props) {
   const xs = Array.from({ length: steps + 1 }, (_, i) => x(i));
   const curve = (id: number) => monotonePath(xs, (race.series.get(id) ?? []).map(y));
 
-  const pick = (e: GestureResponderEvent) => {
-    const i = Math.round(((e.nativeEvent.locationX - PAD.l) / plotW) * steps);
-    setActive(Math.max(1, Math.min(steps, i)));
+  const pickAt = (pageX: number) => {
+    const i = Math.round(((pageX - left.current - PAD.l) / plotW) * steps);
+    const next = Math.max(1, Math.min(steps, i));
+    setActive((cur) => (cur === next ? cur : next));
   };
+  const grant = (e: GestureResponderEvent) => {
+    const pageX = e.nativeEvent.pageX;
+    plotRef.current?.measure((_x: number, _y: number, _w: number, _h: number, px: number) => {
+      left.current = px;
+      pickAt(pageX);
+    });
+  };
+  const move = (e: GestureResponderEvent) => pickAt(e.nativeEvent.pageX);
 
   const at = active ?? steps;
-  const legend = [...standingIds].sort((a, b) => valueAt(b, at) - valueAt(a, at));
+  const legend = standingIds;
   const drawOrder = [...standingIds].reverse();
 
   return (
     <View style={styles.root}>
+      <Text variant="small" muted numeric style={styles.at} accessibilityLiveRegion="polite">
+        {active !== null ? `Match ${race.matchNos[active - 1]}` : `After ${steps} ${steps === 1 ? 'match' : 'matches'}`}
+      </Text>
       <View
+        ref={plotRef}
         onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
         accessible
         accessibilityRole="image"
@@ -103,8 +122,9 @@ export function RaceChart({ race, memberIds, standingIds, nameOf }: Props) {
           .map((id) => `${nameOf(id)} ${signed(valueAt(id, steps))}`)
           .join(', ')}`}
         onStartShouldSetResponder={() => true}
-        onResponderGrant={pick}
-        onResponderMove={pick}
+        onResponderTerminationRequest={() => true}
+        onResponderGrant={grant}
+        onResponderMove={move}
         onResponderRelease={() => setActive(null)}
         onResponderTerminate={() => setActive(null)}
         style={styles.plot}>
@@ -122,17 +142,12 @@ export function RaceChart({ race, memberIds, standingIds, nameOf }: Props) {
         )}
       </View>
 
-      <View style={styles.legend} accessibilityLiveRegion="polite">
-        {active !== null && (
-          <Text variant="small" muted>
-            Match {race.matchNos[active - 1]}
-          </Text>
-        )}
+      <View style={styles.legend}>
         {legend.map((id) => (
           <View key={id} style={styles.item}>
             <View style={[styles.swatch, { backgroundColor: raceColour(memberIds, id) }]} />
             <Text variant="label">{nameOf(id)}</Text>
-            <Text variant="label" numeric muted>
+            <Text variant="label" numeric muted style={styles.value}>
               {signed(valueAt(id, at))}
             </Text>
           </View>
@@ -143,9 +158,11 @@ export function RaceChart({ race, memberIds, standingIds, nameOf }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
-  plot: { height: HEIGHT },
+  root: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.sm },
+  at: { textAlign: 'right' },
+  plot: { height: HEIGHT, touchAction: 'pan-y' } as object,
   legend: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.lg, rowGap: space.xs },
   item: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  value: { minWidth: 28 },
   swatch: { width: 8, height: 8, borderRadius: 4 },
 });

@@ -4,9 +4,10 @@ import {
   BottomSheetModal,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet';
-import { Search, SearchX, Shuffle, X } from 'lucide-react-native';
+import { ArrowLeft, Search, SearchX, X } from 'lucide-react-native';
 import { useCallback, useMemo, useState, type Ref } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
@@ -39,14 +40,18 @@ interface Props {
 }
 
 /**
- * The hero picker (PLAN.md 8.3): the heroes of the round's role (either of a hero's two roles; no role tabs), search across
- * all heroes, and a random pick. Deliberately shows no pick history or win rates.
+ * The hero picker (PLAN.md 8.3): the heroes of the round's role (either of a hero's two roles; no role tabs) and a search
+ * across all heroes. The search hides behind an icon in the header; tapping it grows the box across the header (the
+ * title steps aside) with the keyboard up, so the keyboard can never cover it. The back arrow closes the search and
+ * clears it. Deliberately shows no pick history or win rates.
  */
 export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, selectedId, onPick, onDismissed }: Props) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [query, setQuery] = useState<string>('');
   const searchSize = useScaled(15);
+  const [focused, setFocused] = useState<boolean>(false);
+  const [searching, setSearching] = useState<boolean>(false);
 
   const style = useCallback(
     (roleName: string) => {
@@ -73,9 +78,9 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
     onPick(hero);
     close();
   };
-  const random = () => {
-    const pool = shown.length > 0 ? shown : active;
-    if (pool.length > 0) pick(pool[Math.floor(Math.random() * pool.length)]!);
+  const endSearch = () => {
+    setQuery('');
+    setSearching(false);
   };
 
   const backdrop = useCallback(
@@ -94,34 +99,69 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
       enableDynamicSizing={false}
       backdropComponent={backdrop}
       onDismiss={() => {
-        setQuery('');
+        endSearch();
         onDismissed?.();
       }}
-      keyboardBehavior="interactive"
+      // Search sits at the top, so the keyboard never covers it (Gorhom moves sheets for the
+      // keyboard only in the phone app; in a browser nothing would). The sheet stays put while typing.
+      keyboardBehavior="extend"
+      keyboardBlurBehavior="restore"
+      android_keyboardInputMode="adjustResize"
       backgroundStyle={styles.sheet}
       handleIndicatorStyle={styles.handle}>
       <View style={styles.header}>
-        <View style={styles.flex}>
-          <Text variant="heading" numberOfLines={1}>
-            Hero for {playerName}
-          </Text>
-          <View style={styles.roundLine}>
-            <RoundIcon size={iconSize.sm} strokeWidth={iconStroke} color={roleLine(round.fill)} />
-            <Text variant="label" color={roleLine(round.fill)}>
-              {query ? 'All heroes' : `${roundRole} heroes`}
-            </Text>
-          </View>
-        </View>
-        <IconButton icon={Shuffle} label="Random hero" onPress={random} />
-        <IconButton icon={X} label="Close" onPress={close} />
+        {searching ? (
+          <Animated.View entering={FadeIn.duration(150)} style={styles.searchRow}>
+            <IconButton icon={ArrowLeft} label="Close search" onPress={endSearch} />
+            <View style={[styles.search, focused && styles.searchFocused]}>
+              <Search size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+              <SheetTextInput
+                autoFocus
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search all heroes"
+                placeholderTextColor={colors.placeholder}
+                accessibilityLabel="Search all heroes"
+                autoCorrect={false}
+                returnKeyType="search"
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                style={[styles.searchInput, { fontSize: searchSize }]}
+              />
+              {query.length > 0 && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setQuery('')} style={styles.clear}>
+                  <X size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+                </Pressable>
+              )}
+            </View>
+          </Animated.View>
+        ) : (
+          <Animated.View entering={FadeIn.duration(150)} style={styles.titleRow}>
+            <View style={styles.flex}>
+              <Text variant="heading" numberOfLines={1}>
+                Hero for {playerName}
+              </Text>
+              <View style={styles.roundLine}>
+                <RoundIcon size={iconSize.sm} strokeWidth={iconStroke} color={roleLine(round.fill)} />
+                <Text variant="label" color={roleLine(round.fill)}>
+                  {roundRole} heroes
+                </Text>
+              </View>
+            </View>
+            <IconButton icon={Search} label="Search all heroes" onPress={() => setSearching(true)} />
+            <IconButton icon={X} label="Close" onPress={close} />
+          </Animated.View>
+        )}
       </View>
 
       <BottomSheetFlatList
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         data={shown}
         key={columns}
         numColumns={columns}
         keyExtractor={(h: Hero) => String(h.id)}
-        contentContainerStyle={styles.grid}
+        contentContainerStyle={[styles.grid, { paddingBottom: insets.bottom + space.lg }]}
         columnWrapperStyle={styles.gridRow}
         ListEmptyComponent={
           <EmptyState icon={SearchX} title={`No hero called “${query.trim()}”`} body="Check the spelling." action={{ label: 'Clear search', onPress: () => setQuery('') }} />
@@ -145,20 +185,6 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
         }}
       />
 
-      <View style={[styles.searchWrap, { paddingBottom: insets.bottom + space.md }]}>
-        <View style={styles.search}>
-          <Search size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
-          <SheetTextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search all heroes"
-            placeholderTextColor={colors.placeholder}
-            accessibilityLabel="Search all heroes"
-            autoCorrect={false}
-            style={[styles.searchInput, { fontSize: searchSize }]}
-          />
-        </View>
-      </View>
     </BottomSheetModal>
   );
 }
@@ -166,15 +192,19 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
 const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.surface, borderRadius: 0, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
   handle: { backgroundColor: colors.track },
-  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.edge, paddingRight: space.sm, paddingBottom: space.sm },
+  // One height for both header states, so nothing below jumps when the search opens.
+  header: { minHeight: 60, justifyContent: 'center', paddingLeft: space.edge, paddingRight: space.sm, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: -space.sm },
+  clear: { padding: space.xs },
   roundLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  grid: { paddingHorizontal: space.edge, paddingTop: space.sm, paddingBottom: space.lg, gap: GAP },
+  grid: { paddingHorizontal: space.edge, paddingTop: space.md, gap: GAP },
   gridRow: { justifyContent: 'flex-start', gap: GAP },
   cell: { alignItems: 'center', gap: space.xs },
   cellName: { textAlign: 'center' },
   empty: { textAlign: 'center', paddingVertical: space.section },
-  searchWrap: { paddingHorizontal: space.edge, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
   search: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
@@ -184,6 +214,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  searchInput: { flex: 1, minHeight: 44, color: colors.text, fontFamily: fonts.regular, fontSize: 15 },
+  searchFocused: { borderColor: colors.text },
+  // outlineStyle: the browser's own focus ring; the box's border shows focus instead.
+  searchInput: { flex: 1, minHeight: 44, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
   flex: { flex: 1 },
 });

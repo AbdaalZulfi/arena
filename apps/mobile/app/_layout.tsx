@@ -85,6 +85,7 @@ function Shell() {
       <Stack.Screen name="sign-in" options={{ presentation: 'modal' }} />
       <Stack.Screen name="change-password" options={{ gestureEnabled: false }} />
       <Stack.Screen name="face-off" />
+      <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
     </Stack>
   );
 }
