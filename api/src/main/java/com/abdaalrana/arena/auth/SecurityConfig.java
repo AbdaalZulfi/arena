@@ -32,8 +32,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/v1/auth/login", "/v1/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.GET, PublicRoutes.PUBLIC_GETS).permitAll()
+                        .requestMatchers(HttpMethod.HEAD, PublicRoutes.PUBLIC_GETS).permitAll()
                         .requestMatchers("/actuator/health", "/v3/api-docs", "/v3/api-docs/**", "/error").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/uploads/people/**", "/uploads/characters/**").permitAll()
                         .requestMatchers("/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o

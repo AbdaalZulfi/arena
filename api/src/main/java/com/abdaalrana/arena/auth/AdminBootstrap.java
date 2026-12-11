@@ -10,17 +10,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.abdaalrana.arena.common.ArenaProperties;
-import com.abdaalrana.arena.people.Person;
-import com.abdaalrana.arena.people.PersonRepository;
 import com.abdaalrana.arena.users.UserAccount;
 import com.abdaalrana.arena.users.UserRepository;
 import com.abdaalrana.arena.users.UserRole;
 import com.abdaalrana.arena.users.Usernames;
 
 /**
- * First start only (PLAN.md 3.1): if no admin exists, create one from ADMIN_BOOTSTRAP_* and link it
- * to the named person, creating that person if needed. The admin must change the password at first
- * sign-in. Once any admin exists this does nothing.
+ * First start only (PLAN.md 3.1): if no admin exists, give the player named in
+ * ADMIN_BOOTSTRAP_PERSON an admin login from ADMIN_BOOTSTRAP_USERNAME / _PASSWORD, creating that
+ * player if needed. The admin must change the password at first sign-in. Once any admin exists this
+ * does nothing.
  */
 @Component
 @Order(10)
@@ -30,13 +29,11 @@ public class AdminBootstrap implements ApplicationRunner {
 
     private final ArenaProperties props;
     private final UserRepository users;
-    private final PersonRepository people;
     private final PasswordEncoder encoder;
 
-    public AdminBootstrap(ArenaProperties props, UserRepository users, PersonRepository people, PasswordEncoder encoder) {
+    public AdminBootstrap(ArenaProperties props, UserRepository users, PasswordEncoder encoder) {
         this.props = props;
         this.users = users;
-        this.people = people;
         this.encoder = encoder;
     }
 
@@ -54,14 +51,17 @@ public class AdminBootstrap implements ApplicationRunner {
             throw new IllegalStateException("ADMIN_BOOTSTRAP_USERNAME must be 3-24 chars of a-z 0-9 _ .");
         }
         PasswordPolicy.check(config.password(), username);
-        Long personId = null;
-        if (config.person() != null && !config.person().isBlank()) {
-            String name = config.person().trim();
-            personId = people.findByName(name).orElseGet(() -> people.save(new Person(name))).getId();
+        if (users.findByUsername(username).isPresent()) {
+            throw new IllegalStateException("ADMIN_BOOTSTRAP_USERNAME '" + username + "' is already taken by a non-admin.");
         }
-        UserAccount admin = new UserAccount(username, encoder.encode(config.password()), UserRole.ADMIN, personId);
-        admin.setMustChangePassword(true);
+        String name = config.person() == null || config.person().isBlank() ? username : config.person().trim();
+        UserAccount admin = users.findByName(name).orElseGet(() -> new UserAccount(name));
+        if (admin.hasLogin()) {
+            throw new IllegalStateException("The player " + name + " already has a login; pick another ADMIN_BOOTSTRAP_PERSON.");
+        }
+        admin.giveLogin(username, encoder.encode(config.password()), UserRole.ADMIN);
         users.save(admin);
-        log.info("Created bootstrap admin '{}'. Remove ADMIN_BOOTSTRAP_* from the environment.", username);
+        log.info("Created bootstrap admin '{}' for player {}. Remove ADMIN_BOOTSTRAP_* from the environment.",
+                username, name);
     }
 }

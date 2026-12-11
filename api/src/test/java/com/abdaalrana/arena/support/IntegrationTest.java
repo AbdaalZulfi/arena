@@ -22,10 +22,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import com.abdaalrana.arena.games.CharacterRepository;
-import com.abdaalrana.arena.people.Person;
-import com.abdaalrana.arena.people.PersonRepository;
-import com.abdaalrana.arena.seed.SeedService;
+import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
+import com.abdaalrana.arena.games.mlbb.seed.SeedService;
 import com.abdaalrana.arena.users.UserAccount;
 import com.abdaalrana.arena.users.UserRepository;
 import com.abdaalrana.arena.users.UserRole;
@@ -65,9 +63,6 @@ public abstract class IntegrationTest {
     protected UserRepository users;
 
     @Autowired
-    protected PersonRepository people;
-
-    @Autowired
     protected PasswordEncoder encoder;
 
     @Autowired
@@ -98,10 +93,14 @@ public abstract class IntegrationTest {
 
     protected UserAccount createUser(UserRole role, boolean mustChange) {
         String username = unique(role == UserRole.ADMIN ? "adm" : "ply");
-        Person person = people.save(new Person(unique("Person ")));
-        UserAccount user = new UserAccount(username, encoder.encode(PASSWORD), role, person.getId());
+        UserAccount user = new UserAccount(unique("Player "), username, encoder.encode(PASSWORD), role);
         user.setMustChangePassword(mustChange);
         return users.save(user);
+    }
+
+    /** A player without a login (appears in matches, can't sign in). */
+    protected UserAccount createPlayerWithoutLogin() {
+        return users.save(new UserAccount(unique("Guest ")));
     }
 
     protected String body(Object value) {
@@ -163,11 +162,11 @@ public abstract class IntegrationTest {
 
     // ------------------------------------------------------------------ league fixture
 
-    /** A player in a test league: their account, person and a signed-in token. */
-    public record Player(UserAccount user, Long personId, String token) {
+    /** A player in a test league: their user (the player and the login) and a signed-in token. */
+    public record Player(UserAccount user, Long userId, String token) {
     }
 
-    /** A fresh MLBB league with three players who each have an account, plus its admin. */
+    /** A fresh MLBB league with three players who each have a login, plus its admin. */
     public record League(Long id, Player a, Player b, Player c, String adminToken, Map<String, Long> heroes) {
 
         public long hero(String name) {
@@ -186,9 +185,8 @@ public abstract class IntegrationTest {
         List<Map<String, Object>> members = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             UserAccount user = createUser(UserRole.PLAYER);
-            String name = people.findById(user.getPersonId()).orElseThrow().getName();
-            members.add(Map.of("personId", user.getPersonId(), "name", name, "sortOrder", i, "active", true));
-            players.add(new Player(user, user.getPersonId(), accessToken(user)));
+            members.add(Map.of("userId", user.getId(), "name", user.getName(), "sortOrder", i, "active", true));
+            players.add(new Player(user, user.getId(), accessToken(user)));
         }
         assertThat(putJson("/v1/leagues/" + leagueId + "/members", members, admin)).hasStatusOk();
 
@@ -201,23 +199,30 @@ public abstract class IntegrationTest {
     protected Map<String, Object> matchBody(League league, Player p1, Player p2, Player winner) {
         Map<String, Object> body = new HashMap<>();
         body.put("role", "Fighter");
-        body.put("person1Id", p1.personId());
+        body.put("player1Id", p1.userId());
         body.put("character1Id", league.hero("Brody"));
-        body.put("person2Id", p2.personId());
+        body.put("player2Id", p2.userId());
         body.put("character2Id", league.hero("Layla"));
-        body.put("winnerId", winner.personId());
+        body.put("winnerId", winner.userId());
         body.put("score1", 3);
         body.put("score2", 1);
         return body;
     }
 
     protected MvcTestResult saveMatch(League league, Map<String, Object> body, String token, UUID key) {
-        return mvc.post().uri("/v1/leagues/" + league.id() + "/matches")
+        return mvc.post().uri("/v1/mlbb/leagues/" + league.id() + "/matches")
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", key.toString())
                 .content(body(body))
                 .exchange();
+    }
+
+    /** GET the MLBB bootstrap of a league as a guest. */
+    protected JsonNode bootstrap(Long leagueId) {
+        MvcTestResult r = get("/v1/mlbb/leagues/" + leagueId + "/bootstrap", null);
+        assertThat(r).hasStatusOk();
+        return read(r);
     }
 
     protected JsonNode saveOk(League league, Player by) {

@@ -8,59 +8,46 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.abdaalrana.arena.accounts.GameAccount;
+import com.abdaalrana.arena.accounts.GameAccountRepository;
 import com.abdaalrana.arena.common.ApiException;
-import com.abdaalrana.arena.common.MediaUrls;
-import com.abdaalrana.arena.games.CharacterEntity;
-import com.abdaalrana.arena.games.CharacterRepository;
+import com.abdaalrana.arena.events.EventsLogRepository;
 import com.abdaalrana.arena.games.GameRegistry;
 import com.abdaalrana.arena.games.GamesController;
-import com.abdaalrana.arena.leagues.ReadDtos.BootstrapDto;
-import com.abdaalrana.arena.leagues.ReadDtos.CharacterDto;
 import com.abdaalrana.arena.leagues.ReadDtos.GameAccountDto;
+import com.abdaalrana.arena.leagues.ReadDtos.LeagueCoreDto;
 import com.abdaalrana.arena.leagues.ReadDtos.LeagueDto;
-import com.abdaalrana.arena.leagues.ReadDtos.MatchDto;
 import com.abdaalrana.arena.leagues.ReadDtos.MemberDto;
-import com.abdaalrana.arena.leagues.ReadDtos.PersonDto;
-import com.abdaalrana.arena.leagues.ReadDtos.RoleDto;
+import com.abdaalrana.arena.leagues.ReadDtos.PlayerDto;
 import com.abdaalrana.arena.leagues.ReadDtos.SeasonDto;
-import com.abdaalrana.arena.people.GameAccount;
-import com.abdaalrana.arena.people.GameAccountRepository;
-import com.abdaalrana.arena.people.Person;
-import com.abdaalrana.arena.people.PersonRepository;
+import com.abdaalrana.arena.users.UserAccount;
+import com.abdaalrana.arena.users.UserRepository;
 
+/** Core reads: leagues, their members and seasons, players. Game modules build on coreView(). */
 @Service
 @Transactional(readOnly = true)
 public class LeagueReadService {
 
     private final LeagueRepository leagues;
     private final LeagueMemberRepository members;
-    private final LeagueRoleRepository roles;
     private final SeasonRepository seasons;
-    private final MatchRepository matches;
-    private final CharacterRepository characters;
-    private final PersonRepository people;
+    private final UserRepository users;
     private final GameAccountRepository gameAccounts;
     private final EventsLogRepository events;
     private final GameRegistry games;
     private final GamesController gamesController;
-    private final MediaUrls media;
 
-    public LeagueReadService(LeagueRepository leagues, LeagueMemberRepository members, LeagueRoleRepository roles,
-            SeasonRepository seasons, MatchRepository matches, CharacterRepository characters, PersonRepository people,
-            GameAccountRepository gameAccounts, EventsLogRepository events, GameRegistry games,
-            GamesController gamesController, MediaUrls media) {
+    public LeagueReadService(LeagueRepository leagues, LeagueMemberRepository members, SeasonRepository seasons,
+            UserRepository users, GameAccountRepository gameAccounts, EventsLogRepository events, GameRegistry games,
+            GamesController gamesController) {
         this.leagues = leagues;
         this.members = members;
-        this.roles = roles;
         this.seasons = seasons;
-        this.matches = matches;
-        this.characters = characters;
-        this.people = people;
+        this.users = users;
         this.gameAccounts = gameAccounts;
         this.events = events;
         this.games = games;
         this.gamesController = gamesController;
-        this.media = media;
     }
 
     public long version() {
@@ -71,67 +58,50 @@ public class LeagueReadService {
         return leagues.findAllByOrderByIdAsc().stream().map(LeagueReadService::toDto).toList();
     }
 
-    public BootstrapDto bootstrap(Long leagueId) {
-        League league = league(leagueId);
+    public League requireLeague(Long leagueId) {
+        return leagues.findById(leagueId).orElseThrow(() -> ApiException.notFound("League"));
+    }
+
+    /** The league with its game, seasons and members: the part of every bootstrap that isn't game-specific. */
+    public LeagueCoreDto coreView(Long leagueId) {
+        League league = requireLeague(leagueId);
         Season current = seasons.findByLeagueIdAndCurrentTrue(leagueId).orElse(null);
-        Map<Long, Person> peopleById = people.findAll().stream()
-                .collect(Collectors.toMap(Person::getId, Function.identity()));
-        List<MemberDto> memberDtos = members.findByLeagueIdOrderByActiveDescSortOrderAsc(leagueId).stream()
-                .map(m -> {
-                    Person p = peopleById.get(m.getPersonId());
-                    return new MemberDto(m.getPersonId(), p.getName(), media.upload(p.getPhotoPath()), m.getSortOrder(),
-                            m.isActive());
-                })
-                .toList();
-        List<RoleDto> roleDtos = roles.findByLeagueIdOrderBySortOrderAsc(leagueId).stream()
-                .map(r -> new RoleDto(r.getId(), r.getName(), r.getSortOrder(), r.isActive(), r.getColor(), r.getIcon()))
-                .toList();
-        List<CharacterDto> characterDtos = characters.findByGameIdOrderByNameAsc(league.getGameId()).stream()
-                .map(this::toDto)
-                .toList();
-        List<MatchDto> matchDtos = current == null ? List.of() : liveMatches(current.getId());
         var game = games.find(league.getGameId()).map(gamesController::toDto)
                 .orElseThrow(() -> new IllegalStateException("No definition for game " + league.getGameId()));
-        return new BootstrapDto(toDto(league), game, current == null ? null : toDto(current), seasons(leagueId),
-                memberDtos, roleDtos, characterDtos, matchDtos, events.version());
+        return new LeagueCoreDto(toDto(league), game, current == null ? null : toDto(current), seasonList(leagueId),
+                members(leagueId), events.version());
+    }
+
+    public List<MemberDto> members(Long leagueId) {
+        Map<Long, UserAccount> byId = users.findAll().stream()
+                .collect(Collectors.toMap(UserAccount::getId, Function.identity()));
+        return members.findByLeagueIdOrderByActiveDescSortOrderAsc(leagueId).stream()
+                .map(m -> new MemberDto(m.getUserId(), byId.get(m.getUserId()).getName(), m.getSortOrder(), m.isActive()))
+                .toList();
     }
 
     public List<SeasonDto> seasons(Long leagueId) {
-        league(leagueId);
-        return seasons.findByLeagueIdOrderByStartedAtDescIdDesc(leagueId).stream().map(LeagueReadService::toDto).toList();
+        requireLeague(leagueId);
+        return seasonList(leagueId);
     }
 
-    public List<MatchDto> seasonMatches(Long leagueId, Long seasonId) {
-        Season season = seasons.findByIdAndLeagueId(seasonId, leagueId).orElseThrow(() -> ApiException.notFound("Season"));
-        return liveMatches(season.getId());
+    public Season requireSeason(Long leagueId, Long seasonId) {
+        return seasons.findByIdAndLeagueId(seasonId, leagueId).orElseThrow(() -> ApiException.notFound("Season"));
     }
 
-    public List<PersonDto> people() {
+    public List<PlayerDto> players() {
         Map<Long, List<GameAccountDto>> accounts = gameAccounts.findByStatusNot("unlinked").stream()
-                .collect(Collectors.groupingBy(GameAccount::getPersonId, Collectors.mapping(
+                .collect(Collectors.groupingBy(GameAccount::getUserId, Collectors.mapping(
                         a -> new GameAccountDto(a.getGameId(), a.getDisplayName(), a.getRank(), a.getAvatarUrl(),
                                 a.getStatus()),
                         Collectors.toList())));
-        return people.findAll().stream()
-                .sorted((a, b) -> a.getName().compareToIgnoreCase(b.getName()))
-                .map(p -> new PersonDto(p.getId(), p.getName(), media.upload(p.getPhotoPath()),
-                        accounts.getOrDefault(p.getId(), List.of())))
+        return users.findAllByOrderByNameAsc().stream()
+                .map(u -> new PlayerDto(u.getId(), u.getName(), u.hasLogin(), accounts.getOrDefault(u.getId(), List.of())))
                 .toList();
     }
 
-    private League league(Long id) {
-        return leagues.findById(id).orElseThrow(() -> ApiException.notFound("League"));
-    }
-
-    private List<MatchDto> liveMatches(Long seasonId) {
-        return matches.findBySeasonIdAndDeletedAtIsNullOrderByMatchNoAsc(seasonId).stream()
-                .map(LeagueReadService::toDto)
-                .toList();
-    }
-
-    private CharacterDto toDto(CharacterEntity c) {
-        return new CharacterDto(c.getId(), c.getName(), c.getPrimaryRole(), media.upload(c.getImagePath()),
-                c.getCachedImagePath() != null, c.isActive());
+    private List<SeasonDto> seasonList(Long leagueId) {
+        return seasons.findByLeagueIdOrderByStartedAtDescIdDesc(leagueId).stream().map(LeagueReadService::toDto).toList();
     }
 
     public static LeagueDto toDto(League l) {
@@ -140,11 +110,5 @@ public class LeagueReadService {
 
     public static SeasonDto toDto(Season s) {
         return new SeasonDto(s.getId(), s.getName(), s.isCurrent(), s.getStartedAt(), s.getEndedAt());
-    }
-
-    public static MatchDto toDto(Match m) {
-        return new MatchDto(m.getId(), m.getMatchNo(), m.getRole(), m.getPerson1Id(), m.getCharacter1Id(),
-                m.getPerson2Id(), m.getCharacter2Id(), m.getWinnerId(), m.getScore1(), m.getScore2(), m.getExternalRef(),
-                m.getSource(), m.getCreatedAt());
     }
 }

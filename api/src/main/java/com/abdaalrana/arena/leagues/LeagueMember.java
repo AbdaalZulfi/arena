@@ -25,21 +25,21 @@ public class LeagueMember {
     private Long leagueId;
 
     @Id
-    @Column(name = "person_id")
-    private Long personId;
+    @Column(name = "user_id")
+    private Long userId;
 
     @Column(name = "sort_order")
     private int sortOrder;
 
     private boolean active = true;
 
-    public LeagueMember(Long leagueId, Long personId, int sortOrder) {
+    public LeagueMember(Long leagueId, Long userId, int sortOrder) {
         this.leagueId = leagueId;
-        this.personId = personId;
+        this.userId = userId;
         this.sortOrder = sortOrder;
     }
 
-    public record Key(Long leagueId, Long personId) implements Serializable {
+    public record Key(Long leagueId, Long userId) implements Serializable {
         public Key() {
             this(null, null);
         }

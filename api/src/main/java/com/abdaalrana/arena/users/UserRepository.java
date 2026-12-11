@@ -9,11 +9,11 @@ public interface UserRepository extends JpaRepository<UserAccount, Long> {
 
     Optional<UserAccount> findByUsername(String username);
 
-    Optional<UserAccount> findByPersonId(Long personId);
+    Optional<UserAccount> findByName(String name);
 
     boolean existsByRole(UserRole role);
 
     long countByRoleAndDisabledAtIsNull(UserRole role);
 
-    List<UserAccount> findAllByOrderByUsernameAsc();
+    List<UserAccount> findAllByOrderByNameAsc();
 }

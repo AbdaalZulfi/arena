@@ -47,7 +47,6 @@ public class TokenService {
                 .issuedAt(now)
                 .expiresAt(expires)
                 .claim("role", user.getRole().name());
-        if (user.getPersonId() != null) claims.claim("personId", user.getPersonId());
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String value = encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
         return new AccessToken(value, expires);

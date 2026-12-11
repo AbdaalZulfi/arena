@@ -1,11 +1,13 @@
 package com.abdaalrana.arena.games;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.abdaalrana.arena.common.ApiNullable;
 import com.abdaalrana.arena.common.ArenaProperties;
 
 @RestController
@@ -14,14 +16,16 @@ public class GamesController {
 
     private final GameRegistry registry;
     private final ArenaProperties props;
+    private final GameRepository games;
 
-    public GamesController(GameRegistry registry, ArenaProperties props) {
+    public GamesController(GameRegistry registry, ArenaProperties props, GameRepository games) {
         this.registry = registry;
         this.props = props;
+        this.games = games;
     }
 
-    /** A game definition plus whether its connector is switched on (PLAN.md 6.2). */
-    public record GameDto(GameDefinition definition, boolean connectorEnabled) {
+    /** A game definition, whether its connector is on, and when its heroes were last synced (PLAN.md 6.2). */
+    public record GameDto(GameDefinition definition, boolean connectorEnabled, @ApiNullable Instant charactersSyncedAt) {
     }
 
     @GetMapping
@@ -30,7 +34,8 @@ public class GamesController {
     }
 
     public GameDto toDto(GameDefinition def) {
-        return new GameDto(def, isConnectorEnabled(def));
+        Instant synced = games.findById(def.id()).map(GameEntity::getCharactersSyncedAt).orElse(null);
+        return new GameDto(def, isConnectorEnabled(def), synced);
     }
 
     public boolean isConnectorEnabled(GameDefinition def) {

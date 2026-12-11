@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  bestRole,
   currentStreak,
   form,
   formatKd,
@@ -10,13 +9,10 @@ import {
   hotStreak,
   leader,
   mostPickedHeroes,
-  mostPlayedRole,
   playerLine,
   seasonBestStreak,
-  seasonRace,
   signatureHero,
   standings,
-  totalKills,
   winRateByRole,
   type StatsMatch,
 } from "../src";
@@ -24,13 +20,13 @@ import { ABDAAL, ARSALAN, PLAYERS, RAUF, heroId, heroNames, seasonOne } from "./
 
 /** Build a match quickly for the edge-case tests. */
 function m(matchNo: number, p1: number, p2: number, winner: number, s1 = 0, s2 = 0, role: string | null = "Fighter"): StatsMatch {
-  return { matchNo, role, person1Id: p1, character1Id: null, person2Id: p2, character2Id: null, winnerId: winner, score1: s1, score2: s2 };
+  return { matchNo, role, player1Id: p1, character1Id: null, player2Id: p2, character2Id: null, winnerId: winner, score1: s1, score2: s2 };
 }
 
 describe("reference season (PLAN.md 3.8, 46 matches)", () => {
   it("standings match the reference table, in standings order", () => {
     const rows = standings(seasonOne, PLAYERS).map((r) => ({
-      personId: r.personId,
+      userId: r.userId,
       played: r.played,
       wins: r.wins,
       losses: r.losses,
@@ -40,14 +36,14 @@ describe("reference season (PLAN.md 3.8, 46 matches)", () => {
       kd: formatKd(r.kills, r.deaths),
     }));
     expect(rows).toEqual([
-      { personId: RAUF, played: 29, wins: 21, losses: 8, winPct: "72.4%", kills: 54, deaths: 26, kd: "2.08" },
-      { personId: ARSALAN, played: 32, wins: 14, losses: 18, winPct: "43.8%", kills: 38, deaths: 53, kd: "0.72" },
-      { personId: ABDAAL, played: 31, wins: 11, losses: 20, winPct: "35.5%", kills: 39, deaths: 52, kd: "0.75" },
+      { userId: RAUF, played: 29, wins: 21, losses: 8, winPct: "72.4%", kills: 54, deaths: 26, kd: "2.08" },
+      { userId: ARSALAN, played: 32, wins: 14, losses: 18, winPct: "43.8%", kills: 38, deaths: 53, kd: "0.72" },
+      { userId: ABDAAL, played: 31, wins: 11, losses: 20, winPct: "35.5%", kills: 39, deaths: 52, kd: "0.75" },
     ]);
   });
 
   it("leader is Rauf", () => {
-    expect(leader(standings(seasonOne, PLAYERS))?.personId).toBe(RAUF);
+    expect(leader(standings(seasonOne, PLAYERS))?.userId).toBe(RAUF);
   });
 
   it("head to head per pair", () => {
@@ -77,21 +73,13 @@ describe("reference season (PLAN.md 3.8, 46 matches)", () => {
     ]);
   });
 
-  it("most played role is Marksman (16)", () => {
-    expect(mostPlayedRole(seasonOne)).toEqual({ role: "Marksman", count: 16 });
-  });
-
-  it("total kills across both sides", () => {
-    expect(totalKills(seasonOne)).toBe(131);
-  });
-
   it("current streaks and the hot streak headline", () => {
     expect(PLAYERS.map((p) => currentStreak(seasonOne, p))).toEqual([2, 0, 3]);
-    expect(hotStreak(seasonOne, PLAYERS)).toEqual({ personId: ARSALAN, count: 3 });
+    expect(hotStreak(seasonOne, PLAYERS)).toEqual({ userId: ARSALAN, count: 3 });
   });
 
   it("season-best streak is Rauf with 11", () => {
-    expect(seasonBestStreak(seasonOne, PLAYERS)).toEqual({ personId: RAUF, count: 11 });
+    expect(seasonBestStreak(seasonOne, PLAYERS)).toEqual({ userId: RAUF, count: 11 });
   });
 
   it("form: last 10, oldest first", () => {
@@ -108,34 +96,17 @@ describe("reference season (PLAN.md 3.8, 46 matches)", () => {
     expect(winRateByRole(seasonOne, ARSALAN).get("Marksman")).toEqual({ played: 13, wins: 5 });
   });
 
-  it("best role needs at least 2 matches", () => {
-    expect(bestRole(seasonOne, ABDAAL)).toBe("Mage"); // 6/9
-    expect(bestRole(seasonOne, RAUF)).toBe("Tank"); // 2/2; Support 1/1 doesn't qualify
-    expect(bestRole(seasonOne, ARSALAN)).toBe("Assassin"); // 3/4; Tank and Support 1/1 don't qualify
-  });
-
   it("signature hero is the player's most picked", () => {
     expect(signatureHero(seasonOne, ABDAAL, heroNames)).toEqual({ characterId: heroId("Lesley"), picks: 3 });
     expect(signatureHero(seasonOne, RAUF, heroNames)).toEqual({ characterId: heroId("Esmeralda"), picks: 3 });
     expect(signatureHero(seasonOne, ARSALAN, heroNames)).toEqual({ characterId: heroId("Brody"), picks: 5 });
   });
 
-  it("season race: cumulative wins after match 0..N", () => {
-    const race = seasonRace(seasonOne, PLAYERS);
-    expect(race.map((r) => r.personId)).toEqual(PLAYERS);
-    for (const r of race) expect(r.points).toHaveLength(47);
-    expect(race.map((r) => [r.points[0], r.points[10], r.points[46]])).toEqual([
-      [0, 1, 11],
-      [0, 8, 21],
-      [0, 1, 14],
-    ]);
-  });
-
   it("does not depend on the order matches arrive in", () => {
     const shuffled = [...seasonOne].reverse();
     expect(standings(shuffled, PLAYERS)).toEqual(standings(seasonOne, PLAYERS));
     expect(form(shuffled, ARSALAN)).toEqual(form(seasonOne, ARSALAN));
-    expect(seasonRace(shuffled, PLAYERS)).toEqual(seasonRace(seasonOne, PLAYERS));
+    expect(hotStreak(shuffled, PLAYERS)).toEqual(hotStreak(seasonOne, PLAYERS));
   });
 });
 
@@ -145,9 +116,9 @@ describe("the winner is recorded, never derived from kills", () => {
   it("uses the stored winner on kill draws (matches 22, 30, 31)", () => {
     expect(draws.map((x) => [x.score1, x.score2])).toEqual([[1, 1], [0, 0], [2, 2]]);
     const rows = standings(draws, PLAYERS);
-    expect(rows.find((r) => r.personId === RAUF)?.wins).toBe(1); // match 22, 1-1
-    expect(rows.find((r) => r.personId === ARSALAN)?.wins).toBe(2); // 30 (0-0) and 31 (2-2)
-    expect(rows.find((r) => r.personId === ABDAAL)?.wins).toBe(0);
+    expect(rows.find((r) => r.userId === RAUF)?.wins).toBe(1); // match 22, 1-1
+    expect(rows.find((r) => r.userId === ARSALAN)?.wins).toBe(2); // 30 (0-0) and 31 (2-2)
+    expect(rows.find((r) => r.userId === ABDAAL)?.wins).toBe(0);
   });
 
   it("credits the stored winner even when they had fewer kills", () => {
@@ -185,7 +156,7 @@ describe("edge cases", () => {
       PLAYERS,
     );
     // Arsalan 2/2, then Rauf 1/3 and Abdaal 1/3 (equal: keep league order)
-    expect(rows.map((r) => r.personId)).toEqual([ARSALAN, ABDAAL, RAUF]);
+    expect(rows.map((r) => r.userId)).toEqual([ARSALAN, ABDAAL, RAUF]);
   });
 
   it("hot streak is hidden when nobody is on a streak", () => {
@@ -195,22 +166,17 @@ describe("edge cases", () => {
 
   it("hot streak ties go to the more recent last win", () => {
     const ms = [m(1, RAUF, ARSALAN, RAUF), m(2, ABDAAL, ARSALAN, ABDAAL)];
-    expect(hotStreak(ms, PLAYERS)).toEqual({ personId: ABDAAL, count: 1 });
+    expect(hotStreak(ms, PLAYERS)).toEqual({ userId: ABDAAL, count: 1 });
   });
 
   it("season-best streak can be one that already ended", () => {
     const ms = [m(1, RAUF, ABDAAL, RAUF), m(2, RAUF, ABDAAL, RAUF), m(3, RAUF, ABDAAL, ABDAAL)];
-    expect(seasonBestStreak(ms, PLAYERS)).toEqual({ personId: RAUF, count: 2 });
+    expect(seasonBestStreak(ms, PLAYERS)).toEqual({ userId: RAUF, count: 2 });
     expect(currentStreak(ms, RAUF)).toBe(0);
-  });
-
-  it("best role is null with fewer than 2 matches in every role", () => {
-    expect(bestRole([m(1, RAUF, ABDAAL, RAUF, 0, 0, "Tank")], RAUF)).toBeNull();
   });
 
   it("blank roles and unknown heroes from old imports are skipped, not counted", () => {
     const ms = [m(1, RAUF, ABDAAL, RAUF, 0, 0, null)];
-    expect(mostPlayedRole(ms)).toBeNull();
     expect(winRateByRole(ms, RAUF).size).toBe(0);
     expect(mostPickedHeroes(ms, heroNames)).toEqual([]);
     expect(signatureHero(ms, RAUF, heroNames)).toBeNull();

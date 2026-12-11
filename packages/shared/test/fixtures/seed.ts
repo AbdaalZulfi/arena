@@ -19,7 +19,7 @@ export const ABDAAL = 1;
 export const RAUF = 2;
 export const ARSALAN = 3;
 export const PLAYERS = [ABDAAL, RAUF, ARSALAN];
-const personIds: Record<string, number> = { Abdaal: ABDAAL, Rauf: RAUF, Arsalan: ARSALAN };
+const userIds: Record<string, number> = { Abdaal: ABDAAL, Rauf: RAUF, Arsalan: ARSALAN };
 
 const heroRows = readCsv("seed/mlbb/heroes.csv");
 /** characterId -> hero name; ids follow heroes.csv order starting at 1. */
@@ -33,7 +33,7 @@ export function heroId(name: string): number {
 }
 
 function person(name: string): number {
-  const id = personIds[name];
+  const id = userIds[name];
   if (id === undefined) throw new Error(`Unknown player ${name}`);
   return id;
 }
@@ -42,9 +42,9 @@ function person(name: string): number {
 export const seasonOne: StatsMatch[] = readCsv("seed/mlbb/matches.csv").map((row) => ({
   matchNo: Number(row["match_no"]),
   role: row["role"] || null,
-  person1Id: person(row["player1"]!),
+  player1Id: person(row["player1"]!),
   character1Id: row["hero1"] ? heroId(row["hero1"]) : null,
-  person2Id: person(row["player2"]!),
+  player2Id: person(row["player2"]!),
   character2Id: row["hero2"] ? heroId(row["hero2"]) : null,
   winnerId: person(row["winner"]!),
   score1: Number(row["p1_kills"]),

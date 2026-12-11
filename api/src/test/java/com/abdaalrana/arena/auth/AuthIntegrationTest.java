@@ -17,11 +17,11 @@ import com.abdaalrana.arena.users.UserRole;
 class AuthIntegrationTest extends IntegrationTest {
 
     @Test
-    void bootstrapAdminIsCreatedLinkedToAbdaalAndMustChangePassword() {
+    void bootstrapAdminIsAbdaalAndMustChangePassword() {
         UserAccount admin = users.findByUsername(BOOTSTRAP_ADMIN).orElseThrow();
         assertThat(admin.getRole()).isEqualTo(UserRole.ADMIN);
         assertThat(admin.isMustChangePassword()).isTrue();
-        assertThat(people.findById(admin.getPersonId()).orElseThrow().getName()).isEqualTo("Abdaal");
+        assertThat(admin.getName()).isEqualTo("Abdaal");
 
         String token = login(BOOTSTRAP_ADMIN, BOOTSTRAP_PASSWORD).get("accessToken").asString();
         assertThat(get("/v1/me", token)).hasStatusOk().bodyJson().extractingPath("$.mustChangePassword").isEqualTo(true);
@@ -54,7 +54,8 @@ class AuthIntegrationTest extends IntegrationTest {
         assertThat(tokens.get("refreshToken").asString()).hasSizeGreaterThanOrEqualTo(43);
         assertThat(tokens.get("accessTokenExpiresAt").asString()).endsWith("Z");
         assertThat(tokens.get("user").get("role").asString()).isEqualTo("PLAYER");
-        assertThat(tokens.get("user").get("person").get("id").asLong()).isEqualTo(user.getPersonId());
+        assertThat(tokens.get("user").get("id").asLong()).isEqualTo(user.getId());
+        assertThat(tokens.get("user").get("name").asString()).isEqualTo(user.getName());
     }
 
     @Test

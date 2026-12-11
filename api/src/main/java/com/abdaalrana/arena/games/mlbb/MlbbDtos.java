@@ -1,0 +1,78 @@
+package com.abdaalrana.arena.games.mlbb;
+
+import java.time.Instant;
+import java.util.List;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+import com.abdaalrana.arena.common.ApiNullable;
+import com.abdaalrana.arena.games.mlbb.heroes.CharacterEntity;
+import com.abdaalrana.arena.games.mlbb.matches.Match;
+import com.abdaalrana.arena.games.mlbb.roles.LeagueRole;
+import com.abdaalrana.arena.leagues.ReadDtos.LeagueCoreDto;
+
+/** Read models and bodies of the MLBB module (PLAN.md 6, under /v1/mlbb). */
+public final class MlbbDtos {
+
+    static final String ICONS = "swords|shield|slice|wand-sparkles|crosshair|heart-plus|circle-dot";
+
+    private MlbbDtos() {
+    }
+
+    /** A hero. hasPortrait: a synced official portrait exists (served to signed-in users only). */
+    public record HeroDto(Long id, String name, String primaryRole, boolean hasPortrait, boolean active) {
+
+        public static HeroDto of(CharacterEntity c) {
+            return new HeroDto(c.getId(), c.getName(), c.getPrimaryRole(), c.getCachedImagePath() != null, c.isActive());
+        }
+    }
+
+    /** A wheel role in one league. */
+    public record RoleDto(Long id, String name, int sortOrder, boolean active, @ApiNullable String color,
+            @ApiNullable String icon) {
+
+        public static RoleDto of(LeagueRole r) {
+            return new RoleDto(r.getId(), r.getName(), r.getSortOrder(), r.isActive(), r.getColor(), r.getIcon());
+        }
+    }
+
+    /** One 1v1 result. role and heroes can be null for imported matches (PLAN.md 3.5). */
+    public record MatchDto(Long id, int matchNo, @ApiNullable String role, Long player1Id,
+            @ApiNullable Long character1Id, Long player2Id, @ApiNullable Long character2Id, Long winnerId, int score1,
+            int score2, @ApiNullable String externalRef, String source, Instant createdAt) {
+
+        public static MatchDto of(Match m) {
+            return new MatchDto(m.getId(), m.getMatchNo(), m.getRole(), m.getPlayer1Id(), m.getCharacter1Id(),
+                    m.getPlayer2Id(), m.getCharacter2Id(), m.getWinnerId(), m.getScore1(), m.getScore2(),
+                    m.getExternalRef(), m.getSource(), m.getCreatedAt());
+        }
+    }
+
+    /** Everything an MLBB league's screens need in one call: the core view plus roles, heroes, matches. */
+    public record BootstrapDto(LeagueCoreDto core, List<RoleDto> roles, List<HeroDto> heroes, List<MatchDto> matches) {
+    }
+
+    /** One row of the roles list. id null = new (or an existing role with that name). */
+    public record RoleInput(
+            @ApiNullable Long id,
+            @NotBlank @Size(max = 24) String name,
+            int sortOrder,
+            boolean active,
+            @ApiNullable @Pattern(regexp = "#[0-9A-Fa-f]{6}", message = "a #RRGGBB colour") String color,
+            @ApiNullable @Pattern(regexp = ICONS, message = "one of " + ICONS) String icon) {
+    }
+
+    public record CreateHeroRequest(@NotBlank @Size(max = 40) String name, @NotBlank @Size(max = 24) String primaryRole) {
+    }
+
+    public record UpdateHeroRequest(
+            @ApiNullable @Size(min = 1, max = 40) String name,
+            @ApiNullable @Size(min = 1, max = 24) String primaryRole,
+            @ApiNullable Boolean active) {
+    }
+
+    public record HeroSyncResult(int added, int updated, Instant syncedAt) {
+    }
+}

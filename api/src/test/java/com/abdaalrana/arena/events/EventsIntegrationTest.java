@@ -45,7 +45,7 @@ class EventsIntegrationTest extends IntegrationTest {
     @Test
     void aReconnectingClientGetsWhatItMissed() throws Exception {
         League league = newLeague();
-        long version = read(get("/v1/leagues/" + league.id() + "/bootstrap", null)).get("version").asLong();
+        long version = bootstrap(league.id()).get("core").get("version").asLong();
         JsonNode saved = saveOk(league, league.a()); // happens while "offline"
 
         List<String> lines = listen(league.id(), version, "match.created").get(5, TimeUnit.SECONDS);

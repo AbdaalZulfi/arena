@@ -1,5 +1,8 @@
 package com.abdaalrana.arena.games;
 
+import java.time.Instant;
+
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -20,6 +23,10 @@ public class GameEntity {
     private String name;
 
     private boolean active = true;
+
+    /** When the connector last synced this game's characters (heroes); null = never. */
+    @Column(name = "characters_synced_at")
+    private Instant charactersSyncedAt;
 
     public GameEntity(String id, String name) {
         this.id = id;

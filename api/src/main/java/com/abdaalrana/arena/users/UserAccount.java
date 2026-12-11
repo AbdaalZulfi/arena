@@ -15,7 +15,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** An Arena login (PLAN.md 3.1). Usernames are stored lowercase. */
+/**
+ * A player (PLAN.md 3.1). The login is optional: a player without a username and password appears
+ * in matches but can't sign in. Usernames are stored lowercase.
+ */
 @Entity
 @Table(name = "users")
 @Getter
@@ -27,16 +30,17 @@ public class UserAccount {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Display name, unique, e.g. "Rauf". */
+    private String name;
+
+    /** Null when the player has no login. */
     private String username;
 
     @Column(name = "password_hash")
     private String passwordHash;
 
     @Enumerated(EnumType.STRING)
-    private UserRole role;
-
-    @Column(name = "person_id")
-    private Long personId;
+    private UserRole role = UserRole.PLAYER;
 
     @Column(name = "must_change_password")
     private boolean mustChangePassword = true;
@@ -50,15 +54,34 @@ public class UserAccount {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
-    public UserAccount(String username, String passwordHash, UserRole role, Long personId) {
+    /** A player without a login. */
+    public UserAccount(String name) {
+        this.name = name;
+        this.role = UserRole.PLAYER;
+        this.mustChangePassword = false;
+    }
+
+    /** A player with a login. */
+    public UserAccount(String name, String username, String passwordHash, UserRole role) {
+        this.name = name;
         this.username = username;
         this.passwordHash = passwordHash;
         this.role = role;
-        this.personId = personId;
+    }
+
+    public boolean hasLogin() {
+        return username != null;
     }
 
     public boolean isDisabled() {
         return disabledAt != null;
+    }
+
+    public void giveLogin(String username, String passwordHash, UserRole role) {
+        this.username = username;
+        this.passwordHash = passwordHash;
+        this.role = role;
+        this.mustChangePassword = true;
     }
 
     @PrePersist

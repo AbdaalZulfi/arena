@@ -30,11 +30,7 @@ public final class AuthDtos {
             @ApiNullable @Size(max = 60) String deviceName) {
     }
 
-    public record PersonRef(Long id, String name) {
-    }
-
-    public record Me(Long id, String username, UserRole role, @ApiNullable PersonRef person,
-            boolean mustChangePassword) {
+    public record Me(Long id, String name, String username, UserRole role, boolean mustChangePassword) {
     }
 
     public record TokenResponse(String accessToken, Instant accessTokenExpiresAt, String refreshToken, Me user) {

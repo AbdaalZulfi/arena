@@ -290,11 +290,11 @@ arena/
     pom.xml
     Dockerfile                 build context = repo root (needs games/ and seed/)
     src/main/java/com/abdaalrana/arena/
-      auth/  users/  leagues/  matches/  seasons/  characters/  media/  events/  export/
-      games/                   loads games/*.json
-      connector/               GameConnector, registry, crypto, cache
+      auth/ users/ accounts/ leagues/ events/ common/    the core (never imports a game module)
+      games/                   game definitions (games/*.json), GameModule interface + registry
+      games/mlbb/              MLBB module: heroes/ roles/ matches/ (incl. CSV export) seed/, MlbbModule, bootstrap
+      connector/               GameConnector, registry, crypto, cache (milestone 11)
       connector/mlbb/          the MLBB connector (section 11)
-      seed/                    seed runner (profile "seed")
     src/main/resources/db/migration/   Flyway V1__init.sql, ...
     src/test/java/...          JUnit 5 + Testcontainers
   apps/
@@ -530,7 +530,7 @@ create table events_log (                        -- audit trail; also feeds SSE
 
 ### 5.1 Notes
 - "Player" in the UI = `users` (+ `league_members` per league); "login" = the optional username/password on a user; "hero" = `characters`; "kills" = `score1/score2`.
-- **Schema change still to ship (Flyway `V2`):** V1 (live on the VPS) has separate `people` and `users`. V2 moves `people.name` into `users`, turns every login-less person into a user without a login, repoints `game_accounts`, `league_members` and `matches` to `users`, renames `person1_id/person2_id` to `player1_id/player2_id`, and drops `people`, `people.photo_path` and `characters.image_path` (no uploads). It must keep every existing match and the seeded Seven Sins data.
+- **Flyway `V2` (shipped in 4b, applied on the VPS 2026-12-11):** V1 had separate `people` and `users`. V2 moves `people.name` into `users`, turns every login-less person into a user without a login, repoints `game_accounts`, `league_members` and `matches` to `users`, renames `person1_id/person2_id` to `player1_id/player2_id`, and drops `people`, `people.photo_path` and `characters.image_path` (no uploads). It kept every match and the seeded Seven Sins data (verified by `MigrationV2Test` and a dry run on a copy of the VPS data). It also moves the default wheel roles to the Scorecard colours and lucide icons.
 - The `arena` DB user owns only the `arena` database and has no rights on the portfolio's tables.
 - A nightly job deletes `connector_debug` rows older than 7 days, expired `refresh_tokens` older than 30 days, and expired `connector_cache` rows.
 
@@ -551,7 +551,7 @@ insert into matches (...) values (...);
 
 ## 6. API
 
-Base URL `https://arena.abdaalrana.com/v1`. JSON everywhere. League-scoped routes live under `/leagues/:leagueId/...` (written without the prefix below). Errors: `{ "error": { "code": "FORBIDDEN", "message": "..." } }`. Auth column: **G** public, **P** signed in, **A** admin.
+Base URL `https://arena.abdaalrana.com/v1`. JSON everywhere. **Core** routes sit directly under `/v1`; each **game module** has its own prefix, `/v1/<gameId>/...` (MLBB: `/v1/mlbb/...`). Paths below are written without `/v1`. Errors: `{ "error": { "code": "FORBIDDEN", "message": "..." } }`. Auth column: **G** public, **P** signed in, **A** admin.
 
 ### 6.1 Auth
 | Method & path | Auth | Body → result |
@@ -567,32 +567,46 @@ Base URL `https://arena.abdaalrana.com/v1`. JSON everywhere. League-scoped route
 - Rate limits: login 5 failures per username per 15 min and 20 per IP per 15 min (`429`); writes 60/min per user.
 
 ### 6.2 Read (all **G** unless marked)
+
+**Core** (every game):
 | Method & path | Returns |
 |---|---|
-| `GET /games` (global) | Supported games and their definitions, plus which connectors are enabled |
-| `GET /leagues` (global) | All leagues with their game |
-| `GET /players` (global) | Players (id, name, whether they have a login) with linked game-account profile fields (in-game name, rank, avatar). Never usernames, sessions or tokens |
-| `GET /bootstrap` | Everything for one league: `{ league, game, season, seasons, members, roles, characters, matches (current season), version }` |
-| `GET /seasons` | All seasons, newest first |
-| `GET /seasons/:id/matches` | Matches of a season (season picker in Stats and History) |
-| `GET /events` | SSE stream for the league. Each event: `{ id, kind, payload, version }`. Supports `Last-Event-ID`. Comment heartbeat every 25 s. Sends `X-Accel-Buffering: no`. Kinds: `match.created` / `match.updated` (payload: the match), `match.deleted` / `match.undone` (`{ id, matchNo, seasonId }`), `lists.updated` (`{ list: "members" | "roles" }`), `season.closed`, and the global `league.created`, `characters.updated`, which reach every league's listeners. A reconnect can repeat one event: dedupe by `id` |
-| `GET /export/seasons/:seasonId.csv` | CSV of a season |
-| `GET /portraits/:characterId` (global) | **P.** The cached official portrait. `404` if none is cached. Never served to guests |
+| `GET /games` | Supported games: definition, whether the connector is on, `charactersSyncedAt` |
+| `GET /leagues` | All leagues with their game |
+| `GET /leagues/:id` | The core view: `{ league, game, season, seasons, members, version }` |
+| `GET /leagues/:id/seasons` | All seasons, newest first |
+| `GET /players` | Players (id, name, `hasLogin`) with linked game-account profile fields (in-game name, rank, avatar). Never usernames, sessions or tokens |
+| `GET /leagues/:id/events` | SSE stream for the league. Each event: `{ id, kind, payload, version }`. Supports `Last-Event-ID`. Comment heartbeat every 25 s. Sends `X-Accel-Buffering: no`. Kinds: `match.created` / `match.updated` (payload: the match), `match.deleted` / `match.undone` (`{ id, matchNo, seasonId }`), `lists.updated` (`{ list: "members" \| "roles" }`), `season.closed`, and the global `league.created`, `characters.updated`, which reach every league's listeners. A reconnect can repeat one event: dedupe by `id` |
 
-`version` = the max `events_log.id`. The client sends `?since=<version>`, and the server answers `304` when nothing changed.
+**MLBB module** (`/mlbb/...`; a non-MLBB league answers 404):
+| Method & path | Returns |
+|---|---|
+| `GET /mlbb/leagues/:id/bootstrap` | Everything the MLBB screens need: `{ core: <the core view>, roles, heroes, matches (current season) }`. `?since=<version>` → `304` when nothing changed |
+| `GET /mlbb/leagues/:id/seasons/:seasonId/matches` | Matches of a season (season picker in Stats and History) |
+| `GET /mlbb/leagues/:id/export/seasons/:seasonId.csv` | CSV of a season, in the seed format plus `created_at` |
+| `GET /mlbb/portraits/:heroId` | **P.** The cached official portrait. `404` if none is cached. Never served to guests (milestone 11) |
+
+`version` = the max `events_log.id`.
 
 ### 6.3 Write
+
+**Core:**
 | Method & path | Auth | Body / notes |
 |---|---|---|
-| `POST /matches` | P (member) / A | `{ role, player1Id, character1Id, player2Id, character2Id, winnerId, score1, score2, externalRef? }` + header `Idempotency-Key`. Current season only. Returns the match with `matchNo` |
-| `DELETE /matches/:id/undo` | P or A, creator only, ≤ 10 s | Hard delete. `409 UNDO_TOO_LATE` past 10 s or if a later match exists |
-| `PATCH /matches/:id` | A | Any match field (fix mistakes from History) |
-| `DELETE /matches/:id` | A | Soft delete |
-| `PUT /members` | A | `[{ userId?, name, sortOrder, active }]`. Replaces the league's player list (new names create players without a login; missing ones → `active=false`) |
-| `PUT /roles` | A | `[{ id?, name, sortOrder, active, color?, icon? }]`. Same pattern |
-| `POST /characters`, `PATCH /characters/:id` (global) | A | `{ gameId, name, primaryRole }` |
-| `POST /leagues` (global) | A | `{ gameId, name }` → creates the league with the game's default roles and "Season 1" |
-| `POST /seasons/close` | A | `{ confirm: "CLOSE", newName }`. One transaction; `409` if the name exists |
+| `PUT /leagues/:id/members` | A | `[{ userId?, name, sortOrder, active }]`. Replaces the league's player list (new names create players without a login; missing ones → `active=false`) |
+| `POST /leagues` | A | `{ gameId, name }` → the league with "Season 1"; the game's module adds its own setup (MLBB: the default wheel roles). `400 GAME_NOT_PLAYABLE` for a game without a module |
+| `POST /leagues/:id/seasons/close` | A | `{ confirm: "CLOSE", newName }`. One transaction; `409` if the name exists |
+
+**MLBB module:**
+| Method & path | Auth | Body / notes |
+|---|---|---|
+| `POST /mlbb/leagues/:id/matches` | P (member) / A | `{ role, player1Id, character1Id, player2Id, character2Id, winnerId, score1, score2, externalRef? }` + header `Idempotency-Key`. Current season only. Returns the match with `matchNo` |
+| `DELETE /mlbb/leagues/:id/matches/:matchId/undo` | P or A, creator only, ≤ 10 s | Hard delete. `409 UNDO_TOO_LATE` past 10 s or if a later match exists |
+| `PATCH /mlbb/leagues/:id/matches/:matchId` | A | Any match field (fix mistakes from History) |
+| `DELETE /mlbb/leagues/:id/matches/:matchId` | A | Soft delete |
+| `PUT /mlbb/leagues/:id/roles` | A | `[{ id?, name, sortOrder, active, color?, icon? }]`. Replaces the wheel roles; missing → inactive; a rename carries to past matches |
+| `POST /mlbb/heroes/sync` | A | Sync heroes from Moonton now (also monthly). `409 CONNECTOR_OFF` until the connector exists |
+| `POST /mlbb/heroes`, `PATCH /mlbb/heroes/:id` | A | `{ name, primaryRole }` / `{ name?, primaryRole?, active? }`: add or fix one by hand |
 
 ### 6.4 Admin (global, **A**)
 | Method & path | Does |
@@ -772,9 +786,9 @@ Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars gr
 **Priority on every tile:** the official portrait (`cached_image_path`, signed-in users only) → initials on the role fill. There are **no manual uploads** (decided 2026-12-11).
 
 - **Official portraits:** the connector's hero sync (section 11, step 2) runs **monthly** (1st of the month, 04:00 UTC) and on demand from Settings › Mobile Legends › sync. It upserts heroes from Moonton's data, reads each portrait URL, downloads it **once**, re-encodes it to 256px WebP and stores it under `UPLOAD_DIR/portraits/mlbb/<externalId>.webp`. It re-downloads only when the source URL changes.
-- Portraits are served by `GET /portraits/:characterId`, which **requires sign-in**, so the artwork is never on a public URL. Guests see initials.
+- Portraits are served by `GET /mlbb/portraits/:heroId`, which **requires sign-in**, so the artwork is never on a public URL. Guests see initials.
 - `expo-image` caches portraits on the phone and falls back to initials on any error, so a missing file never breaks a tile.
-- **Accepted risk:** these are Moonton's copyrighted images. Caching them is fine for a private friends app, but **before any public App Store / Play Store release**, turn the portrait sync off and delete the cache (`/portraits` returns 404), or get permission. Initials keep the app complete without them.
+- **Accepted risk:** these are Moonton's copyrighted images. Caching them is fine for a private friends app, but **before any public App Store / Play Store release**, turn the portrait sync off and delete the cache (`/mlbb/portraits` returns 404), or get permission. Initials keep the app complete without them.
 - With the connector off, everything works with initials.
 
 ---
@@ -817,10 +831,10 @@ Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars gr
 | `POST /accounts/:gameId/link/start` `{ userId, fields: { roleId, zoneId } }` | P (self) / A | Calls `startLink`; the player gets a code in their in-game mail |
 | `POST /accounts/:gameId/link/finish` `{ userId, fields, code }` | P (self) / A | Calls `finishLink`, encrypts and stores the session, saves profile fields. Returns the profile only, **never the token** |
 | `DELETE /accounts/:gameId/:userId` | P (self) / A | Calls `unlink` and clears the session |
-| `GET /leagues/:id/connector/match/:ref` | P (member) | `matchDetail` through a linked member's session (cache first). Returns `{ characters: [c1, c2], scores: [s1, s2], winnerSide, durationSec, playedAt }` mapped to the league's players. `404 NOT_LEAGUE_MATCH` if both sides aren't league members |
-| `GET /leagues/:id/connector/recent/:userId` | P (self) / A | `recentMatches`, each marked `alreadyImported` if its ref exists in this league |
-| `POST /leagues/:id/connector/import` `{ userId, refs: [...] }` | P (self) / A | Creates matches in the current season (`source='import'`). Skips duplicates (per-league unique index). Leaves `role` empty |
-| `POST /games/:gameId/characters/sync` | A | Runs `syncCharacters()` now |
+| `GET /mlbb/leagues/:id/connector/match/:ref` | P (member) | `matchDetail` through a linked member's session (cache first). Returns `{ characters: [c1, c2], scores: [s1, s2], winnerSide, durationSec, playedAt }` mapped to the league's players. `404 NOT_LEAGUE_MATCH` if both sides aren't league members |
+| `GET /mlbb/leagues/:id/connector/recent/:userId` | P (self) / A | `recentMatches`, each marked `alreadyImported` if its ref exists in this league |
+| `POST /mlbb/leagues/:id/connector/import` `{ userId, refs: [...] }` | P (self) / A | Creates matches in the current season (`source='import'`). Skips duplicates (per-league unique index). Leaves `role` empty |
+| `POST /mlbb/heroes/sync` | A | Runs the hero sync now (built in 4b; the connector supplies the `HeroSource`) |
 
 **Step 5: app features.**
 1. **Settings › My game accounts › Mobile Legends:** "Link my MLBB account" → Role ID + Zone ID fields (hint: Profile in game, the numbers under your name) → "Send code" → "Enter the code from your in-game mail" → linked card with in-game name, rank and avatar → "Unlink". Copy: "Your login stays on our server only. Unlink any time."
@@ -844,13 +858,13 @@ Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars gr
 - [ ] Importing the same BattleID twice (even in different seasons) creates one match.
 - [ ] With `CONNECTOR_MLBB=off`, the app shows no MLBB buttons and works normally.
 - [ ] A burst of 20 requests never reaches Moonton faster than one per 1.5 s.
-- [ ] A guest requesting `/portraits/:id` gets 401.
+- [ ] A guest requesting `/mlbb/portraits/:id` gets 401.
 
 ---
 
 ## 12. Sync, caching and offline
-- On launch: render from the MMKV-persisted React Query cache immediately, refresh the session in the background, then call `GET /bootstrap?since=<version>`.
-- Subscribe to `GET /events` (SSE, public). On an event, patch matches in the cache or invalidate `bootstrap`. Fall back to polling every 45 s if SSE drops; reconnect with backoff, resuming with `Last-Event-ID`.
+- On launch: render from the MMKV-persisted React Query cache immediately, refresh the session in the background, then call the module's bootstrap (MLBB: `GET /mlbb/leagues/:id/bootstrap?since=<version>`).
+- Subscribe to `GET /leagues/:id/events` (SSE, public). On an event, patch matches in the cache or invalidate `bootstrap`. Fall back to polling every 45 s if SSE drops; reconnect with backoff, resuming with `Last-Event-ID`.
 - Refetch on app foreground.
 - Don't refresh the face-off screen under the user while they're entering a match (apply incoming data after save or back).
 - Offline save: queue the match with its idempotency key and retry when online (after refreshing the session). Show "Saved on this phone, will sync" and a pending badge in History.
@@ -899,7 +913,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 2. **Shared stats:** pure TypeScript stats functions in `packages/shared` with unit tests that match section 3.8 exactly, including the "winner not derived from score" cases (matches 22, 30, 31) and both streaks.
 3. **API foundation:** Flyway V1 schema, game-definition loader, auth (login, refresh rotation, logout, password change, bootstrap admin, must-change gate), admin user endpoints, read endpoints, seed profile, OpenAPI → generated client in `packages/shared`.
 4. **API writes + live:** matches (numbering lock, idempotency, undo, soft delete), members, roles, characters, leagues, close season, media uploads (removed again in 4b), events log + SSE, CSV export, rate limits, error format, log redaction. Deploy to `arena.abdaalrana.com` (section 13) and run the seed.
-4b. **Model and scope cleanup (before the app):** Flyway V2 merges `people` into `users` (section 5.1) without losing data, renames match columns to `player1_id`/`player2_id`; `GET /people` → `GET /players`; admin "give a login" endpoint; remove the upload endpoints and `/uploads` serving; hero sync monthly + "sync now"; drop the cut stats from `packages/shared`; split API packages into core and `games/mlbb`; regenerate the client; migrate the VPS database.
+4b. **Model and scope cleanup (before the app), done 2026-12-11:** Flyway V2 merges `people` into `users` (section 5.1) without losing data, renames match columns to `player1_id`/`player2_id`; `GET /people` → `GET /players`; admin "give a login" endpoint; remove the upload endpoints and `/uploads` serving; hero sync monthly + "sync now"; drop the cut stats from `packages/shared`; split API packages into core and `games/mlbb`; regenerate the client; migrate the VPS database.
 5. **App shell:** Expo Router tabs (lucide icons), the Scorecard tokens and Schibsted Grotesk, header (Arena mark, league switcher; no sync dot, no account chip), React Query + MMKV, the generated client with token refresh, sign-in, first-password change, guest mode, and the core/MLBB-module folder split.
 6. **Play:** season line, wheel with animation and haptics, the Spin setup sheet (tonight's players and roles), result and buttons. One-screen check on 390×844 and 360×740.
 7. **Face-off + picker + save:** plates, Gorhom bottom-sheet picker, steppers, winner, save, undo, offline queue, sign-in sheet for guests.
@@ -972,7 +986,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 | DNS A record `arena` → VPS, then `sudo certbot --nginx -d arena.abdaalrana.com` | Before the app ships | Abdaal, then certbot |
 | Set `ADMIN_BOOTSTRAP_PASSWORD` in the VPS .env, restart, sign in, change it, remove the bootstrap lines | Before first sign-in | Abdaal |
 | Nightly backup of the `arena` database and `arena_uploads` volume (section 13 step 6) | Before real use | Not set up yet |
-| Milestone 4b cleanup: V2 migration (people → users), uploads removed, monthly hero sync, cut stats removed, core / `games/mlbb` split; then migrate the VPS database | Before milestone 5 | Next |
+| ~~Milestone 4b cleanup~~ done 2026-12-11: V2 applied on the VPS (backup in `~/opt/projects/arena/backups/`) | Done | |
 | Apple developer account for TestFlight, or Android-only internal builds at first | Milestone 14 | Abdaal |
 
 ---

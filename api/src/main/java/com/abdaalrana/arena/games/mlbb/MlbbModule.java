@@ -1,0 +1,57 @@
+package com.abdaalrana.arena.games.mlbb;
+
+import org.springframework.stereotype.Component;
+
+import com.abdaalrana.arena.common.ApiException;
+import com.abdaalrana.arena.games.GameDefinition;
+import com.abdaalrana.arena.games.GameModule;
+import com.abdaalrana.arena.games.GameRegistry;
+import com.abdaalrana.arena.games.mlbb.roles.LeagueRole;
+import com.abdaalrana.arena.games.mlbb.roles.LeagueRoleRepository;
+import com.abdaalrana.arena.leagues.League;
+import com.abdaalrana.arena.leagues.LeagueRepository;
+
+/**
+ * Mobile Legends, game module #1 (PLAN.md 1.1): 1v1 matches with heroes, kills and a wheel of roles.
+ * Its endpoints live under /v1/mlbb/...; its tables are matches, characters and roles.
+ */
+@Component
+public class MlbbModule implements GameModule {
+
+    public static final String GAME_ID = "mlbb";
+
+    private final GameRegistry games;
+    private final LeagueRoleRepository roles;
+    private final LeagueRepository leagues;
+
+    public MlbbModule(GameRegistry games, LeagueRoleRepository roles, LeagueRepository leagues) {
+        this.games = games;
+        this.roles = roles;
+        this.leagues = leagues;
+    }
+
+    @Override
+    public String gameId() {
+        return GAME_ID;
+    }
+
+    /** A new MLBB league starts with the game's default wheel roles. */
+    @Override
+    public void onLeagueCreated(League league) {
+        GameDefinition game = definition();
+        for (int i = 0; i < game.defaultRoles().size(); i++) {
+            GameDefinition.RoleDefault r = game.defaultRoles().get(i);
+            roles.save(new LeagueRole(league.getId(), r.name(), i, r.color(), r.icon()));
+        }
+    }
+
+    public GameDefinition definition() {
+        return games.find(GAME_ID).orElseThrow(() -> new IllegalStateException("games/mlbb.json is missing"));
+    }
+
+    /** The league, if it exists and is an MLBB league; 404 otherwise, so module routes never touch other games. */
+    public League requireLeague(Long leagueId) {
+        return leagues.findById(leagueId).filter(l -> GAME_ID.equals(l.getGameId()))
+                .orElseThrow(() -> ApiException.notFound("League"));
+    }
+}

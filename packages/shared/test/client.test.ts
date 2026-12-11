@@ -5,7 +5,7 @@ function recordingFetch() {
   const seen: Request[] = [];
   const fetch = async (input: Request | string | URL, init?: RequestInit): Promise<Response> => {
     seen.push(input instanceof Request ? input : new Request(input, init));
-    return new Response(JSON.stringify({ id: 1, username: "rauf", role: "PLAYER", mustChangePassword: false }), {
+    return new Response(JSON.stringify({ id: 1, name: "Rauf", username: "rauf", role: "PLAYER", mustChangePassword: false }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -29,9 +29,9 @@ describe("createArenaClient", () => {
     const { seen, fetch } = recordingFetch();
     const client = createArenaClient({ baseUrl: "https://arena.test", getAccessToken: () => null, fetch });
 
-    await client.GET("/v1/leagues/{leagueId}/bootstrap", { params: { path: { leagueId: 1 }, query: { since: 5 } } });
+    await client.GET("/v1/mlbb/leagues/{leagueId}/bootstrap", { params: { path: { leagueId: 1 }, query: { since: 5 } } });
 
-    expect(seen[0]?.url).toBe("https://arena.test/v1/leagues/1/bootstrap?since=5");
+    expect(seen[0]?.url).toBe("https://arena.test/v1/mlbb/leagues/1/bootstrap?since=5");
     expect(seen[0]?.headers.has("Authorization")).toBe(false);
   });
 });

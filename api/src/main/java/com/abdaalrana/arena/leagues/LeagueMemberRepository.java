@@ -9,5 +9,5 @@ public interface LeagueMemberRepository extends JpaRepository<LeagueMember, Leag
     /** Active players first (in list order), then former players. */
     List<LeagueMember> findByLeagueIdOrderByActiveDescSortOrderAsc(Long leagueId);
 
-    boolean existsByLeagueIdAndPersonIdAndActiveTrue(Long leagueId, Long personId);
+    boolean existsByLeagueIdAndUserIdAndActiveTrue(Long leagueId, Long userId);
 }

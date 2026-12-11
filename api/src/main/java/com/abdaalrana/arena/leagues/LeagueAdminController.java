@@ -18,11 +18,9 @@ import com.abdaalrana.arena.auth.AuthUser;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.CloseSeasonRequest;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.CreateLeagueRequest;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.MemberInput;
-import com.abdaalrana.arena.leagues.LeagueAdminDtos.RoleInput;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.SeasonClosed;
 import com.abdaalrana.arena.leagues.ReadDtos.LeagueDto;
 import com.abdaalrana.arena.leagues.ReadDtos.MemberDto;
-import com.abdaalrana.arena.leagues.ReadDtos.RoleDto;
 
 /** Admin-only league writes (PLAN.md 3.1, 6.3). */
 @RestController
@@ -41,11 +39,6 @@ public class LeagueAdminController {
         return service.replaceMembers(leagueId, body, user);
     }
 
-    @PutMapping("/v1/leagues/{leagueId}/roles")
-    public List<RoleDto> replaceRoles(@PathVariable Long leagueId, @RequestBody List<@Valid RoleInput> body,
-            @AuthenticationPrincipal AuthUser user) {
-        return service.replaceRoles(leagueId, body, user);
-    }
 
     @PostMapping("/v1/leagues")
     @ResponseStatus(HttpStatus.CREATED)

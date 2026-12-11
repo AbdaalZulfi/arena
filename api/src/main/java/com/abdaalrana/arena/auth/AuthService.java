@@ -9,12 +9,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.abdaalrana.arena.auth.AuthDtos.Me;
-import com.abdaalrana.arena.auth.AuthDtos.PersonRef;
 import com.abdaalrana.arena.auth.AuthDtos.TokenResponse;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.common.ArenaProperties;
 import com.abdaalrana.arena.common.RateLimiter;
-import com.abdaalrana.arena.people.PersonRepository;
 import com.abdaalrana.arena.users.UserAccount;
 import com.abdaalrana.arena.users.UserRepository;
 import com.abdaalrana.arena.users.Usernames;
@@ -23,7 +21,6 @@ import com.abdaalrana.arena.users.Usernames;
 public class AuthService {
 
     private final UserRepository users;
-    private final PersonRepository people;
     private final PasswordEncoder encoder;
     private final TokenService tokens;
     private final Clock clock;
@@ -34,10 +31,9 @@ public class AuthService {
 
     private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
 
-    public AuthService(UserRepository users, PersonRepository people, PasswordEncoder encoder, TokenService tokens,
+    public AuthService(UserRepository users, PasswordEncoder encoder, TokenService tokens,
             Clock clock, RateLimiter limiter, ArenaProperties props) {
         this.users = users;
-        this.people = people;
         this.encoder = encoder;
         this.tokens = tokens;
         this.clock = clock;
@@ -57,7 +53,8 @@ public class AuthService {
                     "Too many sign-in attempts. Wait 15 minutes and try again.");
         }
         UserAccount user = users.findByUsername(normalized).orElse(null);
-        boolean matches = encoder.matches(password, user == null ? dummyHash : user.getPasswordHash());
+        boolean matches = encoder.matches(password,
+                user == null || user.getPasswordHash() == null ? dummyHash : user.getPasswordHash());
         if (user == null || !matches) {
             limiter.record(failuresKey);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "Wrong username or password.");
@@ -102,9 +99,7 @@ public class AuthService {
     }
 
     public Me me(UserAccount user) {
-        PersonRef person = user.getPersonId() == null ? null
-                : people.findById(user.getPersonId()).map(p -> new PersonRef(p.getId(), p.getName())).orElse(null);
-        return new Me(user.getId(), user.getUsername(), user.getRole(), person, user.isMustChangePassword());
+        return new Me(user.getId(), user.getName(), user.getUsername(), user.getRole(), user.isMustChangePassword());
     }
 
     public Me me(Long userId) {

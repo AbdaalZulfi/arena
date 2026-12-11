@@ -11,9 +11,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
-        post: operations["create_2"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -34,6 +34,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_2"];
+        trace?: never;
+    };
+    "/v1/admin/users/{id}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["giveLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/admin/users/{id}/reset-password": {
@@ -132,38 +148,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/characters": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["create_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/characters/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["update_1"];
-        trace?: never;
-    };
     "/v1/games": {
         parameters: {
             query?: never;
@@ -171,7 +155,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -196,14 +180,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/leagues/{leagueId}/bootstrap": {
+    "/v1/leagues/{leagueId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["bootstrap"];
+        get: operations["league"];
         put?: never;
         post?: never;
         delete?: never;
@@ -228,70 +212,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/leagues/{leagueId}/export/seasons/{seasonId}.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["seasonCsv"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/leagues/{leagueId}/matches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/leagues/{leagueId}/matches/{matchId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["delete"];
-        options?: never;
-        head?: never;
-        patch: operations["update"];
-        trace?: never;
-    };
-    "/v1/leagues/{leagueId}/matches/{matchId}/undo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["undo"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/leagues/{leagueId}/members": {
         parameters: {
             query?: never;
@@ -301,22 +221,6 @@ export interface paths {
         };
         get?: never;
         put: operations["replaceMembers"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/leagues/{leagueId}/roles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["replaceRoles"];
         post?: never;
         delete?: never;
         options?: never;
@@ -356,22 +260,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/leagues/{leagueId}/seasons/{seasonId}/matches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["seasonMatches"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -388,7 +276,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/media/character/{id}": {
+    "/v1/mlbb/heroes": {
         parameters: {
             query?: never;
             header?: never;
@@ -397,14 +285,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["uploadCharacter"];
-        delete: operations["deleteCharacter"];
+        post: operations["create_1"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/v1/media/person/{id}": {
+    "/v1/mlbb/heroes/sync": {
         parameters: {
             query?: never;
             header?: never;
@@ -413,21 +301,149 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["uploadPerson"];
-        delete: operations["deletePerson"];
+        post: operations["syncNow"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/v1/people": {
+    "/v1/mlbb/heroes/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["people"];
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_1"];
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bootstrap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/export/seasons/{seasonId}.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["seasonCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/matches/{matchId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch: operations["update"];
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/matches/{matchId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["undo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["replace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/seasons/{seasonId}/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["seasonMatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["players"];
         put?: never;
         post?: never;
         delete?: never;
@@ -448,43 +464,28 @@ export interface components {
             /** Format: int64 */
             activeSessions: number;
             disabled: boolean;
+            hasLogin: boolean;
             /** Format: int64 */
             id: number;
             /** Format: date-time */
             lastLoginAt?: string | null;
             mustChangePassword: boolean;
-            person?: components["schemas"]["PersonRef"] | null;
+            name: string;
             /** @enum {string} */
             role: "ADMIN" | "PLAYER";
-            username: string;
+            username?: string | null;
         };
         BootstrapDto: {
-            characters: components["schemas"]["CharacterDto"][];
-            game: components["schemas"]["GameDto"];
-            league: components["schemas"]["LeagueDto"];
+            core: components["schemas"]["LeagueCoreDto"];
+            heroes: components["schemas"]["HeroDto"][];
             matches: components["schemas"]["MatchDto"][];
-            members: components["schemas"]["MemberDto"][];
             roles: components["schemas"]["RoleDto"][];
-            season?: components["schemas"]["SeasonDto"] | null;
-            seasons: components["schemas"]["SeasonDto"][];
-            /** Format: int64 */
-            version: number;
-        };
-        CharacterDto: {
-            active: boolean;
-            hasPortrait: boolean;
-            /** Format: int64 */
-            id: number;
-            imageUrl?: string | null;
-            name: string;
-            primaryRole: string;
         };
         CloseSeasonRequest: {
             confirm: string;
             newName: string;
         };
-        CreateCharacterRequest: {
-            gameId: string;
+        CreateHeroRequest: {
             name: string;
             primaryRole: string;
         };
@@ -499,9 +500,9 @@ export interface components {
             character2Id: number;
             externalRef?: string | null;
             /** Format: int64 */
-            person1Id: number;
+            player1Id: number;
             /** Format: int64 */
-            person2Id: number;
+            player2Id: number;
             role: string;
             /** Format: int32 */
             score1: number;
@@ -509,18 +510,6 @@ export interface components {
             score2: number;
             /** Format: int64 */
             winnerId: number;
-        };
-        CreateUserRequest: {
-            newPersonName?: string | null;
-            /** Format: int64 */
-            personId?: number | null;
-            /** @enum {string} */
-            role: "ADMIN" | "PLAYER";
-            username: string;
-        };
-        CreatedUser: {
-            temporaryPassword: string;
-            user: components["schemas"]["AdminUser"];
         };
         GameAccountDto: {
             avatarUrl?: string | null;
@@ -542,14 +531,50 @@ export interface components {
             shortName: string;
         };
         GameDto: {
+            /** Format: date-time */
+            charactersSyncedAt?: string | null;
             connectorEnabled: boolean;
             definition: components["schemas"]["GameDefinition"];
+        };
+        GiveLoginRequest: {
+            /** @enum {string} */
+            role: "ADMIN" | "PLAYER";
+            username: string;
+        };
+        HeroDto: {
+            active: boolean;
+            hasPortrait: boolean;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            primaryRole: string;
+        };
+        HeroSyncResult: {
+            /** Format: int32 */
+            added: number;
+            /** Format: date-time */
+            syncedAt: string;
+            /** Format: int32 */
+            updated: number;
+        };
+        LeagueCoreDto: {
+            game: components["schemas"]["GameDto"];
+            league: components["schemas"]["LeagueDto"];
+            members: components["schemas"]["MemberDto"][];
+            season?: components["schemas"]["SeasonDto"] | null;
+            seasons: components["schemas"]["SeasonDto"][];
+            /** Format: int64 */
+            version: number;
         };
         LeagueDto: {
             gameId: string;
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        LoginGiven: {
+            temporaryPassword: string;
+            user: components["schemas"]["AdminUser"];
         };
         LoginRequest: {
             deviceName?: string | null;
@@ -569,9 +594,9 @@ export interface components {
             /** Format: int32 */
             matchNo: number;
             /** Format: int64 */
-            person1Id: number;
+            player1Id: number;
             /** Format: int64 */
-            person2Id: number;
+            player2Id: number;
             role?: string | null;
             /** Format: int32 */
             score1: number;
@@ -589,7 +614,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             mustChangePassword: boolean;
-            person?: components["schemas"]["PersonRef"] | null;
+            name: string;
             /** @enum {string} */
             role: "ADMIN" | "PLAYER";
             username: string;
@@ -597,19 +622,18 @@ export interface components {
         MemberDto: {
             active: boolean;
             name: string;
-            /** Format: int64 */
-            personId: number;
-            photoUrl?: string | null;
             /** Format: int32 */
             sortOrder: number;
+            /** Format: int64 */
+            userId: number;
         };
         MemberInput: {
             active: boolean;
             name: string;
-            /** Format: int64 */
-            personId?: number | null;
             /** Format: int32 */
             sortOrder: number;
+            /** Format: int64 */
+            userId?: number | null;
         };
         Noun: {
             many: string;
@@ -620,20 +644,12 @@ export interface components {
             deviceName?: string | null;
             newPassword: string;
         };
-        PersonDto: {
+        PlayerDto: {
             gameAccounts: components["schemas"]["GameAccountDto"][];
+            hasLogin: boolean;
             /** Format: int64 */
             id: number;
             name: string;
-            photoUrl?: string | null;
-        };
-        PersonRef: {
-            /** Format: int64 */
-            id: number;
-            name: string;
-        };
-        Picture: {
-            url?: string | null;
         };
         RefreshRequest: {
             refreshToken: string;
@@ -699,7 +715,7 @@ export interface components {
             refreshToken: string;
             user: components["schemas"]["Me"];
         };
-        UpdateCharacterRequest: {
+        UpdateHeroRequest: {
             active?: boolean | null;
             name?: string | null;
             primaryRole?: string | null;
@@ -712,9 +728,9 @@ export interface components {
             externalRef?: string | null;
             note?: string | null;
             /** Format: int64 */
-            person1Id?: number | null;
+            player1Id?: number | null;
             /** Format: int64 */
-            person2Id?: number | null;
+            player2Id?: number | null;
             role?: string | null;
             /** Format: int32 */
             score1?: number | null;
@@ -725,8 +741,7 @@ export interface components {
         };
         UpdateUserRequest: {
             disabled?: boolean | null;
-            /** Format: int64 */
-            personId?: number | null;
+            name?: string | null;
             /** @enum {string|null} */
             role?: "ADMIN" | "PLAYER" | null;
         };
@@ -739,7 +754,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list: {
+    list_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -755,30 +770,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AdminUser"][];
-                };
-            };
-        };
-    };
-    create_2: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateUserRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CreatedUser"];
                 };
             };
         };
@@ -805,6 +796,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AdminUser"];
+                };
+            };
+        };
+    };
+    giveLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiveLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginGiven"];
                 };
             };
         };
@@ -945,57 +962,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateCharacterRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CharacterDto"];
-                };
-            };
-        };
-    };
-    update_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateCharacterRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CharacterDto"];
-                };
-            };
-        };
-    };
-    list_1: {
+    list: {
         parameters: {
             query?: never;
             header?: never;
@@ -1059,11 +1026,9 @@ export interface operations {
             };
         };
     };
-    bootstrap: {
+    league: {
         parameters: {
-            query?: {
-                since?: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 leagueId: number;
@@ -1078,7 +1043,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["BootstrapDto"];
+                    "*/*": components["schemas"]["LeagueCoreDto"];
                 };
             };
         };
@@ -1103,6 +1068,194 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": components["schemas"]["SseEmitter"];
+                };
+            };
+        };
+    };
+    replaceMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberInput"][];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MemberDto"][];
+                };
+            };
+        };
+    };
+    seasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SeasonDto"][];
+                };
+            };
+        };
+    };
+    closeSeason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseSeasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SeasonClosed"];
+                };
+            };
+        };
+    };
+    me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHeroRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HeroDto"];
+                };
+            };
+        };
+    };
+    syncNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HeroSyncResult"];
+                };
+            };
+        };
+    };
+    update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHeroRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HeroDto"];
+                };
+            };
+        };
+    };
+    bootstrap: {
+        parameters: {
+            query?: {
+                since?: number;
+            };
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BootstrapDto"];
                 };
             };
         };
@@ -1227,33 +1380,7 @@ export interface operations {
             };
         };
     };
-    replaceMembers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                leagueId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MemberInput"][];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MemberDto"][];
-                };
-            };
-        };
-    };
-    replaceRoles: {
+    replace: {
         parameters: {
             query?: never;
             header?: never;
@@ -1275,54 +1402,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RoleDto"][];
-                };
-            };
-        };
-    };
-    seasons: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                leagueId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SeasonDto"][];
-                };
-            };
-        };
-    };
-    closeSeason: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                leagueId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CloseSeasonRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SeasonClosed"];
                 };
             };
         };
@@ -1350,7 +1429,7 @@ export interface operations {
             };
         };
     };
-    me: {
+    players: {
         parameters: {
             query?: never;
             header?: never;
@@ -1365,129 +1444,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["Me"];
-                };
-            };
-        };
-    };
-    uploadCharacter: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Picture"];
-                };
-            };
-        };
-    };
-    deleteCharacter: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Picture"];
-                };
-            };
-        };
-    };
-    uploadPerson: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Picture"];
-                };
-            };
-        };
-    };
-    deletePerson: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Picture"];
-                };
-            };
-        };
-    };
-    people: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PersonDto"][];
+                    "*/*": components["schemas"]["PlayerDto"][];
                 };
             };
         };

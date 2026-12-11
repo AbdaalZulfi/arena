@@ -19,11 +19,11 @@ class LeagueAdminIntegrationTest extends IntegrationTest {
     @Test
     void aNewLeagueGetsTheGameDefaultRolesAndSeasonOne() {
         League league = newLeague();
-        JsonNode boot = read(get("/v1/leagues/" + league.id() + "/bootstrap", null));
+        JsonNode boot = bootstrap(league.id());
         assertThat(names(boot.get("roles"))).containsExactly("Fighter", "Tank", "Assassin", "Mage", "Marksman", "Support");
-        assertThat(boot.get("roles").get(0).get("color").asString()).isEqualTo("#E4574A");
-        assertThat(boot.get("season").get("name").asString()).isEqualTo("Season 1");
-        assertThat(boot.get("members")).hasSize(3);
+        assertThat(boot.get("roles").get(0).get("color").asString()).isEqualTo("#D34247");
+        assertThat(boot.get("core").get("season").get("name").asString()).isEqualTo("Season 1");
+        assertThat(boot.get("core").get("members")).hasSize(3);
 
         assertError(postJson("/v1/leagues", Map.of("gameId", "mlbb", "name", "Nope"), league.a().token()), 403, "FORBIDDEN");
         assertError(postJson("/v1/leagues", Map.of("gameId", "chess", "name", "Nope"), league.adminToken()), 400, "UNKNOWN_GAME");
@@ -35,19 +35,19 @@ class LeagueAdminIntegrationTest extends IntegrationTest {
         saveOk(league, league.a()); // a and b have a match
         String uri = "/v1/leagues/" + league.id() + "/members";
         String newcomer = unique("Newcomer ");
-        String bName = people.findById(league.b().personId()).orElseThrow().getName();
+        String bName = league.b().user().getName();
         List<Map<String, Object>> list = List.of(
-                Map.of("personId", league.b().personId(), "name", bName, "sortOrder", 0, "active", true),
+                Map.of("userId", league.b().userId(), "name", bName, "sortOrder", 0, "active", true),
                 Map.of("name", newcomer, "sortOrder", 1, "active", true));
         MvcTestResult result = putJson(uri, list, league.adminToken());
         assertThat(result).hasStatusOk();
 
-        JsonNode boot = read(get("/v1/leagues/" + league.id() + "/bootstrap", null));
+        JsonNode boot = bootstrap(league.id());
         Map<String, Boolean> active = new HashMap<>();
-        boot.get("members").forEach(m -> active.put(m.get("name").asString(), m.get("active").asBoolean()));
+        boot.get("core").get("members").forEach(m -> active.put(m.get("name").asString(), m.get("active").asBoolean()));
         assertThat(active).containsEntry(bName, true).containsEntry(newcomer, true);
         assertThat(active.values().stream().filter(v -> !v).count()).isEqualTo(2); // a and c kept, inactive
-        assertThat(boot.get("members").get(0).get("name").asString()).isEqualTo(bName);
+        assertThat(boot.get("core").get("members").get(0).get("name").asString()).isEqualTo(bName);
         assertThat(boot.get("matches")).hasSize(1); // a's old match still counts
 
         assertError(putJson(uri, List.of(Map.of("name", "Dup", "sortOrder", 0, "active", true),
@@ -61,9 +61,9 @@ class LeagueAdminIntegrationTest extends IntegrationTest {
     void renamingARoleRenamesItOnPastMatches() {
         League league = newLeague();
         saveOk(league, league.a()); // a Fighter round
-        String uri = "/v1/leagues/" + league.id() + "/roles";
+        String uri = "/v1/mlbb/leagues/" + league.id() + "/roles";
         List<Map<String, Object>> roles = new ArrayList<>();
-        JsonNode current = read(get("/v1/leagues/" + league.id() + "/bootstrap", null)).get("roles");
+        JsonNode current = bootstrap(league.id()).get("roles");
         for (JsonNode r : current) {
             Map<String, Object> row = new HashMap<>();
             row.put("id", r.get("id").asLong());
@@ -77,7 +77,7 @@ class LeagueAdminIntegrationTest extends IntegrationTest {
         roles.add(Map.of("name", "Roamer", "sortOrder", 9, "active", true));
         assertThat(putJson(uri, roles, league.adminToken())).hasStatusOk();
 
-        JsonNode boot = read(get("/v1/leagues/" + league.id() + "/bootstrap", null));
+        JsonNode boot = bootstrap(league.id());
         assertThat(boot.get("matches").get(0).get("role").asString()).isEqualTo("Brawler");
         Map<String, Boolean> active = new HashMap<>();
         boot.get("roles").forEach(r -> active.put(r.get("name").asString(), r.get("active").asBoolean()));
@@ -113,29 +113,29 @@ class LeagueAdminIntegrationTest extends IntegrationTest {
         assertThat(closed).hasStatusOk();
         long oldSeason = read(closed).get("closedSeasonId").asLong();
 
-        JsonNode boot = read(get("/v1/leagues/" + league.id() + "/bootstrap", null));
-        assertThat(boot.get("season").get("name").asString()).isEqualTo("Season 2");
+        JsonNode boot = bootstrap(league.id());
+        assertThat(boot.get("core").get("season").get("name").asString()).isEqualTo("Season 2");
         assertThat(boot.get("matches")).isEmpty();
-        assertThat(boot.get("seasons")).hasSize(2);
+        assertThat(boot.get("core").get("seasons")).hasSize(2);
         assertThat(saveOk(league, league.a()).get("matchNo").asInt()).isEqualTo(1);
-        assertThat(read(get("/v1/leagues/" + league.id() + "/seasons/" + oldSeason + "/matches", null))).hasSize(2);
-        assertThat(boot.get("seasons").get(1).get("endedAt").isNull()).isFalse();
+        assertThat(read(get("/v1/mlbb/leagues/" + league.id() + "/seasons/" + oldSeason + "/matches", null))).hasSize(2);
+        assertThat(boot.get("core").get("seasons").get(1).get("endedAt").isNull()).isFalse();
     }
 
     @Test
     void theAdminAddsAndEditsHeroes() {
         League league = newLeague();
         String name = unique("Hero");
-        MvcTestResult created = postJson("/v1/characters", Map.of("gameId", "mlbb", "name", name, "primaryRole", "Mage"),
+        MvcTestResult created = postJson("/v1/mlbb/heroes", Map.of("gameId", "mlbb", "name", name, "primaryRole", "Mage"),
                 league.adminToken());
         assertThat(created).hasStatus(201);
         long id = read(created).get("id").asLong();
-        assertError(postJson("/v1/characters", Map.of("gameId", "mlbb", "name", name, "primaryRole", "Mage"),
-                league.adminToken()), 409, "CHARACTER_EXISTS");
-        assertError(postJson("/v1/characters", Map.of("gameId", "mlbb", "name", unique("H"), "primaryRole", "Mage"),
+        assertError(postJson("/v1/mlbb/heroes", Map.of("gameId", "mlbb", "name", name, "primaryRole", "Mage"),
+                league.adminToken()), 409, "HERO_EXISTS");
+        assertError(postJson("/v1/mlbb/heroes", Map.of("gameId", "mlbb", "name", unique("H"), "primaryRole", "Mage"),
                 league.a().token()), 403, "FORBIDDEN");
 
-        assertThat(patchJson("/v1/characters/" + id, Map.of("primaryRole", "Support", "active", false),
+        assertThat(patchJson("/v1/mlbb/heroes/" + id, Map.of("primaryRole", "Support", "active", false),
                 league.adminToken())).hasStatusOk();
         // An inactive hero can't be picked for a new match.
         Map<String, Object> body = matchBody(league, league.a(), league.b(), league.a());

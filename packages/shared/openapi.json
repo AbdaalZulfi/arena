@@ -22,6 +22,9 @@
           "disabled" : {
             "type" : "boolean"
           },
+          "hasLogin" : {
+            "type" : "boolean"
+          },
           "id" : {
             "format" : "int64",
             "type" : "integer"
@@ -33,47 +36,34 @@
           "mustChangePassword" : {
             "type" : "boolean"
           },
-          "person" : {
-            "anyOf" : [ {
-              "$ref" : "#/components/schemas/PersonRef"
-            }, {
-              "type" : "null"
-            } ]
+          "name" : {
+            "type" : "string"
           },
           "role" : {
             "enum" : [ "ADMIN", "PLAYER" ],
             "type" : "string"
           },
           "username" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "activeSessions", "disabled", "id", "mustChangePassword", "role", "username" ],
+        "required" : [ "activeSessions", "disabled", "hasLogin", "id", "mustChangePassword", "name", "role" ],
         "type" : "object"
       },
       "BootstrapDto" : {
         "properties" : {
-          "characters" : {
+          "core" : {
+            "$ref" : "#/components/schemas/LeagueCoreDto"
+          },
+          "heroes" : {
             "items" : {
-              "$ref" : "#/components/schemas/CharacterDto"
+              "$ref" : "#/components/schemas/HeroDto"
             },
             "type" : "array"
-          },
-          "game" : {
-            "$ref" : "#/components/schemas/GameDto"
-          },
-          "league" : {
-            "$ref" : "#/components/schemas/LeagueDto"
           },
           "matches" : {
             "items" : {
               "$ref" : "#/components/schemas/MatchDto"
-            },
-            "type" : "array"
-          },
-          "members" : {
-            "items" : {
-              "$ref" : "#/components/schemas/MemberDto"
             },
             "type" : "array"
           },
@@ -82,51 +72,9 @@
               "$ref" : "#/components/schemas/RoleDto"
             },
             "type" : "array"
-          },
-          "season" : {
-            "anyOf" : [ {
-              "$ref" : "#/components/schemas/SeasonDto"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "seasons" : {
-            "items" : {
-              "$ref" : "#/components/schemas/SeasonDto"
-            },
-            "type" : "array"
-          },
-          "version" : {
-            "format" : "int64",
-            "type" : "integer"
           }
         },
-        "required" : [ "characters", "game", "league", "matches", "members", "roles", "seasons", "version" ],
-        "type" : "object"
-      },
-      "CharacterDto" : {
-        "properties" : {
-          "active" : {
-            "type" : "boolean"
-          },
-          "hasPortrait" : {
-            "type" : "boolean"
-          },
-          "id" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "imageUrl" : {
-            "type" : [ "string", "null" ]
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "primaryRole" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "active", "hasPortrait", "id", "name", "primaryRole" ],
+        "required" : [ "core", "heroes", "matches", "roles" ],
         "type" : "object"
       },
       "CloseSeasonRequest" : {
@@ -144,13 +92,8 @@
         "required" : [ "confirm", "newName" ],
         "type" : "object"
       },
-      "CreateCharacterRequest" : {
+      "CreateHeroRequest" : {
         "properties" : {
-          "gameId" : {
-            "maxLength" : 40,
-            "minLength" : 0,
-            "type" : "string"
-          },
           "name" : {
             "maxLength" : 40,
             "minLength" : 0,
@@ -162,7 +105,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "gameId", "name", "primaryRole" ],
+        "required" : [ "name", "primaryRole" ],
         "type" : "object"
       },
       "CreateLeagueRequest" : {
@@ -196,11 +139,11 @@
             "minLength" : 0,
             "type" : [ "string", "null" ]
           },
-          "person1Id" : {
+          "player1Id" : {
             "format" : "int64",
             "type" : "integer"
           },
-          "person2Id" : {
+          "player2Id" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -226,43 +169,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "character1Id", "character2Id", "person1Id", "person2Id", "role", "score1", "score2", "winnerId" ],
-        "type" : "object"
-      },
-      "CreateUserRequest" : {
-        "properties" : {
-          "newPersonName" : {
-            "maxLength" : 40,
-            "minLength" : 0,
-            "type" : [ "string", "null" ]
-          },
-          "personId" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "role" : {
-            "enum" : [ "ADMIN", "PLAYER" ],
-            "type" : "string"
-          },
-          "username" : {
-            "maxLength" : 64,
-            "minLength" : 0,
-            "type" : "string"
-          }
-        },
-        "required" : [ "role", "username" ],
-        "type" : "object"
-      },
-      "CreatedUser" : {
-        "properties" : {
-          "temporaryPassword" : {
-            "type" : "string"
-          },
-          "user" : {
-            "$ref" : "#/components/schemas/AdminUser"
-          }
-        },
-        "required" : [ "temporaryPassword", "user" ],
+        "required" : [ "character1Id", "character2Id", "player1Id", "player2Id", "role", "score1", "score2", "winnerId" ],
         "type" : "object"
       },
       "GameAccountDto" : {
@@ -334,6 +241,10 @@
       },
       "GameDto" : {
         "properties" : {
+          "charactersSyncedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "connectorEnabled" : {
             "type" : "boolean"
           },
@@ -342,6 +253,96 @@
           }
         },
         "required" : [ "connectorEnabled", "definition" ],
+        "type" : "object"
+      },
+      "GiveLoginRequest" : {
+        "properties" : {
+          "role" : {
+            "enum" : [ "ADMIN", "PLAYER" ],
+            "type" : "string"
+          },
+          "username" : {
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "role", "username" ],
+        "type" : "object"
+      },
+      "HeroDto" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "hasPortrait" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "primaryRole" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "hasPortrait", "id", "name", "primaryRole" ],
+        "type" : "object"
+      },
+      "HeroSyncResult" : {
+        "properties" : {
+          "added" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "syncedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updated" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "added", "syncedAt", "updated" ],
+        "type" : "object"
+      },
+      "LeagueCoreDto" : {
+        "properties" : {
+          "game" : {
+            "$ref" : "#/components/schemas/GameDto"
+          },
+          "league" : {
+            "$ref" : "#/components/schemas/LeagueDto"
+          },
+          "members" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MemberDto"
+            },
+            "type" : "array"
+          },
+          "season" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/SeasonDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "seasons" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SeasonDto"
+            },
+            "type" : "array"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "game", "league", "members", "seasons", "version" ],
         "type" : "object"
       },
       "LeagueDto" : {
@@ -358,6 +359,18 @@
           }
         },
         "required" : [ "gameId", "id", "name" ],
+        "type" : "object"
+      },
+      "LoginGiven" : {
+        "properties" : {
+          "temporaryPassword" : {
+            "type" : "string"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/AdminUser"
+          }
+        },
+        "required" : [ "temporaryPassword", "user" ],
         "type" : "object"
       },
       "LoginRequest" : {
@@ -406,11 +419,11 @@
             "format" : "int32",
             "type" : "integer"
           },
-          "person1Id" : {
+          "player1Id" : {
             "format" : "int64",
             "type" : "integer"
           },
-          "person2Id" : {
+          "player2Id" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -433,7 +446,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "createdAt", "id", "matchNo", "person1Id", "person2Id", "score1", "score2", "source", "winnerId" ],
+        "required" : [ "createdAt", "id", "matchNo", "player1Id", "player2Id", "score1", "score2", "source", "winnerId" ],
         "type" : "object"
       },
       "MatchRef" : {
@@ -457,12 +470,8 @@
           "mustChangePassword" : {
             "type" : "boolean"
           },
-          "person" : {
-            "anyOf" : [ {
-              "$ref" : "#/components/schemas/PersonRef"
-            }, {
-              "type" : "null"
-            } ]
+          "name" : {
+            "type" : "string"
           },
           "role" : {
             "enum" : [ "ADMIN", "PLAYER" ],
@@ -472,7 +481,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "id", "mustChangePassword", "role", "username" ],
+        "required" : [ "id", "mustChangePassword", "name", "role", "username" ],
         "type" : "object"
       },
       "MemberDto" : {
@@ -483,19 +492,16 @@
           "name" : {
             "type" : "string"
           },
-          "personId" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "photoUrl" : {
-            "type" : [ "string", "null" ]
-          },
           "sortOrder" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "userId" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
-        "required" : [ "active", "name", "personId", "sortOrder" ],
+        "required" : [ "active", "name", "sortOrder", "userId" ],
         "type" : "object"
       },
       "MemberInput" : {
@@ -508,13 +514,13 @@
             "pattern" : "[\\p{L}\\p{N} .'_-]{1,40}",
             "type" : "string"
           },
-          "personId" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
           "sortOrder" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "userId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           }
         },
         "required" : [ "active", "name", "sortOrder" ],
@@ -553,7 +559,7 @@
         "required" : [ "currentPassword", "newPassword" ],
         "type" : "object"
       },
-      "PersonDto" : {
+      "PlayerDto" : {
         "properties" : {
           "gameAccounts" : {
             "items" : {
@@ -561,22 +567,9 @@
             },
             "type" : "array"
           },
-          "id" : {
-            "format" : "int64",
-            "type" : "integer"
+          "hasLogin" : {
+            "type" : "boolean"
           },
-          "name" : {
-            "type" : "string"
-          },
-          "photoUrl" : {
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "gameAccounts", "id", "name" ],
-        "type" : "object"
-      },
-      "PersonRef" : {
-        "properties" : {
           "id" : {
             "format" : "int64",
             "type" : "integer"
@@ -585,15 +578,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "id", "name" ],
-        "type" : "object"
-      },
-      "Picture" : {
-        "properties" : {
-          "url" : {
-            "type" : [ "string", "null" ]
-          }
-        },
+        "required" : [ "gameAccounts", "hasLogin", "id", "name" ],
         "type" : "object"
       },
       "RefreshRequest" : {
@@ -658,7 +643,7 @@
             "type" : [ "string", "null" ]
           },
           "icon" : {
-            "pattern" : "sword|shield|dagger|wand|target|heart",
+            "pattern" : "swords|shield|slice|wand-sparkles|crosshair|heart-plus|circle-dot",
             "type" : [ "string", "null" ]
           },
           "id" : {
@@ -770,7 +755,7 @@
         "required" : [ "accessToken", "accessTokenExpiresAt", "refreshToken", "user" ],
         "type" : "object"
       },
-      "UpdateCharacterRequest" : {
+      "UpdateHeroRequest" : {
         "properties" : {
           "active" : {
             "type" : [ "boolean", "null" ]
@@ -808,11 +793,11 @@
             "minLength" : 0,
             "type" : [ "string", "null" ]
           },
-          "person1Id" : {
+          "player1Id" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
-          "person2Id" : {
+          "player2Id" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
@@ -845,9 +830,9 @@
           "disabled" : {
             "type" : [ "boolean", "null" ]
           },
-          "personId" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
+          "name" : {
+            "pattern" : "[\\p{L}\\p{N} .'_-]{1,40}",
+            "type" : [ "string", "null" ]
           },
           "role" : {
             "enum" : [ "ADMIN", "PLAYER" ],
@@ -873,7 +858,7 @@
   "paths" : {
     "/v1/admin/users" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "list_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -887,32 +872,6 @@
               }
             },
             "description" : "OK"
-          }
-        },
-        "tags" : [ "admin-user-controller" ]
-      },
-      "post" : {
-        "operationId" : "create_2",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/CreateUserRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/CreatedUser"
-                }
-              }
-            },
-            "description" : "Created"
           }
         },
         "tags" : [ "admin-user-controller" ]
@@ -950,6 +909,43 @@
               }
             },
             "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-user-controller" ]
+      }
+    },
+    "/v1/admin/users/{id}/login" : {
+      "post" : {
+        "operationId" : "giveLogin",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GiveLoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoginGiven"
+                }
+              }
+            },
+            "description" : "Created"
           }
         },
         "tags" : [ "admin-user-controller" ]
@@ -1107,74 +1103,9 @@
         "tags" : [ "auth-controller" ]
       }
     },
-    "/v1/characters" : {
-      "post" : {
-        "operationId" : "create_1",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/CreateCharacterRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/CharacterDto"
-                }
-              }
-            },
-            "description" : "Created"
-          }
-        },
-        "tags" : [ "character-admin-controller" ]
-      }
-    },
-    "/v1/characters/{id}" : {
-      "patch" : {
-        "operationId" : "update_1",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/UpdateCharacterRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/CharacterDto"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "character-admin-controller" ]
-      }
-    },
     "/v1/games" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list",
         "responses" : {
           "200" : {
             "content" : {
@@ -1240,21 +1171,13 @@
         "tags" : [ "league-admin-controller" ]
       }
     },
-    "/v1/leagues/{leagueId}/bootstrap" : {
+    "/v1/leagues/{leagueId}" : {
       "get" : {
-        "operationId" : "bootstrap",
+        "operationId" : "league",
         "parameters" : [ {
           "in" : "path",
           "name" : "leagueId",
           "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "query",
-          "name" : "since",
-          "required" : false,
           "schema" : {
             "format" : "int64",
             "type" : "integer"
@@ -1265,7 +1188,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/BootstrapDto"
+                  "$ref" : "#/components/schemas/LeagueCoreDto"
                 }
               }
             },
@@ -1309,185 +1232,6 @@
         "tags" : [ "events-controller" ]
       }
     },
-    "/v1/leagues/{leagueId}/export/seasons/{seasonId}.csv" : {
-      "get" : {
-        "operationId" : "seasonCsv",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "leagueId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "path",
-          "name" : "seasonId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "text/csv" : {
-                "schema" : {
-                  "format" : "byte",
-                  "type" : "string"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "export-controller" ]
-      }
-    },
-    "/v1/leagues/{leagueId}/matches" : {
-      "post" : {
-        "operationId" : "create",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "leagueId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "header",
-          "name" : "Idempotency-Key",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/CreateMatchRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/MatchDto"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "match-write-controller" ]
-      }
-    },
-    "/v1/leagues/{leagueId}/matches/{matchId}" : {
-      "delete" : {
-        "operationId" : "delete",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "leagueId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "path",
-          "name" : "matchId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "204" : {
-            "description" : "No Content"
-          }
-        },
-        "tags" : [ "match-write-controller" ]
-      },
-      "patch" : {
-        "operationId" : "update",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "leagueId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "path",
-          "name" : "matchId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/UpdateMatchRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/MatchDto"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "match-write-controller" ]
-      }
-    },
-    "/v1/leagues/{leagueId}/matches/{matchId}/undo" : {
-      "delete" : {
-        "operationId" : "undo",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "leagueId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "path",
-          "name" : "matchId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "204" : {
-            "description" : "No Content"
-          }
-        },
-        "tags" : [ "match-write-controller" ]
-      }
-    },
     "/v1/leagues/{leagueId}/members" : {
       "put" : {
         "operationId" : "replaceMembers",
@@ -1520,49 +1264,6 @@
                 "schema" : {
                   "items" : {
                     "$ref" : "#/components/schemas/MemberDto"
-                  },
-                  "type" : "array"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "league-admin-controller" ]
-      }
-    },
-    "/v1/leagues/{leagueId}/roles" : {
-      "put" : {
-        "operationId" : "replaceRoles",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "leagueId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "items" : {
-                  "$ref" : "#/components/schemas/RoleInput"
-                },
-                "type" : "array"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "items" : {
-                    "$ref" : "#/components/schemas/RoleDto"
                   },
                   "type" : "array"
                 }
@@ -1641,7 +1342,365 @@
         "tags" : [ "league-admin-controller" ]
       }
     },
-    "/v1/leagues/{leagueId}/seasons/{seasonId}/matches" : {
+    "/v1/me" : {
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Me"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/v1/mlbb/heroes" : {
+      "post" : {
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateHeroRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeroDto"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "hero-admin-controller" ]
+      }
+    },
+    "/v1/mlbb/heroes/sync" : {
+      "post" : {
+        "operationId" : "syncNow",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeroSyncResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "hero-admin-controller" ]
+      }
+    },
+    "/v1/mlbb/heroes/{id}" : {
+      "patch" : {
+        "operationId" : "update_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateHeroRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeroDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "hero-admin-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/bootstrap" : {
+      "get" : {
+        "operationId" : "bootstrap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "since",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BootstrapDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "mlbb-read-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/export/seasons/{seasonId}.csv" : {
+      "get" : {
+        "operationId" : "seasonCsv",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "seasonId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/csv" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "export-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/matches" : {
+      "post" : {
+        "operationId" : "create",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateMatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatchDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "match-write-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/matches/{matchId}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "matchId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "match-write-controller" ]
+      },
+      "patch" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "matchId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateMatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatchDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "match-write-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/matches/{matchId}/undo" : {
+      "delete" : {
+        "operationId" : "undo",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "matchId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "match-write-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/roles" : {
+      "put" : {
+        "operationId" : "replace",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "items" : {
+                  "$ref" : "#/components/schemas/RoleInput"
+                },
+                "type" : "array"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RoleDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "roles-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/seasons/{seasonId}/matches" : {
       "get" : {
         "operationId" : "seasonMatches",
         "parameters" : [ {
@@ -1676,173 +1735,19 @@
             "description" : "OK"
           }
         },
-        "tags" : [ "league-read-controller" ]
+        "tags" : [ "mlbb-read-controller" ]
       }
     },
-    "/v1/me" : {
+    "/v1/players" : {
       "get" : {
-        "operationId" : "me",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Me"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "auth-controller" ]
-      }
-    },
-    "/v1/media/character/{id}" : {
-      "delete" : {
-        "operationId" : "deleteCharacter",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Picture"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "media-controller" ]
-      },
-      "post" : {
-        "operationId" : "uploadCharacter",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "multipart/form-data" : {
-              "schema" : {
-                "properties" : {
-                  "file" : {
-                    "format" : "binary",
-                    "type" : "string"
-                  }
-                },
-                "required" : [ "file" ],
-                "type" : "object"
-              }
-            }
-          }
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Picture"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "media-controller" ]
-      }
-    },
-    "/v1/media/person/{id}" : {
-      "delete" : {
-        "operationId" : "deletePerson",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Picture"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "media-controller" ]
-      },
-      "post" : {
-        "operationId" : "uploadPerson",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "multipart/form-data" : {
-              "schema" : {
-                "properties" : {
-                  "file" : {
-                    "format" : "binary",
-                    "type" : "string"
-                  }
-                },
-                "required" : [ "file" ],
-                "type" : "object"
-              }
-            }
-          }
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Picture"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "media-controller" ]
-      }
-    },
-    "/v1/people" : {
-      "get" : {
-        "operationId" : "people",
+        "operationId" : "players",
         "responses" : {
           "200" : {
             "content" : {
               "*/*" : {
                 "schema" : {
                   "items" : {
-                    "$ref" : "#/components/schemas/PersonDto"
+                    "$ref" : "#/components/schemas/PlayerDto"
                   },
                   "type" : "array"
                 }

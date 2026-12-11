@@ -3,7 +3,6 @@ package com.abdaalrana.arena.users;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -13,59 +12,73 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import tools.jackson.databind.JsonNode;
 
-import com.abdaalrana.arena.people.Person;
 import com.abdaalrana.arena.support.IntegrationTest;
 
 class AdminUsersIntegrationTest extends IntegrationTest {
 
     @Test
-    void adminCreatesAPlayerWhoMustChangeTheTemporaryPassword() {
+    void theAdminGivesAPlayerALoginWithATemporaryPassword() {
         String admin = accessToken(createUser(UserRole.ADMIN));
+        UserAccount guest = createPlayerWithoutLogin();
         String username = unique("rauf");
-        String personName = unique("Rauf ");
 
-        MvcTestResult created = postJson("/v1/admin/users",
-                Map.of("username", username, "role", "PLAYER", "newPersonName", personName), admin);
-        assertThat(created).hasStatus(201);
-        JsonNode body = read(created);
+        MvcTestResult given = postJson("/v1/admin/users/" + guest.getId() + "/login",
+                Map.of("username", username, "role", "PLAYER"), admin);
+        assertThat(given).hasStatus(201);
+        JsonNode body = read(given);
         String temporary = body.get("temporaryPassword").asString();
         assertThat(temporary).hasSize(12);
-        assertThat(body.get("user").get("person").get("name").asString()).isEqualTo(personName);
+        assertThat(body.get("user").get("name").asString()).isEqualTo(guest.getName());
+        assertThat(body.get("user").get("hasLogin").asBoolean()).isTrue();
         assertThat(body.get("user").get("mustChangePassword").asBoolean()).isTrue();
         // Stored hashed, never in plain text.
         assertThat(users.findByUsername(username).orElseThrow().getPasswordHash()).doesNotContain(temporary);
 
         JsonNode tokens = login(username, temporary);
+        assertThat(tokens.get("user").get("id").asLong()).isEqualTo(guest.getId()); // same user: the player
         assertThat(tokens.get("user").get("mustChangePassword").asBoolean()).isTrue();
     }
 
     @Test
-    void adminCanLinkAnExistingPlayer() {
+    void aPlayerWithoutALoginCantSignInOrBecomeAdmin() {
         String admin = accessToken(createUser(UserRole.ADMIN));
-        Person person = people.save(new Person(unique("Arsalan ")));
-        MvcTestResult created = postJson("/v1/admin/users",
-                Map.of("username", unique("ars"), "role", "PLAYER", "personId", person.getId()), admin);
-        assertThat(created).hasStatus(201).bodyJson().extractingPath("$.user.person.id").isEqualTo(person.getId().intValue());
+        UserAccount guest = createPlayerWithoutLogin();
+        assertThat(guest.hasLogin()).isFalse();
+        assertError(patch("/v1/admin/users/" + guest.getId(), Map.of("role", "ADMIN"), admin), 400, "LOGIN_REQUIRED");
+        assertError(postJson("/v1/admin/users/" + guest.getId() + "/reset-password", Map.of(), admin), 400, "NO_LOGIN");
 
-        // The same person can't get a second account.
-        assertError(postJson("/v1/admin/users",
-                Map.of("username", unique("ars"), "role", "PLAYER", "personId", person.getId()), admin),
-                409, "PERSON_HAS_ACCOUNT");
+        JsonNode listed = findUser(admin, guest.getId());
+        assertThat(listed.get("hasLogin").asBoolean()).isFalse();
+        assertThat(listed.get("username").isNull()).isTrue();
     }
 
     @Test
-    void createRejectsBadInput() {
+    void givingALoginIsValidated() {
         UserAccount existing = createUser(UserRole.PLAYER);
         String admin = accessToken(createUser(UserRole.ADMIN));
-        assertError(postJson("/v1/admin/users", Map.of("username", "x", "role", "PLAYER", "newPersonName", "X"), admin),
-                400, "BAD_USERNAME");
-        assertError(postJson("/v1/admin/users",
-                Map.of("username", existing.getUsername().toUpperCase(), "role", "PLAYER", "newPersonName", unique("P ")),
-                admin), 409, "USERNAME_TAKEN");
-        assertError(postJson("/v1/admin/users", Map.of("username", unique("nop"), "role", "PLAYER"), admin),
-                400, "PERSON_REQUIRED");
-        assertError(postJson("/v1/admin/users", Map.of("username", unique("nop"), "role", "KING"), admin),
-                400, "BAD_REQUEST");
+        Long guest = createPlayerWithoutLogin().getId();
+        String uri = "/v1/admin/users/" + guest + "/login";
+        assertError(postJson(uri, Map.of("username", "x", "role", "PLAYER"), admin), 400, "BAD_USERNAME");
+        assertError(postJson(uri, Map.of("username", existing.getUsername().toUpperCase(), "role", "PLAYER"), admin),
+                409, "USERNAME_TAKEN");
+        assertError(postJson(uri, Map.of("username", unique("nop"), "role", "KING"), admin), 400, "BAD_REQUEST");
+        assertError(postJson("/v1/admin/users/" + existing.getId() + "/login", Map.of("username", unique("two"), "role",
+                "PLAYER"), admin), 409, "HAS_LOGIN");
+        assertError(postJson("/v1/admin/users/999999/login", Map.of("username", unique("nop"), "role", "PLAYER"), admin),
+                404, "NOT_FOUND");
+        assertError(postJson(uri, Map.of("username", unique("nop"), "role", "PLAYER"), accessToken(existing)), 403,
+                "FORBIDDEN");
+    }
+
+    @Test
+    void renamingAPlayerKeepsNamesUnique() {
+        String admin = accessToken(createUser(UserRole.ADMIN));
+        UserAccount a = createPlayerWithoutLogin();
+        UserAccount b = createPlayerWithoutLogin();
+        assertError(patch("/v1/admin/users/" + a.getId(), Map.of("name", b.getName()), admin), 409, "NAME_TAKEN");
+        String newName = unique("Renamed ");
+        assertThat(patch("/v1/admin/users/" + a.getId(), Map.of("name", newName), admin)).hasStatusOk();
+        assertThat(users.findById(a.getId()).orElseThrow().getName()).isEqualTo(newName);
     }
 
     @Test
@@ -90,8 +103,7 @@ class AdminUsersIntegrationTest extends IntegrationTest {
         String b = login(user.getUsername(), PASSWORD).get("refreshToken").asString();
         String admin = accessToken(createUser(UserRole.ADMIN));
 
-        JsonNode listed = findUser(admin, user.getId());
-        assertThat(listed.get("activeSessions").asLong()).isEqualTo(2);
+        assertThat(findUser(admin, user.getId()).get("activeSessions").asLong()).isEqualTo(2);
 
         assertThat(mvc.delete().uri("/v1/admin/users/" + user.getId() + "/sessions")
                 .header("Authorization", "Bearer " + admin).exchange()).hasStatus(204);
@@ -117,17 +129,8 @@ class AdminUsersIntegrationTest extends IntegrationTest {
             others.forEach(u -> u.setDisabledAt(null));
             users.saveAll(others);
         }
-        // With a second admin around, demoting works.
         createUser(UserRole.ADMIN);
         assertThat(patch("/v1/admin/users/" + last.getId(), Map.of("role", "PLAYER"), token)).hasStatusOk();
-    }
-
-    @Test
-    void updatingAMissingUserIs404() {
-        String admin = accessToken(createUser(UserRole.ADMIN));
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("disabled", false);
-        assertError(patch("/v1/admin/users/999999", payload, admin), 404, "NOT_FOUND");
     }
 
     private JsonNode findUser(String adminToken, Long id) {

@@ -44,8 +44,8 @@ class RateLimitTest extends IntegrationTest {
     void sixtyOneWritesInAMinuteAreTooMany() {
         String token = accessToken(createUser(UserRole.PLAYER));
         for (int i = 0; i < 60; i++) {
-            assertThat(delete("/v1/leagues/999999/matches/1/undo", token).getResponse().getStatus()).isEqualTo(404);
+            assertThat(delete("/v1/mlbb/leagues/999999/matches/1/undo", token).getResponse().getStatus()).isEqualTo(404);
         }
-        assertError(delete("/v1/leagues/999999/matches/1/undo", token), 429, "TOO_MANY_REQUESTS");
+        assertError(delete("/v1/mlbb/leagues/999999/matches/1/undo", token), 429, "TOO_MANY_REQUESTS");
     }
 }

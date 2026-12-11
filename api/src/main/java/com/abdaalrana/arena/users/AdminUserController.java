@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.abdaalrana.arena.users.AdminUserDtos.AdminUser;
-import com.abdaalrana.arena.users.AdminUserDtos.CreateUserRequest;
-import com.abdaalrana.arena.users.AdminUserDtos.CreatedUser;
+import com.abdaalrana.arena.users.AdminUserDtos.GiveLoginRequest;
+import com.abdaalrana.arena.users.AdminUserDtos.LoginGiven;
 import com.abdaalrana.arena.users.AdminUserDtos.TemporaryPassword;
 import com.abdaalrana.arena.users.AdminUserDtos.UpdateUserRequest;
 
@@ -37,10 +37,10 @@ public class AdminUserController {
         return service.list();
     }
 
-    @PostMapping
+    @PostMapping("/{id}/login")
     @ResponseStatus(HttpStatus.CREATED)
-    public CreatedUser create(@Valid @RequestBody CreateUserRequest body) {
-        return service.create(body);
+    public LoginGiven giveLogin(@PathVariable Long id, @Valid @RequestBody GiveLoginRequest body) {
+        return service.giveLogin(id, body.username(), body.role());
     }
 
     @PatchMapping("/{id}")

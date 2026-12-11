@@ -21,8 +21,6 @@
         <java.version>21</java.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <springdoc.version>3.2.1</springdoc.version>
-        <thumbnailator.version>0.4.21</thumbnailator.version>
-        <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
     </properties>
 
     <dependencies>
@@ -74,17 +72,7 @@
             <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
             <version>${springdoc.version}</version>
         </dependency>
-        <!-- Images: resize uploads (Thumbnailator), read WebP (TwelveMonkeys). Rate-limit state (Caffeine). -->
-        <dependency>
-            <groupId>net.coobird</groupId>
-            <artifactId>thumbnailator</artifactId>
-            <version>${thumbnailator.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.twelvemonkeys.imageio</groupId>
-            <artifactId>imageio-webp</artifactId>
-            <version>${twelvemonkeys.version}</version>
-        </dependency>
+        <!-- Rate-limit state. (Image libraries come back with the connector's portrait cache, milestone 11.) -->
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
             <artifactId>caffeine</artifactId>

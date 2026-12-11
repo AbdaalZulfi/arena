@@ -33,7 +33,7 @@ class OpenApiSpecExportTest extends IntegrationTest {
         assertThat(result).hasStatusOk();
         JsonNode spec = read(result);
         assertThat(spec.get("paths").has("/v1/auth/login")).isTrue();
-        assertThat(spec.get("paths").has("/v1/leagues/{leagueId}/bootstrap")).isTrue();
+        assertThat(spec.get("paths").has("/v1/mlbb/leagues/{leagueId}/bootstrap")).isTrue();
 
         // Stable output: drop the server URL (test host), sort every object's keys, pretty-print.
         ((ObjectNode) spec).remove("servers");

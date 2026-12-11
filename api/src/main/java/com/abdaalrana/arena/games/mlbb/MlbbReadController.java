@@ -1,0 +1,66 @@
+package com.abdaalrana.arena.games.mlbb;
+
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.abdaalrana.arena.games.mlbb.MlbbDtos.BootstrapDto;
+import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroDto;
+import com.abdaalrana.arena.games.mlbb.MlbbDtos.MatchDto;
+import com.abdaalrana.arena.games.mlbb.MlbbDtos.RoleDto;
+import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
+import com.abdaalrana.arena.games.mlbb.matches.MatchRepository;
+import com.abdaalrana.arena.games.mlbb.roles.LeagueRoleRepository;
+import com.abdaalrana.arena.leagues.LeagueReadService;
+import com.abdaalrana.arena.leagues.ReadDtos.LeagueCoreDto;
+import com.abdaalrana.arena.leagues.Season;
+
+/** Public MLBB reads (guests included), PLAN.md 6.2. */
+@RestController
+@Transactional(readOnly = true)
+public class MlbbReadController {
+
+    private final MlbbModule module;
+    private final LeagueReadService core;
+    private final LeagueRoleRepository roles;
+    private final CharacterRepository characters;
+    private final MatchRepository matches;
+
+    public MlbbReadController(MlbbModule module, LeagueReadService core, LeagueRoleRepository roles,
+            CharacterRepository characters, MatchRepository matches) {
+        this.module = module;
+        this.core = core;
+        this.roles = roles;
+        this.characters = characters;
+        this.matches = matches;
+    }
+
+    /** Everything an MLBB league's screens need. With ?since=&lt;version&gt; equal to the current version: 304. */
+    @GetMapping("/v1/mlbb/leagues/{leagueId}/bootstrap")
+    public ResponseEntity<BootstrapDto> bootstrap(@PathVariable Long leagueId, @RequestParam(required = false) Long since) {
+        module.requireLeague(leagueId);
+        if (since != null && since == core.version()) return ResponseEntity.status(HttpStatus.NOT_MODIFIED).build();
+        LeagueCoreDto view = core.coreView(leagueId);
+        List<RoleDto> roleDtos = roles.findByLeagueIdOrderBySortOrderAsc(leagueId).stream().map(RoleDto::of).toList();
+        List<HeroDto> heroes = characters.findByGameIdOrderByNameAsc(MlbbModule.GAME_ID).stream().map(HeroDto::of).toList();
+        List<MatchDto> matchDtos = view.season() == null ? List.of() : live(view.season().id());
+        return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos));
+    }
+
+    @GetMapping("/v1/mlbb/leagues/{leagueId}/seasons/{seasonId}/matches")
+    public List<MatchDto> seasonMatches(@PathVariable Long leagueId, @PathVariable Long seasonId) {
+        module.requireLeague(leagueId);
+        Season season = core.requireSeason(leagueId, seasonId);
+        return live(season.getId());
+    }
+
+    private List<MatchDto> live(Long seasonId) {
+        return matches.findBySeasonIdAndDeletedAtIsNullOrderByMatchNoAsc(seasonId).stream().map(MatchDto::of).toList();
+    }
+}

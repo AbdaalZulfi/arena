@@ -6,10 +6,10 @@ export interface StatsMatch {
   matchNo: number;
   /** Round role drawn by the wheel. Null for old or connector imports. */
   role: string | null;
-  person1Id: number;
+  player1Id: number;
   /** Null when unknown (old imports). */
   character1Id: number | null;
-  person2Id: number;
+  player2Id: number;
   character2Id: number | null;
   /** Recorded winner. Never derived from the scores. */
   winnerId: number;
@@ -21,7 +21,7 @@ export interface StatsMatch {
 export type Result = "W" | "L";
 
 export interface PlayerLine {
-  personId: number;
+  userId: number;
   played: number;
   wins: number;
   losses: number;
@@ -50,7 +50,7 @@ export interface RoleRecord {
 }
 
 export interface StreakHolder {
-  personId: number;
+  userId: number;
   count: number;
 }
 
@@ -59,10 +59,4 @@ export interface HeroPicks {
   picks: number;
   /** Picks where that side won. */
   wins: number;
-}
-
-export interface RaceLine {
-  personId: number;
-  /** points[i] = cumulative wins after match i; points[0] = 0, length = matches + 1. */
-  points: number[];
 }

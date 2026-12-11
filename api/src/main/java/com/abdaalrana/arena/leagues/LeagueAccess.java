@@ -26,7 +26,7 @@ public class LeagueAccess {
     public League requireWriter(Long leagueId, AuthUser user) {
         League league = requireLeague(leagueId);
         if (user.isAdmin()) return league;
-        if (user.personId() == null || !members.existsByLeagueIdAndPersonIdAndActiveTrue(leagueId, user.personId())) {
+        if (!members.existsByLeagueIdAndUserIdAndActiveTrue(leagueId, user.id())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "NOT_A_MEMBER", "You're not a player in this league.");
         }
         return league;
