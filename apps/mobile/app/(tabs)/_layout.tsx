@@ -3,6 +3,8 @@ import { Dices, History, Settings, Trophy, type LucideIcon } from 'lucide-react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Header } from '@/src/core/shell/Header';
+import { HeaderSlotProvider } from '@/src/core/shell/HeaderSlot';
+import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke } from '@/src/theme/tokens';
 
 const icon =
@@ -12,7 +14,11 @@ const icon =
 /** Bottom tabs Play, Stats, History, Settings (PLAN.md 8). */
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const scale = useUiScale();
+  // Small windows (split screen, pop-ups, small phones): icons only; the titles stay as accessibility labels.
+  const compact = scale < 0.9;
   return (
+    <HeaderSlotProvider>
     <Tabs
       screenOptions={{
         header: () => <Header />,
@@ -21,10 +27,11 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: colors.bg,
           borderTopColor: colors.border,
-          height: 68 + insets.bottom,
+          height: (compact ? 52 : Math.max(64, Math.round(68 * scale))) + insets.bottom,
           paddingTop: 6,
           paddingBottom: Math.max(insets.bottom, 6),
         },
+        tabBarShowLabel: !compact,
         tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 },
         sceneStyle: { backgroundColor: colors.bg },
       }}>
@@ -33,5 +40,6 @@ export default function TabLayout() {
       <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: icon(History) }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon(Settings) }} />
     </Tabs>
+    </HeaderSlotProvider>
   );
 }

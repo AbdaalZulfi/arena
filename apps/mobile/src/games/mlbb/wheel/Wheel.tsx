@@ -15,10 +15,13 @@ import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { colors, fonts, iconStroke } from '@/src/theme/tokens';
+import { roleIcon } from '@/src/ui/roleIcons';
 
 export interface WheelRole {
   name: string;
   fill: string;
+  /** The role's lucide icon name; a small wheel shows it in place of the name. */
+  icon?: string | null;
 }
 
 export interface WheelHandle {
@@ -89,6 +92,9 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
   const r = R - ringWidth;
   const discR = r - 4;
   const hubSize = Math.round(size * 0.26);
+  // Small wheels (split screen, pop-ups, small phones): role icons instead of names, which won't fit.
+  const compact = size < 260;
+  const iconPx = Math.round(Math.min(ringWidth * 0.55, 22));
 
   return (
     <View style={{ width: size, height: size + 10 }} accessible accessibilityLabel={`Wheel with ${roles.length} roles and ${pairs.length} pairs`}>
@@ -109,6 +115,9 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
                   ) : (
                     <Path d={sector(c, R, r, a0, a1)} fill={role.fill} stroke={colors.bg} strokeWidth={3} />
                   )}
+                  {compact ? (
+                    <RoleGlyph icon={role.icon} x={tx} y={ty} size={iconPx} rotate={upright} />
+                  ) : (
                   <SvgText
                     x={tx}
                     y={ty}
@@ -120,9 +129,10 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
                     transform={`rotate(${upright} ${tx} ${ty})`}>
                     {role.name}
                   </SvgText>
+                  )}
                 </G>
               );
-            })}
+              })}
           </Svg>
         </Animated.View>
 
@@ -134,7 +144,9 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
                 const [x, y] = point(c, discR, (360 / pairs.length) * i);
                 return <Line key={`l${i}`} x1={c} y1={c} x2={x} y2={y} stroke={colors.border} strokeWidth={1} />;
               })}
-            {pairs.map(([a, b], i) => {
+            {/* On a very small wheel (split screen, pop-up) the names would collide: show slices only. */}
+            {size >= 200 &&
+              pairs.map(([a, b], i) => {
               // A single pair fills the disc: put its label at the top, under the pointer.
               const mid = pairs.length === 1 ? 0 : (360 / pairs.length) * (i + 0.5);
               const dist = hubSize / 2 + (discR - hubSize / 2) * 0.5;
@@ -155,20 +167,19 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
           </Svg>
         </Animated.View>
 
-        <View style={[styles.hubWrap, StyleSheet.absoluteFill]} pointerEvents="box-none">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={hubLabel}
-            onPress={onHubPress}
-            disabled={hubDisabled}
-            style={({ pressed }) => [
-              styles.hub,
-              { width: hubSize, height: hubSize, borderRadius: hubSize / 2 },
-              pressed && styles.hubPressed,
-            ]}>
-            <HubIcon size={Math.round(hubSize * 0.38)} strokeWidth={iconStroke} color={hubIconColor} />
-          </Pressable>
-        </View>
+        {/* The whole wheel is the button (tap to spin, or to open Face-off after a spin); the hub shows it. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={hubLabel}
+          onPress={onHubPress}
+          disabled={hubDisabled}
+          style={[StyleSheet.absoluteFill, styles.hubWrap, { borderRadius: size / 2 }]}>
+          {({ pressed }) => (
+            <View style={[styles.hub, { width: hubSize, height: hubSize, borderRadius: hubSize / 2 }, pressed && styles.hubPressed]}>
+              <HubIcon size={Math.round(hubSize * 0.38)} strokeWidth={iconStroke} color={hubIconColor} />
+            </View>
+          )}
+        </Pressable>
       </View>
 
       {/* Pointer: fixed at 12 o'clock, outside the rotating rings. */}
@@ -213,3 +224,13 @@ const styles = StyleSheet.create({
   hubPressed: { backgroundColor: colors.border },
   pointer: { position: 'absolute', top: 0 },
 });
+
+/** A role's icon at a point on the ring, turned with its slice (white on the role colour). */
+function RoleGlyph({ icon, x, y, size, rotate }: { icon?: string | null; x: number; y: number; size: number; rotate: number }) {
+  const Icon = roleIcon(icon);
+  return (
+    <G transform={`rotate(${rotate} ${x} ${y})`}>
+      <Icon x={x - size / 2} y={y - size / 2} size={size} strokeWidth={2} color="#FFFFFF" />
+    </G>
+  );
+}

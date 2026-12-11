@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { usePortrait } from '@/src/games/mlbb/heroes/usePortrait';
 import { colors, fonts, radius, roleLine } from '@/src/theme/tokens';
@@ -22,6 +23,8 @@ interface Props {
   selected?: boolean;
   /** The hero's id when it has a stored portrait (HeroDto.hasPortrait); otherwise initials only. */
   portraitId?: number | null;
+  /** A round avatar (History rows): no corner role icon, which a circle would clip. */
+  round?: boolean;
 }
 
 /**
@@ -29,14 +32,15 @@ interface Props {
  * on the role fill. The initials are always drawn first, so a slow or failed portrait still leaves
  * a complete tile. The role icon sits in the corner either way.
  */
-export function HeroTile({ name, fill, icon, size, selected, portraitId }: Props) {
+export function HeroTile({ name, fill, icon, size, selected, portraitId, round }: Props) {
   const Icon = roleIcon(icon);
   const source = usePortrait(portraitId);
   const [failed, setFailed] = useState<boolean>(false);
+  const reduceMotion = useReducedMotion();
   const showPortrait = source !== null && !failed;
   return (
-    <View style={[styles.tile, { width: size, height: size, backgroundColor: fill }, selected && styles.selected]}>
-      <Text style={{ fontFamily: fonts.extraBold, fontSize: Math.round(size * 0.34), lineHeight: Math.round(size * 0.42) }} color="#FFFFFF">
+    <View style={[styles.tile, { width: size, height: size, backgroundColor: fill }, round && { borderRadius: size / 2 }, selected && styles.selected]}>
+      <Text fixed style={{ fontFamily: fonts.extraBold, fontSize: Math.round(size * 0.34), lineHeight: Math.round(size * 0.42) }} color="#FFFFFF">
         {initials(name)}
       </Text>
       {showPortrait && (
@@ -45,14 +49,16 @@ export function HeroTile({ name, fill, icon, size, selected, portraitId }: Props
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="disk"
-          transition={120}
+          transition={reduceMotion ? 0 : 120}
           accessibilityIgnoresInvertColors
           onError={() => setFailed(true)}
         />
       )}
+      {!round && (
       <View style={[styles.corner, showPortrait && { backgroundColor: fill }]}>
         <Icon size={Math.max(12, Math.round(size * 0.2))} strokeWidth={2} color={showPortrait ? '#FFFFFF' : roleLine(fill)} />
       </View>
+      )}
     </View>
   );
 }

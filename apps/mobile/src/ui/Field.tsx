@@ -2,6 +2,7 @@ import { Eye, EyeOff } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
+import { useScaled } from '@/src/theme/scale';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { SheetTextInput } from '@/src/ui/SheetTextInput';
@@ -18,6 +19,8 @@ interface Props extends TextInputProps {
 export function Field({ label, secret, inSheet, style, ...rest }: Props) {
   const [hidden, setHidden] = useState<boolean>(true);
   const Input = inSheet ? SheetTextInput : TextInput;
+  const fontSize = useScaled(15);
+  const minHeight = Math.max(44, useScaled(48));
   return (
     <View style={styles.root}>
       <Text variant="label" muted>
@@ -29,7 +32,7 @@ export function Field({ label, secret, inSheet, style, ...rest }: Props) {
           accessibilityLabel={label}
           secureTextEntry={secret ? hidden : false}
           placeholderTextColor={colors.placeholder}
-          style={[styles.input, style]}
+          style={[styles.input, { fontSize, minHeight }, style]}
         />
         {secret && (
           <IconButton

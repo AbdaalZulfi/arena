@@ -1,18 +1,24 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { CloudOff, Pencil, Search, Trash2, X } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { CloudOff, History as HistoryIcon, ListFilter, Pencil, Trash2 } from 'lucide-react-native';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { SectionList, StyleSheet, TextInput, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
-import { SeasonPicker } from '@/src/core/league/SeasonPicker';
+import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
+import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, useSeasonMatches, type MlbbBootstrap, type MlbbMatch } from '@/src/games/mlbb/api';
+import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { EditMatchSheet } from '@/src/games/mlbb/history/EditMatchSheet';
+import { ActiveChip, applyFilter, filterCount, HistoryFilterSheet, NO_FILTER, type HistoryFilter } from '@/src/games/mlbb/history/HistoryFilter';
 import { usePendingSaves } from '@/src/games/mlbb/saves';
 import type { ModuleScreenProps } from '@/src/games/registry';
+import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 
@@ -21,7 +27,8 @@ interface Section {
   data: MlbbMatch[];
 }
 
-const SEEDED = 'Before Arena';
+/** Seeded matches have no real date: their group has no heading (user decision 2026-12-11). */
+const SEEDED = '';
 const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 
@@ -35,7 +42,7 @@ function dayTitle(date: Date, now: Date): string {
 
 /**
  * Newest first, grouped by the local day the match was saved. Seeded matches (matches.csv has no
- * dates) go under "Before Arena" with no time rather than showing the import time as if it were real.
+ * dates) sit in a group with no heading and no time, rather than showing the import time as if it were real.
  */
 function group(matches: MlbbMatch[]): Section[] {
   const now = new Date();
@@ -50,16 +57,18 @@ function group(matches: MlbbMatch[]): Section[] {
 }
 
 /**
- * MLBB History (PLAN.md 8.5): newest first, grouped by day, search by player, hero, role or "#46",
- * season picker. Admins swipe a row for edit and delete. Queued offline saves sit at the top.
+ * MLBB History (PLAN.md 8.5): newest first, grouped by day, filtered by players, the round's role or a
+ * hero (header filter button; active filters as chips), season picker. Admins swipe a row for edit
+ * and delete. Queued offline saves sit at the top.
  */
 export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const boot = useMlbbBootstrap(leagueId);
+  const router = useRouter();
   const { me } = useSession();
   const pending = usePendingSaves(leagueId);
   const [seasonId, setSeasonId] = useState<number | null>(null);
-  const [searching, setSearching] = useState<boolean>(false);
-  const [query, setQuery] = useState<string>('');
+  const [filter, setFilter] = useState<HistoryFilter>(NO_FILTER);
+  const filterSheet = useRef<BottomSheetModal>(null);
   const [editing, setEditing] = useState<{ match: MlbbMatch; confirmDelete: boolean } | null>(null);
   const sheet = useRef<BottomSheetModal>(null);
   const openRow = useRef<SwipeableMethods | null>(null);
@@ -72,20 +81,30 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const sections = useMemo<Section[]>(() => {
     const data = boot.data;
     if (!data || !season.matches) return [];
-    const q = query.trim().toLowerCase().replace(/^#/, '');
-    if (!q) return group(season.matches);
-    const name = (id: number) => data.core.members.find((m) => m.userId === id)?.name ?? '';
-    const hero = (id: number | null | undefined) => data.heroes.find((h) => h.id === id)?.name ?? '';
-    return group(
-      season.matches.filter((m) =>
-        [String(m.matchNo), name(m.player1Id), name(m.player2Id), hero(m.character1Id), hero(m.character2Id), m.role ?? '']
-          .some((field) => (/^\d+$/.test(q) ? field === q : field.toLowerCase().includes(q))),
+    return group(applyFilter(season.matches, filter));
+  }, [boot.data, season.matches, filter]);
+  const active = filterCount(filter);
+  const shownCount = sections.reduce((n, sec) => n + sec.data.length, 0);
+
+  // Season and search live in the shared header, like Play's and Stats'.
+  useHeaderSlot(
+    {
+      subtitle: boot.data ? seasonLabel(boot.data.core.seasons, selectedSeason) : null,
+      actions: (
+        <>
+          <View>
+            <IconButton icon={ListFilter} label={active ? `Filter matches, ${active} on` : 'Filter matches'} onPress={() => filterSheet.current?.present()} />
+            {active > 0 && <View style={styles.filterDot} pointerEvents="none" />}
+          </View>
+          {boot.data && <SeasonPicker variant="icon" seasons={boot.data.core.seasons} selectedId={selectedSeason ?? 0} onSelect={setSeasonId} />}
+        </>
       ),
-    );
-  }, [boot.data, season.matches, query]);
+    },
+    [selectedSeason, active, boot.data?.core.seasons.length],
+  );
 
   if (boot.isPending) return <StateView loading />;
-  if (!boot.data) return <StateView message="Couldn't load the league." />;
+  if (!boot.data) return <StateView title="Couldn't load the league" message="Check your connection." action={{ label: 'Try again', onPress: () => void boot.refetch() }} />;
   const data = boot.data;
   const nameOf = (id: number) => data.core.members.find((m) => m.userId === id)?.name ?? '?';
 
@@ -95,47 +114,25 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
     sheet.current?.present();
   };
 
-  const closeSearch = () => {
-    setSearching(false);
-    setQuery('');
-  };
-
   return (
     <>
       <SectionList
         sections={sections}
         keyExtractor={(m) => String(m.id)}
-        contentContainerStyle={styles.root}
+        contentContainerStyle={[styles.root, sections.length === 0 && styles.grow]}
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <Text variant="title" style={styles.flex}>
-                History
-              </Text>
-              <IconButton
-                icon={searching ? X : Search}
-                label={searching ? 'Close search' : 'Search matches'}
-                onPress={searching ? closeSearch : () => setSearching(true)}
-              />
-            </View>
-            <SeasonPicker seasons={data.core.seasons} selectedId={selectedSeason ?? 0} onSelect={setSeasonId} />
-            {searching && (
-              <View style={styles.search}>
-                <Search size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-                <TextInput
-                  autoFocus
-                  value={query}
-                  onChangeText={setQuery}
-                  placeholder="Player, hero, role or #46"
-                  placeholderTextColor={colors.textMuted}
-                  autoCorrect={false}
-                  autoCapitalize="none"
-                  returnKeyType="search"
-                  accessibilityLabel="Search matches"
-                  style={styles.searchInput}
-                />
+            {active > 0 && (
+              <View style={styles.activeRow}>
+                {filter.players.map((id) => (
+                  <ActiveChip key={id} label={nameOf(id)} onRemove={() => setFilter({ ...filter, players: filter.players.filter((p) => p !== id) })} />
+                ))}
+                {filter.role && <ActiveChip label={filter.role} onRemove={() => setFilter({ ...filter, role: null })} />}
+                {filter.heroId !== null && (
+                  <ActiveChip label={data.heroes.find((h) => h.id === filter.heroId)?.name ?? 'Hero'} onRemove={() => setFilter({ ...filter, heroId: null })} />
+                )}
               </View>
             )}
             {viewingCurrent && pending.length > 0 && (
@@ -150,7 +147,8 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
                   <MatchLine
                     key={p.key}
                     boot={data}
-                    label={p.error ? 'Not saved' : 'Waiting'}
+                    label="Unsent match"
+                    status={p.error ? 'Not saved' : 'Waiting'}
                     note={p.error?.message ?? null}
                     match={{ ...p.body, character1Id: p.body.character1Id ?? null, character2Id: p.body.character2Id ?? null }}
                     nameOf={nameOf}
@@ -160,16 +158,23 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
             )}
           </View>
         }
-        renderSectionHeader={({ section }) => (
-          <Text variant="label" muted style={styles.day}>
-            {section.title}
-          </Text>
-        )}
+        renderSectionHeader={({ section }) =>
+          section.title === SEEDED ? null : (
+          <View style={styles.dayRow} accessibilityRole="header">
+            <Text variant="label" muted style={styles.flex}>
+              {section.title}
+            </Text>
+            <Text variant="small" muted numeric>
+              {section.data.length} {section.data.length === 1 ? 'match' : 'matches'}
+            </Text>
+          </View>
+        )
+        }
         renderItem={({ item: m }) => {
           const line = (
             <MatchLine
               boot={data}
-              label={`#${m.matchNo}`}
+              label={`Match ${m.matchNo}`}
               time={m.source === 'seed' ? undefined : timeFormat.format(new Date(m.createdAt))}
               match={m}
               nameOf={nameOf}
@@ -196,11 +201,16 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
             <StateView loading />
           ) : (
             <View style={styles.empty}>
-              <Text muted>{query ? `No matches for "${query.trim()}".` : 'No matches this season yet.'}</Text>
+              {active > 0 ? (
+                <EmptyState fill icon={ListFilter} title="No matches for these filters" body="Try fewer filters." action={{ label: 'Clear filters', onPress: () => setFilter(NO_FILTER) }} />
+              ) : (
+                <EmptyState fill actionLargeOnly icon={HistoryIcon} title="No matches this season yet" body="Saved matches show up here." action={{ label: 'Go to the wheel', onPress: () => router.navigate('/') }} />
+              )}
             </View>
           )
         }
       />
+      <HistoryFilterSheet ref={filterSheet} boot={data} filter={filter} onChange={setFilter} count={shownCount} />
       <EditMatchSheet
         ref={sheet}
         leagueId={leagueId}
@@ -257,68 +267,119 @@ interface LineMatch {
 
 interface LineProps {
   boot: MlbbBootstrap;
+  /** For screen readers: "Match 46" (no match number on screen). */
   label: string;
   match: LineMatch;
   nameOf: (id: number) => string;
+  /** Under the score: the time a match was saved, or "Waiting" / "Not saved" for queued ones. */
   time?: string;
+  status?: string;
   note?: string | null;
   actions?: { name: string; label: string }[];
   onAction?: (name: string) => void;
 }
 
-/** One History row: "#46", role icon, "Abdaal ♛ 2–0 Rauf" with the heroes under it, and the time. */
-function MatchLine({ boot, label, match: m, nameOf, time, note, actions, onAction }: LineProps) {
+/**
+ * One History row as a scoreboard (PLAN.md 8.5): each player with their hero beside them, the score
+ * in a fixed centre column so scores line up down the list, the winner amber with the crown and the
+ * loser muted. The round's role is the coloured edge (read out, and filterable). Small screens drop the avatars.
+ */
+function MatchLine({ boot, label, match: m, nameOf, time, status, note, actions, onAction }: LineProps) {
+  const scale = useUiScale();
+  const compact = scale < 0.9;
   const role = boot.roles.find((r) => r.name === m.role);
-  const Icon = roleIcon(role?.icon);
+  const edge = role ? roleFill(role.name, role.color) : colors.border;
   const p1Won = m.winnerId === m.player1Id;
-  const hero = (id: number | null | undefined) => boot.heroes.find((h) => h.id === id)?.name;
-  const h1 = hero(m.character1Id);
-  const h2 = hero(m.character2Id);
-  const summary = `${label}, ${m.role ? `${m.role} round, ` : ''}${nameOf(m.player1Id)}${h1 ? ` as ${h1}` : ''} ${m.score1}, ${nameOf(m.player2Id)}${h2 ? ` as ${h2}` : ''} ${m.score2}. ${nameOf(m.winnerId)} won.`;
+  const heroOf = (id: number | null | undefined) => boot.heroes.find((h) => h.id === id) ?? null;
+  const h1 = heroOf(m.character1Id);
+  const h2 = heroOf(m.character2Id);
+  const summary = [
+    label,
+    m.role ? `${m.role} round` : null,
+    `${nameOf(m.player1Id)}${h1 ? ` as ${h1.name}` : ''} ${m.score1}, ${nameOf(m.player2Id)}${h2 ? ` as ${h2.name}` : ''} ${m.score2}`,
+    `${nameOf(m.winnerId)} won`,
+    status,
+    note,
+  ]
+    .filter(Boolean)
+    .join('. ');
+  const tile = 36;
   return (
     <View
-      style={styles.row}
+      style={[styles.row, compact && styles.rowCompact]}
       accessible
       accessibilityLabel={summary}
       accessibilityActions={actions}
       onAccessibilityAction={(e) => onAction?.(e.nativeEvent.actionName)}>
-      <View style={styles.no}>
-        <Text variant="small" numeric muted>
-          {label}
+      {/* The round's role, as a coloured edge (also read out, and filterable). */}
+      <View style={[styles.edge, { backgroundColor: edge }]} />
+      <Side boot={boot} name={nameOf(m.player1Id)} hero={h1} won={p1Won} tile={tile} compact={compact} />
+      <View style={[styles.center, compact && styles.centerCompact]}>
+        <Text numeric style={styles.score}>
+          <Text numeric style={styles.score} color={p1Won ? colors.winner : colors.textMuted}>
+            {m.score1}
+          </Text>
+          <Text numeric style={styles.score} color={colors.track}>
+            {' – '}
+          </Text>
+          <Text numeric style={styles.score} color={!p1Won ? colors.winner : colors.textMuted}>
+            {m.score2}
+          </Text>
         </Text>
-        {role ? (
-          <Icon size={iconSize.sm} strokeWidth={iconStroke} color={roleLine(roleFill(role.name, role.color))} />
-        ) : (
-          <View style={styles.iconSpace} />
+        {(status || time) && (
+          <Text variant="small" muted numeric numberOfLines={1} color={status === 'Not saved' ? colors.danger : undefined}>
+            {status ?? time}
+          </Text>
         )}
       </View>
-      <View style={styles.flex}>
-        <Text numeric numberOfLines={1}>
-          <Text color={p1Won ? colors.winner : undefined} style={p1Won ? styles.won : undefined}>
-            {nameOf(m.player1Id)}
-            {p1Won ? ' ♛' : ''}
-          </Text>
-          {`  ${m.score1}–${m.score2}  `}
-          <Text color={!p1Won ? colors.winner : undefined} style={!p1Won ? styles.won : undefined}>
-            {nameOf(m.player2Id)}
-            {!p1Won ? ' ♛' : ''}
-          </Text>
+      <Side boot={boot} name={nameOf(m.player2Id)} hero={h2} won={!p1Won} tile={tile} compact={compact} right />
+    </View>
+  );
+}
+
+function Side({
+  boot,
+  name,
+  hero,
+  won,
+  tile,
+  compact,
+  right,
+}: {
+  boot: MlbbBootstrap;
+  name: string;
+  hero: MlbbBootstrap['heroes'][number] | null;
+  won: boolean;
+  tile: number;
+  compact: boolean;
+  right?: boolean;
+}) {
+  const heroRole = hero ? boot.roles.find((r) => r.name === hero.primaryRole) : undefined;
+  return (
+    <View style={[styles.side, right && styles.sideRight]}>
+      {!compact &&
+        (hero ? (
+          <HeroTile round name={hero.name} fill={roleFill(hero.primaryRole, heroRole?.color)} icon={heroRole?.icon} size={tile} portraitId={hero.hasPortrait ? hero.id : null} />
+        ) : (
+          <View style={[styles.noHero, { width: tile, height: tile, borderRadius: tile / 2 }]} />
+        ))}
+      <View style={[styles.flex, right && styles.alignEnd]}>
+        <Text numberOfLines={1} style={won ? styles.winnerName : styles.loserName} color={won ? colors.winner : colors.textMuted}>
+          {won && right ? '♛ ' : ''}
+          {name}
+          {won && !right ? ' ♛' : ''}
         </Text>
         <Text variant="small" muted numberOfLines={1}>
-          {note ?? (h1 || h2 ? `${h1 ?? '?'} vs ${h2 ?? '?'}` : 'No heroes recorded')}
+          {hero?.name ?? 'No hero'}
         </Text>
       </View>
-      {time && (
-        <Text variant="small" numeric muted>
-          {time}
-        </Text>
-      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { paddingBottom: space.section },
+  grow: { flexGrow: 1 },
   header: { paddingHorizontal: space.edge, gap: space.xs, marginBottom: space.sm },
   titleRow: { flexDirection: 'row', alignItems: 'center', marginRight: -space.sm },
   search: {
@@ -338,17 +399,30 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 60,
-    gap: space.md,
-    paddingHorizontal: space.edge,
+    minHeight: 64,
+    gap: space.sm,
+    paddingLeft: space.edge,
+    paddingRight: space.edge,
+    paddingVertical: space.sm,
     backgroundColor: colors.bg,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  no: { width: 64, flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  iconSpace: { width: iconSize.sm },
-  won: { fontFamily: fonts.bold },
+  rowCompact: { minHeight: 52, paddingLeft: space.md, paddingRight: space.md, gap: space.xs },
+  side: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 0 },
+  sideRight: { flexDirection: 'row-reverse' },
+  alignEnd: { alignItems: 'flex-end' },
+  noHero: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.track },
+  winnerName: { fontFamily: fonts.bold },
+  loserName: { fontFamily: fonts.medium },
+  edge: { position: 'absolute', left: 0, top: space.sm, bottom: space.sm, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2 },
+  center: { width: 76, alignItems: 'center' },
+  centerCompact: { width: 60 },
+  activeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingTop: space.sm },
+  filterDot: { position: 'absolute', top: 9, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.winner },
+  score: { fontFamily: fonts.extraBold, fontSize: 18, lineHeight: 22 },
+  dayRow: { flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: space.edge, paddingTop: space.lg, paddingBottom: space.xs },
   actions: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm, backgroundColor: colors.surface },
-  empty: { paddingHorizontal: space.edge, paddingTop: space.lg },
+  empty: { flex: 1 },
   flex: { flex: 1 },
 });

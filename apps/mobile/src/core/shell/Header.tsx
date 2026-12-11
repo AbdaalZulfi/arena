@@ -1,22 +1,27 @@
 import { ChevronDown, Check } from 'lucide-react-native';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLeague } from '@/src/core/league/LeagueProvider';
+import { useHeaderSlotValue } from '@/src/core/shell/HeaderSlot';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Mark } from '@/src/ui/Mark';
 import { Text } from '@/src/ui/Text';
 
 /**
- * Slim header: the Arena mark and the league name. With more than one league the name opens a
- * switcher. No sync dot, no account chip (PLAN.md 8).
+ * Slim header: the Arena mark and the league name, with an optional subtitle and actions from the
+ * screen in view (HeaderSlot). With more than one league the name opens a switcher. No sync dot, no
+ * account chip (PLAN.md 8).
  */
 export function Header() {
   const insets = useSafeAreaInsets();
   const { leagues, current, select } = useLeague();
   const [open, setOpen] = useState<boolean>(false);
+  const reduceMotion = useReducedMotion();
   const canSwitch = leagues.length > 1;
+  const slot = useHeaderSlotValue();
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space.sm }]}>
@@ -27,12 +32,25 @@ export function Header() {
         disabled={!canSwitch}
         onPress={() => setOpen(true)}
         style={styles.league}>
-        <Text variant="subheading">{current?.name ?? 'Arena'}</Text>
-        {canSwitch && <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />}
+        <View style={styles.titles}>
+          <View style={styles.nameLine}>
+            <Text variant="subheading" numberOfLines={1}>
+              {current?.name ?? 'Arena'}
+            </Text>
+            {canSwitch && <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />}
+          </View>
+          {slot?.subtitle ? (
+            <Text variant="small" muted numeric numberOfLines={1}>
+              {slot.subtitle}
+            </Text>
+          ) : null}
+        </View>
       </Pressable>
+      {slot?.actions ? <View style={styles.actions}>{slot.actions}</View> : null}
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.scrim} onPress={() => setOpen(false)} accessibilityLabel="Close league switcher">
+      <Modal visible={open} transparent animationType={reduceMotion ? "none" : "fade"} onRequestClose={() => setOpen(false)}>
+        <View style={styles.scrim}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Close league switcher" />
           <View style={[styles.sheet, { marginTop: insets.top + 56 }]}>
             {leagues.map((l, i) => (
               <Pressable
@@ -48,7 +66,7 @@ export function Header() {
               </Pressable>
             ))}
           </View>
-        </Pressable>
+        </View>
       </Modal>
     </View>
   );
@@ -63,7 +81,10 @@ const styles = StyleSheet.create({
     paddingBottom: space.sm,
     backgroundColor: colors.bg,
   },
-  league: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: space.touch },
+  league: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: space.touch },
+  titles: { flexShrink: 1 },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  actions: { flexDirection: 'row', alignItems: 'center', marginRight: -space.sm },
   scrim: { flex: 1, backgroundColor: colors.scrim, paddingHorizontal: space.edge },
   sheet: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border },
   option: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.lg },

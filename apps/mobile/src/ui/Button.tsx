@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 
+import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
@@ -15,6 +16,8 @@ interface Props {
 /** Text buttons are only for primary actions (Spin, Face-off, Save match, Sign in, Done). */
 export function Button({ title, onPress, kind = 'primary', disabled, busy }: Props) {
   const fg = kind === 'primary' ? colors.onAccent : kind === 'danger' ? colors.danger : colors.text;
+  // 48px on a normal phone, shrinking with the window, never under the 44px touch minimum.
+  const minHeight = Math.max(space.touch, Math.round(48 * useUiScale()));
   return (
     <Pressable
       accessibilityRole="button"
@@ -24,6 +27,7 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy }: Pro
       disabled={disabled || busy}
       style={({ pressed }) => [
         styles.root,
+        { minHeight },
         kind === 'primary' && styles.primary,
         kind === 'quiet' && styles.quiet,
         kind === 'danger' && styles.danger,
@@ -33,7 +37,7 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy }: Pro
       {busy ? (
         <ActivityIndicator color={fg} />
       ) : (
-        <Text variant="subheading" style={{ fontFamily: fonts.bold }} color={fg}>
+        <Text variant="body" style={{ fontFamily: fonts.bold }} color={fg}>
           {title}
         </Text>
       )}
@@ -43,7 +47,6 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy }: Pro
 
 const styles = StyleSheet.create({
   root: {
-    minHeight: 52,
     paddingHorizontal: space.edge,
     borderRadius: radius.control,
     alignItems: 'center',

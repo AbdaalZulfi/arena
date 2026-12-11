@@ -4,17 +4,19 @@ import {
   BottomSheetModal,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet';
-import { Search, Shuffle, X } from 'lucide-react-native';
+import { Search, SearchX, Shuffle, X } from 'lucide-react-native';
 import { useCallback, useMemo, useState, type Ref } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
+import { useScaled } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { SheetTextInput } from '@/src/ui/SheetTextInput';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { EmptyState } from '@/src/ui/EmptyState';
 import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
@@ -44,6 +46,7 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [query, setQuery] = useState<string>('');
+  const searchSize = useScaled(15);
 
   const style = useCallback(
     (roleName: string) => {
@@ -120,7 +123,9 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
         keyExtractor={(h: Hero) => String(h.id)}
         contentContainerStyle={styles.grid}
         columnWrapperStyle={styles.gridRow}
-        ListEmptyComponent={<Text muted style={styles.empty}>No hero matches “{query}”.</Text>}
+        ListEmptyComponent={
+          <EmptyState icon={SearchX} title={`No hero called “${query.trim()}”`} body="Check the spelling." action={{ label: 'Clear search', onPress: () => setQuery('') }} />
+        }
         renderItem={({ item }: { item: Hero }) => {
           // In a round, every tile wears the round's role; search results wear the hero's main role.
           const s = style(query.trim() ? item.primaryRole : roundRole);
@@ -150,7 +155,7 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
             placeholderTextColor={colors.placeholder}
             accessibilityLabel="Search all heroes"
             autoCorrect={false}
-            style={styles.searchInput}
+            style={[styles.searchInput, { fontSize: searchSize }]}
           />
         </View>
       </View>

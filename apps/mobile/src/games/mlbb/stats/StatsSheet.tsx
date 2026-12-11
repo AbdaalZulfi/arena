@@ -180,7 +180,7 @@ function PlayerView({
       <View style={styles.tiles}>
         <Tile label="K/D" value={formatKd(line.kills, line.deaths)} />
         <Tile label="Matches" value={String(line.played)} />
-        <Tile label="Plays most" value={sig ? (stats.heroNames.get(sig.characterId) ?? '–') : '–'} />
+        <Tile wide label="Plays most" value={sig ? (stats.heroNames.get(sig.characterId) ?? '–') : '–'} />
       </View>
 
       <Heading>Season so far</Heading>
@@ -295,9 +295,9 @@ function Heading({ children }: { children: ReactNode }) {
   );
 }
 
-function Tile({ label, value }: { label: string; value: string }) {
+function Tile({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
   return (
-    <View style={styles.tile}>
+    <View style={[styles.tile, wide && styles.tileWide]}>
       <Text variant="small" muted>
         {label}
       </Text>
@@ -371,6 +371,7 @@ const styles = StyleSheet.create({
   lightLabels: { flexDirection: 'row', justifyContent: 'space-between' },
   streak: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg, padding: space.md, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
   tiles: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
+  tileWide: { flex: 1.7 },
   tile: { flex: 1, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
   meter: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 36 },
   meterLabel: { width: 104 },

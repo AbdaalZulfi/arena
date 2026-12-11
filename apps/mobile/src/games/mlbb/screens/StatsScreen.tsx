@@ -10,11 +10,13 @@ import {
   standings,
   type StatsMatch,
 } from '@arena/shared';
-import { ChevronRight, Flame } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { ChevronRight, Flame, Trophy } from 'lucide-react-native';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { SeasonPicker } from '@/src/core/league/SeasonPicker';
+import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
+import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { RaceChart } from '@/src/games/mlbb/stats/RaceChart';
@@ -23,6 +25,7 @@ import { StatsSheet, type SeasonStats, type StatsSheetView } from '@/src/games/m
 import type { ModuleScreenProps } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { roleFill } from '@/src/ui/roleIcons';
+import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 
@@ -37,6 +40,7 @@ const TOP_HEROES = 4;
  */
 export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const boot = useMlbbBootstrap(leagueId);
+  const router = useRouter();
   const [seasonId, setSeasonId] = useState<number | null>(null);
   const [view, setView] = useState<StatsSheetView | null>(null);
   const sheet = useRef<BottomSheetModal>(null);
@@ -60,8 +64,17 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
     return { matches, ids, rows, leaderId: leader(rows)?.userId ?? null, heroNames: new Map(data.heroes.map((h) => [h.id, h.name])) };
   }, [boot.data, season.matches]);
 
+  const raceData = useMemo(() => (stats ? race(stats.matches, stats.ids) : null), [stats]);
+  useHeaderSlot(
+    {
+      subtitle: boot.data ? seasonLabel(boot.data.core.seasons, selectedSeason) : null,
+      actions: boot.data ? <SeasonPicker variant="icon" seasons={boot.data.core.seasons} selectedId={selectedSeason ?? 0} onSelect={setSeasonId} /> : null,
+    },
+    [selectedSeason, boot.data?.core.seasons.length],
+  );
+
   if (boot.isPending) return <StateView loading />;
-  if (!boot.data) return <StateView message="Couldn't load the league." />;
+  if (!boot.data) return <StateView title="Couldn't load the league" message="Check your connection." action={{ label: 'Try again', onPress: () => void boot.refetch() }} />;
   const data = boot.data;
   const nameOf = (id: number) => data.core.members.find((m) => m.userId === id)?.name ?? '?';
   const seasonName = data.core.seasons.find((s) => s.id === selectedSeason)?.name ?? 'this season';
@@ -76,22 +89,16 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
         .sort((a, b) => b.played - a.played)
     : [];
   const heroes = stats ? mostPickedHeroes(stats.matches, stats.heroNames, 999) : [];
-  const raceData = useMemo(() => (stats ? race(stats.matches, stats.ids) : null), [stats]);
   const standingIds = stats?.rows.map((r) => r.userId) ?? [];
 
 
   return (
     <>
-      <ScrollView contentContainerStyle={styles.root}>
-        <View>
-          <Text variant="title">Stats</Text>
-          <SeasonPicker seasons={data.core.seasons} selectedId={selectedSeason ?? 0} onSelect={setSeasonId} />
-        </View>
-
+      <ScrollView contentContainerStyle={[styles.root, styles.grow]}>
         {!stats ? (
           <StateView loading />
         ) : stats.matches.length === 0 ? (
-          <Text muted>No matches in {seasonName} yet. Spin the wheel to play the first one.</Text>
+          <EmptyState fill actionLargeOnly icon={Trophy} title={`No matches in ${seasonName} yet`} body="Play a match to start the standings." action={{ label: 'Go to the wheel', onPress: () => router.navigate('/') }} />
         ) : (
           <>
             <Card title="Standings">
@@ -217,6 +224,7 @@ function Card({ title, more, onMore, children }: { title: string; more?: string;
 
 const styles = StyleSheet.create({
   root: { padding: space.edge, paddingBottom: space.section, gap: space.md },
+  grow: { flexGrow: 1 },
   card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   cardHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.lg, paddingRight: space.md, minHeight: space.touch },
   more: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: space.touch },

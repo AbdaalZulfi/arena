@@ -9,6 +9,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { apiMessage } from '@/src/core/apiError';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
+import { useScaled } from '@/src/theme/scale';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Chip } from '@/src/ui/Chip';
@@ -68,6 +69,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
+  const inputSize = useScaled(15);
 
   const members = [...(league.data?.members ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
   const people: Person[] = members.map((m) => ({ member: m, user: users.data?.find((u) => u.id === m.userId) }));
@@ -225,7 +227,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
             placeholderTextColor={colors.placeholder}
             accessibilityLabel="New player's name"
             returnKeyType="done"
-            style={styles.input}
+            style={[styles.input, { fontSize: inputSize }]}
           />
           <IconButton icon={Plus} label="Add player" onPress={add} />
         </Row>

@@ -3,7 +3,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, Minus, Plus } from 'lucide-react-native';
+import { ChevronLeft, Dices, Minus, Plus } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,10 +30,19 @@ const UNDO_MS = 10_000;
 /** MLBB Face-off (PLAN.md 8.2): two plates facing each other, then Save match. */
 export function FaceOffScreen({ leagueId, params }: FaceOffProps) {
   const boot = useMlbbBootstrap(leagueId);
+  const router = useRouter();
   if (!boot.data) return <StateView loading />;
   const left = boot.data.core.members.find((m) => String(m.userId) === params.left);
   const right = boot.data.core.members.find((m) => String(m.userId) === params.right);
-  if (!left || !right || !params.role) return <StateView message="This draw is out of date. Spin again." />;
+  if (!left || !right || !params.role)
+    return (
+      <StateView
+        icon={Dices}
+        title="This draw is out of date"
+        message="Players or roles have changed."
+        action={{ label: 'Back to the wheel', onPress: () => router.replace('/') }}
+      />
+    );
   return <FaceOff leagueId={leagueId} boot={boot.data} roleName={params.role} leftId={left.userId} rightId={right.userId} />;
 }
 
@@ -79,6 +88,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
   // Plates share the width with the "vs" column.
   const plateWidth = Math.floor((width - space.edge * 2 - 44 - space.sm * 2) / 2);
   const slot = Math.min(128, plateWidth - space.lg * 2);
+  // Narrow plates (small phones, split screen): no record line, and the name is the winner control.
+  const compact = plateWidth < 130;
 
   const openPicker = (side: Side) => {
     setPicking(side);
@@ -148,7 +159,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
     }
   };
 
-  const status = !heroes.left || !heroes.right ? 'Lock in both heroes.' : !winner ? 'Mark the winner.' : 'Ready to save.';
+  const status = !heroes.left || !heroes.right ? 'Lock in both heroes.' : !winner ? (compact ? 'Tap a name to pick the winner.' : 'Mark the winner.') : 'Ready to save.';
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
@@ -177,12 +188,30 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
             <View
               key={side}
               style={[styles.plate, { width: plateWidth }, isWinner && styles.plateWinner, dimmed && styles.dimmed]}>
-              <Text variant="subheading" numberOfLines={1}>
-                {nameOf(id)}
-              </Text>
-              <Text variant="small" muted numeric numberOfLines={1}>
-                {line.wins}W {line.losses}L · {formatWinPct(line.wins, line.played)}
-              </Text>
+              {compact ? (
+                <Pressable
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: isWinner }}
+                  accessibilityLabel={`${nameOf(id)} won`}
+                  accessibilityHint="Tap to pick the winner"
+                  onPress={() => setWinner(isWinner ? null : side)}
+                  hitSlop={8}
+                  style={styles.nameButton}>
+                  <Text variant="subheading" numberOfLines={1} color={isWinner ? colors.winner : undefined}>
+                    {isWinner ? '♛ ' : ''}
+                    {nameOf(id)}
+                  </Text>
+                </Pressable>
+              ) : (
+                <>
+                  <Text variant="subheading" numberOfLines={1}>
+                    {nameOf(id)}
+                  </Text>
+                  <Text variant="small" muted numeric numberOfLines={1}>
+                    {line.wins}W {line.losses}L · {formatWinPct(line.wins, line.played)}
+                  </Text>
+                </>
+              )}
 
               <Pressable
                 accessibilityRole="button"
@@ -194,8 +223,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
                 ) : (
                   <>
                     <Plus size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
-                    <Text variant="label" muted>
-                      Choose hero
+                    <Text variant={slot < 96 ? "small" : "label"} muted numberOfLines={1} style={styles.slotLabel}>
+                      {slot < 96 ? "Hero" : "Choose hero"}
                     </Text>
                   </>
                 )}
@@ -222,16 +251,18 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
                 />
               </View>
 
-              <Pressable
-                accessibilityRole="radio"
-                accessibilityState={{ checked: isWinner }}
-                accessibilityLabel={`${nameOf(id)} won`}
-                onPress={() => setWinner(side)}
-                style={[styles.winnerBtn, isWinner && styles.winnerBtnOn]}>
-                <Text variant="label" style={{ fontFamily: fonts.bold }} color={isWinner ? colors.winner : colors.textMuted}>
-                  {isWinner ? '♛ Winner' : 'Mark winner'}
-                </Text>
-              </Pressable>
+              {!compact && (
+                <Pressable
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: isWinner }}
+                  accessibilityLabel={`${nameOf(id)} won`}
+                  onPress={() => setWinner(side)}
+                  style={[styles.winnerBtn, isWinner && styles.winnerBtnOn]}>
+                  <Text variant="label" style={{ fontFamily: fonts.bold }} color={isWinner ? colors.winner : colors.textMuted}>
+                    {isWinner ? '♛ Winner' : 'Mark winner'}
+                  </Text>
+                </Pressable>
+              )}
             </View>
           );
           return i === 0 ? (
@@ -296,6 +327,7 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.55 },
   slot: { borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', gap: space.xs },
   slotEmpty: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.track, backgroundColor: colors.bg },
+  slotLabel: { textAlign: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center' },
   killValue: { minWidth: 28, textAlign: 'center' },
   winnerBtn: {
@@ -307,6 +339,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  nameButton: { minHeight: 32, justifyContent: 'center', alignSelf: 'stretch', alignItems: 'center' },
   winnerBtnOn: { borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },
   vs: { width: 44, alignItems: 'center', gap: space.xs },
   footer: { gap: space.sm },
