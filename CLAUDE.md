@@ -2,7 +2,7 @@
 
 - **PLAN.md is the source of truth.** Build milestones in the order of section 14. When code and plan disagree, stop and ask rather than silently diverging; update PLAN.md when a decision changes.
 - Commands and layout: see README.md.
-- Work on `dev`. Never commit to `main` (it will be the production deploy).
+- Work on `dev`. `main` is production: a push to it deploys the API and the web app. It is protected (since 2026-12-11): changes reach it only by a pull request from `dev` with both CI jobs green, admins included; no direct pushes, no force-pushes.
 
 ## Hard rules from the plan
 - The winner is stored, never derived from kills (matches 22, 30, 31 prove it).

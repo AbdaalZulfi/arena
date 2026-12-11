@@ -1,14 +1,8 @@
-import {
-  BottomSheetBackdrop,
-  BottomSheetModal,
-  BottomSheetScrollView,
-  type BottomSheetBackdropProps,
-} from '@gorhom/bottom-sheet';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
-import { Minus, Plus, X } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { Minus, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import type { MlbbBootstrap, MlbbMatch } from '@/src/games/mlbb/api';
@@ -18,6 +12,7 @@ import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
 
@@ -34,7 +29,7 @@ interface Draft {
 }
 
 interface Props {
-  ref: Ref<BottomSheetModal>;
+  ref: RefObject<BottomSheetModal | null>;
   leagueId: number;
   boot: MlbbBootstrap;
   match: MlbbMatch | null;
@@ -42,12 +37,16 @@ interface Props {
   confirmDelete: boolean;
 }
 
+const PORTRAIT = 56;
+
 /**
- * Admin fix from History (PLAN.md 8.5): the Face-off fields in a bottom sheet, prefilled. Save sends
- * only what changed (PATCH); Delete is a soft delete, so the match number stays taken.
+ * Admin fix from History (PLAN.md 8.5), laid out like the History scoreboard row it opens from:
+ * the round as one row of role icons, then both sides with the live score between them. Tap a
+ * portrait to change the hero, tap a name to crown the winner (as on a narrow Face-off), steppers
+ * under each side for kills. Save sends only what changed (PATCH). Delete sits in the header as an
+ * icon and asks first; it is a soft delete, so the match number stays taken. The sheet fits its content.
  */
 export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Props) {
-  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { session } = useSession();
   const toast = useToast();
@@ -72,13 +71,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
     setError(null);
   }, [match, confirmDelete]);
 
-  const close = () => (ref && 'current' in ref ? ref.current?.dismiss() : undefined);
-  const backdrop = useCallback(
-    (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.6} />
-    ),
-    [],
-  );
+  const close = () => ref.current?.dismiss();
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['mlbb', 'bootstrap', leagueId] });
@@ -94,10 +87,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
     if (draft.score1 !== match.score1) changes.score1 = draft.score1;
     if (draft.score2 !== match.score2) changes.score2 = draft.score2;
     if (draft.winnerId !== match.winnerId) changes.winnerId = draft.winnerId;
-    if (Object.keys(changes).length === 0) {
-      close();
-      return;
-    }
+    if (Object.keys(changes).length === 0) return close();
     setBusy(true);
     setError(null);
     const { error: e } = await session.client.PATCH('/v1/mlbb/leagues/{leagueId}/matches/{matchId}', {
@@ -105,10 +95,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
       body: changes,
     });
     setBusy(false);
-    if (e) {
-      setError((e as { error?: { message?: string } }).error?.message ?? "Couldn't save the changes.");
-      return;
-    }
+    if (e) return setError((e as { error?: { message?: string } }).error?.message ?? "Couldn't save the changes.");
     refresh();
     toast.show({ message: `Match ${match.matchNo} updated.` });
     close();
@@ -122,10 +109,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
       params: { path: { leagueId, matchId: match.id } },
     });
     setBusy(false);
-    if (!response.ok) {
-      setError("Couldn't delete the match.");
-      return;
-    }
+    if (!response.ok) return setError("Couldn't delete the match.");
     refresh();
     toast.show({ message: `Match ${match.matchNo} deleted.` });
     close();
@@ -138,82 +122,91 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
   const side = (n: Side) => {
     if (!match || !draft) return null;
     const playerId = n === 1 ? match.player1Id : match.player2Id;
+    const name = nameOf(playerId);
     const hero = heroOf(n === 1 ? draft.character1Id : draft.character2Id);
     const heroRole = hero ? boot.roles.find((r) => r.name === hero.primaryRole) : undefined;
     const score = n === 1 ? draft.score1 : draft.score2;
     const setScore = (v: number) => setDraft({ ...draft, [n === 1 ? 'score1' : 'score2']: v });
     const won = draft.winnerId === playerId;
     return (
-      <View style={[styles.side, won && styles.sideWon]}>
-        <Text variant="subheading" numberOfLines={1}>
-          {nameOf(playerId)}
-        </Text>
+      <View style={styles.side}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={hero ? `${nameOf(playerId)}'s hero: ${hero.name}. Change hero` : `Choose ${nameOf(playerId)}'s hero`}
+          accessibilityLabel={hero ? `${name}'s hero: ${hero.name}. Change hero` : `Choose ${name}'s hero`}
           onPress={() => {
             setPicking(n);
             picker.current?.present();
           }}
-          style={styles.heroRow}>
+          style={({ pressed }) => [styles.portrait, pressed && styles.pressed]}>
           {hero ? (
-            <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, heroRole?.color)} icon={heroRole?.icon} size={44} portraitId={hero.hasPortrait ? hero.id : null} />
+            <HeroTile
+              name={hero.name}
+              fill={roleFill(hero.primaryRole, heroRole?.color)}
+              icon={heroRole?.icon}
+              size={PORTRAIT}
+              portraitId={hero.hasPortrait ? hero.id : null}
+              round
+            />
           ) : (
             <View style={styles.heroEmpty}>
               <Plus size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
             </View>
           )}
-          <Text variant="label" muted={!hero} numberOfLines={1} style={styles.flex}>
-            {hero?.name ?? 'Unknown hero'}
-          </Text>
+          <View style={styles.editBadge}>
+            <Pencil size={11} strokeWidth={2.5} color={colors.text} />
+          </View>
         </Pressable>
-        <View style={styles.stepper}>
-          <IconButton icon={Minus} label={`One kill less for ${nameOf(playerId)}`} disabled={score <= 0} onPress={() => setScore(score - 1)} />
-          <Text variant="subheading" numeric style={styles.killValue}>
-            {score}
-          </Text>
-          <IconButton icon={Plus} label={`One kill more for ${nameOf(playerId)}`} onPress={() => setScore(Math.min(Math.max(scoreMax, score), score + 1))} />
-        </View>
         <Pressable
           accessibilityRole="radio"
           accessibilityState={{ checked: won }}
-          accessibilityLabel={`${nameOf(playerId)} won`}
+          accessibilityLabel={`${name} won`}
+          hitSlop={6}
           onPress={() => setDraft({ ...draft, winnerId: playerId })}
-          style={[styles.winnerBtn, won && styles.winnerBtnOn]}>
-          <Text variant="label" style={{ fontFamily: fonts.bold }} color={won ? colors.winner : colors.textMuted}>
-            {won ? '♛ Winner' : 'Mark winner'}
+          style={[styles.nameButton, won && styles.nameButtonOn]}>
+          <Text style={styles.name} color={won ? colors.winner : colors.textMuted} numberOfLines={1}>
+            {won ? `♛ ${name}` : name}
           </Text>
         </Pressable>
+        <Text variant="small" muted numberOfLines={1}>
+          {hero?.name ?? 'No hero'}
+        </Text>
+        <View style={styles.stepper}>
+          <IconButton icon={Minus} label={`One kill less for ${name}`} disabled={score <= 0} onPress={() => setScore(score - 1)} />
+          <Text variant="subheading" numeric style={styles.killValue}>
+            {score}
+          </Text>
+          <IconButton icon={Plus} label={`One kill more for ${name}`} onPress={() => setScore(Math.min(Math.max(scoreMax, score), score + 1))} />
+        </View>
       </View>
     );
   };
 
+  const selectedRole = draft?.role ?? null;
+
   return (
     <>
-      <BottomSheetModal
+      <Sheet
         ref={ref}
-        snapPoints={confirming ? ['40%'] : ['88%']}
-        enableDynamicSizing={false}
-        backdropComponent={backdrop}
-        backgroundStyle={styles.sheet}
-        handleIndicatorStyle={styles.handle}>
-        <View style={styles.header}>
-          <Text variant="heading" style={styles.flex}>
-            {match ? `Match ${match.matchNo}` : 'Match'}
-          </Text>
-          <IconButton icon={X} label="Close" onPress={close} />
-        </View>
-
+        title={match ? (confirming ? `Delete match ${match.matchNo}?` : `Match ${match.matchNo}`) : 'Match'}
+        actions={
+          match && !confirming ? (
+            <IconButton icon={Trash2} label={`Delete match ${match.matchNo}`} onPress={() => setConfirming(true)} />
+          ) : undefined
+        }>
         {match && draft && !confirming && (
-          <BottomSheetScrollView contentContainerStyle={styles.body}>
-            <Text variant="label" muted>
-              Round role
-            </Text>
-            <View style={styles.roles}>
+          <>
+            <View style={styles.roundHead}>
+              <Text variant="label" muted>
+                Round
+              </Text>
+              <Text variant="label" style={styles.bold}>
+                {selectedRole ?? 'Pick one'}
+              </Text>
+            </View>
+            <View style={styles.roles} accessibilityRole="radiogroup">
               {boot.roles.map((r) => {
                 const Icon = roleIcon(r.icon);
-                const line = roleLine(roleFill(r.name, r.color));
-                const on = draft.role === r.name;
+                const on = selectedRole === r.name;
                 return (
                   <Pressable
                     key={r.id}
@@ -222,45 +215,44 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
                     accessibilityLabel={`${r.name} round`}
                     onPress={() => setDraft({ ...draft, role: r.name })}
                     style={[styles.role, on && styles.roleOn]}>
-                    <Icon size={iconSize.sm} strokeWidth={iconStroke} color={line} />
-                    <Text variant="label" color={on ? colors.text : colors.textMuted}>
-                      {r.name}
-                    </Text>
+                    <Icon size={iconSize.md} strokeWidth={iconStroke} color={on ? roleLine(roleFill(r.name, r.color)) : colors.textMuted} />
                   </Pressable>
                 );
               })}
             </View>
-            <View style={styles.sides}>
+
+            <View style={styles.board}>
               {side(1)}
+              <View style={styles.centre} accessibilityLabel={`Score ${draft.score1} to ${draft.score2}`}>
+                <Text numeric style={styles.score}>
+                  <Text numeric style={styles.score} color={draft.winnerId === match.player1Id ? colors.winner : colors.text}>
+                    {draft.score1}
+                  </Text>
+                  {' – '}
+                  <Text numeric style={styles.score} color={draft.winnerId === match.player2Id ? colors.winner : colors.text}>
+                    {draft.score2}
+                  </Text>
+                </Text>
+              </View>
               {side(2)}
             </View>
-          </BottomSheetScrollView>
+            <Text variant="small" muted style={styles.hint}>
+              Tap a name to pick the winner, a portrait to change the hero.
+            </Text>
+            {error && <Text color={colors.danger}>{error}</Text>}
+            <Button title="Save changes" onPress={save} busy={busy} />
+          </>
         )}
 
         {match && confirming && (
-          <View style={[styles.body, styles.flex]}>
-            <Text variant="subheading">Delete match {match.matchNo}?</Text>
-            <Text muted>
-              It disappears from History and Stats. Its number stays taken, so later matches keep theirs.
-            </Text>
-          </View>
+          <>
+            <Text muted>It disappears from History and Stats. Its number stays taken, so later matches keep theirs.</Text>
+            {error && <Text color={colors.danger}>{error}</Text>}
+            <Button title="Delete match" kind="danger" onPress={remove} busy={busy} />
+            <Button title="Keep it" kind="quiet" onPress={() => (confirmDelete ? close() : setConfirming(false))} />
+          </>
         )}
-
-        <View style={[styles.footer, { paddingBottom: insets.bottom + space.lg }]}>
-          {error && <Text color={colors.danger}>{error}</Text>}
-          {confirming ? (
-            <>
-              <Button title="Delete match" kind="danger" onPress={remove} busy={busy} />
-              <Button title="Keep it" kind="quiet" onPress={() => (confirmDelete ? close() : setConfirming(false))} />
-            </>
-          ) : (
-            <>
-              <Button title="Save changes" onPress={save} busy={busy} />
-              <Button title="Delete match" kind="danger" onPress={() => setConfirming(true)} />
-            </>
-          )}
-        </View>
-      </BottomSheetModal>
+      </Sheet>
 
       {match && draft && (
         <HeroPickerSheet
@@ -278,56 +270,70 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
 }
 
 const styles = StyleSheet.create({
-  sheet: { backgroundColor: colors.surface, borderRadius: 0, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
-  handle: { backgroundColor: colors.track },
-  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.edge, paddingRight: space.sm },
-  body: { paddingHorizontal: space.edge, paddingBottom: space.lg, gap: space.md },
-  roles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  bold: { fontFamily: fonts.bold },
+  pressed: { opacity: 0.75 },
+  roundHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  roles: { flexDirection: 'row', gap: space.xs },
   role: {
-    flexDirection: 'row',
+    flex: 1,
+    height: space.touch,
     alignItems: 'center',
-    gap: space.xs,
-    minHeight: 36,
-    paddingHorizontal: space.md,
+    justifyContent: 'center',
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.bg,
   },
-  roleOn: { borderColor: colors.text },
-  sides: { flexDirection: 'row', gap: space.sm },
-  side: {
-    flex: 1,
-    gap: space.sm,
-    padding: space.md,
+  roleOn: { borderColor: colors.text, backgroundColor: colors.surfaceRaised },
+  board: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: space.lg,
+    paddingHorizontal: space.sm,
     borderRadius: radius.surface,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.bg,
   },
-  sideWon: { borderColor: colors.winnerEdge },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: space.touch },
+  side: { flex: 1, alignItems: 'center', gap: 2 },
+  portrait: { marginBottom: space.sm },
   heroEmpty: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.control,
+    width: PORTRAIT,
+    height: PORTRAIT,
+    borderRadius: PORTRAIT / 2,
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: colors.track,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  killValue: { minWidth: 24, textAlign: 'center' },
-  winnerBtn: {
-    minHeight: space.touch,
+  editBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 2,
+    borderColor: colors.bg,
+  },
+  nameButton: {
+    maxWidth: '100%',
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: space.sm,
     borderRadius: radius.control,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
   },
-  winnerBtnOn: { borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },
-  footer: { paddingHorizontal: space.edge, paddingTop: space.sm, gap: space.sm },
-  flex: { flex: 1 },
+  nameButtonOn: { borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },
+  name: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 21 },
+  stepper: { flexDirection: 'row', alignItems: 'center', marginTop: space.sm },
+  killValue: { minWidth: 24, textAlign: 'center' },
+  centre: { width: 64, alignItems: 'center', paddingTop: PORTRAIT / 2 - 12 },
+  score: { fontFamily: fonts.extraBold, fontSize: 20, lineHeight: 26 },
+  hint: { textAlign: 'center' },
 });
