@@ -25,7 +25,7 @@ Work through the milestones in section 14 in order.
 | API | Fastify + Node + TypeScript | **Spring Boot 4.2.x + Java 21**, Maven wrapper, Flyway, springdoc-openapi |
 | Validation / shared types | zod schemas shared with the app | Bean Validation on Java records; **OpenAPI spec → generated TypeScript client** for the app |
 | Database | New Postgres in our own Compose | **Existing Postgres 17.9** (`portfolio_db` container on the portfolio VPS), new database `arena` with its own user |
-| Hosting | Caddy in our Compose | **`arena.abdaalrana.com`** behind the VPS's existing reverse proxy; same GitHub Actions → Docker Hub → SSH deploy as Portfolio-Core-Api |
+| Hosting | Caddy in our Compose | **`arena.abdaalrana.com`** behind the VPS's Nginx (Cloudflare in front): the web app at `/`, the API under **`/api`** (user decision 2026-12-11; Nginx strips the prefix, so the API still serves `/v1/...`); same GitHub Actions → Docker Hub → SSH deploy as Portfolio-Core-Api |
 | Repo | pnpm monorepo | **One mixed repo**: `api/` (Maven) + `apps/mobile/` + `packages/shared/` (pnpm workspace for the JS side) |
 | Auth | No accounts, shared league PIN | **Username + password accounts**, created by the admin. One account per player, one global admin. **No PIN.** Guests can read |
 | Undo | Soft delete; the number stays taken | Undo within 10 s **hard-deletes**, so the next save reuses the number |
@@ -52,7 +52,7 @@ Work through the milestones in section 14 in order.
 | Bottom sheets | `@gorhom/bottom-sheet` everywhere a sheet is used (hero picker, edit match, Fill from game, sign-in prompt) |
 | Server | Spring Boot 4.2.x, Java 21, Spring MVC with virtual threads, Spring Data JPA, Flyway, Spring Security (JWT), springdoc-openapi |
 | Database | PostgreSQL 17.9 on the portfolio VPS: database `arena`, user `arena`. Single source of truth. The Google Sheet is retired; CSV export replaces it |
-| API address | `https://arena.abdaalrana.com/v1` |
+| API address | `https://arena.abdaalrana.com/api/v1` (the app's `API_URL` is `https://arena.abdaalrana.com/api`) |
 | Name | **Arena**. A multi-game app: games → leagues → seasons → matches. MLBB is game #1; Seven Sins is league #1 |
 | Arena accounts | Username + password. The admin creates every account and hands over a temporary password that must be changed on first sign-in. Roles: `ADMIN`, `PLAYER`. One account per player; the admin is also a player (Abdaal) |
 | Guests | Anyone with the app can view stats and history without signing in. Every write needs an account |
@@ -61,7 +61,7 @@ Work through the milestones in section 14 in order.
 | Hero art | Official portrait from the connector's monthly sync (signed-in only) → initials on the role colour. No uploads |
 | MLBB connector | Our own, inside the Spring API (section 11). No third-party API ever sees a player's Role ID, verification code or session token |
 | Theme | **"Scorecard"** (section 9): dark first, flat `#111827` ground, layered surfaces, near-white primary button, amber `#FBBF24` only for the winner. Semantic tokens, so light can come later. Approved canvas: https://claude.ai/artifact/XuB2TkZFY7A5LwWAgQZTM7 |
-| Platforms | iOS and Android. Expo web is a nice-to-have, not a goal |
+| Platforms | Android: an installable build (EAS, internal). **iPhone: the web app**, added to the home screen from Safari (user decision 2026-12-11: no $99 Apple account for a friends' app). `build:web` adds the manifest, icon and home-screen tags; tokens live in localStorage on web |
 | Release | One release containing every milestone in section 14, distributed through EAS internal builds |
 
 ---
@@ -362,7 +362,7 @@ arena/
 | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | the `arena` DB user |
 | `JWT_SECRET` | ≥ 32 random bytes, base64 |
 | `CONNECTOR_TOKEN_KEY` | 32 random bytes, base64 (AES-256-GCM key for game sessions) |
-| `PUBLIC_URL` | `https://arena.abdaalrana.com` |
+| `PUBLIC_URL` | `https://arena.abdaalrana.com/api` (not read by any code yet) |
 | `UPLOAD_DIR` | `/data/uploads` (Docker volume; the connector's portrait cache) |
 | `ADMIN_BOOTSTRAP_USERNAME` / `_PASSWORD` / `_PERSON` | first start only (section 3.1) |
 | `CONNECTOR_MLBB` | `on` / `off` |
@@ -551,7 +551,7 @@ insert into matches (...) values (...);
 
 ## 6. API
 
-Base URL `https://arena.abdaalrana.com/v1`. JSON everywhere. **Core** routes sit directly under `/v1`; each **game module** has its own prefix, `/v1/<gameId>/...` (MLBB: `/v1/mlbb/...`). Paths below are written without `/v1`. Errors: `{ "error": { "code": "FORBIDDEN", "message": "..." } }`. Auth column: **G** public, **P** signed in, **A** admin.
+Base URL `https://arena.abdaalrana.com/api/v1`. JSON everywhere. **Core** routes sit directly under `/v1`; each **game module** has its own prefix, `/v1/<gameId>/...` (MLBB: `/v1/mlbb/...`). Paths below are written without `/v1`. Errors: `{ "error": { "code": "FORBIDDEN", "message": "..." } }`. Auth column: **G** public, **P** signed in, **A** admin.
 
 ### 6.1 Auth
 | Method & path | Auth | Body → result |
@@ -699,7 +699,7 @@ Latest results are not on Play; they live in History.
 Reworked 2026-12-11 (user decision): the screen must stay readable on a phone as players are added. **Rule: no card on the overview grows by more than one row per player; pairs and full lists live in bottom sheets.** Season picker at the top (defaults to the current season).
 
 **Overview cards, in order:**
-1. **Standings:** one row per player: rank, name (♛ for the leader), a `flame` icon with the count when they have won 2+ in a row (this replaces the hot streak card), the form strip of the last 10 (amber = win, `track` = loss, empty = no match), W–L and win %, a chevron. Tapping a row opens **that player's sheet**.
+1. **Standings:** the top three on a **podium** (re-added 2026-12-11, user decision): 2nd, 1st, 3rd from left to right on steps 2 / 1 / 3, solid steps that touch, each with a lit top face (amber only under the leader) and its place number set into it; on each step an initials circle (the leader's larger, amber-ringed, ♛ above) with a `flame` badge for 2+ wins in a row, the name and the **win rate only** (no record, no last five: user decision). Tapping a spot opens that player's sheet. 4th and below stay as rows: rank, name, flame, win rate, a chevron. Two players: two steps; one: one.
 2. **Season race:** every player's wins minus losses after each league match, one smooth line per player (monotone curve through the real values, 1.75px) in their series colour (section 9.3), the leader drawn on top, across the full card width with only a hairline at zero. **No labels on the plot** (user decision: names beside the lines crowded it); who's who is one row under it, "● Rauf +13 ● Arsalan −4 ● Abdaal −9" (dot in the series colour, name and score in text colours, standings order). Touching the plot moves a marker and that row shows everyone at that match. Re-added 2026-12-11 by user decision.
 3. **Rivalries:** the 2 pairs who have played each other most, as a **tug of war**: the leader on the left, both scores large at the ends, the rope split in the two players' series colours with a white tick at 50/50, and "17 played" under it. "See all" opens every pair, most matches first, in the same form.
 4. **Most picked:** the top 4 heroes as tiles with "7 picks". "See all" opens every picked hero as ranked bars (amber wins, `track` losses).
@@ -712,7 +712,7 @@ Reworked 2026-12-11 (user decision): the screen must stay readable on a phone as
 
 No player series colours anywhere in Stats now: amber means wins, `track` means losses.
 
-**Removed (user decision, 2026-12-11):** podium, win-rate rings, headline numbers, total kills, most played role (roles are drawn at random, so it only measures luck), best role, and and the hot streak card (folded into the standings rows and player sheets). K/D lives on the player sheet. (The season race chart was cut and then re-added in emphasis form, see above.)
+**Removed (user decision, 2026-12-11):** win-rate rings, headline numbers, total kills, most played role (roles are drawn at random, so it only measures luck), best role, and and the hot streak card (folded into the standings rows and player sheets). K/D lives on the player sheet. (The season race chart was cut and then re-added in emphasis form, see above.)
 
 All text stays `text` / `textMuted`; series colours appear only on marks (bars, dots). Tap a mark for the exact numbers. Honour Reduce Motion.
 
@@ -907,7 +907,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
    revoke all on database arena from public;
    ```
    (No extensions are needed: usernames are stored lowercase instead of using `citext`.)
-3. **Reverse proxy:** first find what serves `abdaalrana.com/api` today (`sudo ss -tlpn | grep -E ':80|:443'`, then look at `/etc/nginx/sites-enabled/` or the Caddyfile). The proxy config isn't in either portfolio repo. Add a server block for `arena.abdaalrana.com` → `127.0.0.1:8081` with a Let's Encrypt certificate. For `/v1/leagues/*/events`, turn buffering off and raise the read timeout (Nginx: `proxy_buffering off; proxy_read_timeout 1h;`). Snippets for Nginx and Caddy go in `infra/proxy/`.
+3. **Reverse proxy (done 2026-12-11):** host Nginx, site `/etc/nginx/sites-available/arena`, its source in `infra/proxy/nginx-arena.conf` (the Caddy snippet is unused and out of date). `/api/...` → `127.0.0.1:8081` with the prefix stripped; `/api/v1/leagues/*/events` unbuffered with a 1 h read timeout; `/api/actuator/` → 404; everything else is the web app with an `index.html` fallback. **Web deploy:** `EXPO_PUBLIC_API_URL=https://arena.abdaalrana.com/api pnpm --filter mobile build:web`, upload `dist/` to `/var/www/arena-<UTC time>`, point the `/var/www/arena` symlink at it (the previous folder stays for rollback).
 4. **Compose:** `~/opt/projects/arena/docker-compose.yml` with one service `arena-api`:
    - image `<dockerhub-user>/arena-api:latest`
    - `ports: ["127.0.0.1:8081:8080"]` (host loopback only, so the proxy reaches it but the internet doesn't)
@@ -1005,11 +1005,11 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 | ~~What reverse proxy runs on the VPS~~ **Nginx on the host + certbot** (Cloudflare fronts jobhunt.abdaalrana.com). Arena site added 2026-12-11, HTTP only until DNS exists | Done | |
 | ~~Free RAM~~ 7.6 GB total, ~6 GB available: fine | Done | |
 | Docker Hub username: `abdaalrana` (same as the portfolio). The VPS currently runs an image loaded by hand; CI pushes take over once the GitHub repo and secrets exist | Repo setup | Abdaal |
-| DNS A record `arena` → VPS, then `sudo certbot --nginx -d arena.abdaalrana.com` | Before the app ships | Abdaal, then certbot |
+| ~~DNS A record `arena` → VPS, then certbot~~ Done 2026-12-11 (Cloudflare proxied; certificate with `--no-redirect`, port 80 serves the same site). Web app in `/var/www/arena` (a symlink to a timestamped folder) | Done | |
 | Set `ADMIN_BOOTSTRAP_PASSWORD` in the VPS .env, restart, sign in, change it, remove the bootstrap lines | Before first sign-in | Abdaal |
 | Nightly backup of the `arena` database and `arena_uploads` volume (section 13 step 6) | Before real use | Not set up yet |
 | ~~Milestone 4b cleanup~~ done 2026-12-11: V2 applied on the VPS (backup in `~/opt/projects/arena/backups/`) | Done | |
-| Apple developer account for TestFlight, or Android-only internal builds at first | Milestone 14 | Abdaal |
+| ~~Apple developer account~~ Not buying one: iPhones use the web app from the home screen | Decided 2026-12-11 | |
 
 ---
 

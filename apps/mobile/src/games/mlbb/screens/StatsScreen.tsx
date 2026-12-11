@@ -1,6 +1,5 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import {
-  form,
   formatWinPct,
   headToHeadPairs,
   currentStreak,
@@ -19,6 +18,7 @@ import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
+import { Podium } from '@/src/games/mlbb/stats/Podium';
 import { RaceChart } from '@/src/games/mlbb/stats/RaceChart';
 import { RivalryRow } from '@/src/games/mlbb/stats/RivalryRow';
 import { StatsSheet, type SeasonStats, type StatsSheetView } from '@/src/games/mlbb/stats/StatsSheet';
@@ -102,15 +102,22 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
         ) : (
           <>
             <Card title="Standings">
-              {stats.rows.map((r, i) => {
-                const strip = form(stats.matches, r.userId, 10);
+              <Podium
+                rows={stats.rows.slice(0, 3)}
+                matches={stats.matches}
+                leaderId={stats.leaderId}
+                nameOf={nameOf}
+                onOpen={(userId) => open({ kind: 'player', userId })}
+              />
+              {stats.rows.slice(3).map((r, j) => {
+                const i = j + 3;
                 const streak = currentStreak(stats.matches, r.userId);
                 const onFire = streak >= MIN_STREAK;
                 return (
                   <Pressable
                     key={r.userId}
                     accessibilityRole="button"
-                    accessibilityLabel={`${i + 1}, ${nameOf(r.userId)}, ${r.wins} wins ${r.losses} losses${onFire ? `, won the last ${streak}` : ''}. Open ${nameOf(r.userId)}'s stats`}
+                    accessibilityLabel={`${i + 1}, ${nameOf(r.userId)}, ${formatWinPct(r.wins, r.played)} win rate${onFire ? `, won the last ${streak}` : ''}. Open ${nameOf(r.userId)}'s stats`}
                     onPress={() => open({ kind: 'player', userId: r.userId })}
                     style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
                     <Text numeric muted style={styles.rank}>
@@ -131,21 +138,10 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
                           </View>
                         )}
                       </View>
-                      <View style={styles.strip}>
-                        {Array.from({ length: 10 }, (_, k) => {
-                          const res = strip[k - (10 - strip.length)];
-                          return <View key={k} style={[styles.cell, res === 'W' ? styles.win : res === 'L' ? styles.loss : styles.none]} />;
-                        })}
-                      </View>
                     </View>
-                    <View style={styles.score}>
-                      <Text numeric>
-                        {r.wins}–{r.losses}
-                      </Text>
-                      <Text variant="small" numeric muted>
-                        {formatWinPct(r.wins, r.played)}
-                      </Text>
-                    </View>
+                    <Text numeric muted>
+                      {formatWinPct(r.wins, r.played)}
+                    </Text>
                     <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
                   </Pressable>
                 );
