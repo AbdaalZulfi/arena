@@ -5,7 +5,6 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
-import { GameAccountsGroup } from '@/src/core/settings/GameAccountsGroup';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
 import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
 import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
@@ -17,8 +16,8 @@ import { Text } from '@/src/ui/Text';
 
 /**
  * Settings (PLAN.md 8.6). Admins see Players (people and their sign-in), Season, Leagues and the current game's own
- * groups (MLBB: Roles, Mobile Legends); everyone sees About and the sign-in row. Every signed-in
- * player also sees My game accounts (their tag for the current game).
+ * groups (MLBB: Roles, Mobile Legends); everyone sees About and the sign-in row. Game accounts
+ * arrive with the connector (milestone 11).
  */
 export function SettingsScreen() {
   const router = useRouter();
@@ -30,8 +29,6 @@ export function SettingsScreen() {
   return (
     <ScrollView contentContainerStyle={styles.root} keyboardShouldPersistTaps="handled">
       <Text variant="title">Settings</Text>
-
-      {me && <GameAccountsGroup />}
 
       {isAdmin && (
         <>
