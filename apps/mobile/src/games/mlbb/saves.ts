@@ -31,9 +31,13 @@ export const saveQueue = createSaveQueue<CreateMatch>({
 });
 
 export function newKey(): string {
-  // RFC 4122 v4 from crypto.getRandomValues (available in Hermes and browsers).
+  // RFC 4122 v4. Browsers have crypto.getRandomValues; the Android app's Hermes engine doesn't (it
+  // crashed Face-off), so fall back to Math.random. The key only has to be unique per match (the
+  // server's idempotency check), not secret.
   const b = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(b);
+  const cryptoApi = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
+  if (typeof cryptoApi?.getRandomValues === 'function') cryptoApi.getRandomValues(b);
+  else for (let i = 0; i < 16; i += 1) b[i] = Math.floor(Math.random() * 256);
   b[6] = (b[6]! & 0x0f) | 0x40;
   b[8] = (b[8]! & 0x3f) | 0x80;
   const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
