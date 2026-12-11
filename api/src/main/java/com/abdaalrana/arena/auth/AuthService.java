@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.auth;
 
 import java.time.Clock;
+import java.time.Duration;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -11,6 +12,8 @@ import com.abdaalrana.arena.auth.AuthDtos.Me;
 import com.abdaalrana.arena.auth.AuthDtos.PersonRef;
 import com.abdaalrana.arena.auth.AuthDtos.TokenResponse;
 import com.abdaalrana.arena.common.ApiException;
+import com.abdaalrana.arena.common.ArenaProperties;
+import com.abdaalrana.arena.common.RateLimiter;
 import com.abdaalrana.arena.people.PersonRepository;
 import com.abdaalrana.arena.users.UserAccount;
 import com.abdaalrana.arena.users.UserRepository;
@@ -24,26 +27,42 @@ public class AuthService {
     private final PasswordEncoder encoder;
     private final TokenService tokens;
     private final Clock clock;
+    private final RateLimiter limiter;
+    private final ArenaProperties.RateLimits limits;
     /** Checked against when the username doesn't exist, so both failures take similar time. */
     private final String dummyHash;
 
+    private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
+
     public AuthService(UserRepository users, PersonRepository people, PasswordEncoder encoder, TokenService tokens,
-            Clock clock) {
+            Clock clock, RateLimiter limiter, ArenaProperties props) {
         this.users = users;
         this.people = people;
         this.encoder = encoder;
         this.tokens = tokens;
         this.clock = clock;
+        this.limiter = limiter;
+        this.limits = props.rateLimits();
         this.dummyHash = encoder.encode(Secrets.newRefreshToken());
     }
 
     @Transactional
-    public TokenResponse login(String username, String password, String deviceName) {
-        UserAccount user = users.findByUsername(Usernames.normalize(username)).orElse(null);
+    public TokenResponse login(String username, String password, String deviceName, String clientIp) {
+        String normalized = Usernames.normalize(username);
+        String failuresKey = "login-fail:" + normalized;
+        // PLAN.md 6.1: 20 attempts per IP and 5 failures per username in 15 minutes.
+        if (!limiter.tryAcquire("login-ip:" + clientIp, limits.loginAttemptsPerIp(), LOGIN_WINDOW)
+                || limiter.isExhausted(failuresKey, limits.loginFailuresPerUser(), LOGIN_WINDOW)) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS",
+                    "Too many sign-in attempts. Wait 15 minutes and try again.");
+        }
+        UserAccount user = users.findByUsername(normalized).orElse(null);
         boolean matches = encoder.matches(password, user == null ? dummyHash : user.getPasswordHash());
         if (user == null || !matches) {
+            limiter.record(failuresKey);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "Wrong username or password.");
         }
+        limiter.clear(failuresKey);
         if (user.isDisabled()) throw TokenService.unauthorized("ACCOUNT_DISABLED");
         user.setLastLoginAt(clock.instant());
         return respond(user, tokens.startSession(user, deviceName));

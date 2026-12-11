@@ -8,9 +8,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("arena")
 public record ArenaProperties(
         String publicUrl,
+        String uploadDir,
         Jwt jwt,
         BootstrapAdmin bootstrapAdmin,
-        Connectors connectors) {
+        Connectors connectors,
+        RateLimits rateLimits) {
 
     public record Jwt(String secret, Duration accessTtl, Duration refreshTtl) {
     }
@@ -24,5 +26,9 @@ public record ArenaProperties(
     }
 
     public record Connectors(boolean mlbb) {
+    }
+
+    /** PLAN.md 6.1: login failures per username and attempts per IP per 15 min; writes per user per minute. */
+    public record RateLimits(int loginFailuresPerUser, int loginAttemptsPerIp, int writesPerMinute) {
     }
 }

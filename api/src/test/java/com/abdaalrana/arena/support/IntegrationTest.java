@@ -2,10 +2,16 @@ package com.abdaalrana.arena.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -16,24 +22,32 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.abdaalrana.arena.games.CharacterRepository;
 import com.abdaalrana.arena.people.Person;
 import com.abdaalrana.arena.people.PersonRepository;
+import com.abdaalrana.arena.seed.SeedService;
 import com.abdaalrana.arena.users.UserAccount;
 import com.abdaalrana.arena.users.UserRepository;
 import com.abdaalrana.arena.users.UserRole;
 
-/** Full app on a real Postgres. Tests share one database, so each creates its own uniquely named users. */
-@SpringBootTest(properties = {
+/**
+ * Full app on a real Postgres and a real port (SSE tests stream over HTTP). Tests share one database,
+ * so each creates its own uniquely named users and, for writes, its own league (see newLeague()).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "arena.jwt.secret=" + IntegrationTest.JWT_SECRET,
         "arena.bootstrap-admin.username=" + IntegrationTest.BOOTSTRAP_ADMIN,
         "arena.bootstrap-admin.password=" + IntegrationTest.BOOTSTRAP_PASSWORD,
         "arena.bootstrap-admin.person=Abdaal",
-        "arena.public-url=https://arena.test"})
+        "arena.public-url=https://arena.test",
+        "arena.upload-dir=target/test-uploads",
+        // Every test signs in from 127.0.0.1; the per-IP limit has its own unit test.
+        "arena.rate-limits.login-attempts-per-ip=100000"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
 public abstract class IntegrationTest {
 
-    /** 32 zero-ish bytes, base64. Test only. */
+    /** Base64 of 32+ bytes. Test only. */
     public static final String JWT_SECRET = "dGVzdC1vbmx5LWp3dC1zZWNyZXQtMzItYnl0ZXMtbG9uZyE=";
     public static final String BOOTSTRAP_ADMIN = "admin";
     public static final String BOOTSTRAP_PASSWORD = "bootstrap-pass-123";
@@ -55,6 +69,23 @@ public abstract class IntegrationTest {
 
     @Autowired
     protected PasswordEncoder encoder;
+
+    @Autowired
+    protected MutableClock clock;
+
+    @Autowired
+    protected SeedService seed;
+
+    @Autowired
+    protected CharacterRepository characters;
+
+    @LocalServerPort
+    protected int port;
+
+    @AfterEach
+    void resetClock() {
+        clock.reset();
+    }
 
     protected static synchronized String unique(String prefix) {
         return prefix + (++counter) + Long.toString(System.nanoTime() % 100000, 36);
@@ -79,6 +110,24 @@ public abstract class IntegrationTest {
 
     protected MvcTestResult postJson(String uri, Object payload, String accessToken) {
         var req = mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(body(payload));
+        if (accessToken != null) req = req.header("Authorization", "Bearer " + accessToken);
+        return req.exchange();
+    }
+
+    protected MvcTestResult putJson(String uri, Object payload, String accessToken) {
+        var req = mvc.put().uri(uri).contentType(MediaType.APPLICATION_JSON).content(body(payload));
+        if (accessToken != null) req = req.header("Authorization", "Bearer " + accessToken);
+        return req.exchange();
+    }
+
+    protected MvcTestResult patchJson(String uri, Object payload, String accessToken) {
+        var req = mvc.patch().uri(uri).contentType(MediaType.APPLICATION_JSON).content(body(payload));
+        if (accessToken != null) req = req.header("Authorization", "Bearer " + accessToken);
+        return req.exchange();
+    }
+
+    protected MvcTestResult delete(String uri, String accessToken) {
+        var req = mvc.delete().uri(uri);
         if (accessToken != null) req = req.header("Authorization", "Bearer " + accessToken);
         return req.exchange();
     }
@@ -110,5 +159,70 @@ public abstract class IntegrationTest {
 
     protected static void assertError(MvcTestResult result, int status, String code) {
         assertThat(result).hasStatus(status).bodyJson().extractingPath("$.error.code").isEqualTo(code);
+    }
+
+    // ------------------------------------------------------------------ league fixture
+
+    /** A player in a test league: their account, person and a signed-in token. */
+    public record Player(UserAccount user, Long personId, String token) {
+    }
+
+    /** A fresh MLBB league with three players who each have an account, plus its admin. */
+    public record League(Long id, Player a, Player b, Player c, String adminToken, Map<String, Long> heroes) {
+
+        public long hero(String name) {
+            return heroes.get(name);
+        }
+    }
+
+    protected League newLeague() {
+        seed.run(); // heroes must exist
+        String admin = accessToken(createUser(UserRole.ADMIN));
+        MvcTestResult created = postJson("/v1/leagues", Map.of("gameId", "mlbb", "name", unique("League ")), admin);
+        assertThat(created).hasStatus(201);
+        Long leagueId = read(created).get("id").asLong();
+
+        List<Player> players = new ArrayList<>();
+        List<Map<String, Object>> members = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            UserAccount user = createUser(UserRole.PLAYER);
+            String name = people.findById(user.getPersonId()).orElseThrow().getName();
+            members.add(Map.of("personId", user.getPersonId(), "name", name, "sortOrder", i, "active", true));
+            players.add(new Player(user, user.getPersonId(), accessToken(user)));
+        }
+        assertThat(putJson("/v1/leagues/" + leagueId + "/members", members, admin)).hasStatusOk();
+
+        Map<String, Long> heroes = new HashMap<>();
+        characters.findByGameIdOrderByNameAsc("mlbb").forEach(c -> heroes.put(c.getName(), c.getId()));
+        return new League(leagueId, players.get(0), players.get(1), players.get(2), admin, heroes);
+    }
+
+    /** A valid new-match body: a beats b, Fighter round, Brody vs Layla, 3-1. */
+    protected Map<String, Object> matchBody(League league, Player p1, Player p2, Player winner) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("role", "Fighter");
+        body.put("person1Id", p1.personId());
+        body.put("character1Id", league.hero("Brody"));
+        body.put("person2Id", p2.personId());
+        body.put("character2Id", league.hero("Layla"));
+        body.put("winnerId", winner.personId());
+        body.put("score1", 3);
+        body.put("score2", 1);
+        return body;
+    }
+
+    protected MvcTestResult saveMatch(League league, Map<String, Object> body, String token, UUID key) {
+        return mvc.post().uri("/v1/leagues/" + league.id() + "/matches")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", key.toString())
+                .content(body(body))
+                .exchange();
+    }
+
+    protected JsonNode saveOk(League league, Player by) {
+        MvcTestResult r = saveMatch(league, matchBody(league, league.a(), league.b(), league.a()), by.token(), UUID.randomUUID());
+        assertThat(r).hasStatus(201);
+        return read(r);
     }
 }

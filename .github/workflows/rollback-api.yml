@@ -1,0 +1,45 @@
+name: Rollback API
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full commit SHA of a previous successful deploy (printed in its summary)."
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-arena-api-prod
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Roll back to sha-${{ inputs.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+      - name: Trust the VPS host key
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
+      - name: Retag the old image as latest and restart
+        run: |
+          ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} "
+            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/arena-api:sha-${{ inputs.sha }} &&
+            docker tag ${{ secrets.DOCKERHUB_USERNAME }}/arena-api:sha-${{ inputs.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/arena-api:latest &&
+            cd ${{ secrets.DEPLOY_COMPOSE_DIR }} && docker compose up -d arena-api"
+      - name: Wait for health
+        run: |
+          ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} '
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8081/actuator/health | grep -q "\"UP\""; then echo "arena-api is UP"; exit 0; fi
+              sleep 3
+            done
+            docker logs --tail 80 arena_api; exit 1'
+      - name: Warning
+        run: |
+          echo "::warning::Docker Hub's arena-api:latest still points at the newer image. Fix main (revert) before the next push, or it will deploy again."
+          echo "Note: database migrations are not rolled back. Only roll back to images whose code works with the current schema."

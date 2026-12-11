@@ -17,7 +17,9 @@
 - Flyway migrations in `src/main/resources/db/migration`, `ddl-auto=validate`. Never edit a migration that has shipped; add a new one.
 - DTO fields are required in the OpenAPI spec unless annotated `@ApiNullable` (`common/ApiNullable`). Annotate every field that can be null.
 - After changing an endpoint or DTO: `./mvnw verify` rewrites `packages/shared/openapi.json`, then run `pnpm --filter @arena/shared gen:api` and commit both files (CI checks they are current).
-- Integration tests extend `support/IntegrationTest` (Testcontainers Postgres; Docker must be running) and create their own uniquely named users.
+- Every write records an event with `EventLog.record(...)` inside its transaction; SSE listeners get it after commit. Admin-only endpoints use `@PreAuthorize("hasRole('ADMIN')")`; league writes by players go through `LeagueAccess.requireWriter`.
+- Use the injected `Clock`, never `Instant.now()`, for anything time-sensitive (undo window, rate limits); tests move it with `MutableClock`.
+- Integration tests extend `support/IntegrationTest` (Testcontainers Postgres; Docker must be running) and create their own uniquely named users; write tests use `newLeague()` for a fresh league so they don't affect Seven Sins.
 
 ## Mobile (apps/mobile/)
 - Expo SDK 58, Expo Router. Use `npx expo install <pkg>` so versions match the SDK.

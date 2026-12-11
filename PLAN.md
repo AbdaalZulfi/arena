@@ -190,7 +190,7 @@ A `ConnectorRegistry` maps game id → bean. A connector is only registered when
 
 ### 3.3 Roles
 - Default roles, in this order: Fighter, Tank, Assassin, Mage, Marksman, Support. Each has a colour and an icon (section 9.2).
-- Roles are editable by the admin (add, remove, reorder). Every active role is a slice on the wheel.
+- Roles are editable by the admin (add, remove, reorder, rename). Every active role is a slice on the wheel. Renaming a role also renames it on that league's past matches, so per-role stats keep adding up.
 - A custom role gets a fallback colour from the extra palette, chosen by a stable hash of its name, and a generic icon.
 - The **match role is the round's role** drawn by the wheel. It often differs from a hero's own primary role: Julian (Fighter) has been played in Mage and Assassin rounds, Lesley (Marksman) in an Assassin round, Edith (Tank) and Yi Sun-shin (Assassin) in Marksman rounds. Store both `match.role` and `character.primary_role`; never validate one against the other.
 
@@ -333,8 +333,8 @@ arena/
 - springdoc-openapi (webmvc). Swagger UI is enabled in local dev only.
 - JWT: Spring Security's OAuth2 resource server (Nimbus) with an HS256 key from `JWT_SECRET` (base64, ≥ 32 bytes; the app refuses to start without it). No extra JWT library. Every request reloads the user from the database (`AccountGateFilter`), so disabling, demoting or resetting an account takes effect immediately, not when the 15-minute token expires.
 - Passwords: Spring Security `Argon2PasswordEncoder` (argon2id; needs BouncyCastle). Check the current factory method in the docs when implementing.
-- Rate limiting: Bucket4j (in-memory; a single instance is fine).
-- Images: Thumbnailator (resize to 512px). Store as JPEG or WebP.
+- Rate limiting: a small in-memory sliding-window limiter (`common/RateLimiter`, Caffeine-backed so keys expire). One API instance, so no shared store is needed. Client IPs come from the proxy's `X-Forwarded-For` (`server.forward-headers-strategy: native`, trusted for local/private addresses only).
+- Images: Thumbnailator resizes to fit 512px; TwelveMonkeys adds WebP reading. Content is checked by magic bytes and a 40-megapixel cap before decoding; everything is stored as JPEG with a content-hashed name. Only `UPLOAD_DIR/people` and `UPLOAD_DIR/characters` are served.
 - Encryption of connector sessions: `javax.crypto` AES-256-GCM (section 11).
 - Outbound HTTP for the connector: Spring `RestClient` on the JDK `HttpClient`.
 - DTOs are Java **records** with Bean Validation annotations. Lombok is allowed on JPA entities only.
@@ -568,8 +568,8 @@ Base URL `https://arena.abdaalrana.com/v1`. JSON everywhere. League-scoped route
 | `GET /bootstrap` | Everything for one league: `{ league, game, season, seasons, members, roles, characters, matches (current season), version }` |
 | `GET /seasons` | All seasons, newest first |
 | `GET /seasons/:id/matches` | Matches of a season (season picker in Stats and History) |
-| `GET /events` | SSE stream for the league. Each event: `{ id, kind, payload, version }`. Supports `Last-Event-ID`. Comment heartbeat every 25 s. Sends `X-Accel-Buffering: no` |
-| `GET /export/season/:id.csv` | CSV of a season |
+| `GET /events` | SSE stream for the league. Each event: `{ id, kind, payload, version }`. Supports `Last-Event-ID`. Comment heartbeat every 25 s. Sends `X-Accel-Buffering: no`. Kinds: `match.created` / `match.updated` (payload: the match), `match.deleted` / `match.undone` (`{ id, matchNo, seasonId }`), `lists.updated` (`{ list: "members" | "roles" }`), `season.closed`, and the global `league.created`, `characters.updated`, `media.updated`, which reach every league's listeners. A reconnect can repeat one event: dedupe by `id` |
+| `GET /export/seasons/:seasonId.csv` | CSV of a season |
 | `GET /uploads/...` | Our own uploads (player photos, hero pictures). Public static files with long cache headers and content-hashed names |
 | `GET /portraits/:characterId` (global) | **P.** The cached official portrait. `404` if none is cached. Never served to guests |
 
@@ -940,9 +940,12 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 |---|---|---|
 | Capture Moonton endpoints (section 11, step 1) | Start now; needed by milestone 11 | Abdaal |
 | Confirm the heroes in matches 45 (Julian?) and 46 (Vale?) via the BattleID test | Milestone 11; fix the seed row if wrong | Connector |
-| What reverse proxy runs on the VPS (Nginx / Caddy / other) | Milestone 4 | Check on the server |
-| Free RAM on the VPS for a second JVM | Milestone 4 | Check on the server |
-| Docker Hub username for `arena-api` (same as the portfolio?) | Milestone 4 | Abdaal |
+| ~~What reverse proxy runs on the VPS~~ **Nginx on the host + certbot** (Cloudflare fronts jobhunt.abdaalrana.com). Arena site added 2026-12-11, HTTP only until DNS exists | Done | |
+| ~~Free RAM~~ 7.6 GB total, ~6 GB available: fine | Done | |
+| Docker Hub username: `abdaalrana` (same as the portfolio). The VPS currently runs an image loaded by hand; CI pushes take over once the GitHub repo and secrets exist | Repo setup | Abdaal |
+| DNS A record `arena` → VPS, then `sudo certbot --nginx -d arena.abdaalrana.com` | Before the app ships | Abdaal, then certbot |
+| Set `ADMIN_BOOTSTRAP_PASSWORD` in the VPS .env, restart, sign in, change it, remove the bootstrap lines | Before first sign-in | Abdaal |
+| Nightly backup of the `arena` database and `arena_uploads` volume (section 13 step 6) | Before real use | Not set up yet |
 | Apple developer account for TestFlight, or Android-only internal builds at first | Milestone 14 | Abdaal |
 
 ---

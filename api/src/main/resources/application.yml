@@ -20,9 +20,15 @@ spring:
           time_zone: UTC
   flyway:
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
 
 server:
   port: 8080
+  # Behind the VPS reverse proxy: trust X-Forwarded-* from it (local/private addresses only).
+  forward-headers-strategy: native
   shutdown: graceful
   error:
     include-stacktrace: never
@@ -44,6 +50,7 @@ springdoc:
 
 arena:
   public-url: ${PUBLIC_URL:http://localhost:8080}
+  upload-dir: ${UPLOAD_DIR:./uploads}
   jwt:
     # Base64, at least 32 bytes. Required; the app refuses to start without it.
     secret: ${JWT_SECRET:}
@@ -55,6 +62,10 @@ arena:
     person: ${ADMIN_BOOTSTRAP_PERSON:}
   connectors:
     mlbb: ${CONNECTOR_MLBB:off}
+  rate-limits:
+    login-failures-per-user: 5
+    login-attempts-per-ip: 20
+    writes-per-minute: 60
 
 ---
 spring:

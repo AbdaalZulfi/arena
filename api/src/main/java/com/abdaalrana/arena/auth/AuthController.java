@@ -1,5 +1,6 @@
 package com.abdaalrana.arena.auth;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
@@ -27,8 +28,9 @@ public class AuthController {
     }
 
     @PostMapping("/v1/auth/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest body) {
-        return auth.login(body.username(), body.password(), body.deviceName());
+    public TokenResponse login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
+        // The real client address: Tomcat applies X-Forwarded-For from the trusted local proxy.
+        return auth.login(body.username(), body.password(), body.deviceName(), request.getRemoteAddr());
     }
 
     @PostMapping("/v1/auth/refresh")

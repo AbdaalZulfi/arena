@@ -76,7 +76,7 @@ public class LeagueReadService {
         Season current = seasons.findByLeagueIdAndCurrentTrue(leagueId).orElse(null);
         Map<Long, Person> peopleById = people.findAll().stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
-        List<MemberDto> memberDtos = members.findByLeagueIdOrderBySortOrderAsc(leagueId).stream()
+        List<MemberDto> memberDtos = members.findByLeagueIdOrderByActiveDescSortOrderAsc(leagueId).stream()
                 .map(m -> {
                     Person p = peopleById.get(m.getPersonId());
                     return new MemberDto(m.getPersonId(), p.getName(), media.upload(p.getPhotoPath()), m.getSortOrder(),
@@ -134,15 +134,15 @@ public class LeagueReadService {
                 c.getCachedImagePath() != null, c.isActive());
     }
 
-    static LeagueDto toDto(League l) {
+    public static LeagueDto toDto(League l) {
         return new LeagueDto(l.getId(), l.getName(), l.getGameId());
     }
 
-    static SeasonDto toDto(Season s) {
+    public static SeasonDto toDto(Season s) {
         return new SeasonDto(s.getId(), s.getName(), s.isCurrent(), s.getStartedAt(), s.getEndedAt());
     }
 
-    static MatchDto toDto(Match m) {
+    public static MatchDto toDto(Match m) {
         return new MatchDto(m.getId(), m.getMatchNo(), m.getRole(), m.getPerson1Id(), m.getCharacter1Id(),
                 m.getPerson2Id(), m.getCharacter2Id(), m.getWinnerId(), m.getScore1(), m.getScore2(), m.getExternalRef(),
                 m.getSource(), m.getCreatedAt());

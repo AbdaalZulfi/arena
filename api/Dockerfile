@@ -16,6 +16,7 @@ RUN addgroup -S arena && adduser -S arena -G arena \
 WORKDIR /app
 COPY --from=build /src/api/target/arena-api.jar app.jar
 USER arena
-ENV TZ=UTC
+ENV TZ=UTC \
+    UPLOAD_DIR=/data/uploads
 EXPOSE 8080
 ENTRYPOINT ["java", "-Duser.timezone=UTC", "-Xmx256m", "-Xms128m", "-jar", "app.jar"]

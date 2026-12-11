@@ -26,6 +26,9 @@ import com.abdaalrana.arena.users.UserRepository;
  */
 public class AccountGateFilter extends OncePerRequestFilter {
 
+    /** Read by RequestLogFilter, which runs outside the security chain. */
+    public static final String USER_ID_ATTRIBUTE = "arena.userId";
+
     private final UserRepository users;
     private final JsonErrors errors;
 
@@ -50,6 +53,7 @@ public class AccountGateFilter extends OncePerRequestFilter {
             var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
             var replaced = new UsernamePasswordAuthenticationToken(AuthUser.of(user), jwt.getToken(), authorities);
             SecurityContextHolder.getContext().setAuthentication(replaced);
+            request.setAttribute(USER_ID_ATTRIBUTE, user.getId());
 
             if (user.isMustChangePassword() && !PublicRoutes.allowedWhilePasswordChangeRequired(request)) {
                 errors.write(response, 403, "PASSWORD_CHANGE_REQUIRED", "Choose a new password first.");
