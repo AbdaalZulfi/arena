@@ -2,7 +2,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useRouter } from 'expo-router';
 import { CloudOff, History as HistoryIcon, ListFilter, Pencil, Trash2 } from 'lucide-react-native';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { SectionList, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, SectionList, StyleSheet, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
@@ -58,8 +58,8 @@ function group(matches: MlbbMatch[]): Section[] {
 
 /**
  * MLBB History (PLAN.md 8.5): newest first, grouped by day, filtered by players, the round's role or a
- * hero (header filter button; active filters as chips), season picker. Admins swipe a row for edit
- * and delete. Queued offline saves sit at the top.
+ * hero (header filter button; active filters as chips), season picker. Admins tap a row to edit or delete it;
+ * on phones they can also swipe it. Queued offline saves sit at the top.
  */
 export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const boot = useMlbbBootstrap(leagueId);
@@ -190,9 +190,21 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
             />
           );
           if (!isAdmin) return line;
+          // Tap a row to edit it everywhere (delete is in the sheet). Swipe stays on phones only:
+          // in a mobile browser the gesture fights with page scrolling.
+          const tappable = (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Opens the match to edit or delete it"
+              onPress={() => openSheet(m, false)}
+              style={({ pressed }) => pressed && styles.rowPressed}>
+              {line}
+            </Pressable>
+          );
+          if (Platform.OS === 'web') return tappable;
           return (
             <SwipeRow openRow={openRow} matchNo={m.matchNo} onEdit={() => openSheet(m, false)} onDelete={() => openSheet(m, true)}>
-              {line}
+              {tappable}
             </SwipeRow>
           );
         }}
@@ -378,6 +390,7 @@ function Side({
 }
 
 const styles = StyleSheet.create({
+  rowPressed: { opacity: 0.7 },
   root: { paddingBottom: space.section },
   grow: { flexGrow: 1 },
   header: { paddingHorizontal: space.edge, gap: space.xs, marginBottom: space.sm },
