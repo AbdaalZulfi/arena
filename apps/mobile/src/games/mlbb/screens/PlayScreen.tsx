@@ -1,12 +1,14 @@
 import { drawSpin, unorderedPairs } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Dices, RotateCcw, SlidersHorizontal } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
+import { useFlushPendingSaves } from '@/src/games/mlbb/saves';
 import { seasonLine } from '@/src/games/mlbb/seasonLine';
 import { SpinSetupSheet } from '@/src/games/mlbb/wheel/SpinSetupSheet';
 import { useTonight } from '@/src/games/mlbb/wheel/useTonight';
@@ -49,6 +51,15 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   const [phase, setPhase] = useState<'idle' | 'spinning' | 'done'>('idle');
   const [result, setResult] = useState<Result | null>(null);
   const [areaHeight, setAreaHeight] = useState<number>(0);
+  const queryClient = useQueryClient();
+  useFlushPendingSaves(queryClient);
+
+  // A match was saved (or undone): back to a fresh draw.
+  const matchCount = boot.matches.length;
+  useEffect(() => {
+    setPhase('idle');
+    setResult(null);
+  }, [matchCount]);
 
   const activeMembers = useMemo(() => boot.core.members.filter((m) => m.active), [boot]);
   const activeRoles = useMemo(() => boot.roles.filter((r) => r.active), [boot]);

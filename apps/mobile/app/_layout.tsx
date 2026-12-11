@@ -18,6 +18,7 @@ import { LeagueProvider } from '@/src/core/league/LeagueProvider';
 import { queryClient, queryPersister } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
 import { colors } from '@/src/theme/tokens';
+import { ToastProvider } from '@/src/ui/Toast';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -51,10 +52,12 @@ export default function RootLayout() {
         <SessionProvider>
           <LeagueProvider>
             <ThemeProvider value={theme}>
-              <BottomSheetModalProvider>
-                <StatusBar style="light" />
-                <Shell />
-              </BottomSheetModalProvider>
+              <ToastProvider>
+                <BottomSheetModalProvider>
+                  <StatusBar style="light" />
+                  <Shell />
+                </BottomSheetModalProvider>
+              </ToastProvider>
             </ThemeProvider>
           </LeagueProvider>
         </SessionProvider>

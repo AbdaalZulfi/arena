@@ -683,13 +683,14 @@ Latest results are not on Play; they live in History.
 - Between the plates: "vs" and the head-to-head ("11 – 3").
 - **Fill from game** (connector on, either player linked): an icon button with the label "Fill from game" for screen readers. It opens a bottom sheet for the BattleID and fills both heroes, kills and the winner. The player still confirms and saves.
 - **Save match** is the one primary button at the bottom, enabled only when both heroes and a winner are set.
-- After saving: success haptic, toast "Match 47 saved. Rauf wins.", an **Undo** action for 10 s (hard delete), then back to Play.
+- After saving: success haptic, toast "Match 47 saved. Rauf wins." with an **Undo** action for 10 s (hard delete), then back to a fresh Play. Toasts sit under the header so they never cover Spin or Save.
+- If the save can't reach the server (no connection, server down), the match waits on the phone with its Idempotency-Key and syncs by itself (section 12): toast "Saved on this phone, will sync." A save the server rejects stays marked "Not saved" in History. Kept by user decision 2026-12-11.
 
 ### 8.3 Hero picker (bottom sheet)
-- Header "Hero for Rauf", a `shuffle` icon button (random hero from the current tab) and an `x` icon button.
-- Role tabs (horizontal scroll) with each role's icon. The round's role is preselected and marked "this round". "All" is last.
+- Header "Hero for Rauf" with "Mage heroes" (the round's role, icon and colour) under it, a `shuffle` icon button (random hero of the round's role) and an `x` icon button.
+- **Only the round's role is shown: no role tabs** (user decision 2026-12-11). Search covers every other hero.
 - A grid of 64px tiles, **4 per row** on a 390px phone (more on tablets): the official portrait, or initials on the role fill ("Yi Sun-shin" → "YS"), with the name below. The currently chosen hero has an amber outline.
-- Search field (with a `search` icon) at the bottom: typing searches all heroes, ignoring the tab.
+- Search field (with a `search` icon) at the bottom: typing searches all heroes, whatever their role.
 - Tapping a tile locks it in and closes the sheet. If the other side has no hero yet, the sheet reopens for them after 250 ms.
 - **No pick history, win rates or "go-to" heroes in the picker** (anti-counterpick).
 
@@ -916,7 +917,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 4b. **Model and scope cleanup (before the app), done 2026-12-11:** Flyway V2 merges `people` into `users` (section 5.1) without losing data, renames match columns to `player1_id`/`player2_id`; `GET /people` → `GET /players`; admin "give a login" endpoint; remove the upload endpoints and `/uploads` serving; hero sync monthly + "sync now"; drop the cut stats from `packages/shared`; split API packages into core and `games/mlbb`; regenerate the client; migrate the VPS database.
 5. **App shell (done 2026-12-11):** Expo Router tabs (lucide icons), the Scorecard tokens and Schibsted Grotesk, header (Arena mark, league switcher; no sync dot, no account chip), React Query + MMKV, the generated client with token refresh, sign-in, first-password change, guest mode, and the core/MLBB-module folder split.
 6. **Play (done 2026-12-11):** season line, wheel with animation and haptics, the Spin setup sheet (tonight's players and roles), result and buttons. One-screen check on 390×844 and 360×740.
-7. **Face-off + picker + save:** plates, Gorhom bottom-sheet picker, steppers, winner, save, undo, offline queue, sign-in sheet for guests.
+7. **Face-off + picker + save (done 2026-12-11):** plates, Gorhom bottom-sheet picker, steppers, winner, save, undo, offline queue, sign-in sheet for guests.
 8. **History:** list, search, season picker, admin edit (bottom sheet) and delete, pending badges.
 9. **Stats:** standings list with form, hot streak + season best, head to head, win % by role, most picked heroes, season picker.
 10. **Settings:** game accounts, the admin groups (users and logins, players, roles, season close, leagues, Mobile Legends hero sync), CSV export, About, signed-in row.

@@ -1,0 +1,182 @@
+import {
+  BottomSheetBackdrop,
+  BottomSheetFlatList,
+  BottomSheetModal,
+  type BottomSheetBackdropProps,
+} from '@gorhom/bottom-sheet';
+import { Search, Shuffle, X } from 'lucide-react-native';
+import { useCallback, useMemo, useState, type Ref } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import type { MlbbBootstrap } from '@/src/games/mlbb/api';
+import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
+import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { IconButton } from '@/src/ui/IconButton';
+import { SheetTextInput } from '@/src/ui/SheetTextInput';
+import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { Text } from '@/src/ui/Text';
+
+type Hero = MlbbBootstrap['heroes'][number];
+type Role = MlbbBootstrap['roles'][number];
+
+const TILE = 64;
+const GAP = space.md;
+
+interface Props {
+  ref: Ref<BottomSheetModal>;
+  heroes: Hero[];
+  roles: Role[];
+  /** The round's role: the only heroes shown until you search. */
+  roundRole: string;
+  playerName: string;
+  selectedId: number | null;
+  onPick: (hero: Hero) => void;
+  /** After the sheet has fully closed (used to open it again for the other player). */
+  onDismissed?: () => void;
+}
+
+/**
+ * The hero picker (PLAN.md 8.3): the heroes of the round's role only (no role tabs), search across
+ * all heroes, and a random pick. Deliberately shows no pick history or win rates.
+ */
+export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, selectedId, onPick, onDismissed }: Props) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [query, setQuery] = useState<string>('');
+
+  const style = useCallback(
+    (roleName: string) => {
+      const role = roles.find((r) => r.name === roleName);
+      return { fill: roleFill(roleName, role?.color), icon: role?.icon ?? null };
+    },
+    [roles],
+  );
+
+  const active = useMemo(() => heroes.filter((h) => h.active), [heroes]);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q) return active.filter((h) => h.name.toLowerCase().includes(q));
+    return active.filter((h) => h.primaryRole === roundRole);
+  }, [active, roundRole, query]);
+
+  // Fixed columns with an even gap, so a short last row lines up from the left (not spread out).
+  const available = width - space.edge * 2;
+  const columns = Math.max(4, Math.floor((available + GAP) / (TILE + 16 + GAP)));
+  const cellWidth = Math.floor((available - GAP * (columns - 1)) / columns);
+  const close = () => (ref && 'current' in ref ? ref.current?.dismiss() : undefined);
+  const pick = (hero: Hero) => {
+    onPick(hero);
+    close();
+  };
+  const random = () => {
+    const pool = shown.length > 0 ? shown : active;
+    if (pool.length > 0) pick(pool[Math.floor(Math.random() * pool.length)]!);
+  };
+
+  const backdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.6} />
+    ),
+    [],
+  );
+  const round = style(roundRole);
+  const RoundIcon = roleIcon(round.icon);
+
+  return (
+    <BottomSheetModal
+      ref={ref}
+      snapPoints={['88%']}
+      enableDynamicSizing={false}
+      backdropComponent={backdrop}
+      onDismiss={() => {
+        setQuery('');
+        onDismissed?.();
+      }}
+      keyboardBehavior="interactive"
+      backgroundStyle={styles.sheet}
+      handleIndicatorStyle={styles.handle}>
+      <View style={styles.header}>
+        <View style={styles.flex}>
+          <Text variant="heading" numberOfLines={1}>
+            Hero for {playerName}
+          </Text>
+          <View style={styles.roundLine}>
+            <RoundIcon size={iconSize.sm} strokeWidth={iconStroke} color={roleLine(round.fill)} />
+            <Text variant="label" color={roleLine(round.fill)}>
+              {query ? 'All heroes' : `${roundRole} heroes`}
+            </Text>
+          </View>
+        </View>
+        <IconButton icon={Shuffle} label="Random hero" onPress={random} />
+        <IconButton icon={X} label="Close" onPress={close} />
+      </View>
+
+      <BottomSheetFlatList
+        data={shown}
+        key={columns}
+        numColumns={columns}
+        keyExtractor={(h: Hero) => String(h.id)}
+        contentContainerStyle={styles.grid}
+        columnWrapperStyle={styles.gridRow}
+        ListEmptyComponent={<Text muted style={styles.empty}>No hero matches “{query}”.</Text>}
+        renderItem={({ item }: { item: Hero }) => {
+          const s = style(item.primaryRole);
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${item.name}, ${item.primaryRole}`}
+              accessibilityState={{ selected: item.id === selectedId }}
+              onPress={() => pick(item)}
+              style={[styles.cell, { width: cellWidth }]}>
+              <HeroTile name={item.name} fill={s.fill} icon={s.icon} size={TILE} selected={item.id === selectedId} />
+              <Text variant="small" numberOfLines={1} style={[styles.cellName, { maxWidth: cellWidth }]}>
+                {item.name}
+              </Text>
+            </Pressable>
+          );
+        }}
+      />
+
+      <View style={[styles.searchWrap, { paddingBottom: insets.bottom + space.md }]}>
+        <View style={styles.search}>
+          <Search size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+          <SheetTextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search all heroes"
+            placeholderTextColor={colors.placeholder}
+            accessibilityLabel="Search all heroes"
+            autoCorrect={false}
+            style={styles.searchInput}
+          />
+        </View>
+      </View>
+    </BottomSheetModal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
+  handle: { backgroundColor: colors.track },
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.edge, paddingRight: space.sm, paddingBottom: space.sm },
+  roundLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  grid: { paddingHorizontal: space.edge, paddingTop: space.sm, paddingBottom: space.lg, gap: GAP },
+  gridRow: { justifyContent: 'flex-start', gap: GAP },
+  cell: { alignItems: 'center', gap: space.xs },
+  cellName: { textAlign: 'center' },
+  empty: { textAlign: 'center', paddingVertical: space.section },
+  searchWrap: { paddingHorizontal: space.edge, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  searchInput: { flex: 1, minHeight: 44, color: colors.text, fontFamily: fonts.regular, fontSize: 15 },
+  flex: { flex: 1 },
+});
