@@ -1,0 +1,88 @@
+name: Deploy web app to Live
+
+# Pushing to main deploys the web app to https://arena.abdaalrana.com (PLAN.md 13); the API has its
+# own workflow (deploy-api.yml). Each deploy goes into a new /var/www/arena-<time> folder and the
+# /var/www/arena symlink moves to it, so the last three deploys stay on the VPS for a rollback.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-arena-web-prod
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build and publish the web app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version comes from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Never ship a red build.
+      - run: pnpm -r typecheck
+      - run: pnpm -r test
+
+      - name: Build the web export
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_API_URL: https://arena.abdaalrana.com/api
+        run: pnpm build:web
+
+      - name: Check the build points at production
+        working-directory: apps/mobile
+        run: |
+          grep -q "arena.abdaalrana.com/api" dist/_expo/static/js/web/*.js
+          if grep -q "localhost" dist/index.html; then echo "index.html mentions localhost"; exit 1; fi
+
+      - name: Pack
+        run: tar -C apps/mobile/dist -czf arena-web.tgz .
+
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+      - name: Trust the VPS host key
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Upload and switch
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        run: |
+          scp arena-web.tgz "$TARGET:/tmp/arena-web-${{ github.sha }}.tgz"
+          ssh "$TARGET" '
+            set -e
+            DIR=/var/www/arena-$(date -u +%Y%m%dT%H%M%SZ)
+            sudo mkdir -p "$DIR"
+            sudo tar -C "$DIR" -xzf /tmp/arena-web-${{ github.sha }}.tgz
+            sudo chown -R root:root "$DIR"
+            sudo ln -sfn "$DIR" /var/www/arena
+            rm -f /tmp/arena-web-${{ github.sha }}.tgz
+            # Keep the three newest deploys.
+            ls -1d /var/www/arena-2* | sort | head -n -3 | xargs -r sudo rm -rf
+            echo "live: $(readlink /var/www/arena)"'
+
+      - name: Check the site
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS https://arena.abdaalrana.com/ | grep -q "<title>Arena</title>"; then echo "site is up"; exit 0; fi
+            sleep 3
+          done
+          echo "site did not answer"; exit 1
+
+      - name: Summary
+        if: success()
+        run: echo "::notice::Deployed the web app at ${{ github.sha }}"
