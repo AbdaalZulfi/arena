@@ -1,0 +1,8 @@
+**/node_modules
+**/.expo
+apps
+packages
+api/target
+.git
+.env
+.env.*

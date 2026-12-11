@@ -1,0 +1,22 @@
+# Arena: agent guide
+
+- **PLAN.md is the source of truth.** Build milestones in the order of section 14. When code and plan disagree, stop and ask rather than silently diverging; update PLAN.md when a decision changes.
+- Commands and layout: see README.md.
+- Work on `dev`. Never commit to `main` (it will be the production deploy).
+
+## Hard rules from the plan
+- The winner is stored, never derived from kills (matches 22, 30, 31 prove it).
+- No player colours in the UI; only the winner is gold (with a ♛).
+- The hero picker never shows pick history or win rates.
+- All timestamps are `timestamptz` / `Instant`, UTC. Never `LocalDateTime`.
+- Secrets only from env. Never log passwords, JWTs, refresh tokens, MLBB codes or session tokens.
+- Game-specific values come from `games/<id>.json`; no `if (game === "mlbb")` in screens.
+
+## API (api/)
+- Spring Boot 3.5.x, Java 21, records for DTOs with Bean Validation, Lombok only on JPA entities.
+- Flyway migrations in `src/main/resources/db/migration`, `ddl-auto=validate`.
+
+## Mobile (apps/mobile/)
+- Expo SDK 58, Expo Router. Use `npx expo install <pkg>` so versions match the SDK.
+- `@gorhom/bottom-sheet` for every bottom sheet.
+- Design tokens live in `src/theme/tokens.ts` (PLAN.md section 9).

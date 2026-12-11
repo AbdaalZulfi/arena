@@ -1,0 +1,14 @@
+# Add to the VPS Caddyfile if it runs Caddy (PLAN.md 13, step 3). Caddy gets the certificate itself.
+arena.abdaalrana.com {
+	request_body {
+		max_size 6MB
+	}
+
+	# Actuator stays private.
+	respond /actuator/* 404
+
+	reverse_proxy 127.0.0.1:8081 {
+		# Flush immediately so Server-Sent Events arrive without buffering.
+		flush_interval -1
+	}
+}

@@ -1,0 +1,39 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Node
+node_modules/
+.pnpm-store/
+*.log
+coverage/
+dist/
+
+# Expo / React Native
+.expo/
+web-build/
+expo-env.d.ts
+apps/mobile/ios/
+apps/mobile/android/
+
+# Java / Maven
+api/target/
+api/.mvn/wrapper/maven-wrapper.jar
+
+# Local uploads
+uploads/

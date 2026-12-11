@@ -1,0 +1,25 @@
+# Arena API on the portfolio VPS (PLAN.md section 13).
+# Lives at ~/opt/projects/arena/docker-compose.yml next to a filled-in .env (copy .env.example).
+services:
+  arena-api:
+    image: ${DOCKERHUB_USERNAME}/arena-api:latest
+    container_name: arena_api
+    restart: unless-stopped
+    env_file: .env
+    # Loopback only: the reverse proxy reaches it, the internet doesn't.
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - arena_uploads:/data/uploads
+    networks:
+      - portfolio
+
+volumes:
+  arena_uploads:
+
+networks:
+  # The network Portfolio's compose created, so "portfolio_db" resolves.
+  # Confirm the name on the VPS with `docker network ls` and set PORTFOLIO_NETWORK in .env.
+  portfolio:
+    external: true
+    name: ${PORTFOLIO_NETWORK:-portfolio_default}

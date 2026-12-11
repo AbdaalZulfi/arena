@@ -1,0 +1,22 @@
+{
+  "id": "mlbb",
+  "name": "Mobile Legends: Bang Bang",
+  "shortName": "MLBB",
+  "characterNoun": { "one": "hero", "many": "heroes" },
+  "defaultRoles": [
+    { "name": "Fighter", "color": "#E4574A", "icon": "sword" },
+    { "name": "Tank", "color": "#B97A40", "icon": "shield" },
+    { "name": "Assassin", "color": "#9B5DE5", "icon": "dagger" },
+    { "name": "Mage", "color": "#4D8DF6", "icon": "wand" },
+    { "name": "Marksman", "color": "#E9B23B", "icon": "target" },
+    { "name": "Support", "color": "#3FBF8C", "icon": "heart" }
+  ],
+  "score": { "label": "kills", "min": 0, "max": 5 },
+  "matchRef": { "label": "BattleID", "pattern": "^\\d{15,20}$" },
+  "accountFields": [
+    { "key": "roleId", "label": "Role ID" },
+    { "key": "zoneId", "label": "Zone ID" }
+  ],
+  "seedCharacters": "seed/mlbb/heroes.csv",
+  "connector": "mlbb"
+}
