@@ -820,6 +820,12 @@ Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars gr
 - **Hero/academy data:** JSON POST to `{host}{basePath}/{sourceId}` with `{ "pageSize": n, "pageIndex": 1, "filters": [{ "field": "...", "operator": "eq" | "hasAnyOf", "value": ... }], "sorts": [{ "data": { "field": "...", "order": "asc" | "desc" }, "type": "sequence" }] }` plus per-source selector keys. Answers include hero id, name, role, lane, and head/portrait/splash image URLs.
 - **Rate limiting:** Moonton's firewall answers bursts from one IP with **HTML and status 405** instead of JSON. Treat `405 + text/html` as "slow down".
 
+**Step 1 result (captured 2026-12-11, with the owner's own account, in the browser):**
+- The official website's sign-in is a POST to its base API: `base/sendVc` (send the code to the in-game mailbox), `base/login` (code → session), then `base/getBaseInfo` (profile: in-game name, level, rank level, avatar, country, role and zone id) with the session in `Authorization` and `X-Token` and the site's `X-ActId` / `X-AppId`.
+- **`sendVc` sits behind a human slider CAPTCHA** (Alibaba Cloud captcha) on the website. Our server can't send codes for players without getting past that bot protection, and **we won't build that**. So "Link my MLBB account" from inside Arena, as designed below, is **not possible** through the official website.
+- **The official website has no battle records or match history** (its menu: Home, News, Hero, Videos, Gallery, Fan art, Tools › Hero ranking, Payment, Redeem). "Fill from game" and "Import from game" therefore can't come from the website either.
+- Kept: **player tags** (Role ID, Zone ID) in Settings, and manual match entry. Possible later, only with the user's go-ahead: a player pastes the share link of a battle report from the game, if that page turns out to be public. Untested.
+
 **Step 1: capture the real endpoints. A person does this once, with their own account. Do it EARLY (during milestone 2), because it decides whether the connector is possible at all.**
 1. On a computer, open the official MLBB website pages that offer sign-in with the in-game code, battle reports and the hero list.
 2. Open developer tools › Network. Tick "Preserve log" and filter by Fetch/XHR.
