@@ -782,7 +782,7 @@ Light values for the same tokens are previewed on the canvas's Brand frame, for 
 | Tank | `#935F35` | `shield` |
 | Assassin | `#654FBE` | `slice` (lucide has no dagger; closest blade) |
 | Mage | `#2B71D7` | `wand-sparkles` |
-| Marksman | `#C53B92` | `crosshair` |
+| Marksman | `#A97C0F` (deep gold, 2026-12-12; was pink #C53B92) | `crosshair` |
 | Support | `#278552` | `heart-plus` |
 | Extra roles | `#0F7C84`, `#A33E6E`, `#4B6B8A`, `#6B7F2A`, `#B5523B`, `#3E7CB1` (by name hash; check 4.5:1 with white before adding) | `circle-dot` |
 
