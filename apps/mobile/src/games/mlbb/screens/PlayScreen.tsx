@@ -2,7 +2,7 @@ import { drawSpin, headToHead, unorderedPairs } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Dices, Play as PlayIcon, SlidersHorizontal, Users } from 'lucide-react-native';
+import { Dices, Play as PlayIcon, RotateCcw, SlidersHorizontal, Users } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -171,9 +171,25 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
           ))}
       </View>
 
-      {!compact && (
-        <Button title={phase === 'done' ? 'Spin again' : 'Spin'} onPress={spin} disabled={!canSpin} busy={phase === 'spinning'} />
-      )}
+      {!compact &&
+        (phase === 'done' && result ? (
+          // After a spin (user decision 2026-12-12): spin again is a round icon, Face-off goes forward.
+          <View style={styles.bottomRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Spin again"
+              onPress={spin}
+              disabled={!canSpin}
+              style={({ pressed }) => [styles.spinAgain, pressed && styles.pressedButton]}>
+              <RotateCcw size={iconSize.md} strokeWidth={2.25} color={colors.text} />
+            </Pressable>
+            <View style={styles.flex}>
+              <Button title="Face-off" onPress={faceOff} />
+            </View>
+          </View>
+        ) : (
+          <Button title="Spin" onPress={spin} disabled={!canSpin} busy={phase === 'spinning'} />
+        ))}
 
       {/* The draw: who and which round on the left, Face-off on the right. Hold the wheel to spin again. */}
       <Sheet
@@ -230,6 +246,18 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
 }
 
 const styles = StyleSheet.create({
+  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  spinAgain: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceRaised,
+  },
+  pressedButton: { opacity: 0.75 },
   root: { flex: 1, paddingHorizontal: space.edge, paddingBottom: space.lg },
   area: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rootCompact: { paddingBottom: space.sm },

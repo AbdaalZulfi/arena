@@ -308,8 +308,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
             [
               plate,
               <View key="vs" style={styles.vs}>
-                <Text variant="title" muted>
-                  vs
+                <Text fixed style={styles.vsText} accessibilityLabel="versus">
+                  VS
                 </Text>
                 <Text variant="small" muted numeric accessibilityLabel={`Head to head ${h2h.aWins} to ${h2h.bWins}`}>
                   {h2h.aWins}–{h2h.bWins}
@@ -375,6 +375,8 @@ const styles = StyleSheet.create({
   slotLabel: { textAlign: 'center' },
   nameButton: { minHeight: 32, justifyContent: 'center', alignSelf: 'stretch', alignItems: 'center' },
   vs: { width: 44, alignItems: 'center', gap: space.xs },
+  // Bebas Neue, the launch wordmark's face (user decision 2026-12-12), as on History's edit sheet.
+  vsText: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 3, color: colors.textMuted },
   pressed: { opacity: 0.75 },
   slotPressed: { transform: [{ scale: 0.96 }] },
   // The count sits along the top of the portrait, clear of the hero's role icon in the corner.
