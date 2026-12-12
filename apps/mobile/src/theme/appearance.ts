@@ -31,8 +31,13 @@ export async function chooseAppearance(choice: AppearanceChoice, running: ThemeN
   if (choice === 'system') kv.remove(KEY);
   else kv.set(KEY, choice);
   if (resolveTheme(choice) === running) return false;
+  restartIntoTheme();
+  return true;
+}
+
+/** Start Arena again, so styles are created in the theme now in effect. */
+export function restartIntoTheme(): void {
   if (Platform.OS === 'web') globalThis.location?.reload();
   else if (__DEV__ || !Updates.isEnabled) DevSettings.reload();
-  else await Updates.reloadAsync();
-  return true;
+  else void Updates.reloadAsync();
 }
