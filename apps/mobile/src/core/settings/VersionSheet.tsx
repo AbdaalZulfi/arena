@@ -1,13 +1,18 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Updates from 'expo-updates';
+import { Download } from 'lucide-react-native';
 import { useState, type RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { WEB_URL } from '@/src/core/config';
 import type { AppVersionInfo } from '@/src/core/shell/useAppUpdates';
-import { colors, radius, space } from '@/src/theme/tokens';
+import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
+
+// The web app offers the Android download, except on iPhones and iPads (no APKs there).
+const offerApk = Platform.OS === 'web' && !/iPhone|iPad|iPod/.test(globalThis.navigator?.userAgent ?? '');
 
 type Check = 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'failed';
 
@@ -20,7 +25,8 @@ const published = (d: Date) =>
 /**
  * Settings › About › Version (user decision 2026-12-12): the row shows only "1.0.0"; this sheet has
  * the details. Which update is running (a plain number, not Expo's id), when it was published, and
- * Check for updates, which downloads a newer one and offers Restart.
+ * Check for updates, which downloads a newer one and offers Restart. On the web it also offers the
+ * Android app; the Moonton credit closes it (user decision 2026-12-12: all of About in one sheet).
  */
 export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomSheetModal | null>; info: AppVersionInfo }) {
   const [check, setCheck] = useState<Check>('idle');
@@ -65,6 +71,16 @@ export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomShe
             </Text>
           </View>
         )}
+        {offerApk && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Get the Android app"
+            onPress={() => void Linking.openURL(`${WEB_URL}/arena.apk`)}
+            style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
+            <Text style={styles.flex}>Get the Android app</Text>
+            <Download size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+          </Pressable>
+        )}
       </View>
 
       {info.source === 'web' ? (
@@ -87,6 +103,10 @@ export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomShe
           )}
         </>
       ) : null}
+
+      <Text variant="small" muted style={styles.credit}>
+        Game data and assets © Moonton.
+      </Text>
     </Sheet>
   );
 }
@@ -96,4 +116,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   flex: { flex: 1 },
+  pressed: { backgroundColor: colors.surfaceRaised },
+  credit: { textAlign: 'center' },
 });

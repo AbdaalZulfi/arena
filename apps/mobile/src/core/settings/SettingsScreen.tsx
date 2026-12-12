@@ -1,10 +1,9 @@
 import Constants from 'expo-constants';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { ChevronRight, Download } from 'lucide-react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { useRef } from 'react';
-import { Linking, Platform, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
-import { WEB_URL } from '@/src/core/config';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
@@ -19,12 +18,11 @@ import { Text } from '@/src/ui/Text';
 
 /**
  * Settings (PLAN.md 8.6). Admins see Players (people and their sign-in), the current game's own groups, Leagues and, last,
- * Season (closing one is the riskiest action); everyone sees About. Your name, password, appearance and
+ * Season (closing one is the riskiest action); everyone sees About: one Version row whose sheet holds
+ * the update details, the Android download (web) and the Moonton credit. Your name, password, appearance and
  * signing in or out are in the profile sheet (top right). Game accounts
  * arrive with the connector (milestone 11).
  */
-// The web app offers the Android download, except on iPhones and iPads (no APKs there).
-const offerApk = Platform.OS === 'web' && !/iPhone|iPad|iPod/.test(globalThis.navigator?.userAgent ?? '');
 
 export function SettingsScreen() {
   const { me } = useSession();
@@ -46,23 +44,12 @@ export function SettingsScreen() {
       )}
 
       <Group title="About">
-        <Row onPress={() => versionSheet.current?.present()} label={`Version ${version.version}. Details and updates`}>
+        <Row onPress={() => versionSheet.current?.present()} label={`Version ${version.version}. Details, updates and the Android app`}>
           <Text style={styles.flex}>Version</Text>
           <Text muted numeric>
             {version.version}
           </Text>
           <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-        </Row>
-        {offerApk && (
-          <Row divider onPress={() => void Linking.openURL(`${WEB_URL}/arena.apk`)} label="Get the Android app">
-            <Text style={styles.flex}>Get the Android app</Text>
-            <Download size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
-          </Row>
-        )}
-        <Row divider>
-          <Text variant="label" muted style={styles.flex}>
-            Game data and assets © Moonton.
-          </Text>
         </Row>
       </Group>
 
