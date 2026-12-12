@@ -1,7 +1,7 @@
 import { Link, Stack } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors } from '@/src/theme/tokens';
+import { colors, fonts } from '@/src/theme/tokens';
 
 export default function NotFoundScreen() {
   return (
@@ -19,6 +19,6 @@ export default function NotFoundScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg, padding: 20 },
-  title: { color: colors.text, fontSize: 20, fontWeight: '700' },
+  title: { color: colors.text, fontSize: 20, fontFamily: fonts.bold },
   link: { color: colors.text, marginTop: 16, paddingVertical: 12 },
 });

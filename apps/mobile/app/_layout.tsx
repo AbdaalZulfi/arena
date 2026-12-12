@@ -1,12 +1,6 @@
-import {
-  SchibstedGrotesk_400Regular,
-  SchibstedGrotesk_500Medium,
-  SchibstedGrotesk_700Bold,
-  SchibstedGrotesk_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/schibsted-grotesk';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -19,7 +13,7 @@ import { queryClient, queryPersister } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
 import { LaunchSplash } from '@/src/core/shell/LaunchSplash';
 import { useAppUpdates } from '@/src/core/shell/useAppUpdates';
-import { colors, themeName } from '@/src/theme/tokens';
+import { colors, fonts, themeName } from '@/src/theme/tokens';
 import { ToastProvider } from '@/src/ui/Toast';
 
 export { ErrorBoundary } from 'expo-router';
@@ -47,11 +41,12 @@ const theme = {
 };
 
 export default function RootLayout() {
+  // Pulp Display (Brent Anderson; licensed by the owner, 2026-12-12), one family per weight.
   const [fontsLoaded, fontError] = useFonts({
-    SchibstedGrotesk_400Regular,
-    SchibstedGrotesk_500Medium,
-    SchibstedGrotesk_700Bold,
-    SchibstedGrotesk_800ExtraBold,
+    [fonts.regular]: require('@/assets/fonts/PulpDisplay-Regular.ttf'),
+    [fonts.medium]: require('@/assets/fonts/PulpDisplay-Medium.ttf'),
+    [fonts.bold]: require('@/assets/fonts/PulpDisplay-SemiBold.ttf'),
+    [fonts.extraBold]: require('@/assets/fonts/PulpDisplay-Bold.ttf'),
   });
 
   if (!fontsLoaded && !fontError) return null;

@@ -16,7 +16,7 @@ interface Props extends TextProps {
 }
 
 /**
- * The only text component: Schibsted Grotesk on the Scorecard scale, sized to the window
+ * The only text component: Pulp Display on the Scorecard scale, sized to the window
  * (theme/scale.ts), so split screen and pop-up windows stay readable.
  */
 export function Text({ variant = 'body', muted, numeric, color, fixed, style, ...rest }: Props) {

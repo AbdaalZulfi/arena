@@ -331,7 +331,7 @@ arena/
 - **`@gorhom/bottom-sheet`** for the hero picker, edit match, Fill from game, and the "Sign in to save" prompt.
 - `expo-secure-store` for the refresh token. The access token stays in memory only.
 - `expo-image` for hero portraits (caching, sends the auth header, falls back to initials). No image picker: there are no uploads.
-- `lucide-react-native` (+ `react-native-svg`) for every icon; Schibsted Grotesk through `expo-font`.
+- `lucide-react-native` (+ `react-native-svg`) for every icon; Pulp Display through `expo-font` (was Schibsted Grotesk until 2026-12-12).
 - `expo-haptics`: a light tick as the wheel slows, a success haptic on save.
 - Fonts with `expo-font`: Inter (400/500/600/700) and Barlow Condensed (600/700).
 - An SSE client for React Native (choose at milestone 3, e.g. `react-native-sse`), or `fetch` streaming.
@@ -768,12 +768,12 @@ A quiet, flat dark board: the wheel carries the colour, and amber only ever mean
 
 Light values for the same tokens are previewed on the canvas's Brand frame, for later.
 
-- **Type:** **Schibsted Grotesk** only (via `expo-font`). Scale 28 / 22 / 17 / 15 / 13 / 12 px; weights 400 / 500 / 700 / 800; **tabular figures** for scores, records and percentages.
+- **Type:** **Pulp Display** only (user decision 2026-12-12, replacing Schibsted Grotesk; the owner holds the license for app and web use; files in `apps/mobile/assets/fonts`, loaded with `expo-font`). Scale 28 / 22 / 17 / 15 / 13 / 12 px; token weights regular / medium / bold / extraBold map to Pulp Regular / Medium / Semi Bold / Bold (Pulp runs heavy). Pulp has no tabular figures (its 1 is narrow), so digits in columns are not exactly equal width; places that must not shift keep a fixed-width box.
 - **Radius:** `4` for controls (buttons, inputs, tiles, chips), `6` for surfaces (lists, plates, sheets' top corners); tightened from 6/10 on 2026-12-11 (user: "a bit less round"), full circle only for avatars and the wheel.
 - **Spacing:** 4pt grid; 20px screen edges; 24–28px between sections; 44px minimum touch target.
 - **Elevation:** `bg` → `surface` → `surfaceRaised` plus `border` hairlines. No shadows.
 - **Icons:** **`lucide-react-native`** (with `react-native-svg`), stroke 1.75, 20–24px. One family everywhere.
-- **Mark:** a split disc under an amber pointer, on `bg`. Wordmark "Arena" in Schibsted Grotesk 800.
+- **Mark:** Clash, two crossed swords with an amber spark (section 9.3c), on `bg`. Wordmark "Arena" in Pulp Display Bold.
 
 ### 9.2 Roles
 | Role | Fill (white text on it, ≥ 4.5:1) | Icon (lucide) |
