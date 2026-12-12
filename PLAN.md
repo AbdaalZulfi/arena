@@ -664,6 +664,7 @@ Top to bottom:
    - Pointer: a small amber pointer at the top centre.
    - Hub: a circular button showing the `dices` icon when idle and the drawn role's icon (in its colour) when done. Tapping it spins, or after a draw goes to the face-off.
    - Animation: pick the result first. The outer ring turns clockwise about 5 full turns plus the offset; the inner disc counter-clockwise about 6. Duration 4 s, ease-out quart (`1-(1-t)^4`), with a small random offset inside the target slice. Light haptic ticks as slices pass the pointer. Honour Reduce Motion (jump straight to the result).
+   - Pair labels on the disc: the name on top goes round the player list like a circle, so each player tops their share (3 players: A vs R, S vs A, R vs S; user decision 2026-12-12). Who stands on the left in Face-off is still a coin flip.
 4. **Result** (after a spin): the role (icon + name in its line colour) and "Rauf vs Arsalan".
 5. **Buttons:** before a spin, one full-width primary "Spin". After a spin, a `rotate-ccw` icon button (spin again) next to the primary "Face-off" (guests: opens the sign-in sheet).
 
@@ -720,7 +721,7 @@ All text stays `text` / `textMuted`; series colours appear only on marks (bars, 
 
 ### 8.5 History
 - The league name in the header carries the season ("Season 1"); the header's right side has a `list-filter` button (an amber dot while a filter is on) and the season switch (`calendar-range`, only with 2+ seasons). No page title, no free-text search (replaced 2026-12-11, user decision).
-- **Filter sheet:** players (one: their matches; two: only matches between them), the round's role, a hero on either side (type to find). Changes apply at once; the button reads "Show 3 matches". Active filters sit under the header as removable chips. Nothing left: "No matches for these filters" with "Clear filters".
+- **Filter sheet:** players (one: their matches; two: only matches between them), the result (one player picked: Won / Lost; two: "A won" / "B won"; cleared when the players change), the round's role as a row of role icons (tap again for any round; user decision 2026-12-12), a hero on either side (type to find). Changes apply at once; the button reads "Show 3 matches". Active filters sit under the header as removable chips. Nothing left: "No matches for these filters" with "Clear filters".
 - **Rows are a scoreboard** (2026-12-11): each player with their hero beside them (round portrait or initials; small screens drop the avatars and keep the hero name), the score in a fixed centre column ("2 – 0", the winning number amber) so scores line up down the list, the winner's name amber with ♛ and the loser's muted. No match number on screen (read out). The round's role is a thin coloured edge on the left (and read out). Under the score: the time for matches saved in the app, or Waiting / Not saved. Day headers carry a count ("Today · 3 matches"). Seeded matches have no heading.
 - With the connector on and the user's MLBB account linked, an `import` icon button opens **Import from game** (see section 11 for why this isn't built).
 - The whole season is in the league data already (Play and Stats need it), and the list only draws visible rows, so there is no paging; revisit if a season passes several hundred matches.
