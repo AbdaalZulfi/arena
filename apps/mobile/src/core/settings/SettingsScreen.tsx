@@ -4,6 +4,8 @@ import { CalendarRange, ChevronRight, Gamepad2, Info, Trophy, Users, type Lucide
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { useRouter } from 'expo-router';
+
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
@@ -14,18 +16,20 @@ import { ProfileCard } from '@/src/core/shell/Profile';
 import { appVersionInfo } from '@/src/core/shell/useAppUpdates';
 import { gameModules } from '@/src/games/registry';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { Button } from '@/src/ui/Button';
 import { Group, Row } from '@/src/ui/List';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
 /**
  * Settings (PLAN.md 8.6; reshaped 2026-12-12 by the user): the profile card first (name, password,
- * appearance, sign in or out), then for admins a Manage list whose rows open sheets (players, the
- * game's own settings, leagues, season), then About (one Version row). Game accounts arrive with
+ * appearance), then for admins a Manage list whose rows open sheets (players, the game's own
+ * settings, leagues, season), then About (one Version row), and last Sign out (or Sign in). Game accounts arrive with
  * the connector (milestone 11).
  */
 export function SettingsScreen() {
-  const { me } = useSession();
+  const { me, session } = useSession();
+  const router = useRouter();
   const { current, leagues } = useLeague();
   const isAdmin = me?.role === 'ADMIN';
   const players = useRef<BottomSheetModal>(null);
@@ -77,6 +81,13 @@ export function SettingsScreen() {
           onPress={() => versionSheet.current?.present()}
         />
       </Group>
+
+      {/* Signing in or out is the last thing on the page (user decision 2026-12-12). */}
+      {me ? (
+        <Button title="Sign out" kind="danger" onPress={() => void session.signOut()} />
+      ) : (
+        <Button title="Sign in" onPress={() => router.push('/sign-in')} />
+      )}
 
       {isAdmin && current && (
         <>

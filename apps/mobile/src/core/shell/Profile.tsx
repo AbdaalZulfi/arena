@@ -11,7 +11,6 @@ import { useSession } from '@/src/core/session/SessionProvider';
 import { AppearancePicker } from '@/src/core/settings/AppearancePicker';
 import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
-import { Button } from '@/src/ui/Button';
 import { Sheet } from '@/src/ui/Sheet';
 import { SheetTextInput } from '@/src/ui/SheetTextInput';
 import { Text } from '@/src/ui/Text';
@@ -39,20 +38,21 @@ const initialsOf = (name: string) => {
 
 /**
  * The profile card at the top of Settings (user decision 2026-12-12: not a header button). Your
- * face (MLBB: your hero), name and role; tapping it opens the profile sheet: your name (edit), change password,
- * appearance, then Sign out. A guest's card says Sign in and opens appearance and Sign in.
+ * face (MLBB: your hero), name and role; tapping it opens the profile sheet: your face and season,
+ * your name, change password, appearance. Sign out sits at the bottom of Settings; a guest's sheet
+ * has Sign in too.
  */
 export function ProfileCard() {
   const { me, state } = useSession();
   const sheet = useRef<BottomSheetModal>(null);
   const subtitle = me
     ? `${me.role === 'ADMIN' ? 'Admin' : 'Player'}${state.status === 'offline' ? ', offline' : ''}`
-    : 'Record matches and change the look';
+    : 'Not signed in';
   return (
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={me ? `Your profile, ${me.name}` : 'Sign in and appearance'}
+        accessibilityLabel={me ? `Your profile, ${me.name}` : 'Guest profile and appearance'}
         onPress={() => sheet.current?.present()}
         style={({ pressed }) => [styles.profileCard, pressed && styles.rowPressed]}>
         {me ? (
@@ -64,7 +64,7 @@ export function ProfileCard() {
         )}
         <View style={styles.flex}>
           <Text variant="subheading" numberOfLines={1}>
-            {me ? me.name : 'Sign in'}
+            {me ? me.name : 'Guest'}
           </Text>
           <Text variant="small" muted numberOfLines={1}>
             {subtitle}
@@ -123,7 +123,7 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
             </View>
             <Text variant="title">Welcome to Arena</Text>
             <Text muted style={styles.center}>
-              Sign in to record matches. Everything else works without an account.
+              Sign in (at the bottom of Settings) to record matches. Everything else works without an account.
             </Text>
           </View>
         )}
@@ -148,21 +148,6 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
         )}
 
         <AppearancePicker />
-
-        <View style={styles.footer}>
-          {me ? (
-            <Button
-              title="Sign out"
-              kind="danger"
-              onPress={() => {
-                sheetRef.current?.dismiss();
-                void session.signOut();
-              }}
-            />
-          ) : (
-            <Button title="Sign in" onPress={() => go('/sign-in')} />
-          )}
-        </View>
       </Sheet>
     </>
   );
@@ -267,7 +252,6 @@ const styles = StyleSheet.create({
   nameLabel: { minWidth: 92 },
   nameInput: { flex: 1, minHeight: 44, textAlign: 'right', color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
   nameError: { paddingHorizontal: space.lg, paddingBottom: space.sm },
-  footer: { marginTop: space.sm },
   initials: { fontFamily: fonts.bold, color: colors.text },
   flex: { flex: 1 },
   card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
