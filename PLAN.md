@@ -773,7 +773,7 @@ Light values for the same tokens are previewed on the canvas's Brand frame, for 
 - **Spacing:** 4pt grid; 20px screen edges; 24–28px between sections; 44px minimum touch target.
 - **Elevation:** `bg` → `surface` → `surfaceRaised` plus `border` hairlines. No shadows.
 - **Icons:** **`lucide-react-native`** (with `react-native-svg`), stroke 1.75, 20–24px. One family everywhere.
-- **Mark:** Clash, two crossed swords with an amber spark (section 9.3c), on `bg`. Wordmark "Arena" in Pulp Display Bold.
+- **Mark:** Clash, two crossed swords with an amber spark (section 9.3c), on `bg`. Wordmark "ARENA" in **Bebas Neue** (user pick 2026-12-12, open licence, `@expo-google-fonts/bebas-neue`), all capitals and evenly spaced; it appears only on the launch.
 
 ### 9.2 Roles
 | Role | Fill (white text on it, ≥ 4.5:1) | Icon (lucide) |
@@ -815,7 +815,7 @@ Role lines darken 25% toward black on light (lighten 35% toward white on dark). 
 ### 9.3c The mark, app icon and launch (2026-12-12)
 **Clash** (user pick from six concepts): two swords crossed, a light one and a grey one (two players), an amber four-point spark where they meet (the win). One geometry in `src/ui/ClashMark.tsx` for the header mark, sign-in, welcome, the launch animation and the icon files (`assets/images`, drawn from the same shapes). Android: adaptive foreground inside the safe zone on the dark gradient, and a monochrome version with the spark cut out of the blades.
 
-**Launch (user decision):** the native splash shows the spark alone (240 wide on #111827). Then `LaunchSplash` plays over the loading app: the swords swing in from their grips (380 ms, accelerating), clash on the spark with a heavy haptic, an amber flash, a ring and ten sparks thrown out, a small recoil, then "Arena" rises letter by letter in the centre; it fades out once the app is ready (about 1.4 s; never stuck: 6 s cap). Reduce Motion: the still mark and the word, then the fade. Built with Reanimated and react-native-svg (no new native module); the new icon and native splash image need the next APK build, the animation ships over the air.
+**Launch (user decision):** the native splash shows the spark alone (240 wide on #111827). Then `LaunchSplash` plays over the loading app: the swords swing in from their grips (380 ms, accelerating), clash on the spark with a heavy haptic, an amber flash, a ring and ten sparks thrown out, a small recoil, then "Arena" rises letter by letter in the centre; it fades out once the app is ready (about 1.4 s; never stuck: 6 s cap). Reduce Motion: the still mark and the word, then the fade. Built with Reanimated and react-native-svg (no new native module); the new icon and native splash image need the next APK build (the same build switches `userInterfaceStyle` to `automatic`, so System follows the phone on Android), the animation ships over the air.
 
 ### 9.4 Motion
 Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars grow in over 400–600 ms `cubic-bezier(.2,.8,.2,1)`; sheets use Gorhom's default spring. No count-ups, no glows. Everything off under Reduce Motion.

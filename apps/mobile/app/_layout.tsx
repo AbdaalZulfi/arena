@@ -1,5 +1,6 @@
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -47,6 +48,7 @@ export default function RootLayout() {
     [fonts.medium]: require('@/assets/fonts/PulpDisplay-Medium.ttf'),
     [fonts.bold]: require('@/assets/fonts/PulpDisplay-SemiBold.ttf'),
     [fonts.extraBold]: require('@/assets/fonts/PulpDisplay-Bold.ttf'),
+    [fonts.display]: BebasNeue_400Regular,
   });
 
   if (!fontsLoaded && !fontError) return null;

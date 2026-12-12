@@ -22,7 +22,7 @@ import { fonts } from '@/src/theme/tokens';
 const LAUNCH_BG = '#111827';
 /** app.json, expo-splash-screen imageWidth. */
 const SPLASH_IMAGE_WIDTH = 240;
-const WORD = 'Arena'.split('');
+const WORD = 'ARENA'.split('');
 
 // Timeline (ms). The native splash shows the spark alone; the swords swing in on it and clash.
 const SWING_AT = 120;
@@ -39,7 +39,7 @@ const PARTICLES = 10;
 
 /**
  * The launch animation, "Clash" (user decision 2026-12-12). Over the loading app: two swords swing
- * from their grips, clash on the spark, a flash and a ring go out with sparks, then "Arena" rises
+ * from their grips, clash on the spark, a flash and a ring go out with sparks, then "ARENA" (Bebas Neue) rises
  * letter by letter in the centre. It fades out once the app is ready (never earlier than the
  * animation ends). With Reduce Motion: the still mark and the word, then a fade.
  */
@@ -236,6 +236,6 @@ const styles = StyleSheet.create({
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   layer: { position: 'absolute', left: 0, top: 0 },
   particle: { position: 'absolute', height: 2.5, borderRadius: 2 },
-  word: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', height: 52 },
-  letter: { fontFamily: fonts.extraBold, fontSize: 42, lineHeight: 52, letterSpacing: 0.5, color: '#F9FAFB' },
+  word: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', height: 60, gap: 9 },
+  letter: { fontFamily: fonts.display, fontSize: 56, lineHeight: 60, color: '#F9FAFB' },
 });
