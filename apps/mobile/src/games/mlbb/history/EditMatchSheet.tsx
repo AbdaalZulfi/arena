@@ -1,7 +1,7 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react-native';
+import { Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -23,6 +23,8 @@ type Side = 1 | 2;
 
 interface Draft {
   role: string | null;
+  player1Id: number;
+  player2Id: number;
   character1Id: number | null;
   character2Id: number | null;
   score1: number;
@@ -59,6 +61,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
   const picker = useRef<BottomSheetModal>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [picking, setPicking] = useState<Side>(1);
+  const playerSheet = useRef<BottomSheetModal>(null);
   const deleteSheet = useRef<BottomSheetModal>(null);
   const roleSheet = useRef<BottomSheetModal>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -68,6 +71,8 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
     if (!match) return;
     setDraft({
       role: match.role ?? null,
+      player1Id: match.player1Id,
+      player2Id: match.player2Id,
       character1Id: match.character1Id ?? null,
       character2Id: match.character2Id ?? null,
       score1: match.score1,
@@ -89,6 +94,8 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
     if (!match || !draft) return;
     const changes: Record<string, string | number> = {};
     if (draft.role && draft.role !== match.role) changes.role = draft.role;
+    if (draft.player1Id !== match.player1Id) changes.player1Id = draft.player1Id;
+    if (draft.player2Id !== match.player2Id) changes.player2Id = draft.player2Id;
     if (draft.character1Id && draft.character1Id !== match.character1Id) changes.character1Id = draft.character1Id;
     if (draft.character2Id && draft.character2Id !== match.character2Id) changes.character2Id = draft.character2Id;
     if (draft.score1 !== match.score1) changes.score1 = draft.score1;
@@ -129,7 +136,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
 
   const side = (n: Side) => {
     if (!match || !draft) return null;
-    const playerId = n === 1 ? match.player1Id : match.player2Id;
+    const playerId = n === 1 ? draft.player1Id : draft.player2Id;
     const name = nameOf(playerId);
     const hero = heroOf(n === 1 ? draft.character1Id : draft.character2Id);
     const heroRole = hero ? boot.roles.find((r) => r.name === hero.primaryRole) : undefined;
@@ -145,21 +152,36 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
       setPicking(n);
       picker.current?.present();
     };
+    const changePlayer = () => {
+      setPicking(n);
+      playerSheet.current?.present();
+    };
     const won = draft.winnerId === playerId;
     const dimmed = !won;
     return (
       <View style={[styles.card, won && styles.cardWon, dimmed && styles.cardDimmed]}>
-        <Pressable
-          accessibilityRole="radio"
-          accessibilityState={{ checked: won }}
-          accessibilityLabel={`${name} won`}
-          hitSlop={6}
-          onPress={() => setDraft({ ...draft, winnerId: playerId })}
-          style={styles.nameButton}>
-          <Text variant="subheading" numberOfLines={1} color={won ? colors.winner : undefined}>
-            {won ? `♛ ${name}` : name}
-          </Text>
-        </Pressable>
+        <View style={styles.nameRow}>
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ checked: won }}
+            accessibilityLabel={`${name} won`}
+            hitSlop={6}
+            onPress={() => setDraft({ ...draft, winnerId: playerId })}
+            style={styles.nameButton}>
+            <Text variant="subheading" numberOfLines={1} color={won ? colors.winner : undefined}>
+              {won ? `♛ ${name}` : name}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Change the player instead of ${name}`}
+            hitSlop={8}
+            onPress={changePlayer}
+            style={({ pressed }) => [styles.miniButton, pressed && styles.pressed]}>
+            <ChevronDown size={16} strokeWidth={2.25} color={colors.textMuted} />
+          </Pressable>
+        </View>
+        <View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={hero ? `${name}: ${score} kills. Tap for one more, hold to take one back` : `Choose ${name}'s hero`}
@@ -180,10 +202,28 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
             <Plus size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
           )}
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={hero ? `${name}'s hero: ${hero.name}. Change hero` : `Choose ${name}'s hero`} onPress={changeHero} hitSlop={6}>
-          <Text variant="label" numberOfLines={1} style={styles.heroLink}>
+        {hero && (
+          // The pencil sits on the portrait, beside it in the tree (no button inside a button): change the hero.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Change ${name}'s hero, ${hero.name}`}
+            hitSlop={6}
+            onPress={changeHero}
+            style={({ pressed }) => [styles.pencil, pressed && styles.pressed]}>
+            <Pencil size={14} strokeWidth={2.25} color={colors.onAccent} />
+          </Pressable>
+        )}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={hero ? `${name}'s hero: ${hero.name}. Change hero` : `Choose ${name}'s hero`}
+          onPress={changeHero}
+          hitSlop={6}
+          style={({ pressed }) => [styles.heroRow, pressed && styles.pressed]}>
+          <Text variant="label" numberOfLines={1} style={styles.heroName}>
             {hero?.name ?? 'Choose hero'}
           </Text>
+          <Pencil size={12} strokeWidth={2} color={colors.textMuted} />
         </Pressable>
       </View>
     );
@@ -233,11 +273,11 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
               {side(1)}
               <View style={styles.centre} accessibilityLabel={`Score ${draft.score1} to ${draft.score2}`}>
                 <Text numeric style={styles.score}>
-                  <Text numeric style={styles.score} color={draft.winnerId === match.player1Id ? colors.winner : colors.text}>
+                  <Text numeric style={styles.score} color={draft.winnerId === draft.player1Id ? colors.winner : colors.text}>
                     {draft.score1}
                   </Text>
                   {' – '}
-                  <Text numeric style={styles.score} color={draft.winnerId === match.player2Id ? colors.winner : colors.text}>
+                  <Text numeric style={styles.score} color={draft.winnerId === draft.player2Id ? colors.winner : colors.text}>
                     {draft.score2}
                   </Text>
                 </Text>
@@ -246,7 +286,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
             </View>
             {!compact && (
               <Text variant="small" muted style={styles.hint}>
-                Tap a portrait per kill (hold to undo), a name to win.
+                Tap a portrait per kill (hold to undo), a name to win. The pencil changes the hero, ▾ the player.
               </Text>
             )}
             {error && <Text color={colors.danger}>{error}</Text>}
@@ -307,12 +347,54 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
       )}
 
       {match && draft && (
+        <Sheet ref={playerSheet} title={picking === 1 ? 'Left player' : 'Right player'} stack="push">
+          <View style={styles.roleList} accessibilityRole="radiogroup">
+            {[...boot.core.members]
+              .sort((a, b) => Number(b.active) - Number(a.active) || a.sortOrder - b.sortOrder)
+              .map((m, i) => {
+                const mine = picking === 1 ? draft.player1Id : draft.player2Id;
+                const other = picking === 1 ? draft.player2Id : draft.player1Id;
+                const on = m.userId === mine;
+                const taken = m.userId === other;
+                return (
+                  <Pressable
+                    key={m.userId}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on, disabled: taken }}
+                    accessibilityLabel={taken ? `${m.name}, already the other player` : m.name}
+                    disabled={taken}
+                    onPress={() => {
+                      const key = picking === 1 ? 'player1Id' : 'player2Id';
+                      // The winner follows the swap: if the player being replaced had won, the new one has.
+                      setDraft({ ...draft, [key]: m.userId, winnerId: draft.winnerId === mine ? m.userId : draft.winnerId });
+                      playerSheet.current?.dismiss();
+                    }}
+                    style={({ pressed }) => [styles.roleItem, i > 0 && styles.roleDivider, pressed && styles.pressed, taken && styles.dim]}>
+                    <Text style={[styles.flex, on && styles.bold]}>
+                      {m.name}
+                      {!m.active ? <Text muted> (removed)</Text> : null}
+                    </Text>
+                    {taken ? (
+                      <Text variant="small" muted>
+                        Other side
+                      </Text>
+                    ) : on ? (
+                      <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+          </View>
+        </Sheet>
+      )}
+
+      {match && draft && (
         <HeroPickerSheet
           ref={picker}
           heroes={boot.heroes}
           roles={boot.roles}
           roundRole={draft.role ?? boot.roles[0]?.name ?? ''}
-          playerName={nameOf(picking === 1 ? match.player1Id : match.player2Id)}
+          playerName={nameOf(picking === 1 ? draft.player1Id : draft.player2Id)}
           selectedId={picking === 1 ? draft.character1Id : draft.character2Id}
           onPick={(hero: Hero) => setDraft({ ...draft, [picking === 1 ? 'character1Id' : 'character2Id']: hero.id })}
         />
@@ -345,10 +427,27 @@ const styles = StyleSheet.create({
   },
   cardWon: { borderColor: colors.winnerEdge },
   cardDimmed: { opacity: 0.6 },
-  nameButton: { minHeight: 32, justifyContent: 'center', alignSelf: 'stretch', alignItems: 'center' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center', gap: 2 },
+  nameButton: { minHeight: 32, justifyContent: 'center', alignItems: 'center', flexShrink: 1 },
+  miniButton: { width: 28, height: 28, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised },
+  pencil: {
+    position: 'absolute',
+    left: -6,
+    bottom: -6,
+    width: 30,
+    height: 30,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.accent,
+    borderWidth: 3,
+    borderColor: colors.surface,
+  },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, maxWidth: '100%' },
+  heroName: { color: colors.textMuted, flexShrink: 1 },
+  dim: { opacity: 0.45 },
   slot: { borderRadius: radius.control, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   slotEmpty: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.track, backgroundColor: colors.surface },
-  heroLink: { textDecorationLine: 'underline', color: colors.textMuted, textAlign: 'center' },
   // The count along the top of the portrait, as on Face-off.
   killBadge: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center', paddingVertical: 2, backgroundColor: colors.overlay },
   killBadgeText: { fontFamily: fonts.extraBold, fontSize: 22, lineHeight: 28, color: colors.onOverlay },
