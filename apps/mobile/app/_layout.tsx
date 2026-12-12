@@ -7,10 +7,11 @@ import {
 } from '@expo-google-fonts/schibsted-grotesk';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { DarkTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
@@ -18,17 +19,25 @@ import { LeagueProvider } from '@/src/core/league/LeagueProvider';
 import { queryClient, queryPersister } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
 import { useAppUpdates } from '@/src/core/shell/useAppUpdates';
-import { colors } from '@/src/theme/tokens';
+import { colors, themeName } from '@/src/theme/tokens';
 import { ToastProvider } from '@/src/ui/Toast';
 
 export { ErrorBoundary } from 'expo-router';
 
 SplashScreen.preventAutoHideAsync();
 
+// Web: the page behind the app and the browser bar follow the theme (index.html sets them early).
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  document.documentElement.style.setProperty('--bg', colors.bg);
+  document.documentElement.style.background = colors.bg;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colors.bg);
+}
+
+const base = themeName === 'light' ? DefaultTheme : DarkTheme;
 const theme = {
-  ...DarkTheme,
+  ...base,
   colors: {
-    ...DarkTheme.colors,
+    ...base.colors,
     primary: colors.text,
     background: colors.bg,
     card: colors.bg,
@@ -55,7 +64,7 @@ export default function RootLayout() {
             <ThemeProvider value={theme}>
               <ToastProvider>
                 <BottomSheetModalProvider>
-                  <StatusBar style="light" />
+                  <StatusBar style={themeName === 'light' ? 'dark' : 'light'} />
                   <Shell />
                 </BottomSheetModalProvider>
               </ToastProvider>

@@ -3,19 +3,21 @@ import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { ChevronRight, Download, LogOut } from 'lucide-react-native';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
 import { WEB_URL } from '@/src/core/config';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
+import { AppearanceSheet, appearanceLabel } from '@/src/core/settings/AppearanceSheet';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
 import { NameSheet } from '@/src/core/settings/NameSheet';
 import { versionLabel } from '@/src/core/shell/useAppUpdates';
 import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
 import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
 import { gameModules } from '@/src/games/registry';
+import { storedAppearance, type AppearanceChoice } from '@/src/theme/appearance';
 import { colors, iconSize, iconStroke, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Group, Row } from '@/src/ui/List';
@@ -36,6 +38,8 @@ export function SettingsScreen() {
   const isAdmin = me?.role === 'ADMIN';
   const queryClient = useQueryClient();
   const nameSheet = useRef<BottomSheetModal>(null);
+  const appearanceSheet = useRef<BottomSheetModal>(null);
+  const [appearance, setAppearance] = useState<AppearanceChoice>(storedAppearance);
   const saveName = async (name: string): Promise<string | null> => {
     const { data, error } = await session.client.PUT('/v1/me/name', { body: { name } });
     if (error || !data) return apiMessage(error, "Couldn't change your name.");
@@ -62,6 +66,14 @@ export function SettingsScreen() {
           <Text muted numeric>
             {versionLabel(Constants.expoConfig?.version ?? '–')}
           </Text>
+        </Row>
+        <Row
+          divider
+          onPress={() => appearanceSheet.current?.present()}
+          label={`Appearance, ${appearanceLabel(appearance)}. Change it`}>
+          <Text style={styles.flex}>Appearance</Text>
+          <Text muted>{appearanceLabel(appearance)}</Text>
+          <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
         </Row>
         {offerApk && (
           <Row divider onPress={() => void Linking.openURL(`${WEB_URL}/arena.apk`)} label="Get the Android app">
@@ -105,6 +117,7 @@ export function SettingsScreen() {
           </Row>
         )}
       </Group>
+      <AppearanceSheet ref={appearanceSheet} current={appearance} onChange={setAppearance} />
       {me && <NameSheet ref={nameSheet} title="Your name" current={me.name} onSave={saveName} />}
     </ScrollView>
   );

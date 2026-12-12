@@ -1,8 +1,10 @@
+import { resolveTheme, storedAppearance, type ThemeName } from '@/src/theme/appearance';
+
 /**
- * "Scorecard" design tokens (PLAN.md 9). Dark first; every value is semantic, so a light theme
- * later only swaps the values.
+ * "Scorecard" design tokens (PLAN.md 9). Dark first; every value is semantic, so the light theme
+ * only swaps the values (palettes.light).
  */
-export const colors = {
+const dark = {
   bg: '#111827',
   surface: '#1F2937',
   surfaceRaised: '#2A3443',
@@ -19,7 +21,50 @@ export const colors = {
   danger: '#F87171',
   ok: '#34D399',
   scrim: 'rgba(0,0,0,0.6)',
+  /** A see-through strip over a portrait (kill counts) and the text on it. */
+  overlay: 'rgba(17,24,39,0.72)',
+  onOverlay: '#F9FAFB',
+  /** The toggle's knob when off. */
+  knobOff: '#F9FAFB',
 } as const;
+
+/**
+ * The light theme (concept, 2026-12-12): the same roles with lighter values. Cards are white on a
+ * soft grey page, "raised" things (inputs, chips, empty slots) are a step darker than the card, and
+ * text is near-black. Amber stays the only accent, but text-weight amber is the deeper #B45309 (5:1 on
+ * white; bright amber is unreadable as text there), with bright amber kept for rings, edges and the
+ * podium's top face. Danger and OK darken the same way. Chart series are unchanged: validated on white.
+ */
+const light = {
+  bg: '#F3F4F6',
+  surface: '#FFFFFF',
+  surfaceRaised: '#ECEEF2',
+  border: '#E1E4E9',
+  track: '#C5CAD3',
+  text: '#111827',
+  textMuted: '#5B6472',
+  placeholder: '#8A93A2',
+  accent: '#111827',
+  onAccent: '#FFFFFF',
+  winner: '#B45309',
+  winnerTint: 'rgba(245,158,11,0.14)',
+  winnerEdge: '#F59E0B',
+  danger: '#DC2626',
+  ok: '#047857',
+  scrim: 'rgba(17,24,39,0.38)',
+  overlay: 'rgba(255,255,255,0.84)',
+  onOverlay: '#111827',
+  knobOff: '#FFFFFF',
+} as const;
+
+/**
+ * Which palette the app uses, fixed for the run: the Appearance setting (System by default), read
+ * before any style is created. Changing it restarts the app (src/theme/appearance.ts).
+ */
+export const themeName: ThemeName = resolveTheme(storedAppearance());
+
+export const colors: { readonly [K in keyof typeof dark]: string } = themeName === 'light' ? light : dark;
+export const palettes = { dark, light } as const;
 
 /** Schibsted Grotesk, one family per weight (Android ignores fontWeight for custom fonts). */
 export const fonts = {
@@ -68,10 +113,13 @@ export const iconStroke = 1.75;
  */
 export const series = ['#338CED', '#E76624', '#00A888', '#9887EF', '#0AAC23', '#E24D8B'] as const;
 
-/** A role's text/icon colour on dark surfaces: its fill mixed 35% toward white (PLAN.md 9.2). */
+/**
+ * A role's text/icon colour on the page (PLAN.md 9.2): on dark, its fill mixed 35% toward white; on
+ * light, 25% toward black, so it reads on white cards.
+ */
 export function roleLine(fill: string): string {
   const n = parseInt(fill.replace('#', ''), 16);
-  const mix = (c: number) => Math.round(c + (255 - c) * 0.35);
+  const mix = (c: number) => (themeName === 'light' ? Math.round(c * 0.75) : Math.round(c + (255 - c) * 0.35));
   const r = mix((n >> 16) & 255);
   const g = mix((n >> 8) & 255);
   const b = mix(n & 255);

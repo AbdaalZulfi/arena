@@ -51,5 +51,5 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2 },
   knobOn: { backgroundColor: colors.bg },
-  knobOff: { backgroundColor: colors.text },
+  knobOff: { backgroundColor: colors.knobOff },
 });

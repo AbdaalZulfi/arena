@@ -5,6 +5,8 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const dist = 'dist';
 const bg = '#111827';
+/** tokens.ts light.bg */
+const lightBg = '#F3F4F6';
 
 copyFileSync('assets/images/icon.png', `${dist}/icon-1024.png`);
 
@@ -62,7 +64,10 @@ const head = [
   '<meta name="apple-mobile-web-app-title" content="Arena" />',
   '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
   `<meta name="theme-color" content="${bg}" />`,
-  `<style>html,body{background:${bg}}</style>`,
+  `<style>html,body{background:var(--bg,${bg})}</style>`,
+  // The Appearance setting (PLAN.md 9.3b), applied before the app loads so a light start never
+  // flashes dark: page colour, browser bar colour, and dark status bar text on iPhones.
+  `<script>try{var a=localStorage.getItem('appearance');if(a==='light'||(a!=='dark'&&!matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.style.setProperty('--bg','${lightBg}');document.querySelector('meta[name=theme-color]').setAttribute('content','${lightBg}');document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]').setAttribute('content','default')}}catch(e){}</script>`,
 ].join('\n    ');
 if (!html.includes('rel="manifest"')) html = html.replace('</head>', `    ${head}\n  </head>`);
 writeFileSync(`${dist}/index.html`, html);
