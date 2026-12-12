@@ -41,6 +41,18 @@ interface Props {
   confirmDelete: boolean;
 }
 
+/** When the match was saved, as History shows it; seeded matches have no real date. */
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+function playedLine(match: MlbbMatch): string {
+  if (match.source === 'seed') return 'From the imported season';
+  const d = new Date(match.createdAt);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(d)) / 86_400_000);
+  const when = diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : dayFormat.format(d);
+  return `${when}, ${timeFormat.format(d)}`;
+}
+
 /** Square portrait, as on Face-off: bigger now the steppers are gone, a little smaller in small windows. */
 const PORTRAIT = 112;
 const PORTRAIT_COMPACT = 92;
@@ -63,7 +75,6 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
   const [picking, setPicking] = useState<Side>(1);
   const playerSheet = useRef<BottomSheetModal>(null);
   const deleteSheet = useRef<BottomSheetModal>(null);
-  const roleSheet = useRef<BottomSheetModal>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -239,23 +250,15 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
         closable={false}
         title={match ? `Match ${match.matchNo}` : 'Match'}
         heading={
-          match && draft ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Match ${match.matchNo}, ${selectedRole ?? 'no'} round. Change the round's role`}
-              onPress={() => roleSheet.current?.present()}
-              hitSlop={8}
-              style={({ pressed }) => [styles.roundPick, pressed && styles.pressed]}>
-              {(() => {
-                const r = boot.roles.find((x) => x.name === selectedRole);
-                const Icon = roleIcon(r?.icon);
-                return <Icon size={iconSize.md} strokeWidth={iconStroke} color={r ? roleLine(roleFill(r.name, r.color)) : colors.textMuted} />;
-              })()}
-              <Text variant="subheading" numberOfLines={1} style={styles.flexShrink}>
-                {selectedRole ? `${selectedRole} round` : 'Pick a round'}
+          match ? (
+            <View>
+              <Text variant="heading" numberOfLines={1}>
+                Match {match.matchNo}
               </Text>
-              <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-            </Pressable>
+              <Text variant="label" muted numberOfLines={1}>
+                {playedLine(match)}
+              </Text>
+            </View>
           ) : undefined
         }
         actions={
@@ -284,6 +287,32 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
               </View>
               {side(2)}
             </View>
+            <View style={styles.roundBlock}>
+              <Text variant="label" muted>
+                Round{selectedRole ? `: ${selectedRole}` : ''}
+              </Text>
+              <View style={styles.roundRow} accessibilityRole="radiogroup" accessibilityLabel="Round">
+                {boot.roles
+                  .filter((r) => r.active || r.name === selectedRole)
+                  .map((r) => {
+                    const Icon = roleIcon(r.icon);
+                    const on = selectedRole === r.name;
+                    const fill = roleFill(r.name, r.color);
+                    return (
+                      <Pressable
+                        key={r.id}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                        accessibilityLabel={`${r.name} round`}
+                        hitSlop={4}
+                        onPress={() => setDraft({ ...draft, role: r.name })}
+                        style={({ pressed }) => [styles.roundChip, on && { backgroundColor: fill, borderColor: fill }, pressed && styles.pressed]}>
+                        <Icon size={iconSize.md} strokeWidth={on ? 2.25 : iconStroke} color={on ? '#FFFFFF' : roleLine(fill)} />
+                      </Pressable>
+                    );
+                  })}
+              </View>
+            </View>
             {!compact && (
               <Text variant="small" muted style={styles.hint}>
                 Tap a portrait per kill (hold to undo), a name to win. The pencil changes the hero, ▾ the player.
@@ -293,33 +322,6 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
           </>
         )}
       </Sheet>
-
-      {match && draft && (
-        <Sheet ref={roleSheet} title="Round" stack="push">
-          <View style={styles.roleList} accessibilityRole="radiogroup">
-            {boot.roles.map((r, i) => {
-              const Icon = roleIcon(r.icon);
-              const on = selectedRole === r.name;
-              return (
-                <Pressable
-                  key={r.id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  accessibilityLabel={`${r.name} round`}
-                  onPress={() => {
-                    setDraft({ ...draft, role: r.name });
-                    roleSheet.current?.dismiss();
-                  }}
-                  style={({ pressed }) => [styles.roleItem, i > 0 && styles.roleDivider, pressed && styles.pressed]}>
-                  <Icon size={iconSize.md} strokeWidth={iconStroke} color={roleLine(roleFill(r.name, r.color))} />
-                  <Text style={[styles.flex, on && styles.bold]}>{r.name}</Text>
-                  {on && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
-                </Pressable>
-              );
-            })}
-          </View>
-        </Sheet>
-      )}
 
       {match && (
         <Sheet
@@ -407,8 +409,6 @@ const styles = StyleSheet.create({
   bold: { fontFamily: fonts.bold },
   pressed: { opacity: 0.75 },
   flex: { flex: 1 },
-  roundPick: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: space.touch, alignSelf: 'flex-start', maxWidth: '100%' },
-  flexShrink: { flexShrink: 1 },
   roleList: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg },
   roleItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
   roleDivider: { borderTopWidth: 1, borderTopColor: colors.border },
@@ -454,4 +454,16 @@ const styles = StyleSheet.create({
   centre: { width: 52, alignItems: 'center' },
   score: { fontFamily: fonts.extraBold, fontSize: 20, lineHeight: 26 },
   hint: { textAlign: 'center' },
+  roundBlock: { gap: space.sm, alignItems: 'center' },
+  roundRow: { flexDirection: 'row', justifyContent: 'center', gap: space.sm, flexWrap: 'wrap' },
+  roundChip: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceRaised,
+  },
 });
