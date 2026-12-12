@@ -1,7 +1,7 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { Check, ChevronDown, Minus, Pencil, Plus } from 'lucide-react-native';
+import { Pencil, Plus } from 'lucide-react-native';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -57,8 +57,9 @@ const FACE = 72;
 /**
  * Admin fix from History (PLAN.md 8.5; a scoresheet since 2026-12-12, user: "too complicated").
  * The header is the match and when it was played; under it the round as six role icons; then one
- * row per player: portrait (tap to change the hero), name ▾ (change the player), hero name ✎, a Won
- * button, and − kills + steps. Save changes (bottom) sends only what changed (PATCH); Delete match under
+ * row per player: the hero portrait (tap to change the hero), the name, a winner pill, and the kill box
+ * (tap +1, hold −1). Players are fixed: a match with the wrong players is deleted and entered again.
+ * Save changes (bottom) sends only what changed (PATCH); Delete match under
  * it asks first, and is a soft delete, so the match number stays taken. The sheet fits its content.
  */
 export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Props) {
@@ -68,7 +69,6 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
   const picker = useRef<BottomSheetModal>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [picking, setPicking] = useState<Side>(1);
-  const playerSheet = useRef<BottomSheetModal>(null);
   const deleteSheet = useRef<BottomSheetModal>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,8 +100,6 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
     if (!match || !draft) return;
     const changes: Record<string, string | number> = {};
     if (draft.role && draft.role !== match.role) changes.role = draft.role;
-    if (draft.player1Id !== match.player1Id) changes.player1Id = draft.player1Id;
-    if (draft.player2Id !== match.player2Id) changes.player2Id = draft.player2Id;
     if (draft.character1Id && draft.character1Id !== match.character1Id) changes.character1Id = draft.character1Id;
     if (draft.character2Id && draft.character2Id !== match.character2Id) changes.character2Id = draft.character2Id;
     if (draft.score1 !== match.score1) changes.score1 = draft.score1;
@@ -140,7 +138,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
   const heroOf = (id: number | null) => boot.heroes.find((h) => h.id === id) ?? null;
   const scoreMax = boot.core.game.definition.score.max;
 
-  /** One player's line on the scoresheet: portrait (tap: hero), name ▾ (player), hero ✎, − kills +, Won. */
+  /** One player's line on the scoresheet: portrait (tap: hero), name, winner pill, kill box (tap +1, hold −1). */
   const playerRow = (n: Side) => {
     if (!match || !draft) return null;
     const playerId = n === 1 ? draft.player1Id : draft.player2Id;
@@ -153,15 +151,12 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
       const next = Math.max(0, Math.min(Math.max(scoreMax, score + 1), score + delta));
       if (next === score) return;
       setScore(next);
-      Haptics.selectionAsync().catch(() => undefined);
+      if (delta > 0) Haptics.selectionAsync().catch(() => undefined);
+      else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
     };
     const changeHero = () => {
       setPicking(n);
       picker.current?.present();
-    };
-    const changePlayer = () => {
-      setPicking(n);
-      playerSheet.current?.present();
     };
     const won = draft.winnerId === playerId;
     return (
@@ -182,23 +177,9 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
         </Pressable>
 
         <View style={styles.who}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Player: ${name}. Change player`}
-            onPress={changePlayer}
-            hitSlop={6}
-            style={({ pressed }) => [styles.whoLine, pressed && styles.pressed]}>
-            <Text variant="subheading" numberOfLines={1} style={styles.shrink} color={won ? colors.winner : undefined}>
-              {won ? `♛ ${name}` : name}
-            </Text>
-            <ChevronDown size={16} strokeWidth={2.25} color={colors.textMuted} />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Change ${name}'s hero`} onPress={changeHero} hitSlop={6} style={styles.whoLine}>
-            <Text variant="label" muted numberOfLines={1} style={styles.shrink}>
-              {hero?.name ?? 'Choose hero'}
-            </Text>
-            <Pencil size={12} strokeWidth={2} color={colors.textMuted} />
-          </Pressable>
+          <Text variant="subheading" numberOfLines={1} style={styles.shrink} color={won ? colors.winner : undefined}>
+            {won ? `♛ ${name}` : name}
+          </Text>
           <Pressable
             accessibilityRole="radio"
             accessibilityState={{ checked: won }}
@@ -212,22 +193,22 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
           </Pressable>
         </View>
 
-        <View style={styles.kills} accessibilityLabel={`${name}: ${score} kills`}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`One kill fewer for ${name}`} onPress={() => step(-1)} disabled={score === 0} hitSlop={4} style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed, score === 0 && styles.dim]}>
-            <Minus size={18} strokeWidth={2.25} color={colors.text} />
-          </Pressable>
-          <View style={styles.killValue}>
-            <Text numeric style={styles.killNumber} color={won ? colors.winner : colors.text}>
-              {score}
-            </Text>
-            <Text variant="small" muted>
-              kills
-            </Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={`One more kill for ${name}`} onPress={() => step(1)} hitSlop={4} style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}>
-            <Plus size={18} strokeWidth={2.25} color={colors.text} />
-          </Pressable>
-        </View>
+        <Pressable
+          accessibilityRole="adjustable"
+          accessibilityLabel={`${name}: ${score} kills. Tap for one more, hold to take one back`}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+          onPress={() => step(1)}
+          onLongPress={() => step(-1)}
+          delayLongPress={350}
+          style={({ pressed }) => [styles.killBox, won && styles.killBoxWon, pressed && styles.tapped]}>
+          <Text numeric style={styles.killNumber} color={won ? colors.winner : colors.text}>
+            {score}
+          </Text>
+          <Text variant="small" muted>
+            kills
+          </Text>
+        </Pressable>
       </View>
     );
   };
@@ -287,9 +268,6 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
               <View style={styles.rowDivider} />
               {playerRow(2)}
             </View>
-            <Text variant="label" muted numeric style={styles.summary}>
-              {draft.score1}–{draft.score2} · {nameOf(draft.winnerId)} wins
-            </Text>
             <View style={styles.actions}>
               <Button title="Save changes" onPress={save} busy={busy} />
               <Button title={`Delete match ${match.matchNo}`} kind="danger" onPress={() => deleteSheet.current?.present()} />
@@ -325,48 +303,6 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
       )}
 
       {match && draft && (
-        <Sheet ref={playerSheet} title={picking === 1 ? 'Left player' : 'Right player'} stack="push">
-          <View style={styles.roleList} accessibilityRole="radiogroup">
-            {[...boot.core.members]
-              .sort((a, b) => Number(b.active) - Number(a.active) || a.sortOrder - b.sortOrder)
-              .map((m, i) => {
-                const mine = picking === 1 ? draft.player1Id : draft.player2Id;
-                const other = picking === 1 ? draft.player2Id : draft.player1Id;
-                const on = m.userId === mine;
-                const taken = m.userId === other;
-                return (
-                  <Pressable
-                    key={m.userId}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: on, disabled: taken }}
-                    accessibilityLabel={taken ? `${m.name}, already the other player` : m.name}
-                    disabled={taken}
-                    onPress={() => {
-                      const key = picking === 1 ? 'player1Id' : 'player2Id';
-                      // The winner follows the swap: if the player being replaced had won, the new one has.
-                      setDraft({ ...draft, [key]: m.userId, winnerId: draft.winnerId === mine ? m.userId : draft.winnerId });
-                      playerSheet.current?.dismiss();
-                    }}
-                    style={({ pressed }) => [styles.roleItem, i > 0 && styles.roleDivider, pressed && styles.pressed, taken && styles.dim]}>
-                    <Text style={[styles.flex, on && styles.bold]}>
-                      {m.name}
-                      {!m.active ? <Text muted> (removed)</Text> : null}
-                    </Text>
-                    {taken ? (
-                      <Text variant="small" muted>
-                        Other side
-                      </Text>
-                    ) : on ? (
-                      <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-          </View>
-        </Sheet>
-      )}
-
-      {match && draft && (
         <HeroPickerSheet
           ref={picker}
           heroes={boot.heroes}
@@ -382,14 +318,8 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
 }
 
 const styles = StyleSheet.create({
-  bold: { fontFamily: fonts.bold },
   pressed: { opacity: 0.75 },
-  flex: { flex: 1 },
   shrink: { flexShrink: 1 },
-  dim: { opacity: 0.4 },
-  roleList: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg },
-  roleItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
-  roleDivider: { borderTopWidth: 1, borderTopColor: colors.border },
   roundBlock: { gap: space.sm, alignItems: 'center' },
   roundRow: { flexDirection: 'row', justifyContent: 'center', gap: space.sm, flexWrap: 'wrap' },
   roundChip: {
@@ -422,21 +352,21 @@ const styles = StyleSheet.create({
     borderColor: colors.bg,
   },
   who: { flex: 1, gap: 2, alignItems: 'flex-start' },
-  whoLine: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 26, maxWidth: '100%' },
   wonPill: { marginTop: 4, paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.full, borderWidth: 1, borderColor: colors.border },
   wonPillOn: { borderColor: colors.winnerEdge },
   wonText: { fontFamily: fonts.bold },
-  kills: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  stepBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.full,
+  killBox: {
+    width: 72,
+    height: 72,
+    borderRadius: radius.surface + 2,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  killValue: { minWidth: 34, alignItems: 'center' },
-  killNumber: { fontFamily: fonts.extraBold, fontSize: 24, lineHeight: 28 },
-  summary: { textAlign: 'center' },
+  killBoxWon: { borderColor: colors.winnerEdge },
+  tapped: { transform: [{ scale: 0.95 }] },
+  killNumber: { fontFamily: fonts.extraBold, fontSize: 30, lineHeight: 34 },
   actions: { gap: space.sm, marginTop: space.sm },
 });
