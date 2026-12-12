@@ -773,7 +773,7 @@ Light values for the same tokens are previewed on the canvas's Brand frame, for 
 - **Spacing:** 4pt grid; 20px screen edges; 24–28px between sections; 44px minimum touch target.
 - **Elevation:** `bg` → `surface` → `surfaceRaised` plus `border` hairlines. No shadows.
 - **Icons:** **`lucide-react-native`** (with `react-native-svg`), stroke 1.75, 20–24px. One family everywhere.
-- **Mark:** Clash, two crossed swords with an amber spark (section 9.3c), on `bg`. Wordmark "ARENA" in **Bebas Neue** (user pick 2026-12-12, open licence, `@expo-google-fonts/bebas-neue`), all capitals and evenly spaced; it appears only on the launch.
+- **Mark:** Clash, two crossed swords with an amber spark (section 9.3c), on `bg`. Wordmark "ARENA" in **Bebas Neue** (user pick 2026-12-12, open licence, `@expo-google-fonts/bebas-neue`), all capitals and evenly spaced; it appears on the launch and as the "VS" on Face-off and the History edit sheet.
 
 ### 9.2 Roles
 | Role | Fill (white text on it, ≥ 4.5:1) | Icon (lucide) |
