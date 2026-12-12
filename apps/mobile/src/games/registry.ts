@@ -27,10 +27,12 @@ export interface GameModuleScreens {
   History: ComponentType<ModuleScreenProps>;
   /** Where a drawn match is played and saved (MLBB: Face-off). */
   FaceOff: ComponentType<FaceOffProps>;
-  /** Module groups on Settings (MLBB: roles, hero sync, CSV export). */
+  /** The module's admin settings, shown in a sheet from a row on Settings (MLBB: hero sync). */
   Settings?: ComponentType<ModuleSettingsProps>;
+  /** That row: its title and one line under it. */
+  settingsRow?: { title: string; summary: string };
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, Settings: MlbbSettings },
+  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, Settings: MlbbSettings, settingsRow: { title: 'Mobile Legends', summary: 'Heroes and portraits' } },
 };

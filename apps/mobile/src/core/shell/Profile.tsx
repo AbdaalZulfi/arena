@@ -2,7 +2,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { ChevronRight, CircleUserRound } from 'lucide-react-native';
-import { createContext, useContext, useRef, type ReactNode } from 'react';
+import { useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
@@ -11,7 +11,6 @@ import { AppearancePicker } from '@/src/core/settings/AppearancePicker';
 import { NameSheet } from '@/src/core/settings/NameSheet';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
-import { IconButton } from '@/src/ui/IconButton';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
@@ -20,41 +19,45 @@ const initialsOf = (name: string) => {
   return (words.length > 1 ? words[0]![0]! + words[words.length - 1]![0]! : name.slice(0, 2)).toUpperCase();
 };
 
-const ProfileContext = createContext<() => void>(() => undefined);
-
 /**
- * The profile sheet (user decision 2026-12-12): opened from the button at the top right of every
- * tab. Your name (edit), change password and appearance, then Sign out as the last button; a guest
- * gets appearance and Sign in. One sheet for all tabs, so it lives above them.
+ * The profile card at the top of Settings (user decision 2026-12-12: not a header button). Your
+ * initials, name and role; tapping it opens the profile sheet: your name (edit), change password,
+ * appearance, then Sign out. A guest's card says Sign in and opens appearance and Sign in.
  */
-export function ProfileProvider({ children }: { children: ReactNode }) {
+export function ProfileCard() {
+  const { me, state } = useSession();
   const sheet = useRef<BottomSheetModal>(null);
+  const subtitle = me
+    ? `${me.role === 'ADMIN' ? 'Admin' : 'Player'}${state.status === 'offline' ? ', offline' : ''}`
+    : 'Record matches and change the look';
   return (
-    <ProfileContext.Provider value={() => sheet.current?.present()}>
-      {children}
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={me ? `Your profile, ${me.name}` : 'Sign in and appearance'}
+        onPress={() => sheet.current?.present()}
+        style={({ pressed }) => [styles.profileCard, pressed && styles.rowPressed]}>
+        <View style={[styles.avatar, styles.avatarCard]}>
+          {me ? (
+            <Text variant="subheading" style={styles.initials}>
+              {initialsOf(me.name)}
+            </Text>
+          ) : (
+            <CircleUserRound size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
+          )}
+        </View>
+        <View style={styles.flex}>
+          <Text variant="subheading" numberOfLines={1}>
+            {me ? me.name : 'Sign in'}
+          </Text>
+          <Text variant="small" muted numberOfLines={1}>
+            {subtitle}
+          </Text>
+        </View>
+        <ChevronRight size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+      </Pressable>
       <ProfileSheet sheetRef={sheet} />
-    </ProfileContext.Provider>
-  );
-}
-
-/** The header's right-most button: your initials, or a person icon for a guest. */
-export function ProfileButton() {
-  const open = useContext(ProfileContext);
-  const { me } = useSession();
-  if (!me) return <IconButton icon={CircleUserRound} label="Profile, sign in and appearance" onPress={open} />;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Profile, ${me.name}`}
-      onPress={open}
-      hitSlop={6}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <View style={styles.avatar}>
-        <Text variant="label" style={styles.initials} numberOfLines={1}>
-          {initialsOf(me.name)}
-        </Text>
-      </View>
-    </Pressable>
+    </>
   );
 }
 
@@ -147,8 +150,16 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
 }
 
 const styles = StyleSheet.create({
-  button: { width: space.touch, height: space.touch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full },
-  pressed: { opacity: 0.7 },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
   avatar: {
     width: 32,
     height: 32,
@@ -160,6 +171,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   avatarLarge: { width: 48, height: 48 },
+  avatarCard: { width: 52, height: 52 },
   initials: { fontFamily: fonts.bold, color: colors.text },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },

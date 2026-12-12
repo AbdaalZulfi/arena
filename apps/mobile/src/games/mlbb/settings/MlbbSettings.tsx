@@ -56,7 +56,7 @@ function HeroesGroup({ leagueId }: { leagueId: number }) {
   };
 
   return (
-    <Group title="Mobile Legends">
+    <Group inSheet>
       <Row>
         <View style={styles.flex}>
           <Text>Heroes</Text>
