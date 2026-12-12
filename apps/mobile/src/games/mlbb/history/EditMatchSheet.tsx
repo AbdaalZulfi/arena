@@ -1,7 +1,7 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { Pencil, Plus } from 'lucide-react-native';
+import { Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -59,10 +59,10 @@ const FACE = 72;
  * Admin fix from History (PLAN.md 8.5; a scoresheet since 2026-12-12, user: "too complicated").
  * The header is the match and when it was played; then a card per player with a big VS (Bebas Neue)
  * between them; each card: the hero portrait (tap to change the hero), the name, a winner pill, and the kill box
- * (tap +1, hold −1). The round is the icon at the right of Save: tap it and the other roles slide out
- * across the footer; pick one and they slide back (RoundFooter). Players are fixed: a match with the wrong players is deleted and entered again.
- * Save changes (bottom) sends only what changed (PATCH); Delete match under
- * it asks first, and is a soft delete, so the match number stays taken. The sheet fits its content.
+ * (tap +1, hold −1). The round is the icon at the right of the header: tap it and the title gives way
+ * to the other roles sliding out; pick one and they slide back (RoundPicker). Players are fixed: a match with the wrong players is deleted and entered again.
+ * Footer: a round trash button, then Save changes (sends only what changed, PATCH). Delete
+ * asks first, and is a soft delete, so the match number stays taken. The sheet fits its content.
  */
 export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Props) {
   const queryClient = useQueryClient();
@@ -225,15 +225,18 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
         closable={false}
         title={match ? `Match ${match.matchNo}` : 'Match'}
         heading={
-          match ? (
-            <View>
+          match && draft ? (
+            <RoundPicker
+              roles={boot.roles.filter((r) => r.active || r.name === selectedRole)}
+              selected={selectedRole}
+              onSelect={(name) => setDraft({ ...draft, role: name })}>
               <Text variant="heading" numberOfLines={1}>
                 Match {match.matchNo}
               </Text>
               <Text variant="label" muted numberOfLines={1}>
                 {playedLine(match)}
               </Text>
-            </View>
+            </RoundPicker>
           ) : undefined
         }
 >
@@ -246,13 +249,16 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
             <View style={styles.sheetCard}>{playerRow(2)}</View>
 
             <View style={styles.actions}>
-              <RoundFooter
-                roles={boot.roles.filter((r) => r.active || r.name === selectedRole)}
-                selected={selectedRole}
-                onSelect={(name) => setDraft({ ...draft, role: name })}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Delete match ${match.matchNo}`}
+                onPress={() => deleteSheet.current?.present()}
+                style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}>
+                <Trash2 size={iconSize.md} strokeWidth={iconStroke} color={colors.danger} />
+              </Pressable>
+              <View style={styles.flex}>
                 <Button title="Save changes" onPress={save} busy={busy} />
-              </RoundFooter>
-              <Button title={`Delete match ${match.matchNo}`} kind="danger" onPress={() => deleteSheet.current?.present()} />
+              </View>
             </View>
             {error && <Text color={colors.danger}>{error}</Text>}
           </>
@@ -304,12 +310,13 @@ const ROUND = 48;
 const ROUND_GAP = 8;
 
 /**
- * The round, in the footer (user decision 2026-12-12: no sheet, no jitter). The current round's icon
- * sits at the right of Save; tapping it slides the other roles out of it, over the Save button, and
- * picking one slides them back in. It all happens inside the footer's fixed height, so nothing
- * else on the sheet moves. Reduce Motion: they appear and go without sliding.
+ * The round, in the header (user decision 2026-12-12: no sheet, no jitter; like the hero search).
+ * The current round's icon sits at the right of "Match 47"; tapping it fades the title out and
+ * slides the other roles out of the icon across that space; picking one slides them back and the
+ * title returns. It all happens inside the header's fixed height, so nothing else moves. Reduce
+ * Motion: they appear and go without sliding.
  */
-function RoundFooter({ roles, selected, onSelect, children }: { roles: Role[]; selected: string | null; onSelect: (name: string) => void; children: ReactNode }) {
+function RoundPicker({ roles, selected, onSelect, children }: { roles: Role[]; selected: string | null; onSelect: (name: string) => void; children: ReactNode }) {
   const [open, setOpen] = useState<boolean>(false);
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue<number>(0);
@@ -409,7 +416,16 @@ const styles = StyleSheet.create({
   killBoxWon: { borderColor: colors.winnerEdge },
   tapped: { transform: [{ scale: 0.95 }] },
   killNumber: { fontFamily: fonts.extraBold, fontSize: 30, lineHeight: 34 },
-  actions: { gap: space.sm, marginTop: space.md },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md },
+  deleteButton: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.danger,
+  },
   footerRow: { flexDirection: 'row', alignItems: 'center', gap: ROUND_GAP, minHeight: ROUND + 4 },
   roundCurrent: { width: ROUND, height: ROUND, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   roundCover: { position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, backgroundColor: colors.surface, borderRadius: radius.surface },
