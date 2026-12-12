@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   avatarLarge: { width: 48, height: 48 },
-  avatarCard: { width: 52, height: 52 },
+  avatarCard: { width: 40, height: 40 },
   initials: { fontFamily: fonts.bold, color: colors.text },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },
