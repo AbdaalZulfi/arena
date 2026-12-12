@@ -10,7 +10,7 @@ import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, useSeasonMatches, type MlbbBootstrap, type MlbbMatch } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { EditMatchSheet } from '@/src/games/mlbb/history/EditMatchSheet';
-import { ActiveChip, applyFilter, filterCount, HistoryFilterSheet, NO_FILTER, type HistoryFilter } from '@/src/games/mlbb/history/HistoryFilter';
+import { ActiveChip, applyFilter, filterCount, HistoryFilterSheet, NO_FILTER, withoutPlayer, type HistoryFilter } from '@/src/games/mlbb/history/HistoryFilter';
 import { usePendingSaves } from '@/src/games/mlbb/saves';
 import type { ModuleScreenProps } from '@/src/games/registry';
 import { useUiScale } from '@/src/theme/scale';
@@ -124,8 +124,14 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
             {active > 0 && (
               <View style={styles.activeRow}>
                 {filter.players.map((id) => (
-                  <ActiveChip key={id} label={nameOf(id)} onRemove={() => setFilter({ ...filter, players: filter.players.filter((p) => p !== id) })} />
+                  <ActiveChip key={id} label={nameOf(id)} onRemove={() => setFilter(withoutPlayer(filter, id))} />
                 ))}
+                {filter.result && (
+                  <ActiveChip
+                    label={filter.players.length === 1 ? (filter.result.won ? 'Won' : 'Lost') : `${nameOf(filter.result.playerId)} ${filter.result.won ? 'won' : 'lost'}`}
+                    onRemove={() => setFilter({ ...filter, result: null })}
+                  />
+                )}
                 {filter.role && <ActiveChip label={filter.role} onRemove={() => setFilter({ ...filter, role: null })} />}
                 {filter.heroId !== null && (
                   <ActiveChip label={data.heroes.find((h) => h.id === filter.heroId)?.name ?? 'Hero'} onRemove={() => setFilter({ ...filter, heroId: null })} />

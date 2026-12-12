@@ -16,8 +16,10 @@ function seeded(seed: number) {
 const ROLES = ["Fighter", "Tank", "Assassin", "Mage", "Marksman", "Support"];
 
 describe("unorderedPairs", () => {
-  it("makes every unordered pair in list order", () => {
-    expect(unorderedPairs(["A", "R", "S"])).toEqual([["A", "R"], ["A", "S"], ["R", "S"]]);
+  it("makes every unordered pair in list order, each player on top of their share", () => {
+    expect(unorderedPairs(["A", "R", "S"])).toEqual([["A", "R"], ["S", "A"], ["R", "S"]]);
+    const tops = unorderedPairs(["A", "B", "C", "D", "E"]).map(([top]) => top);
+    for (const p of ["A", "B", "C", "D", "E"]) expect(tops.filter((t) => t === p)).toHaveLength(2);
     expect(unorderedPairs(["A", "B", "C", "D"])).toHaveLength(6);
     expect(unorderedPairs(["A"])).toEqual([]);
   });

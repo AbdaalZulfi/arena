@@ -19,11 +19,19 @@ export interface Draw<R, P> {
   pairIndex: number;
 }
 
-/** Every unordered pair, in list order: 3 players → [a,b], [a,c], [b,c]. */
+/**
+ * Every unordered pair, in list order. Who comes first (the name on top of the wheel slice) goes
+ * round the list like a circle, so everyone tops their share:
+ * 3 players → [a,b], [c,a], [b,c]; 4 → [a,b], [a,c], [d,a], [b,c], [b,d], [c,d].
+ */
 export function unorderedPairs<P>(players: readonly P[]): [P, P][] {
+  const n = players.length;
   const pairs: [P, P][] = [];
   players.forEach((a, i) => {
-    for (const b of players.slice(i + 1)) pairs.push([a, b]);
+    players.slice(i + 1).forEach((b, k) => {
+      // Forward round the circle from a to b is k+1 steps; past halfway, b leads instead.
+      pairs.push(k + 1 > n / 2 ? [b, a] : [a, b]);
+    });
   });
   return pairs;
 }
