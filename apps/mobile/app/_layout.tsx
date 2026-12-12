@@ -11,6 +11,7 @@ import { DarkTheme, DefaultTheme, Redirect, Stack, ThemeProvider, useSegments } 
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
@@ -24,6 +25,13 @@ import { ToastProvider } from '@/src/ui/Toast';
 export { ErrorBoundary } from 'expo-router';
 
 SplashScreen.preventAutoHideAsync();
+
+// Web: the page behind the app and the browser bar follow the theme (index.html sets them early).
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  document.documentElement.style.setProperty('--bg', colors.bg);
+  document.documentElement.style.background = colors.bg;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colors.bg);
+}
 
 const base = themeName === 'light' ? DefaultTheme : DarkTheme;
 const theme = {

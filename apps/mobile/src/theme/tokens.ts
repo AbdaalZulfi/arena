@@ -1,3 +1,5 @@
+import { resolveTheme, storedAppearance, type ThemeName } from '@/src/theme/appearance';
+
 /**
  * "Scorecard" design tokens (PLAN.md 9). Dark first; every value is semantic, so the light theme
  * only swaps the values (palettes.light).
@@ -56,10 +58,10 @@ const light = {
 } as const;
 
 /**
- * Which palette the app uses. For now a build-time preview switch (EXPO_PUBLIC_THEME=light); the
- * in-app toggle needs the screens to read colours at render time first (PLAN.md 9.4).
+ * Which palette the app uses, fixed for the run: the Appearance setting (System by default), read
+ * before any style is created. Changing it restarts the app (src/theme/appearance.ts).
  */
-export const themeName: 'dark' | 'light' = process.env.EXPO_PUBLIC_THEME === 'light' ? 'light' : 'dark';
+export const themeName: ThemeName = resolveTheme(storedAppearance());
 
 export const colors: { readonly [K in keyof typeof dark]: string } = themeName === 'light' ? light : dark;
 export const palettes = { dark, light } as const;
