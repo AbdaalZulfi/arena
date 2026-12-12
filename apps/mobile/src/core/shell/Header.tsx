@@ -6,14 +6,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useHeaderSlotValue } from '@/src/core/shell/HeaderSlot';
+import { ProfileButton } from '@/src/core/shell/Profile';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Mark } from '@/src/ui/Mark';
 import { Text } from '@/src/ui/Text';
 
 /**
  * Slim header: the Arena mark and the league name, with an optional subtitle and actions from the
- * screen in view (HeaderSlot). With more than one league the name opens a switcher. No sync dot, no
- * account chip (PLAN.md 8).
+ * screen in view (HeaderSlot), then the profile button. With more than one league the name opens a
+ * switcher. No sync dot (PLAN.md 8).
  */
 export function Header() {
   const insets = useSafeAreaInsets();
@@ -46,7 +47,10 @@ export function Header() {
           ) : null}
         </View>
       </Pressable>
-      {slot?.actions ? <View style={styles.actions}>{slot.actions}</View> : null}
+      <View style={styles.actions}>
+        {slot?.actions}
+        <ProfileButton />
+      </View>
 
       <Modal visible={open} transparent animationType={reduceMotion ? "none" : "fade"} onRequestClose={() => setOpen(false)}>
         <View style={styles.scrim}>

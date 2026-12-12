@@ -331,7 +331,7 @@ arena/
 - **`@gorhom/bottom-sheet`** for the hero picker, edit match, Fill from game, and the "Sign in to save" prompt.
 - `expo-secure-store` for the refresh token. The access token stays in memory only.
 - `expo-image` for hero portraits (caching, sends the auth header, falls back to initials). No image picker: there are no uploads.
-- `lucide-react-native` (+ `react-native-svg`) for every icon; Schibsted Grotesk through `expo-font`.
+- `lucide-react-native` (+ `react-native-svg`) for every icon; Pulp Display through `expo-font` (was Schibsted Grotesk until 2026-12-12).
 - `expo-haptics`: a light tick as the wheel slows, a success haptic on save.
 - Fonts with `expo-font`: Inter (400/500/600/700) and Barlow Condensed (600/700).
 - An SSE client for React Native (choose at milestone 3, e.g. `react-native-sse`), or `fetch` streaming.
@@ -634,7 +634,7 @@ The admin account is created by the bootstrap rule (section 3.1), not by the see
 ---
 
 ## 7. Auth on the phone
-- **Signed out (guest):** every tab works read-only and Spin works. There is no account chip or avatar anywhere. Tapping "Face-off" opens a bottom sheet "Sign in to record matches" with the sign-in form inline; Settings ends with a "Sign in" row.
+- **Signed out (guest):** every tab works read-only and Spin works. The header's profile button is a person icon for guests (decision 2026-12-12; was: no account chip). Tapping "Face-off" opens a bottom sheet "Sign in to record matches" with the sign-in form inline; Settings ends with a "Sign in" row.
 - **Sign-in screen:** the Arena mark, username, password (with an `eye` icon button to show it), "Sign in". An `x` icon closes it back to guest mode. No sign-up link; the copy says "Ask the admin for an account."
 - **First sign-in:** goes straight to "Choose a new password" and can't be skipped.
 - **Invite link (2026-12-11, user decision):** after "Let them sign in" or "Reset password", the sheet shows the temporary password ("shown once") and a **Share invite** button: the phone's share sheet (the browser's where there is one, else the message is copied) with a short welcome, the league name, the link `https://arena.abdaalrana.com/welcome#u=<username>&p=<temporary password>`, and the username and password as text. `/welcome` signs in with them and lands on "Choose a new password" with the temporary password already filled in (hidden), "Welcome, Rauf!". The username and password ride in the URL fragment, which browsers never send to a server (so not in Nginx or Cloudflare logs); the page wipes it from the address bar at once, and the password stops working once they pick their own. Android: invite links open the installed app (App Link, verified by assetlinks.json); without the app they open the web app.
@@ -652,7 +652,7 @@ Approved design: the **"Scorecard"** canvas, https://claude.ai/artifact/XuB2TkZF
 
 **Principles:** minimal (one primary action per screen, more empty space, no decorative chips, badges, glows or step indicators); grouping by layered surfaces and hairlines, never shadows; **every secondary action is an icon-only button** (44px hit area, accessibility label); text buttons only for primary actions: Spin, Face-off, Save match, Sign in, Done, plus a few in-card actions (Link, Save changes, Close season).
 
-**Navigation:** bottom tabs Play, Stats, History, Settings with lucide icons `dices`, `trophy`, `history`, `settings`. The active tab is `text` colour, inactive `textMuted`; a soft spring on change. The header is slim: the Arena mark and the league name (tap to switch league when there is more than one). **No sync dot and no account chip.** Offline state appears only where it matters (8.5).
+**Navigation:** bottom tabs Play, Stats, History, Settings with lucide icons `dices`, `trophy`, `history`, `settings`. The active tab is `text` colour, inactive `textMuted`; a soft spring on change. The header is slim: the Arena mark and the league name (tap to switch league when there is more than one). **No sync dot.** At the far right, a profile button (your initials, or a person icon for a guest; user decision 2026-12-12) opens the profile sheet: your name and role, Your name (edit), Change password, Appearance (System / Light / Dark as one segmented control), and a last button that says Sign out, or Sign in for a guest. Settings keeps the admin groups and About. Offline state appears only where it matters (8.5).
 
 ### 8.1 Play (must fit one 390×844 screen with the tab bar, no scroll)
 Top to bottom:
@@ -768,12 +768,12 @@ A quiet, flat dark board: the wheel carries the colour, and amber only ever mean
 
 Light values for the same tokens are previewed on the canvas's Brand frame, for later.
 
-- **Type:** **Schibsted Grotesk** only (via `expo-font`). Scale 28 / 22 / 17 / 15 / 13 / 12 px; weights 400 / 500 / 700 / 800; **tabular figures** for scores, records and percentages.
+- **Type:** **Pulp Display** only (user decision 2026-12-12, replacing Schibsted Grotesk; the owner holds the license for app and web use; files in `apps/mobile/assets/fonts`, loaded with `expo-font`). Scale 28 / 22 / 17 / 15 / 13 / 12 px; token weights regular / medium / bold / extraBold map to Pulp Regular / Medium / Semi Bold / Bold (Pulp runs heavy). Pulp has no tabular figures (its 1 is narrow), so digits in columns are not exactly equal width; places that must not shift keep a fixed-width box.
 - **Radius:** `4` for controls (buttons, inputs, tiles, chips), `6` for surfaces (lists, plates, sheets' top corners); tightened from 6/10 on 2026-12-11 (user: "a bit less round"), full circle only for avatars and the wheel.
 - **Spacing:** 4pt grid; 20px screen edges; 24–28px between sections; 44px minimum touch target.
 - **Elevation:** `bg` → `surface` → `surfaceRaised` plus `border` hairlines. No shadows.
 - **Icons:** **`lucide-react-native`** (with `react-native-svg`), stroke 1.75, 20–24px. One family everywhere.
-- **Mark:** a split disc under an amber pointer, on `bg`. Wordmark "Arena" in Schibsted Grotesk 800.
+- **Mark:** Clash, two crossed swords with an amber spark (section 9.3c), on `bg`. Wordmark "ARENA" in **Bebas Neue** (user pick 2026-12-12, open licence, `@expo-google-fonts/bebas-neue`), all capitals and evenly spaced; it appears only on the launch.
 
 ### 9.2 Roles
 | Role | Fill (white text on it, ≥ 4.5:1) | Icon (lucide) |
@@ -810,7 +810,12 @@ Same roles, lighter values (`palettes.light` in `src/theme/tokens.ts`); every sc
 
 Role lines darken 25% toward black on light (lighten 35% toward white on dark). Chart series are unchanged (validated on white: all checks pass; violet is 2.98:1, relieved by its label). Role fills, hero tiles and the wheel keep white text on colour in both. Open question: the leader's ring and the podium's top face use `winner` (deep amber on light); they could use the brighter `winnerEdge` instead.
 
-**Switching (built 2026-12-12).** Settings › About › Appearance: System, Light or Dark (System by default; the row shows the choice, the sheet shows what System is right now). Styles are created once at start-up from `colors`, so the theme is fixed for a run: the choice is stored (MMKV, `appearance`; System = no value) and read synchronously in `tokens.ts` (`src/theme/appearance.ts`) before any style is created. Picking one that looks different restarts Arena (`Updates.reloadAsync()` in the app, a page reload on the web); one that looks the same is only stored. A system change while Arena is open applies at the next start (a restart mid-match would lose it). Web: an inline script in `index.html` (written by `build:web`) applies the choice before the app loads, so a light start never flashes dark: page colour, `theme-color`, and dark iPhone status bar text (`default` instead of `black-translucent`; not yet checked on an iPhone). **Android:** the APK has `userInterfaceStyle: "dark"`, so System means dark there; Light and Dark work over the air. Following the phone needs `"automatic"`, a native change: it changes the fingerprint, so it goes with the next APK build (phones on the old APK stop getting updates until they install it).
+**Switching (built 2026-12-12).** The profile sheet's Appearance control: System, Light or Dark (System by default; the line under it says what System is right now). Styles are created once at start-up from `colors`, so the theme is fixed for a run: the choice is stored (MMKV, `appearance`; System = no value) and read synchronously in `tokens.ts` (`src/theme/appearance.ts`) before any style is created. Picking one that looks different restarts Arena (`Updates.reloadAsync()` in the app, a page reload on the web); one that looks the same is only stored. A system change while Arena is open applies at the next start (a restart mid-match would lose it). Web: an inline script in `index.html` (written by `build:web`) applies the choice before the app loads, so a light start never flashes dark: page colour, `theme-color`, and dark iPhone status bar text (`default` instead of `black-translucent`; not yet checked on an iPhone). **Android:** the APK has `userInterfaceStyle: "dark"`, so System means dark there; Light and Dark work over the air. Following the phone needs `"automatic"`, a native change: it changes the fingerprint, so it goes with the next APK build (phones on the old APK stop getting updates until they install it).
+
+### 9.3c The mark, app icon and launch (2026-12-12)
+**Clash** (user pick from six concepts): two swords crossed, a light one and a grey one (two players), an amber four-point spark where they meet (the win). One geometry in `src/ui/ClashMark.tsx` for the header mark, sign-in, welcome, the launch animation and the icon files (`assets/images`, drawn from the same shapes). Android: adaptive foreground inside the safe zone on the dark gradient, and a monochrome version with the spark cut out of the blades.
+
+**Launch (user decision):** the native splash shows the spark alone (240 wide on #111827). Then `LaunchSplash` plays over the loading app: the swords swing in from their grips (380 ms, accelerating), clash on the spark with a heavy haptic, an amber flash, a ring and ten sparks thrown out, a small recoil, then "Arena" rises letter by letter in the centre; it fades out once the app is ready (about 1.4 s; never stuck: 6 s cap). Reduce Motion: the still mark and the word, then the fade. Built with Reanimated and react-native-svg (no new native module); the new icon and native splash image need the next APK build (the same build switches `userInterfaceStyle` to `automatic`, so System follows the phone on Android), the animation ships over the air.
 
 ### 9.4 Motion
 Calm. Wheel 4 s ease-out quart; tab change a soft spring; bars and split bars grow in over 400–600 ms `cubic-bezier(.2,.8,.2,1)`; sheets use Gorhom's default spring. No count-ups, no glows. Everything off under Reduce Motion.

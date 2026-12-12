@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Header } from '@/src/core/shell/Header';
 import { HeaderSlotProvider } from '@/src/core/shell/HeaderSlot';
+import { ProfileProvider } from '@/src/core/shell/Profile';
 import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke } from '@/src/theme/tokens';
 
@@ -18,6 +19,7 @@ export default function TabLayout() {
   // Small windows (split screen, pop-ups, small phones): icons only; the titles stay as accessibility labels.
   const compact = scale < 0.9;
   return (
+    <ProfileProvider>
     <HeaderSlotProvider>
     <Tabs
       screenOptions={{
@@ -41,5 +43,6 @@ export default function TabLayout() {
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon(Settings) }} />
     </Tabs>
     </HeaderSlotProvider>
+    </ProfileProvider>
   );
 }

@@ -66,12 +66,18 @@ export const themeName: ThemeName = resolveTheme(storedAppearance());
 export const colors: { readonly [K in keyof typeof dark]: string } = themeName === 'light' ? light : dark;
 export const palettes = { dark, light } as const;
 
-/** Schibsted Grotesk, one family per weight (Android ignores fontWeight for custom fonts). */
+/**
+ * Pulp Display (user decision 2026-12-12; replaces Schibsted Grotesk), one family per weight
+ * (Android ignores fontWeight for custom fonts). "bold" is its Semi Bold and "extraBold" its Bold:
+ * Pulp runs heavy, so this keeps the old visual weights.
+ */
 export const fonts = {
-  regular: 'SchibstedGrotesk_400Regular',
-  medium: 'SchibstedGrotesk_500Medium',
-  bold: 'SchibstedGrotesk_700Bold',
-  extraBold: 'SchibstedGrotesk_800ExtraBold',
+  regular: 'PulpDisplay-Regular',
+  medium: 'PulpDisplay-Medium',
+  bold: 'PulpDisplay-SemiBold',
+  extraBold: 'PulpDisplay-Bold',
+  /** Bebas Neue, only for the ARENA wordmark on the launch (user pick 2026-12-12; open licence). */
+  display: 'BebasNeue_400Regular',
 } as const;
 
 /** Type scale 28 / 22 / 17 / 15 / 13 / 12 (PLAN.md 9.1). */

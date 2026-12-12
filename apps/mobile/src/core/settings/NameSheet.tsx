@@ -13,6 +13,8 @@ interface Props {
   current: string;
   /** Saves the name; resolves to an error message, or null when it worked. */
   onSave: (name: string) => Promise<string | null>;
+  /** Opened from another sheet: keep that one open underneath. */
+  stack?: 'push' | 'switch';
 }
 
 /**
@@ -20,7 +22,7 @@ interface Props {
  * is what everyone sees, guests included; usernames stay private. Rules (checked by the API too):
  * 1-40 letters, digits, spaces and .'_-, and nobody else may have it.
  */
-export function NameSheet({ ref, title, current, onSave }: Props) {
+export function NameSheet({ ref, title, current, onSave, stack }: Props) {
   const [name, setName] = useState<string>(current);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function NameSheet({ ref, title, current, onSave }: Props) {
   };
 
   return (
-    <Sheet ref={ref} title={title} onDismiss={() => setName(current)}>
+    <Sheet ref={ref} title={title} stack={stack} onDismiss={() => setName(current)}>
       <Field
         inSheet
         label="Name"
