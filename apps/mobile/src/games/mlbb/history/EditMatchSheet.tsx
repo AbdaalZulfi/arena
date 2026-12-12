@@ -2,14 +2,15 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Pencil, Plus } from 'lucide-react-native';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import type { MlbbBootstrap, MlbbMatch } from '@/src/games/mlbb/api';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
-import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Sheet } from '@/src/ui/Sheet';
@@ -56,9 +57,10 @@ const FACE = 72;
 
 /**
  * Admin fix from History (PLAN.md 8.5; a scoresheet since 2026-12-12, user: "too complicated").
- * The header is the match and when it was played; under it the round as six role icons; then one
- * row per player: the hero portrait (tap to change the hero), the name, a winner pill, and the kill box
- * (tap +1, hold −1). Players are fixed: a match with the wrong players is deleted and entered again.
+ * The header is the match and when it was played; then a card per player with a big VS (Bebas Neue)
+ * between them; each card: the hero portrait (tap to change the hero), the name, a winner pill, and the kill box
+ * (tap +1, hold −1). The round is the icon at the right of Save: tap it and the other roles slide out
+ * across the footer; pick one and they slide back (RoundFooter). Players are fixed: a match with the wrong players is deleted and entered again.
  * Save changes (bottom) sends only what changed (PATCH); Delete match under
  * it asks first, and is a soft delete, so the match number stays taken. The sheet fits its content.
  */
@@ -237,39 +239,19 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
 >
         {match && draft && (
           <>
-            <View style={styles.roundBlock}>
-              <Text variant="label" muted>
-                Round{selectedRole ? `: ${selectedRole}` : ''}
-              </Text>
-              <View style={styles.roundRow} accessibilityRole="radiogroup" accessibilityLabel="Round">
-                {boot.roles
-                  .filter((r) => r.active || r.name === selectedRole)
-                  .map((r) => {
-                    const Icon = roleIcon(r.icon);
-                    const on = selectedRole === r.name;
-                    const fill = roleFill(r.name, r.color);
-                    return (
-                      <Pressable
-                        key={r.id}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: on }}
-                        accessibilityLabel={`${r.name} round`}
-                        hitSlop={4}
-                        onPress={() => setDraft({ ...draft, role: r.name })}
-                        style={({ pressed }) => [styles.roundChip, on && { backgroundColor: fill, borderColor: fill }, pressed && styles.pressed]}>
-                        <Icon size={iconSize.md} strokeWidth={on ? 2.25 : iconStroke} color={on ? '#FFFFFF' : roleLine(fill)} />
-                      </Pressable>
-                    );
-                  })}
-              </View>
-            </View>
-            <View style={styles.sheetCard}>
-              {playerRow(1)}
-              <View style={styles.rowDivider} />
-              {playerRow(2)}
-            </View>
+            <View style={styles.sheetCard}>{playerRow(1)}</View>
+            <Text style={styles.vs} accessibilityElementsHidden importantForAccessibility="no">
+              VS
+            </Text>
+            <View style={styles.sheetCard}>{playerRow(2)}</View>
+
             <View style={styles.actions}>
-              <Button title="Save changes" onPress={save} busy={busy} />
+              <RoundFooter
+                roles={boot.roles.filter((r) => r.active || r.name === selectedRole)}
+                selected={selectedRole}
+                onSelect={(name) => setDraft({ ...draft, role: name })}>
+                <Button title="Save changes" onPress={save} busy={busy} />
+              </RoundFooter>
               <Button title={`Delete match ${match.matchNo}`} kind="danger" onPress={() => deleteSheet.current?.present()} />
             </View>
             {error && <Text color={colors.danger}>{error}</Text>}
@@ -317,23 +299,82 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
   );
 }
 
+type Role = MlbbBootstrap['roles'][number];
+const ROUND = 48;
+const ROUND_GAP = 8;
+
+/**
+ * The round, in the footer (user decision 2026-12-12: no sheet, no jitter). The current round's icon
+ * sits at the right of Save; tapping it slides the other roles out of it, over the Save button, and
+ * picking one slides them back in. It all happens inside the footer's fixed height, so nothing
+ * else on the sheet moves. Reduce Motion: they appear and go without sliding.
+ */
+function RoundFooter({ roles, selected, onSelect, children }: { roles: Role[]; selected: string | null; onSelect: (name: string) => void; children: ReactNode }) {
+  const [open, setOpen] = useState<boolean>(false);
+  const reduceMotion = useReducedMotion();
+  const progress = useSharedValue<number>(0);
+  const current = roles.find((r) => r.name === selected) ?? null;
+  const others = roles.filter((r) => r.name !== selected);
+
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    progress.value = reduceMotion ? (next ? 1 : 0) : withTiming(next ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) });
+  };
+  const cover = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const CurrentIcon = roleIcon(current?.icon);
+  const currentFill = current ? roleFill(current.name, current.color) : colors.track;
+
+  return (
+    <View style={styles.footerRow}>
+      <View style={styles.flex}>{children}</View>
+      <Animated.View style={[styles.roundCover, cover]} pointerEvents={open ? 'auto' : 'none'}>
+        {others.map((r, i) => (
+          <RoundOption key={r.id} role={r} index={i} progress={progress} onPress={() => {
+            onSelect(r.name);
+            toggle(false);
+          }} />
+        ))}
+      </Animated.View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={open ? 'Close the round picker' : `${selected ?? 'No'} round. Change the round`}
+        accessibilityState={{ expanded: open }}
+        onPress={() => toggle(!open)}
+        style={({ pressed }) => [styles.roundCurrent, { backgroundColor: currentFill }, pressed && styles.pressed]}>
+        <CurrentIcon size={22} strokeWidth={2.25} color="#FFFFFF" />
+      </Pressable>
+    </View>
+  );
+}
+
+/** One role flying out of the round button: the nearest first, each a little later than the last. */
+function RoundOption({ role, index, progress, onPress }: { role: Role; index: number; progress: SharedValue<number>; onPress: () => void }) {
+  const Icon = roleIcon(role.icon);
+  const fill = roleFill(role.name, role.color);
+  const distance = (index + 1) * (ROUND + ROUND_GAP);
+  const style = useAnimatedStyle(() => {
+    const p = Math.min(1, Math.max(0, (progress.value - index * 0.06) / 0.7));
+    return { opacity: p, transform: [{ translateX: distance * (1 - p) }, { scale: 0.6 + 0.4 * p }] };
+  });
+  return (
+    <Animated.View style={[styles.roundOptionSlot, { right: distance }, style]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${role.name} round`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.roundOption, { backgroundColor: fill }, pressed && styles.pressed]}>
+        <Icon size={20} strokeWidth={2.25} color="#FFFFFF" />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   shrink: { flexShrink: 1 },
-  roundBlock: { gap: space.sm, alignItems: 'center' },
-  roundRow: { flexDirection: 'row', justifyContent: 'center', gap: space.sm, flexWrap: 'wrap' },
-  roundChip: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceRaised,
-  },
   sheetCard: { borderRadius: radius.surface + 4, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
-  rowDivider: { height: 1, backgroundColor: colors.border },
+  vs: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: 4, color: colors.textMuted, textAlign: 'center', marginVertical: -4 },
+  flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md },
   rowWon: { backgroundColor: colors.winnerTint },
   face: { width: FACE, height: FACE, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
@@ -368,5 +409,10 @@ const styles = StyleSheet.create({
   killBoxWon: { borderColor: colors.winnerEdge },
   tapped: { transform: [{ scale: 0.95 }] },
   killNumber: { fontFamily: fonts.extraBold, fontSize: 30, lineHeight: 34 },
-  actions: { gap: space.sm, marginTop: space.sm },
+  actions: { gap: space.sm, marginTop: space.md },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: ROUND_GAP, minHeight: ROUND + 4 },
+  roundCurrent: { width: ROUND, height: ROUND, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  roundCover: { position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, backgroundColor: colors.surface, borderRadius: radius.surface },
+  roundOptionSlot: { position: 'absolute', top: 2, width: ROUND, height: ROUND },
+  roundOption: { width: ROUND, height: ROUND, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
 });
