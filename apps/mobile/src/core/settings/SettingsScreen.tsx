@@ -1,12 +1,15 @@
 import Constants from 'expo-constants';
-import { Download } from 'lucide-react-native';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+import { ChevronRight, Download } from 'lucide-react-native';
+import { useRef } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet } from 'react-native';
 
 import { WEB_URL } from '@/src/core/config';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
-import { versionLabel } from '@/src/core/shell/useAppUpdates';
+import { VersionSheet } from '@/src/core/settings/VersionSheet';
+import { appVersionInfo } from '@/src/core/shell/useAppUpdates';
 import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
 import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
 import { gameModules } from '@/src/games/registry';
@@ -27,6 +30,8 @@ export function SettingsScreen() {
   const { me } = useSession();
   const { current } = useLeague();
   const isAdmin = me?.role === 'ADMIN';
+  const versionSheet = useRef<BottomSheetModal>(null);
+  const version = appVersionInfo(Constants.expoConfig?.version ?? '–');
   const ModuleSettings = current ? gameModules[current.gameId]?.Settings : undefined;
 
   return (
@@ -41,11 +46,12 @@ export function SettingsScreen() {
       )}
 
       <Group title="About">
-        <Row>
+        <Row onPress={() => versionSheet.current?.present()} label={`Version ${version.version}. Details and updates`}>
           <Text style={styles.flex}>Version</Text>
           <Text muted numeric>
-            {versionLabel(Constants.expoConfig?.version ?? '–')}
+            {version.version}
           </Text>
+          <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
         </Row>
         {offerApk && (
           <Row divider onPress={() => void Linking.openURL(`${WEB_URL}/arena.apk`)} label="Get the Android app">
@@ -60,6 +66,7 @@ export function SettingsScreen() {
         </Row>
       </Group>
 
+      <VersionSheet sheetRef={versionSheet} info={version} />
     </ScrollView>
   );
 }

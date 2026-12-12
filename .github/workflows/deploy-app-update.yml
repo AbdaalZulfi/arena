@@ -40,6 +40,8 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_PUBLIC_API_URL: https://arena.abdaalrana.com/api
+          # Shown in Settings › Version as "Update 14": a plain count of published updates.
+          EXPO_PUBLIC_UPDATE_NUMBER: ${{ github.run_number }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'Manual update' }}
         run: |
           npx --yes eas-cli@latest update \
