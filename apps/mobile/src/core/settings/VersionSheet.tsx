@@ -26,7 +26,7 @@ const published = (d: Date) =>
  * Settings › About › Version (user decision 2026-12-12): the row shows only "1.0.0"; this sheet has
  * the details. Which update is running (a plain number, not Expo's id), when it was published, and
  * Check for updates, which downloads a newer one and offers Restart. On the web it also offers the
- * Android app; the Moonton credit closes it (user decision 2026-12-12: all of About in one sheet).
+ * Android app. "© Moonton" sits at the right of the title (user decisions 2026-12-12).
  */
 export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomSheetModal | null>; info: AppVersionInfo }) {
   const [check, setCheck] = useState<Check>('idle');
@@ -55,7 +55,16 @@ export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomShe
           : 'Update';
 
   return (
-    <Sheet ref={sheetRef} title={`Arena ${info.version}`} closable={false} onDismiss={() => setCheck('idle')}>
+    <Sheet
+      ref={sheetRef}
+      title={`Arena ${info.version}`}
+      closable={false}
+      onDismiss={() => setCheck('idle')}
+      actions={
+        <Text variant="label" muted style={styles.credit}>
+          © Moonton
+        </Text>
+      }>
       <View style={styles.card}>
         <View style={styles.row}>
           <Text style={styles.flex}>Running</Text>
@@ -103,10 +112,6 @@ export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomShe
           )}
         </>
       ) : null}
-
-      <Text variant="small" muted style={styles.credit}>
-        Game data and assets © Moonton.
-      </Text>
     </Sheet>
   );
 }
@@ -117,5 +122,5 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   flex: { flex: 1 },
   pressed: { backgroundColor: colors.surfaceRaised },
-  credit: { textAlign: 'center' },
+  credit: { marginRight: space.sm },
 });
