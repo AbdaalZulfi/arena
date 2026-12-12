@@ -10,7 +10,6 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { DarkTheme, DefaultTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
@@ -18,6 +17,7 @@ import 'react-native-reanimated';
 import { LeagueProvider } from '@/src/core/league/LeagueProvider';
 import { queryClient, queryPersister } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
+import { LaunchSplash } from '@/src/core/shell/LaunchSplash';
 import { useAppUpdates } from '@/src/core/shell/useAppUpdates';
 import { colors, themeName } from '@/src/theme/tokens';
 import { ToastProvider } from '@/src/ui/Toast';
@@ -66,6 +66,7 @@ export default function RootLayout() {
                 <BottomSheetModalProvider>
                   <StatusBar style={themeName === 'light' ? 'dark' : 'light'} />
                   <Shell />
+                  <Launch />
                 </BottomSheetModalProvider>
               </ToastProvider>
             </ThemeProvider>
@@ -76,15 +77,17 @@ export default function RootLayout() {
   );
 }
 
+/** The launch animation over the app while it loads; it hides the native splash itself. */
+function Launch() {
+  const { ready } = useSession();
+  return <LaunchSplash ready={ready} />;
+}
+
 /** Waits for the stored sign-in, then enforces the first-sign-in password change (PLAN.md 7). */
 function Shell() {
   const { ready, me } = useSession();
   const segments = useSegments();
   useAppUpdates();
-
-  useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
-  }, [ready]);
 
   if (!ready) return null;
   const onPasswordScreen = segments[0] === 'change-password';
