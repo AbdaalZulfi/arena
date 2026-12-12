@@ -6,13 +6,31 @@ import { useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
+import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { AppearancePicker } from '@/src/core/settings/AppearancePicker';
 import { NameSheet } from '@/src/core/settings/NameSheet';
+import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
+
+/** Your avatar: the league's game draws it (MLBB: your hero face); else your initials. */
+function MyAvatar({ size }: { size: number }) {
+  const { me } = useSession();
+  const { current } = useLeague();
+  const Avatar = current ? gameModules[current.gameId]?.ProfileAvatar : undefined;
+  if (!me) return null;
+  if (Avatar && current) return <Avatar leagueId={current.id} userId={me.id} name={me.name} size={size} />;
+  return (
+    <View style={[styles.avatar, { width: size, height: size }]}>
+      <Text variant="subheading" style={styles.initials}>
+        {initialsOf(me.name)}
+      </Text>
+    </View>
+  );
+}
 
 const initialsOf = (name: string) => {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -21,7 +39,7 @@ const initialsOf = (name: string) => {
 
 /**
  * The profile card at the top of Settings (user decision 2026-12-12: not a header button). Your
- * initials, name and role; tapping it opens the profile sheet: your name (edit), change password,
+ * face (MLBB: your hero), name and role; tapping it opens the profile sheet: your name (edit), change password,
  * appearance, then Sign out. A guest's card says Sign in and opens appearance and Sign in.
  */
 export function ProfileCard() {
@@ -37,15 +55,13 @@ export function ProfileCard() {
         accessibilityLabel={me ? `Your profile, ${me.name}` : 'Sign in and appearance'}
         onPress={() => sheet.current?.present()}
         style={({ pressed }) => [styles.profileCard, pressed && styles.rowPressed]}>
-        <View style={[styles.avatar, styles.avatarCard]}>
-          {me ? (
-            <Text variant="subheading" style={styles.initials}>
-              {initialsOf(me.name)}
-            </Text>
-          ) : (
+        {me ? (
+          <MyAvatar size={40} />
+        ) : (
+          <View style={[styles.avatar, styles.avatarCard]}>
             <CircleUserRound size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
-          )}
-        </View>
+          </View>
+        )}
         <View style={styles.flex}>
           <Text variant="subheading" numberOfLines={1}>
             {me ? me.name : 'Sign in'}
@@ -66,6 +82,8 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
   const router = useRouter();
   const queryClient = useQueryClient();
   const nameSheet = useRef<BottomSheetModal>(null);
+  const { current } = useLeague();
+  const FacePicker = current ? gameModules[current.gameId]?.ProfileFacePicker : undefined;
 
   const saveName = async (name: string): Promise<string | null> => {
     const { data, error } = await session.client.PUT('/v1/me/name', { body: { name } });
@@ -81,11 +99,7 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
 
   const heading = me ? (
     <View style={styles.who}>
-      <View style={[styles.avatar, styles.avatarLarge]}>
-        <Text variant="subheading" style={styles.initials}>
-          {initialsOf(me.name)}
-        </Text>
-      </View>
+      <MyAvatar size={48} />
       <View style={styles.flex}>
         <Text variant="heading" numberOfLines={1}>
           {me.name}
@@ -107,11 +121,12 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
         closable={false}>
         {me ? (
           <View style={styles.card}>
+            {FacePicker && current ? <FacePicker leagueId={current.id} /> : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Your name, ${me.name}. Change it`}
               onPress={() => nameSheet.current?.present()}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+              style={({ pressed }) => [styles.row, !!FacePicker && styles.divider, pressed && styles.rowPressed]}>
               <Text style={styles.flex}>Your name</Text>
               <Text muted numberOfLines={1} style={styles.value}>
                 {me.name}
@@ -170,7 +185,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  avatarLarge: { width: 48, height: 48 },
   avatarCard: { width: 40, height: 40 },
   initials: { fontFamily: fonts.bold, color: colors.text },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.md },

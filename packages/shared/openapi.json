@@ -50,8 +50,37 @@
         "required" : [ "activeSessions", "disabled", "hasLogin", "id", "mustChangePassword", "name", "role" ],
         "type" : "object"
       },
+      "AvatarDto" : {
+        "properties" : {
+          "heroId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "userId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "userId" ],
+        "type" : "object"
+      },
+      "AvatarRequest" : {
+        "properties" : {
+          "heroId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "BootstrapDto" : {
         "properties" : {
+          "avatars" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AvatarDto"
+            },
+            "type" : "array"
+          },
           "core" : {
             "$ref" : "#/components/schemas/LeagueCoreDto"
           },
@@ -74,7 +103,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "core", "heroes", "matches", "roles" ],
+        "required" : [ "avatars", "core", "heroes", "matches", "roles" ],
         "type" : "object"
       },
       "CloseSeasonRequest" : {
@@ -1782,6 +1811,34 @@
           }
         },
         "tags" : [ "mlbb-read-controller" ]
+      }
+    },
+    "/v1/mlbb/me/avatar" : {
+      "put" : {
+        "operationId" : "choose",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AvatarRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AvatarDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "avatar-controller" ]
       }
     },
     "/v1/mlbb/portraits/{heroId}" : {

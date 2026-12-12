@@ -4,6 +4,7 @@ import { FaceOffScreen } from '@/src/games/mlbb/screens/FaceOffScreen';
 import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
 import { PlayScreen } from '@/src/games/mlbb/screens/PlayScreen';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
+import { ProfileAvatar, ProfileFacePicker } from '@/src/games/mlbb/faces';
 import { MlbbSettings } from '@/src/games/mlbb/settings/MlbbSettings';
 
 export interface ModuleScreenProps {
@@ -31,8 +32,15 @@ export interface GameModuleScreens {
   Settings?: ComponentType<ModuleSettingsProps>;
   /** That row: its title and one line under it. */
   settingsRow?: { title: string; summary: string };
+  /** A player's avatar on the profile card and sheet (MLBB: their hero face). */
+  ProfileAvatar?: ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
+  /** A row in the profile sheet to choose that avatar (MLBB: pick any hero). */
+  ProfileFacePicker?: ComponentType<{ leagueId: number }>;
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, Settings: MlbbSettings, settingsRow: { title: 'Mobile Legends', summary: 'Heroes and portraits' } },
+  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, Settings: MlbbSettings, settingsRow: { title: 'Mobile Legends', summary: 'Heroes and portraits' },
+    ProfileAvatar,
+    ProfileFacePicker,
+  },
 };

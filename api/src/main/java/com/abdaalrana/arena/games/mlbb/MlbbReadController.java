@@ -10,10 +10,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.abdaalrana.arena.games.mlbb.MlbbDtos.AvatarDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.BootstrapDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.MatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.RoleDto;
+import com.abdaalrana.arena.games.mlbb.avatars.AvatarRepository;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
 import com.abdaalrana.arena.games.mlbb.matches.MatchRepository;
 import com.abdaalrana.arena.games.mlbb.roles.LeagueRoleRepository;
@@ -31,14 +33,16 @@ public class MlbbReadController {
     private final LeagueRoleRepository roles;
     private final CharacterRepository characters;
     private final MatchRepository matches;
+    private final AvatarRepository avatars;
 
     public MlbbReadController(MlbbModule module, LeagueReadService core, LeagueRoleRepository roles,
-            CharacterRepository characters, MatchRepository matches) {
+            CharacterRepository characters, MatchRepository matches, AvatarRepository avatars) {
         this.module = module;
         this.core = core;
         this.roles = roles;
         this.characters = characters;
         this.matches = matches;
+        this.avatars = avatars;
     }
 
     /** Everything an MLBB league's screens need. With ?since=&lt;version&gt; equal to the current version: 304. */
@@ -50,7 +54,10 @@ public class MlbbReadController {
         List<RoleDto> roleDtos = roles.findByLeagueIdOrderBySortOrderAsc(leagueId).stream().map(RoleDto::of).toList();
         List<HeroDto> heroes = characters.findByGameIdOrderByNameAsc(MlbbModule.GAME_ID).stream().map(HeroDto::of).toList();
         List<MatchDto> matchDtos = view.season() == null ? List.of() : live(view.season().id());
-        return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos));
+        List<Long> memberIds = view.members().stream().map(m -> m.userId()).toList();
+        List<AvatarDto> faces = avatars.findByUserIdIn(memberIds).stream()
+                .map(a -> new AvatarDto(a.getUserId(), a.getCharacterId())).toList();
+        return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos, faces));
     }
 
     @GetMapping("/v1/mlbb/leagues/{leagueId}/seasons/{seasonId}/matches")

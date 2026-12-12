@@ -1,6 +1,5 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import {
-  faceHero,
   formatWinPct,
   headToHeadPairs,
   currentStreak,
@@ -22,6 +21,7 @@ import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { Podium } from '@/src/games/mlbb/stats/Podium';
 import { RaceChart } from '@/src/games/mlbb/stats/RaceChart';
+import { faceOf as heroFace } from '@/src/games/mlbb/faces';
 import { RivalryRow } from '@/src/games/mlbb/stats/RivalryRow';
 import { StatsSheet, type SeasonStats, type StatsSheetView } from '@/src/games/mlbb/stats/StatsSheet';
 import type { ModuleScreenProps } from '@/src/games/registry';
@@ -98,12 +98,8 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
         .sort((a, b) => b.played - a.played)
     : [];
   const heroes = stats ? mostPickedHeroes(stats.matches, stats.heroNames, 999) : [];
-  // A player's face: the portrait of the hero they've won with most this season (faceHero).
-  const faceOf = (userId: number) => {
-    if (!stats) return null;
-    const pick = faceHero(stats.matches, userId, stats.heroNames, stats.heroRoles);
-    return pick ? (data.heroes.find((h) => h.id === pick.characterId) ?? null) : null;
-  };
+  // A player's face: the hero they picked, else the one they've won with most this season.
+  const faceOf = (userId: number) => (stats ? heroFace(data, stats.matches, userId) : null);
   const standingIds = stats?.rows.map((r) => r.userId) ?? [];
 
 

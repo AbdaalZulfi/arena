@@ -15,7 +15,6 @@ import {
   mostPickedHeroes,
   netWins,
   playerHeroes,
-  faceHero,
   signatureHero,
   winRateByRole,
   type HeroPicks,
@@ -30,6 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { NetWinsChart } from '@/src/games/mlbb/stats/NetWinsChart';
+import { faceOf } from '@/src/games/mlbb/faces';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { RivalryRow } from '@/src/games/mlbb/stats/RivalryRow';
 import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
@@ -94,10 +94,7 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
           <View style={styles.face}>
             <PlayerFace
               name={nameOf(view.userId)}
-              hero={(() => {
-                const pick = faceHero(stats.matches, view.userId, stats.heroNames, stats.heroRoles);
-                return pick ? (boot.heroes.find((h) => h.id === pick.characterId) ?? null) : null;
-              })()}
+              hero={faceOf(boot, stats.matches, view.userId)}
               roles={boot.roles}
               size={40}
               crowned={view.userId === stats.leaderId}
