@@ -49,9 +49,27 @@ export function useAppUpdates(): void {
   }, [toast]);
 }
 
-/** "1.0.0 · update 12f0d675, 12 Dec" in the app; just the version on the web or the built-in code. */
-export function versionLabel(base: string): string {
-  if (Platform.OS === 'web' || !Updates.isEnabled || Updates.isEmbeddedLaunch || !Updates.updateId) return base;
-  const when = Updates.createdAt ? `, ${Updates.createdAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : '';
-  return `${base} · update ${Updates.updateId.slice(0, 8)}${when}`;
+/** What the Version sheet shows (Settings › About). */
+export interface AppVersionInfo {
+  /** The app version, e.g. "1.0.0". */
+  version: string;
+  /** web: the website; built-in: the APK's own code, no update yet; update: an over-the-air update. */
+  source: 'web' | 'built-in' | 'update';
+  /** The update's number (the publish workflow's run number), when this is an update that has one. */
+  number: string | null;
+  /** When the running update was published. */
+  publishedAt: Date | null;
+}
+
+export function appVersionInfo(version: string): AppVersionInfo {
+  if (Platform.OS === 'web') return { version, source: 'web', number: null, publishedAt: null };
+  if (!Updates.isEnabled || Updates.isEmbeddedLaunch || !Updates.updateId) {
+    return { version, source: 'built-in', number: null, publishedAt: null };
+  }
+  return {
+    version,
+    source: 'update',
+    number: process.env.EXPO_PUBLIC_UPDATE_NUMBER || null,
+    publishedAt: Updates.createdAt ?? null,
+  };
 }

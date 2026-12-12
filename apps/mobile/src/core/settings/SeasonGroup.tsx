@@ -54,7 +54,7 @@ export function SeasonGroup({ leagueId }: { leagueId: number }) {
   };
 
   return (
-    <Group title="Season">
+    <Group inSheet>
       <Row>
         <View style={styles.flex}>
           <Text variant="label" muted>
@@ -75,7 +75,7 @@ export function SeasonGroup({ leagueId }: { leagueId: number }) {
         />
       </View>
 
-      <Sheet ref={sheet} title={`Close ${current?.name ?? 'the season'}?`}>
+      <Sheet ref={sheet} title={`Close ${current?.name ?? 'the season'}?`} stack="push">
         <Text>
           <Text style={styles.bold}>{next}</Text> starts right away. {current?.name ?? 'This season'}&apos;s matches and
           stats stay in History and Stats.

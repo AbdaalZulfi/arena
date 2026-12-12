@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mlbb/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["choose"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mlbb/portraits/{heroId}": {
         parameters: {
             query?: never;
@@ -507,7 +523,18 @@ export interface components {
             role: "ADMIN" | "PLAYER";
             username?: string | null;
         };
+        AvatarDto: {
+            /** Format: int64 */
+            heroId?: number | null;
+            /** Format: int64 */
+            userId: number;
+        };
+        AvatarRequest: {
+            /** Format: int64 */
+            heroId?: number | null;
+        };
         BootstrapDto: {
+            avatars: components["schemas"]["AvatarDto"][];
             core: components["schemas"]["LeagueCoreDto"];
             heroes: components["schemas"]["HeroDto"][];
             matches: components["schemas"]["MatchDto"][];
@@ -1487,6 +1514,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MatchDto"][];
+                };
+            };
+        };
+    };
+    choose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AvatarDto"];
                 };
             };
         };

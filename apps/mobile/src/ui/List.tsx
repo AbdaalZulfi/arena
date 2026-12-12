@@ -9,12 +9,15 @@ export function Group({
   title,
   help,
   action,
+  inSheet,
   children,
 }: {
   title?: string;
   help?: string;
   /** An icon button beside the title (add, refresh). */
   action?: ReactNode;
+  /** Inside a bottom sheet: the card takes the page colour so it stands off the sheet. */
+  inSheet?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -27,7 +30,7 @@ export function Group({
           {action}
         </View>
       )}
-      <View style={styles.card}>{children}</View>
+      <View style={[styles.card, inSheet && styles.cardInSheet]}>{children}</View>
       {help && (
         <Text variant="small" muted>
           {help}
@@ -73,6 +76,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  cardInSheet: { backgroundColor: colors.bg },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   pressed: { backgroundColor: colors.surfaceRaised },
 });

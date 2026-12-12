@@ -1,27 +1,25 @@
-import { Moon, Smartphone, Sun, type LucideIcon } from 'lucide-react-native';
+import { Moon, Smartphone } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { chooseAppearance, storedAppearance, systemTheme, type AppearanceChoice } from '@/src/theme/appearance';
-import { colors, fonts, iconSize, iconStroke, radius, space, themeName } from '@/src/theme/tokens';
+import { colors, iconSize, iconStroke, radius, space, themeName } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
-
-const options: { value: AppearanceChoice; label: string; icon: LucideIcon }[] = [
-  { value: 'system', label: 'System', icon: Smartphone },
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-];
+import { Toggle } from '@/src/ui/Toggle';
 
 /**
- * System, Light or Dark as one segmented control (PLAN.md 9.3b). The theme is fixed for a run, so
- * picking one that looks different restarts Arena in it; one that looks the same is just stored.
+ * Appearance as two switches (user decision 2026-12-12): "Match my phone" (System), and "Dark
+ * mode", which shows the phone's choice while matching and is yours to flip when not. The theme is
+ * fixed for a run, so a change that looks different restarts Arena (PLAN.md 9.3b).
  */
 export function AppearancePicker() {
-  const [current, setCurrent] = useState<AppearanceChoice>(storedAppearance);
+  const [choice, setChoice] = useState<AppearanceChoice>(storedAppearance);
+  const matching = choice === 'system';
+  const dark = matching ? systemTheme() === 'dark' : choice === 'dark';
 
-  const pick = (choice: AppearanceChoice) => {
-    setCurrent(choice);
-    void chooseAppearance(choice, themeName);
+  const set = (next: AppearanceChoice) => {
+    setChoice(next);
+    void chooseAppearance(next, themeName);
   };
 
   return (
@@ -29,27 +27,36 @@ export function AppearancePicker() {
       <Text variant="label" muted>
         Appearance
       </Text>
-      <View style={styles.track} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
-        {options.map(({ value, label, icon: Icon }) => {
-          const on = current === value;
-          return (
-            <Pressable
-              key={value}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={label}
-              onPress={() => pick(value)}
-              style={({ pressed }) => [styles.option, on && styles.on, pressed && !on && styles.pressed]}>
-              <Icon size={iconSize.sm} strokeWidth={iconStroke} color={on ? colors.text : colors.textMuted} />
-              <Text variant="label" color={on ? colors.text : colors.textMuted} style={on && styles.bold}>
-                {label}
+      <View style={styles.card}>
+        <View style={styles.row}>
+          <View style={styles.icon}>
+            <Smartphone size={iconSize.sm} strokeWidth={iconStroke} color={colors.text} />
+          </View>
+          <Text style={styles.flex}>Match my phone</Text>
+          <Toggle
+            value={matching}
+            // Turning it off keeps today's look, so nothing jumps; the Dark mode switch takes over.
+            onValueChange={(on) => set(on ? 'system' : themeName)}
+            accessibilityLabel="Match my phone's light or dark setting"
+          />
+        </View>
+        <View style={[styles.row, styles.divider, matching && styles.dim]}>
+          <View style={styles.icon}>
+            <Moon size={iconSize.sm} strokeWidth={iconStroke} color={colors.text} />
+          </View>
+          <View style={styles.flex}>
+            <Text>Dark mode</Text>
+            {matching && (
+              <Text variant="small" muted>
+                Your phone is {systemTheme()} now
               </Text>
-            </Pressable>
-          );
-        })}
+            )}
+          </View>
+          <Toggle value={dark} disabled={matching} onValueChange={(on) => set(on ? 'dark' : 'light')} accessibilityLabel="Dark mode" />
+        </View>
       </View>
       <Text variant="small" muted>
-        System is {systemTheme()} now. Arena restarts to switch.
+        Arena restarts to switch.
       </Text>
     </View>
   );
@@ -57,23 +64,17 @@ export function AppearancePicker() {
 
 const styles = StyleSheet.create({
   root: { gap: space.sm },
-  track: {
-    flexDirection: 'row',
-    padding: 3,
-    gap: 3,
-    borderRadius: radius.surface,
-    backgroundColor: colors.surfaceRaised,
-  },
-  option: {
-    flex: 1,
-    flexDirection: 'row',
+  card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: space.lg },
+  divider: { borderTopWidth: 1, borderTopColor: colors.border },
+  dim: { opacity: 0.55 },
+  icon: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.control,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: space.xs,
-    minHeight: 40,
-    borderRadius: radius.control,
+    backgroundColor: colors.surfaceRaised,
   },
-  on: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  pressed: { backgroundColor: colors.border },
-  bold: { fontFamily: fonts.bold },
+  flex: { flex: 1 },
 });

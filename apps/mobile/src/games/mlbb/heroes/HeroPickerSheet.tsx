@@ -32,9 +32,11 @@ interface Props {
   ref: Ref<BottomSheetModal>;
   heroes: Hero[];
   roles: Role[];
-  /** The round's role: the only heroes shown until you search. */
-  roundRole: string;
+  /** The round's role: the only heroes shown until you search. Null: every hero (picking a face). */
+  roundRole: string | null;
   playerName: string;
+  /** The heading; default "Hero for <playerName>". */
+  title?: string;
   selectedId: number | null;
   onPick: (hero: Hero) => void;
   /** After the sheet has fully closed (used to open it again for the other player). */
@@ -48,7 +50,7 @@ interface Props {
  * the keyboard). The x at the bar's right end clears it and shrinks it back. At the top, the keyboard never covers
  * it. Reduce Motion: no animation. Deliberately shows no pick history or win rates.
  */
-export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, selectedId, onPick, onDismissed }: Props) {
+export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, title, selectedId, onPick, onDismissed }: Props) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [query, setQuery] = useState<string>('');
@@ -81,6 +83,7 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q) return active.filter((h) => h.name.toLowerCase().includes(q));
+    if (!roundRole) return active;
     // A hero can have two roles (Moonton's data): it's offered in a round of either.
     return active.filter((h) => h.primaryRole === roundRole || h.secondaryRole === roundRole);
   }, [active, roundRole, query]);
@@ -110,8 +113,8 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
     ),
     [],
   );
-  const round = style(roundRole);
-  const RoundIcon = roleIcon(round.icon);
+  const round = roundRole ? style(roundRole) : null;
+  const RoundIcon = round ? roleIcon(round.icon) : null;
 
   return (
     <BottomSheetModal
@@ -136,14 +139,20 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
         <View style={styles.bar} onLayout={(e: LayoutChangeEvent) => setBarWidth(e.nativeEvent.layout.width)}>
           <Animated.View style={[styles.flex, fadeOut]} pointerEvents={searching ? 'none' : 'auto'}>
             <Text variant="heading" numberOfLines={1}>
-              Hero for {playerName}
+              {title ?? `Hero for ${playerName}`}
             </Text>
-            <View style={styles.roundLine}>
-              <RoundIcon size={iconSize.sm} strokeWidth={iconStroke} color={roleLine(round.fill)} />
-              <Text variant="label" color={roleLine(round.fill)}>
-                {roundRole} heroes
+            {round && RoundIcon ? (
+              <View style={styles.roundLine}>
+                <RoundIcon size={iconSize.sm} strokeWidth={iconStroke} color={roleLine(round.fill)} />
+                <Text variant="label" color={roleLine(round.fill)}>
+                  {roundRole} heroes
+                </Text>
+              </View>
+            ) : (
+              <Text variant="label" muted>
+                All heroes
               </Text>
-            </View>
+            )}
           </Animated.View>
           <View style={styles.pillSlot} />
           <Animated.View style={fadeOut} pointerEvents={searching ? 'none' : 'auto'}>
@@ -194,7 +203,7 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, sel
         }
         renderItem={({ item }: { item: Hero }) => {
           // In a round, every tile wears the round's role; search results wear the hero's main role.
-          const s = style(query.trim() ? item.primaryRole : roundRole);
+          const s = style(query.trim() || !roundRole ? item.primaryRole : roundRole);
           return (
             <Pressable
               accessibilityRole="button"

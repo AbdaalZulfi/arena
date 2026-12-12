@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { Copy, Ellipsis, Plus, RotateCcw } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
 import { useSession } from '@/src/core/session/SessionProvider';
@@ -19,6 +19,7 @@ import { Field } from '@/src/ui/Field';
 import { IconButton } from '@/src/ui/IconButton';
 import { Group, Row } from '@/src/ui/List';
 import { Sheet } from '@/src/ui/Sheet';
+import { SheetTextInput } from '@/src/ui/SheetTextInput';
 import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
 
@@ -227,7 +228,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
 
   return (
     <>
-      <Group title="Players" help="Removing someone keeps their old matches.">
+      <Group inSheet help="Removing someone keeps their old matches.">
         {active.map((p, i) => (
           <Row key={p.member.userId} divider={i > 0}>
             <View style={styles.flex}>
@@ -251,7 +252,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
           </Row>
         ))}
         <Row divider={people.length > 0}>
-          <TextInput
+          <SheetTextInput
             value={newName}
             onChangeText={setNewName}
             onSubmitEditing={add}
@@ -270,8 +271,14 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
         )}
       </Group>
 
-      <NameSheet ref={renameSheet} title={`Rename ${renaming?.member.name ?? ''}`} current={renaming?.member.name ?? ''} onSave={rename} />
-      <Sheet ref={sheet} title={title} onDismiss={() => setView(null)}>
+      <NameSheet
+        ref={renameSheet}
+        title={`Rename ${renaming?.member.name ?? ''}`}
+        current={renaming?.member.name ?? ''}
+        onSave={rename}
+        stack="push"
+      />
+      <Sheet ref={sheet} title={title} stack="push" onDismiss={() => setView(null)}>
         {view?.kind === 'actions' && (
           <>
             <Text muted>{status(view.person.user)}</Text>

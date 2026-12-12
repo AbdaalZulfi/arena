@@ -14,6 +14,7 @@ import { queryClient, queryPersister } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
 import { LaunchSplash } from '@/src/core/shell/LaunchSplash';
 import { useAppUpdates } from '@/src/core/shell/useAppUpdates';
+import { useFollowSystemTheme } from '@/src/core/shell/useFollowSystemTheme';
 import { colors, fonts, themeName } from '@/src/theme/tokens';
 import { ToastProvider } from '@/src/ui/Toast';
 
@@ -85,6 +86,7 @@ function Shell() {
   const { ready, me } = useSession();
   const segments = useSegments();
   useAppUpdates();
+  useFollowSystemTheme();
 
   if (!ready) return null;
   const onPasswordScreen = segments[0] === 'change-password';

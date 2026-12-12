@@ -4,6 +4,7 @@ import { FaceOffScreen } from '@/src/games/mlbb/screens/FaceOffScreen';
 import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
 import { PlayScreen } from '@/src/games/mlbb/screens/PlayScreen';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
+import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
 import { MlbbSettings } from '@/src/games/mlbb/settings/MlbbSettings';
 
 export interface ModuleScreenProps {
@@ -27,10 +28,19 @@ export interface GameModuleScreens {
   History: ComponentType<ModuleScreenProps>;
   /** Where a drawn match is played and saved (MLBB: Face-off). */
   FaceOff: ComponentType<FaceOffProps>;
-  /** Module groups on Settings (MLBB: roles, hero sync, CSV export). */
+  /** The module's admin settings, shown in a sheet from a row on Settings (MLBB: hero sync). */
   Settings?: ComponentType<ModuleSettingsProps>;
+  /** That row: its title and one line under it. */
+  settingsRow?: { title: string; summary: string };
+  /** A player's avatar on the profile card and sheet (MLBB: their hero face). */
+  ProfileAvatar?: ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
+  /** The top of the profile sheet: the big face (MLBB: tap to pick any hero), name, the season at a glance. */
+  ProfileHero?: ComponentType<{ leagueId: number; userId: number; name: string; subtitle: string }>;
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, Settings: MlbbSettings },
+  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, Settings: MlbbSettings, settingsRow: { title: 'Mobile Legends', summary: 'Heroes and portraits' },
+    ProfileAvatar,
+    ProfileHero,
+  },
 };

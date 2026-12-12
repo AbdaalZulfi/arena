@@ -1,60 +1,79 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ChevronRight, CircleUserRound } from 'lucide-react-native';
-import { createContext, useContext, useRef, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Check, ChevronRight, CircleUserRound } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
+import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { AppearancePicker } from '@/src/core/settings/AppearancePicker';
-import { NameSheet } from '@/src/core/settings/NameSheet';
+import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
-import { Button } from '@/src/ui/Button';
-import { IconButton } from '@/src/ui/IconButton';
 import { Sheet } from '@/src/ui/Sheet';
+import { SheetTextInput } from '@/src/ui/SheetTextInput';
 import { Text } from '@/src/ui/Text';
+
+/** Your avatar: the league's game draws it (MLBB: your hero face); else your initials. */
+function MyAvatar({ size }: { size: number }) {
+  const { me } = useSession();
+  const { current } = useLeague();
+  const Avatar = current ? gameModules[current.gameId]?.ProfileAvatar : undefined;
+  if (!me) return null;
+  if (Avatar && current) return <Avatar leagueId={current.id} userId={me.id} name={me.name} size={size} />;
+  return (
+    <View style={[styles.avatar, { width: size, height: size }]}>
+      <Text variant="subheading" style={styles.initials}>
+        {initialsOf(me.name)}
+      </Text>
+    </View>
+  );
+}
 
 const initialsOf = (name: string) => {
   const words = name.trim().split(/\s+/).filter(Boolean);
   return (words.length > 1 ? words[0]![0]! + words[words.length - 1]![0]! : name.slice(0, 2)).toUpperCase();
 };
 
-const ProfileContext = createContext<() => void>(() => undefined);
-
 /**
- * The profile sheet (user decision 2026-12-12): opened from the button at the top right of every
- * tab. Your name (edit), change password and appearance, then Sign out as the last button; a guest
- * gets appearance and Sign in. One sheet for all tabs, so it lives above them.
+ * The profile card at the top of Settings (user decision 2026-12-12: not a header button). Your
+ * face (MLBB: your hero), name and role; tapping it opens the profile sheet: your face and season,
+ * your name, change password, appearance. Sign out sits at the bottom of Settings; a guest's sheet
+ * has Sign in too.
  */
-export function ProfileProvider({ children }: { children: ReactNode }) {
+export function ProfileCard() {
+  const { me, state } = useSession();
   const sheet = useRef<BottomSheetModal>(null);
+  const subtitle = me
+    ? `${me.role === 'ADMIN' ? 'Admin' : 'Player'}${state.status === 'offline' ? ', offline' : ''}`
+    : 'Not signed in';
   return (
-    <ProfileContext.Provider value={() => sheet.current?.present()}>
-      {children}
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={me ? `Your profile, ${me.name}` : 'Guest profile and appearance'}
+        onPress={() => sheet.current?.present()}
+        style={({ pressed }) => [styles.profileCard, pressed && styles.rowPressed]}>
+        {me ? (
+          <MyAvatar size={40} />
+        ) : (
+          <View style={[styles.avatar, styles.avatarCard]}>
+            <CircleUserRound size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
+          </View>
+        )}
+        <View style={styles.flex}>
+          <Text variant="subheading" numberOfLines={1}>
+            {me ? me.name : 'Guest'}
+          </Text>
+          <Text variant="small" muted numberOfLines={1}>
+            {subtitle}
+          </Text>
+        </View>
+        <ChevronRight size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+      </Pressable>
       <ProfileSheet sheetRef={sheet} />
-    </ProfileContext.Provider>
-  );
-}
-
-/** The header's right-most button: your initials, or a person icon for a guest. */
-export function ProfileButton() {
-  const open = useContext(ProfileContext);
-  const { me } = useSession();
-  if (!me) return <IconButton icon={CircleUserRound} label="Profile, sign in and appearance" onPress={open} />;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Profile, ${me.name}`}
-      onPress={open}
-      hitSlop={6}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <View style={styles.avatar}>
-        <Text variant="label" style={styles.initials} numberOfLines={1}>
-          {initialsOf(me.name)}
-        </Text>
-      </View>
-    </Pressable>
+    </>
   );
 }
 
@@ -62,7 +81,8 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
   const { me, state, session } = useSession();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const nameSheet = useRef<BottomSheetModal>(null);
+  const { current } = useLeague();
+  const Hero = current ? gameModules[current.gameId]?.ProfileHero : undefined;
 
   const saveName = async (name: string): Promise<string | null> => {
     const { data, error } = await session.client.PUT('/v1/me/name', { body: { name } });
@@ -75,80 +95,143 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
     sheetRef.current?.dismiss();
     router.push(path);
   };
-
-  const heading = me ? (
-    <View style={styles.who}>
-      <View style={[styles.avatar, styles.avatarLarge]}>
-        <Text variant="subheading" style={styles.initials}>
-          {initialsOf(me.name)}
-        </Text>
-      </View>
-      <View style={styles.flex}>
-        <Text variant="heading" numberOfLines={1}>
-          {me.name}
-        </Text>
-        <Text variant="small" muted numberOfLines={1}>
-          {me.role === 'ADMIN' ? 'Admin' : 'Player'}
-          {state.status === 'offline' ? ', offline' : ''}
-        </Text>
-      </View>
-    </View>
-  ) : undefined;
+  const subtitle = me
+    ? [me.role === 'ADMIN' ? 'Admin' : 'Player', current?.name, state.status === 'offline' ? 'offline' : null].filter(Boolean).join(' · ')
+    : '';
 
   return (
     <>
-      <Sheet
-        ref={sheetRef}
-        title={me ? me.name : 'Profile'}
-        heading={heading}
-        closable={false}>
+      <Sheet ref={sheetRef} title={me ? me.name : 'Profile'} closable={false} hideHeader tallWhenSmall>
         {me ? (
-          <View style={styles.card}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Your name, ${me.name}. Change it`}
-              onPress={() => nameSheet.current?.present()}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-              <Text style={styles.flex}>Your name</Text>
-              <Text muted numberOfLines={1} style={styles.value}>
+          Hero && current ? (
+            <Hero leagueId={current.id} userId={me.id} name={me.name} subtitle={subtitle} />
+          ) : (
+            <View style={styles.plainHero}>
+              <MyAvatar size={96} />
+              <Text variant="title" numberOfLines={1}>
                 {me.name}
               </Text>
-              <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Change password"
-              onPress={() => go('/change-password')}
-              style={({ pressed }) => [styles.row, styles.divider, pressed && styles.rowPressed]}>
-              <Text style={styles.flex}>Change password</Text>
-              <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-            </Pressable>
+              <Text variant="label" muted>
+                {subtitle}
+              </Text>
+            </View>
+          )
+        ) : (
+          <View style={styles.plainHero}>
+            <View style={[styles.avatar, styles.guestAvatar]}>
+              <CircleUserRound size={44} strokeWidth={1.5} color={colors.textMuted} />
+            </View>
+            <Text variant="title">Welcome to Arena</Text>
+            <Text muted style={styles.center}>
+              Sign in (at the bottom of Settings) to record matches. Everything else works without an account.
+            </Text>
           </View>
-        ) : (
-          <Text muted>Sign in to record matches. Everything else works without an account.</Text>
         )}
+
+        {me && (
+          <View style={styles.section}>
+            <Text variant="label" muted>
+              Account
+            </Text>
+            <View style={styles.card}>
+              <NameField current={me.name} onSave={saveName} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Change password"
+                onPress={() => go('/change-password')}
+                style={({ pressed }) => [styles.row, styles.divider, pressed && styles.rowPressed]}>
+                <Text style={styles.flex}>Change password</Text>
+                <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         <AppearancePicker />
-        {me ? (
-          <Button
-            title="Sign out"
-            kind="danger"
-            onPress={() => {
-              sheetRef.current?.dismiss();
-              void session.signOut();
-            }}
-          />
-        ) : (
-          <Button title="Sign in" onPress={() => go('/sign-in')} />
-        )}
       </Sheet>
-      {me && <NameSheet ref={nameSheet} title="Your name" current={me.name} onSave={saveName} stack="push" />}
+    </>
+  );
+}
+
+/**
+ * Your name, edited in place (user decision 2026-12-12: no sheet for it). Type and press done, or
+ * tap away: it saves when it changed; the rules are the API's (1-40 letters, digits, spaces and
+ * .'_-, nobody else may have it). A tick shows it saved; an error shows under it.
+ */
+function NameField({ current, onSave }: { current: string; onSave: (name: string) => Promise<string | null> }) {
+  const [name, setName] = useState<string>(current);
+  const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState<boolean>(false);
+  useEffect(() => setName(current), [current]);
+
+  const commit = async () => {
+    const trimmed = name.trim();
+    if (trimmed === current) return setName(current);
+    if (!trimmed) {
+      setName(current);
+      return setError('Your name can\'t be empty.');
+    }
+    setError(null);
+    setState('saving');
+    const problem = await onSave(trimmed);
+    if (problem) {
+      setState('idle');
+      return setError(problem);
+    }
+    setState('saved');
+    setTimeout(() => setState('idle'), 1600);
+  };
+
+  return (
+    <>
+      <View style={[styles.row, styles.nameRow, focused && styles.nameFocused]}>
+        <Text style={styles.nameLabel}>Your name</Text>
+        <SheetTextInput
+          value={name}
+          onChangeText={(t: string) => {
+            setName(t);
+            if (error) setError(null);
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            void commit();
+          }}
+          onSubmitEditing={() => void commit()}
+          maxLength={40}
+          autoCapitalize="words"
+          autoCorrect={false}
+          returnKeyType="done"
+          accessibilityLabel="Your name"
+          style={styles.nameInput}
+        />
+        {state === 'saving' ? (
+          <ActivityIndicator size="small" color={colors.textMuted} />
+        ) : state === 'saved' ? (
+          <Check size={iconSize.sm} strokeWidth={2.25} color={colors.ok} accessibilityLabel="Saved" />
+        ) : null}
+      </View>
+      {error && (
+        <Text variant="small" color={colors.danger} style={styles.nameError}>
+          {error}
+        </Text>
+      )}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  button: { width: space.touch, height: space.touch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full },
-  pressed: { opacity: 0.7 },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
   avatar: {
     width: 32,
     height: 32,
@@ -159,9 +242,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  avatarLarge: { width: 48, height: 48 },
+  avatarCard: { width: 40, height: 40 },
+  guestAvatar: { width: 96, height: 96 },
+  plainHero: { alignItems: 'center', gap: space.sm, paddingTop: space.sm },
+  center: { textAlign: 'center' },
+  section: { gap: space.sm, marginTop: space.sm },
+  nameRow: { gap: space.sm },
+  nameFocused: { backgroundColor: colors.surfaceRaised },
+  nameLabel: { minWidth: 92 },
+  nameInput: { flex: 1, minHeight: 44, textAlign: 'right', color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
+  nameError: { paddingHorizontal: space.lg, paddingBottom: space.sm },
   initials: { fontFamily: fonts.bold, color: colors.text },
-  who: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },
   card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },

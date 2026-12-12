@@ -52,8 +52,20 @@ public final class MlbbDtos {
         }
     }
 
-    /** Everything an MLBB league's screens need in one call: the core view plus roles, heroes, matches. */
-    public record BootstrapDto(LeagueCoreDto core, List<RoleDto> roles, List<HeroDto> heroes, List<MatchDto> matches) {
+    /**
+     * Everything an MLBB league's screens need in one call: the core view plus roles, heroes, matches,
+     * and the faces members picked (no entry: automatic).
+     */
+    public record BootstrapDto(LeagueCoreDto core, List<RoleDto> roles, List<HeroDto> heroes, List<MatchDto> matches,
+            List<AvatarDto> avatars) {
+    }
+
+    /** A player's chosen face: the hero shown as their avatar everywhere. */
+    public record AvatarDto(Long userId, @ApiNullable Long heroId) {
+    }
+
+    /** Pick a hero as your face; null goes back to automatic (the hero you've won with most). */
+    public record AvatarRequest(@ApiNullable Long heroId) {
     }
 
     /** One row of the roles list. id null = new (or an existing role with that name). */

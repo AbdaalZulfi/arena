@@ -11,7 +11,6 @@ import { colors, iconSize, iconStroke, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Chip } from '@/src/ui/Chip';
 import { Field } from '@/src/ui/Field';
-import { IconButton } from '@/src/ui/IconButton';
 import { Group, Row } from '@/src/ui/List';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
@@ -62,9 +61,7 @@ export function LeaguesGroup() {
 
   return (
     <>
-      <Group
-        title="Leagues"
-        action={<IconButton icon={Plus} label="Create a league" onPress={() => { setError(null); sheet.current?.present(); }} />}>
+      <Group inSheet>
         {leagues.map((l, i) => (
           <Row key={l.id} divider={i > 0} onPress={() => select(l.id)} label={`${l.name}, ${gameName(l.gameId)}${l.id === current?.id ? ', current' : ''}`}>
             <View style={styles.flex}>
@@ -76,9 +73,19 @@ export function LeaguesGroup() {
             {l.id === current?.id && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
           </Row>
         ))}
+        <Row
+          divider={leagues.length > 0}
+          onPress={() => {
+            setError(null);
+            sheet.current?.present();
+          }}
+          label="Create a league">
+          <Text style={styles.flex}>New league</Text>
+          <Plus size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+        </Row>
       </Group>
 
-      <Sheet ref={sheet} title="New league">
+      <Sheet ref={sheet} title="New league" stack="push">
         <Text variant="label" muted>
           Game
         </Text>

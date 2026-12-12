@@ -33,11 +33,13 @@ interface Props {
   closable?: boolean;
   /** Icon buttons in the header, before the close icon (e.g. delete). */
   actions?: ReactNode;
+  /** No header row: the content draws its own top (the profile sheet). `title` stays its name. */
+  hideHeader?: boolean;
   children: ReactNode;
 }
 
 /** A titled bottom sheet with a close icon (Gorhom, PLAN.md 8). Content scrolls. */
-export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismiss, stack, closable = true, actions, children }: Props) {
+export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismiss, stack, closable = true, actions, hideHeader, children }: Props) {
   const small = useUiScale() < 0.9;
   const points = snapPoints ?? (tallWhenSmall && small ? ['92%'] : undefined);
   const insets = useSafeAreaInsets();
@@ -60,6 +62,7 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore">
       <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section }]}>
+        {!hideHeader && (
         <View style={styles.header}>
           {heading ? (
             <View style={styles.flex}>{heading}</View>
@@ -71,6 +74,7 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
           {actions}
           {closable && <IconButton icon={X} label="Close" onPress={() => ref.current?.dismiss()} />}
         </View>
+        )}
         {children}
       </BottomSheetScrollView>
     </BottomSheetModal>
