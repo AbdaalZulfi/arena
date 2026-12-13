@@ -21,4 +21,10 @@ public class TestcontainersConfig {
     MutableClock testClock() {
         return new MutableClock();
     }
+
+    @Bean
+    @Primary
+    ScriptedRandom testRandom() {
+        return new ScriptedRandom();
+    }
 }

@@ -50,6 +50,20 @@
         "required" : [ "activeSessions", "disabled", "hasLogin", "id", "mustChangePassword", "name", "role" ],
         "type" : "object"
       },
+      "AnnounceRequest" : {
+        "properties" : {
+          "joinBy" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "startsAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "joinBy" ],
+        "type" : "object"
+      },
       "AvatarDto" : {
         "properties" : {
           "heroId" : {
@@ -201,6 +215,30 @@
         "required" : [ "character1Id", "character2Id", "player1Id", "player2Id", "role", "score1", "score2", "winnerId" ],
         "type" : "object"
       },
+      "CrownRequest" : {
+        "properties" : {
+          "championId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "championId" ],
+        "type" : "object"
+      },
+      "EntryDto" : {
+        "properties" : {
+          "joinedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "joinedAt", "userId" ],
+        "type" : "object"
+      },
       "GameAccountDto" : {
         "properties" : {
           "avatarUrl" : {
@@ -260,6 +298,9 @@
           },
           "seedCharacters" : {
             "type" : "string"
+          },
+          "seedTitles" : {
+            "type" : [ "string", "null" ]
           },
           "shortName" : {
             "type" : "string"
@@ -783,6 +824,39 @@
         "required" : [ "temporaryPassword" ],
         "type" : "object"
       },
+      "TitleHoldDto" : {
+        "properties" : {
+          "defences" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "since" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "titleId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tournamentId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "until" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "defences", "since", "title", "titleId", "tournamentId", "userId" ],
+        "type" : "object"
+      },
       "TokenResponse" : {
         "properties" : {
           "accessToken" : {
@@ -800,6 +874,68 @@
           }
         },
         "required" : [ "accessToken", "accessTokenExpiresAt", "refreshToken", "user" ],
+        "type" : "object"
+      },
+      "TournamentDto" : {
+        "properties" : {
+          "championUserId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "defenderUserId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "endedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EntryDto"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "joinBy" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "leagueId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "seasonId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "startsAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "titleId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "entries", "id", "joinBy", "leagueId", "seasonId", "status", "title", "titleId" ],
         "type" : "object"
       },
       "UpdateHeroRequest" : {
@@ -905,7 +1041,7 @@
   "paths" : {
     "/v1/admin/users" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "responses" : {
           "200" : {
             "content" : {
@@ -1152,7 +1288,7 @@
     },
     "/v1/games" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "list_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -1387,6 +1523,321 @@
           }
         },
         "tags" : [ "league-admin-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/titles" : {
+      "get" : {
+        "operationId" : "titles",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TitleHoldDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments" : {
+      "get" : {
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TournamentDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      },
+      "post" : {
+        "operationId" : "announce",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AnnounceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments/{id}" : {
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments/{id}/crown" : {
+      "post" : {
+        "operationId" : "crown",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CrownRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments/{id}/join" : {
+      "post" : {
+        "operationId" : "join",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments/{id}/leave" : {
+      "post" : {
+        "operationId" : "leave",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments/{id}/start" : {
+      "post" : {
+        "operationId" : "start",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
       }
     },
     "/v1/me" : {

@@ -1,0 +1,276 @@
+package com.abdaalrana.arena.tournaments;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.abdaalrana.arena.auth.AuthUser;
+import com.abdaalrana.arena.common.ApiException;
+import com.abdaalrana.arena.events.EventLog;
+import com.abdaalrana.arena.leagues.League;
+import com.abdaalrana.arena.leagues.LeagueAccess;
+import com.abdaalrana.arena.leagues.LeagueMemberRepository;
+import com.abdaalrana.arena.leagues.Season;
+import com.abdaalrana.arena.leagues.SeasonRepository;
+import com.abdaalrana.arena.tournaments.TournamentDtos.AnnounceRequest;
+import com.abdaalrana.arena.tournaments.TournamentDtos.EntryDto;
+import com.abdaalrana.arena.tournaments.TournamentDtos.TitleHoldDto;
+import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
+import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
+
+/** Tournaments and the titles they're played for (PLAN.md 3.9). */
+@Service
+public class TournamentService {
+
+    /** How far ahead the join-by time may be. */
+    static final Duration MAX_LEAD = Duration.ofDays(30);
+
+    private final TournamentRepository tournaments;
+    private final TitleRepository titles;
+    private final SeasonRepository seasons;
+    private final LeagueMemberRepository members;
+    private final LeagueAccess access;
+    private final TitleDraw draw;
+    private final EventLog events;
+    private final JdbcClient jdbc;
+    private final Clock clock;
+
+    public TournamentService(TournamentRepository tournaments, TitleRepository titles, SeasonRepository seasons,
+            LeagueMemberRepository members, LeagueAccess access, TitleDraw draw, EventLog events, JdbcClient jdbc,
+            Clock clock) {
+        this.tournaments = tournaments;
+        this.titles = titles;
+        this.seasons = seasons;
+        this.members = members;
+        this.access = access;
+        this.draw = draw;
+        this.events = events;
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
+
+    // ------------------------------------------------------------------ reads
+
+    @Transactional(readOnly = true)
+    public List<TournamentDto> list(Long leagueId) {
+        access.requireLeague(leagueId);
+        return tournaments.findTop50ByLeagueIdOrderByIdDesc(leagueId).stream().map(this::dto).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public TournamentDto get(Long leagueId, Long id) {
+        return dto(tournaments.findByIdAndLeagueId(id, leagueId).orElseThrow(() -> ApiException.notFound("Tournament")));
+    }
+
+    /** Every hold of every title in the league, current ones first, newest first. */
+    @Transactional(readOnly = true)
+    public List<TitleHoldDto> holds(Long leagueId) {
+        access.requireLeague(leagueId);
+        return jdbc.sql("""
+                select h.title_id, t.name, h.user_id, h.tournament_id, h.since, h.until, h.defences
+                from title_holds h join titles t on t.id = h.title_id
+                where h.league_id = :league
+                order by (h.until is null) desc, h.since desc, h.id desc""")
+                .param("league", leagueId)
+                .query((rs, n) -> new TitleHoldDto(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4),
+                        rs.getTimestamp(5).toInstant(),
+                        rs.getTimestamp(6) == null ? null : rs.getTimestamp(6).toInstant(), rs.getInt(7)))
+                .list();
+    }
+
+    // ------------------------------------------------------------------ admin writes
+
+    @Transactional
+    public TournamentDto announce(Long leagueId, AnnounceRequest body, AuthUser admin) {
+        League league = access.requireLeague(leagueId);
+        Season season = seasons.lockCurrent(leagueId)
+                .orElseThrow(() -> ApiException.conflict("NO_SEASON", "This league has no current season."));
+        if (tournaments.hasOpen(leagueId)) {
+            throw ApiException.conflict("TOURNAMENT_OPEN", "Finish or cancel the current tournament first.");
+        }
+        Instant now = clock.instant();
+        if (!body.joinBy().isAfter(now)) throw ApiException.badRequest("BAD_JOIN_BY", "Join by must be in the future.");
+        if (body.joinBy().isAfter(now.plus(MAX_LEAD))) {
+            throw ApiException.badRequest("BAD_JOIN_BY", "Join by can be at most 30 days ahead.");
+        }
+        if (body.startsAt() != null && body.startsAt().isBefore(body.joinBy())) {
+            throw ApiException.badRequest("BAD_STARTS_AT", "The start can't be before entries close.");
+        }
+
+        List<Long> pool = titles.findByGameIdOrderByIdAsc(league.getGameId()).stream().map(Title::getId).toList();
+        Map<Long, Long> holders = currentHolders(leagueId, true);
+        List<Long> held = holders.keySet().stream().sorted().toList();
+        Set<Long> playedFor = new HashSet<>(jdbc.sql("""
+                select distinct title_id from tournaments where league_id = :league and status <> 'cancelled'""")
+                .param("league", leagueId).query(Long.class).list());
+        Long titleId = draw.draw(pool, held, playedFor);
+        if (titleId == null) throw ApiException.conflict("NO_TITLES", "This game has no titles to play for.");
+
+        Tournament t = new Tournament();
+        t.setLeagueId(leagueId);
+        t.setSeasonId(season.getId());
+        t.setTitleId(titleId);
+        t.setDefenderUserId(holders.get(titleId));
+        t.setJoinBy(body.joinBy());
+        t.setStartsAt(body.startsAt());
+        t.setCreatedBy(admin.id());
+        t.setCreatedAt(now);
+        tournaments.save(t);
+        // The holder defends: they're in without asking.
+        if (t.getDefenderUserId() != null) addEntry(t.getId(), t.getDefenderUserId(), now);
+        record(t, admin, "tournament.announced");
+        return dto(t);
+    }
+
+    @Transactional
+    public TournamentDto start(Long leagueId, Long id, AuthUser admin) {
+        Tournament t = lock(leagueId, id);
+        requireStatus(t, Tournament.ANNOUNCED, "Only an announced tournament can start.");
+        if (entrants(t.getId()).size() < 2) {
+            throw ApiException.conflict("TOO_FEW_PLAYERS", "At least two players must join first.");
+        }
+        t.setStatus(Tournament.LIVE);
+        t.setStartedAt(clock.instant());
+        record(t, admin, "tournament.started");
+        return dto(t);
+    }
+
+    /** The champion takes the title: from its holder if someone else had it, or as a defence. */
+    @Transactional
+    public TournamentDto crown(Long leagueId, Long id, Long championId, AuthUser admin) {
+        Tournament t = lock(leagueId, id);
+        requireStatus(t, Tournament.LIVE, "Start the tournament before crowning a champion.");
+        if (!entrants(t.getId()).contains(championId)) {
+            throw ApiException.badRequest("NOT_AN_ENTRANT", "The champion must be one of the players in it.");
+        }
+        Instant now = clock.instant();
+        t.setStatus(Tournament.FINISHED);
+        t.setChampionUserId(championId);
+        t.setEndedAt(now);
+
+        Long holder = currentHolders(leagueId, false).get(t.getTitleId());
+        if (championId.equals(holder)) {
+            jdbc.sql("""
+                    update title_holds set defences = defences + 1
+                    where league_id = :league and title_id = :title and until is null""")
+                    .param("league", leagueId).param("title", t.getTitleId()).update();
+        } else {
+            jdbc.sql("update title_holds set until = :now where league_id = :league and title_id = :title and until is null")
+                    .param("now", java.sql.Timestamp.from(now)).param("league", leagueId).param("title", t.getTitleId())
+                    .update();
+            jdbc.sql("""
+                    insert into title_holds (league_id, title_id, user_id, tournament_id, since)
+                    values (:league, :title, :user, :tournament, :now)""")
+                    .param("league", leagueId).param("title", t.getTitleId()).param("user", championId)
+                    .param("tournament", t.getId()).param("now", java.sql.Timestamp.from(now))
+                    .update();
+        }
+        record(t, admin, "tournament.finished");
+        return dto(t);
+    }
+
+    @Transactional
+    public TournamentDto cancel(Long leagueId, Long id, AuthUser admin) {
+        Tournament t = lock(leagueId, id);
+        if (!t.isOpen()) throw ApiException.conflict("TOURNAMENT_CLOSED", "This tournament is already over.");
+        t.setStatus(Tournament.CANCELLED);
+        t.setEndedAt(clock.instant());
+        record(t, admin, "tournament.cancelled");
+        return dto(t);
+    }
+
+    // ------------------------------------------------------------------ player writes
+
+    @Transactional
+    public TournamentDto join(Long leagueId, Long id, AuthUser user) {
+        Tournament t = lock(leagueId, id);
+        requireEntriesOpen(t);
+        if (!members.existsByLeagueIdAndUserIdAndActiveTrue(leagueId, user.id())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_A_MEMBER", "You're not a player in this league.");
+        }
+        if (!entrants(t.getId()).contains(user.id())) {
+            addEntry(t.getId(), user.id(), clock.instant());
+            record(t, user, "tournament.joined");
+        }
+        return dto(t);
+    }
+
+    @Transactional
+    public TournamentDto leave(Long leagueId, Long id, AuthUser user) {
+        Tournament t = lock(leagueId, id);
+        requireEntriesOpen(t);
+        int removed = jdbc.sql("delete from tournament_entries where tournament_id = :t and user_id = :u")
+                .param("t", t.getId()).param("u", user.id()).update();
+        if (removed > 0) record(t, user, "tournament.left");
+        return dto(t);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private Tournament lock(Long leagueId, Long id) {
+        return tournaments.lock(id, leagueId).orElseThrow(() -> ApiException.notFound("Tournament"));
+    }
+
+    private static void requireStatus(Tournament t, String status, String message) {
+        if (!status.equals(t.getStatus())) throw ApiException.conflict("WRONG_STATUS", message);
+    }
+
+    private void requireEntriesOpen(Tournament t) {
+        requireStatus(t, Tournament.ANNOUNCED, "Entries are closed: the tournament has started or ended.");
+        if (clock.instant().isAfter(t.getJoinBy())) {
+            throw ApiException.conflict("ENTRIES_CLOSED", "The join-by time has passed.");
+        }
+    }
+
+    /** Title id -> current holder in the league; activeOnly keeps holders who are still active members. */
+    private Map<Long, Long> currentHolders(Long leagueId, boolean activeOnly) {
+        Map<Long, Long> out = new HashMap<>();
+        jdbc.sql("""
+                select h.title_id, h.user_id from title_holds h
+                where h.league_id = :league and h.until is null
+                  and (not :activeOnly or exists (select 1 from league_members m
+                       where m.league_id = h.league_id and m.user_id = h.user_id and m.active))""")
+                .param("league", leagueId).param("activeOnly", activeOnly)
+                .query(rs -> {
+                    out.put(rs.getLong(1), rs.getLong(2));
+                });
+        return out;
+    }
+
+    private void addEntry(Long tournamentId, Long userId, Instant at) {
+        jdbc.sql("insert into tournament_entries (tournament_id, user_id, joined_at) values (:t, :u, :at)")
+                .param("t", tournamentId).param("u", userId).param("at", java.sql.Timestamp.from(at)).update();
+    }
+
+    private List<Long> entrants(Long tournamentId) {
+        return entries(tournamentId).stream().map(EntryDto::userId).toList();
+    }
+
+    private List<EntryDto> entries(Long tournamentId) {
+        return jdbc.sql("select user_id, joined_at from tournament_entries where tournament_id = :t order by joined_at, user_id")
+                .param("t", tournamentId)
+                .query((rs, n) -> new EntryDto(rs.getLong(1), rs.getTimestamp(2).toInstant()))
+                .list();
+    }
+
+    private void record(Tournament t, AuthUser actor, String kind) {
+        events.record(t.getLeagueId(), actor.id(), kind, new TournamentChanged(t.getId(), t.getStatus()));
+    }
+
+    private TournamentDto dto(Tournament t) {
+        String title = titles.findById(t.getTitleId()).map(Title::getName).orElse("");
+        return new TournamentDto(t.getId(), t.getLeagueId(), t.getSeasonId(), t.getTitleId(), title,
+                t.getDefenderUserId(), t.getStatus(), t.getJoinBy(), t.getStartsAt(), t.getChampionUserId(),
+                entries(t.getId()), t.getCreatedAt(), t.getStartedAt(), t.getEndedAt());
+    }
+}

@@ -262,6 +262,15 @@ Head to head: Rauf 11–3 Abdaal; Arsalan 9–8 Abdaal; Rauf 10–5 Arsalan. Mos
 
 ---
 
+### 3.9 Tournaments and titles (user decisions 2026-12-13)
+- **A tournament is played for a title** and is named after it ("The Turtle Crown"). The admin never picks or rerolls the title: the server draws it when the tournament is announced, from the game's **title pool** (`titles`, seeded from `seed/<game>/titles.csv` via `seedTitles` in the game definition; rows are only ever added, so the pool grows).
+- **Titles come back.** When one comes back, whoever holds it is its **defender**: entered automatically, and the title is on the line. Draw: if any title in the league has a holder who is still an active member, there is a 1 in 3 chance one of those comes back (picked at random); otherwise a title never played for in this league; once all have been, any title nobody holds now.
+- **Winning:** the champion takes the title. If someone else held it, their hold ends (the title is stripped); if the champion was the defender, it counts as a defence. A player can hold many titles at once; every hold is kept (`title_holds`: since, until, defences), so a title has a lineage.
+- **Lifecycle:** announced (players join until the join-by time; the admin may close entries early by starting) → live (entries locked, needs 2+ players) → finished (champion stored). The admin can cancel an announced or live tournament; nobody wins the title. One tournament at a time per league that isn't finished or cancelled.
+- **Finishing:** until fixtures exist (format decision pending: The Climb, Second chance or King of the Hill, design canvas "Arena tournaments"), the admin crowns the champion from the entrants. When the format lands, the last fixture finishes the tournament by itself and the admin action stays as an override.
+- Permissions: guests read; players join or leave (their own entry, before it starts, in leagues they're a member of); the admin announces, starts, finishes and cancels (`@PreAuthorize`). Every write records an event (`tournament.*`).
+- Core only (PLAN.md 1.1): tournaments, entries, titles and holds know no game. Hero hands and roles per round belong to the MLBB module and come with the format.
+
 ## 4. Architecture
 
 ```
@@ -744,6 +753,13 @@ There is no profile, no own-photo upload, no player-photo or hero-picture upload
 
 ---
 
+### 8.7 Events (tournaments and titles, 2026-12-13)
+- A fifth tab, **Events** (lucide `trophy`), between Play and Stats; Stats moves to `chart-column`. Design: the "Arena tournaments" canvas (claude.ai/artifact/QA7KhSHJ1CeNFVtWeE1GE9).
+- **From here on, bigger flows are pages, not bottom sheets** (user decision 2026-12-13): a new tournament and a tournament itself are stack pages (`app/tournaments/new`, `app/tournaments/[id]`) with a back button. Sheets stay for quick picks.
+- Events tab: the current tournament (its title in Bebas Neue, the defender if any, who's in, Join / Leave), the titles and who holds them, and past champions. Admin: a + in the header opens the new-tournament page.
+- New tournament page (admin): join-by date and time, optional start time, then Announce. The title is revealed after announcing, never chosen.
+- Tournament page: the title, "Defended by X" or "A new title", status, entrants, Join / Leave for players, and for the admin Start, Crown the champion (pick an entrant) and Cancel. Finished: the champion with ♛ in amber.
+
 ## 9. Design system: "Scorecard"
 
 A quiet, flat dark board: the wheel carries the colour, and amber only ever means a win. Inspired by the user's Wolke-Wallet app (flat neutral ground, layered surfaces with hairlines, small radii, grouped list cards, bottom sheets with a grab handle, calm motion) minus its gradient cards and pill buttons. Dark is the primary theme; every colour is a **semantic token**, so a light theme later is only new values.
@@ -986,6 +1002,11 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
     - ~~An EAS internal Android build (APK)~~ see above against `https://arena.abdaalrana.com/api`; iPhones add the web app to the home screen.
     - Logins for Rauf and Arsalan from Settings; ~~remove `ADMIN_BOOTSTRAP_*` from the VPS `.env`~~ done 2026-12-12 (the admin had already set their own password; the API was recreated so its container no longer carries them).
     - The acceptance checklist below green.
+
+15. **Tournaments and titles (added 2026-12-13, sections 3.9 and 8.7):**
+    - **Slice 1:** title pool and seed, tournaments, entries, title holds, the draw, join and leave, start, crown, cancel, events; the Events tab and the two pages. Tests for the draw, defending, stripping and permissions.
+    - **Slice 2 (after the format decision):** fixtures and the bracket, roles per round, hero hands, the tournament page's bracket, finishing by itself.
+    - **Slice 3:** titles worn under the name, the Hall of Fame, Stats as legacy (power ranking, record book), push notifications.
 
 ### Acceptance checklist
 Run 2026-12-12 against production (read-only) and a local copy (anything that writes). All 13 pass (live updates were missing in the app and were added the same day).

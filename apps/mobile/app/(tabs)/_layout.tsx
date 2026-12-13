@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { Dices, History, Settings, Trophy, type LucideIcon } from 'lucide-react-native';
+import { ChartColumn, Dices, History, Settings, Trophy, type LucideIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Header } from '@/src/core/shell/Header';
@@ -11,7 +11,7 @@ const icon =
   (Icon: LucideIcon) =>
   ({ color }: { color: unknown }) => <Icon size={iconSize.lg} strokeWidth={iconStroke} color={String(color)} />;
 
-/** Bottom tabs Play, Stats, History, Settings (PLAN.md 8). */
+/** Bottom tabs Play, Events, Stats, History, Settings (PLAN.md 8, 8.7). */
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const scale = useUiScale();
@@ -36,7 +36,8 @@ export default function TabLayout() {
         sceneStyle: { backgroundColor: colors.bg },
       }}>
       <Tabs.Screen name="index" options={{ title: 'Play', tabBarIcon: icon(Dices) }} />
-      <Tabs.Screen name="stats" options={{ title: 'Stats', tabBarIcon: icon(Trophy) }} />
+      <Tabs.Screen name="events" options={{ title: 'Events', tabBarIcon: icon(Trophy) }} />
+      <Tabs.Screen name="stats" options={{ title: 'Stats', tabBarIcon: icon(ChartColumn) }} />
       <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: icon(History) }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon(Settings) }} />
     </Tabs>
