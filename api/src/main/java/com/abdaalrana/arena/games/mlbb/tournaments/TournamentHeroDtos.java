@@ -25,13 +25,16 @@ public final class TournamentHeroDtos {
     public record HandDto(Long seriesId, List<Long> heroIds, @ApiNullable Long lockedHeroId, boolean opponentLocked) {
     }
 
-    /** Both hands for Face-off; the locked heroes only when both players have locked. */
+    /**
+     * Face-off for a tournament match: whether each side has locked, and the two locked heroes only
+     * once both have. Hands are never in here: a hand is private to its player.
+     */
     public record FaceOffHeroesDto(
             Long seriesId,
             Long player1Id,
-            List<Long> hand1,
+            boolean locked1,
             Long player2Id,
-            List<Long> hand2,
+            boolean locked2,
             @ApiNullable Long pick1,
             @ApiNullable Long pick2) {
     }

@@ -127,10 +127,11 @@ public class TournamentHeroes {
     }
 
     /**
-     * Face-off for a series: both hands (they're played together now), and both locked heroes only
-     * when both players have locked, so a lone lock never gives the other side a counter-pick.
+     * Face-off for a series: who has locked, and both locked heroes only once both players have.
+     * Never a hand: nobody sees what another player was dealt (fixed 2026-12-14, the first version
+     * sent both hands to Face-off, so anyone could tap the other side and see their options).
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public FaceOffHeroesDto faceOff(Long leagueId, Long seriesId) {
         TournamentSeries s = playableSeries(leagueId, seriesId);
         Long p1 = s.getPlayer1Id();
@@ -138,11 +139,13 @@ public class TournamentHeroes {
         Long pick1 = pick(seriesId, p1);
         Long pick2 = pick(seriesId, p2);
         boolean reveal = pick1 != null && pick2 != null;
-        return new FaceOffHeroesDto(seriesId, p1, ensureHand(s, p1), p2, ensureHand(s, p2), reveal ? pick1 : null,
-                reveal ? pick2 : null);
+        return new FaceOffHeroesDto(seriesId, p1, pick1 != null, p2, pick2 != null, reveal ? pick1 : null, reveal ? pick2 : null);
     }
 
-    /** Before a tournament match is saved: no banned heroes, and each side's hero from their hand. */
+    /**
+     * Before a tournament match is saved or its heroes fixed: both players have locked, and each side
+     * plays exactly the hero they locked (never banned: a hand has no banned heroes).
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireHeroes(Long seriesId, Long player1Id, Long hero1, Long player2Id, Long hero2) {
         TournamentSeries s = series.findById(seriesId).orElseThrow(() -> ApiException.notFound("Tournament match"));
@@ -150,8 +153,13 @@ public class TournamentHeroes {
         if (banned.contains(hero1) || banned.contains(hero2)) {
             throw ApiException.badRequest("HERO_BANNED", "A banned hero can't be played in this tournament.");
         }
-        if (!ensureHand(s, player1Id).contains(hero1) || !ensureHand(s, player2Id).contains(hero2)) {
-            throw ApiException.badRequest("NOT_IN_HAND", "Each player plays a hero from their own hand.");
+        Long pick1 = pick(seriesId, player1Id);
+        Long pick2 = pick(seriesId, player2Id);
+        if (pick1 == null || pick2 == null) {
+            throw ApiException.conflict("HEROES_NOT_LOCKED", "Both players lock a hero from their hand first.");
+        }
+        if (!pick1.equals(hero1) || !pick2.equals(hero2)) {
+            throw ApiException.badRequest("NOT_THE_LOCKED_HERO", "Each player plays the hero they locked.");
         }
     }
 
