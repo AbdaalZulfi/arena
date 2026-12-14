@@ -1,0 +1,37 @@
+name: "Production: send a test push"
+
+# Run by hand (Actions > this workflow > Run workflow): sends one push to every device with Arena's
+# push switched on (OneSignal's "Subscribed Users": Android app, website, iPhone Home Screen app) and
+# prints how many it reached. Uses the repository secret ONESIGNAL_REST_API_KEY; GitHub masks it.
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: "What the push says"
+        required: true
+        default: "If you can read this, push works."
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send to every subscribed device
+        env:
+          KEY: ${{ secrets.ONESIGNAL_REST_API_KEY }}
+          MESSAGE: ${{ inputs.message }}
+          APP_ID: e17390aa-3ec6-4cc1-b7d1-9af3117d4941
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::The ONESIGNAL_REST_API_KEY secret is missing."; exit 1; fi
+          body=$(jq -n --arg app "$APP_ID" --arg msg "$MESSAGE" '{
+            app_id: $app, target_channel: "push", included_segments: ["Subscribed Users"],
+            headings: { en: "Arena test" }, contents: { en: $msg },
+            web_url: "https://arena.abdaalrana.com/", data: { path: "/" } }')
+          resp=$(curl -sS -X POST https://api.onesignal.com/notifications \
+            -H "Authorization: Key $KEY" -H "Content-Type: application/json" -d "$body")
+          echo "OneSignal answered: $(echo "$resp" | jq -c '{id, recipients, errors}')"
+          recipients=$(echo "$resp" | jq -r '.recipients // 0')
+          if [ "$(echo "$resp" | jq -r '.id // ""')" = "" ]; then
+            echo "::error::Nothing was sent: $(echo "$resp" | jq -c '.errors')"
+            exit 1
+          fi
+          echo "::notice::Test push sent to $recipients device(s)."
