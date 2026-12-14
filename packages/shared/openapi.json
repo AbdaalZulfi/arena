@@ -67,6 +67,15 @@
         "required" : [ "joinBy" ],
         "type" : "object"
       },
+      "AppPushRequest" : {
+        "properties" : {
+          "on" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "on" ],
+        "type" : "object"
+      },
       "AvatarDto" : {
         "properties" : {
           "heroId" : {
@@ -778,6 +787,15 @@
           }
         },
         "required" : [ "gameAccounts", "hasLogin", "id", "name" ],
+        "type" : "object"
+      },
+      "PushStatusDto" : {
+        "properties" : {
+          "inApp" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "inApp" ],
         "type" : "object"
       },
       "RefreshRequest" : {
@@ -2083,6 +2101,52 @@
           }
         },
         "tags" : [ "me-controller" ]
+      }
+    },
+    "/v1/me/push" : {
+      "get" : {
+        "operationId" : "status",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PushStatusDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "push-controller" ]
+      }
+    },
+    "/v1/me/push/app" : {
+      "put" : {
+        "operationId" : "app",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AppPushRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PushStatusDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "push-controller" ]
       }
     },
     "/v1/mlbb/heroes" : {
