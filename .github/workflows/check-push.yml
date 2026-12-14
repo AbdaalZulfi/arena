@@ -1,0 +1,25 @@
+name: "Production: check a user's push devices"
+
+# Run by hand: asks OneSignal which devices an Arena user (by their user id, OneSignal's external id)
+# has, and each one's push status. Read-only; prints no tokens or ids. Uses ONESIGNAL_REST_API_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      user:
+        description: "Arena user id (1 = Abdaal)"
+        required: true
+        default: "1"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask OneSignal
+        env:
+          KEY: ${{ secrets.ONESIGNAL_REST_API_KEY }}
+          USER_ID: ${{ inputs.user }}
+          APP_ID: e17390aa-3ec6-4cc1-b7d1-9af3117d4941
+        run: |
+          case "$USER_ID" in (*[!0-9]*|'') echo "::error::user must be a number"; exit 1;; esac
+          resp=$(curl -sS "https://api.onesignal.com/apps/$APP_ID/users/by/external_id/$USER_ID" -H "Authorization: Key $KEY")
+          echo "$resp" | jq '{errors, external_id: .identity.external_id, devices: [ .subscriptions[]? | {type, enabled, notification_types, device_model, device_os, app_version, sdk, has_token: ((.token // "") != ""), last_active} ]}'
