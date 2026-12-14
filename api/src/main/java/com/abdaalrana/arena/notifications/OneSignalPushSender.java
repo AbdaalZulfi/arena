@@ -19,6 +19,14 @@ public class OneSignalPushSender implements PushSender {
 
     private static final Logger log = LoggerFactory.getLogger(OneSignalPushSender.class);
 
+    /**
+     * A user's OneSignal external id: "arena-" + their Arena user id. OneSignal rejects some bare values
+     * as placeholders, "1" among them (that's the first user), and the apps log in with the same string.
+     */
+    static String externalId(Long userId) {
+        return "arena-" + userId;
+    }
+
     private final PushProperties props;
     private final RestClient http = RestClient.builder().baseUrl("https://api.onesignal.com").build();
 
@@ -35,7 +43,7 @@ public class OneSignalPushSender implements PushSender {
         Map<String, Object> body = new HashMap<>();
         body.put("app_id", props.onesignalAppId());
         body.put("target_channel", "push");
-        body.put("include_aliases", Map.of("external_id", m.userIds().stream().map(String::valueOf).toList()));
+        body.put("include_aliases", Map.of("external_id", m.userIds().stream().map(OneSignalPushSender::externalId).toList()));
         body.put("headings", Map.of("en", m.heading()));
         body.put("contents", Map.of("en", m.body()));
         // Their Android app has push on: only the app gets it, not browsers they once switched on.
