@@ -652,6 +652,7 @@ export interface components {
             username?: string | null;
         };
         AnnounceRequest: {
+            format?: string | null;
             /** Format: date-time */
             joinBy: string;
             /** Format: date-time */
@@ -701,6 +702,8 @@ export interface components {
             score1: number;
             /** Format: int32 */
             score2: number;
+            /** Format: int64 */
+            seriesId?: number | null;
             /** Format: int64 */
             winnerId: number;
         };
@@ -911,6 +914,33 @@ export interface components {
             /** Format: date-time */
             startedAt: string;
         };
+        SeriesDto: {
+            /** Format: int32 */
+            headStart1: number;
+            /** Format: int32 */
+            headStart2: number;
+            /** Format: int64 */
+            id: number;
+            matchIds: number[];
+            /** Format: int64 */
+            player1Id?: number | null;
+            /** Format: int64 */
+            player2Id?: number | null;
+            role?: string | null;
+            /** Format: int32 */
+            round: number;
+            /** Format: int32 */
+            slot: number;
+            stage: string;
+            /** Format: int64 */
+            winnerId?: number | null;
+            /** Format: int32 */
+            wins1: number;
+            /** Format: int32 */
+            wins2: number;
+            /** Format: int32 */
+            winsNeeded: number;
+        };
         SseEmitter: {
             /** Format: int64 */
             timeout: number;
@@ -950,6 +980,7 @@ export interface components {
             /** Format: date-time */
             endedAt?: string | null;
             entries: components["schemas"]["EntryDto"][];
+            format: string;
             /** Format: int64 */
             id: number;
             /** Format: date-time */
@@ -958,6 +989,7 @@ export interface components {
             leagueId: number;
             /** Format: int64 */
             seasonId: number;
+            series: components["schemas"]["SeriesDto"][];
             /** Format: date-time */
             startedAt?: string | null;
             /** Format: date-time */

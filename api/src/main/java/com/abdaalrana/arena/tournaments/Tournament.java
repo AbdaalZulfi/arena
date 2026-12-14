@@ -44,6 +44,9 @@ public class Tournament {
 
     private String status = ANNOUNCED;
 
+    /** round_robin or climb (Bracket.FORMATS). */
+    private String format;
+
     @Column(name = "join_by")
     private Instant joinBy;
 

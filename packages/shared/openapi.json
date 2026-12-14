@@ -52,6 +52,9 @@
       },
       "AnnounceRequest" : {
         "properties" : {
+          "format" : {
+            "type" : [ "string", "null" ]
+          },
           "joinBy" : {
             "format" : "date-time",
             "type" : "string"
@@ -206,6 +209,10 @@
             "maximum" : 999,
             "minimum" : 0,
             "type" : "integer"
+          },
+          "seriesId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
           "winnerId" : {
             "format" : "int64",
@@ -805,6 +812,69 @@
         "required" : [ "current", "id", "name", "startedAt" ],
         "type" : "object"
       },
+      "SeriesDto" : {
+        "properties" : {
+          "headStart1" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "headStart2" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "matchIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "player1Id" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "player2Id" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "role" : {
+            "type" : [ "string", "null" ]
+          },
+          "round" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "slot" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "stage" : {
+            "type" : "string"
+          },
+          "winnerId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "wins1" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wins2" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "winsNeeded" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "headStart1", "headStart2", "id", "matchIds", "round", "slot", "stage", "wins1", "wins2", "winsNeeded" ],
+        "type" : "object"
+      },
       "SseEmitter" : {
         "properties" : {
           "timeout" : {
@@ -900,6 +970,9 @@
             },
             "type" : "array"
           },
+          "format" : {
+            "type" : "string"
+          },
           "id" : {
             "format" : "int64",
             "type" : "integer"
@@ -915,6 +988,12 @@
           "seasonId" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "series" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SeriesDto"
+            },
+            "type" : "array"
           },
           "startedAt" : {
             "format" : "date-time",
@@ -935,7 +1014,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "createdAt", "entries", "id", "joinBy", "leagueId", "seasonId", "status", "title", "titleId" ],
+        "required" : [ "createdAt", "entries", "format", "id", "joinBy", "leagueId", "seasonId", "series", "status", "title", "titleId" ],
         "type" : "object"
       },
       "UpdateHeroRequest" : {

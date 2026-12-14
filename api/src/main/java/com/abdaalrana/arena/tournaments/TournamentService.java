@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.random.RandomGenerator;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,6 +25,7 @@ import com.abdaalrana.arena.leagues.Season;
 import com.abdaalrana.arena.leagues.SeasonRepository;
 import com.abdaalrana.arena.tournaments.TournamentDtos.AnnounceRequest;
 import com.abdaalrana.arena.tournaments.TournamentDtos.EntryDto;
+import com.abdaalrana.arena.tournaments.TournamentDtos.SeriesDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TitleHoldDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
@@ -41,19 +43,23 @@ public class TournamentService {
     private final LeagueMemberRepository members;
     private final LeagueAccess access;
     private final TitleDraw draw;
+    private final TournamentEngine engine;
+    private final RandomGenerator random;
     private final EventLog events;
     private final JdbcClient jdbc;
     private final Clock clock;
 
     public TournamentService(TournamentRepository tournaments, TitleRepository titles, SeasonRepository seasons,
-            LeagueMemberRepository members, LeagueAccess access, TitleDraw draw, EventLog events, JdbcClient jdbc,
-            Clock clock) {
+            LeagueMemberRepository members, LeagueAccess access, TitleDraw draw, TournamentEngine engine,
+            RandomGenerator random, EventLog events, JdbcClient jdbc, Clock clock) {
         this.tournaments = tournaments;
         this.titles = titles;
         this.seasons = seasons;
         this.members = members;
         this.access = access;
         this.draw = draw;
+        this.engine = engine;
+        this.random = random;
         this.events = events;
         this.jdbc = jdbc;
         this.clock = clock;
@@ -106,6 +112,9 @@ public class TournamentService {
         if (body.startsAt() != null && body.startsAt().isBefore(body.joinBy())) {
             throw ApiException.badRequest("BAD_STARTS_AT", "The start can't be before entries close.");
         }
+        if (body.format() != null && !Bracket.FORMATS.contains(body.format())) {
+            throw ApiException.badRequest("BAD_FORMAT", "Unknown format.");
+        }
 
         List<Long> pool = titles.findByGameIdOrderByIdAsc(league.getGameId()).stream().map(Title::getId).toList();
         Map<Long, Long> holders = currentHolders(leagueId, true);
@@ -115,12 +124,14 @@ public class TournamentService {
                 .param("league", leagueId).query(Long.class).list());
         Long titleId = draw.draw(pool, held, playedFor);
         if (titleId == null) throw ApiException.conflict("NO_TITLES", "This game has no titles to play for.");
+        String format = body.format() != null ? body.format() : Bracket.FORMATS.get(random.nextInt(Bracket.FORMATS.size()));
 
         Tournament t = new Tournament();
         t.setLeagueId(leagueId);
         t.setSeasonId(season.getId());
         t.setTitleId(titleId);
         t.setDefenderUserId(holders.get(titleId));
+        t.setFormat(format);
         t.setJoinBy(body.joinBy());
         t.setStartsAt(body.startsAt());
         t.setCreatedBy(admin.id());
@@ -136,11 +147,13 @@ public class TournamentService {
     public TournamentDto start(Long leagueId, Long id, AuthUser admin) {
         Tournament t = lock(leagueId, id);
         requireStatus(t, Tournament.ANNOUNCED, "Only an announced tournament can start.");
-        if (entrants(t.getId()).size() < 2) {
+        List<Long> players = entrants(t.getId());
+        if (players.size() < 2) {
             throw ApiException.conflict("TOO_FEW_PLAYERS", "At least two players must join first.");
         }
         t.setStatus(Tournament.LIVE);
         t.setStartedAt(clock.instant());
+        engine.generate(t, players);
         record(t, admin, "tournament.started");
         return dto(t);
     }
@@ -153,29 +166,7 @@ public class TournamentService {
         if (!entrants(t.getId()).contains(championId)) {
             throw ApiException.badRequest("NOT_AN_ENTRANT", "The champion must be one of the players in it.");
         }
-        Instant now = clock.instant();
-        t.setStatus(Tournament.FINISHED);
-        t.setChampionUserId(championId);
-        t.setEndedAt(now);
-
-        Long holder = currentHolders(leagueId, false).get(t.getTitleId());
-        if (championId.equals(holder)) {
-            jdbc.sql("""
-                    update title_holds set defences = defences + 1
-                    where league_id = :league and title_id = :title and until is null""")
-                    .param("league", leagueId).param("title", t.getTitleId()).update();
-        } else {
-            jdbc.sql("update title_holds set until = :now where league_id = :league and title_id = :title and until is null")
-                    .param("now", java.sql.Timestamp.from(now)).param("league", leagueId).param("title", t.getTitleId())
-                    .update();
-            jdbc.sql("""
-                    insert into title_holds (league_id, title_id, user_id, tournament_id, since)
-                    values (:league, :title, :user, :tournament, :now)""")
-                    .param("league", leagueId).param("title", t.getTitleId()).param("user", championId)
-                    .param("tournament", t.getId()).param("now", java.sql.Timestamp.from(now))
-                    .update();
-        }
-        record(t, admin, "tournament.finished");
+        engine.award(t, championId, admin.id());
         return dto(t);
     }
 
@@ -232,6 +223,11 @@ public class TournamentService {
         }
     }
 
+    /** The players in the order they joined (the engine's entry order). */
+    List<Long> entrantsOf(Long tournamentId) {
+        return entrants(tournamentId);
+    }
+
     /** Title id -> current holder in the league; activeOnly keeps holders who are still active members. */
     private Map<Long, Long> currentHolders(Long leagueId, boolean activeOnly) {
         Map<Long, Long> out = new HashMap<>();
@@ -269,8 +265,14 @@ public class TournamentService {
 
     private TournamentDto dto(Tournament t) {
         String title = titles.findById(t.getTitleId()).map(Title::getName).orElse("");
+        List<SeriesDto> series = engine.view(t.getId()).stream().map(v -> {
+            TournamentSeries s = v.series();
+            return new SeriesDto(s.getId(), s.getStage(), s.getRound(), s.getSlot(), s.getRole(), s.getPlayer1Id(),
+                    s.getPlayer2Id(), s.getWinsNeeded(), s.getHeadStart1(), s.getHeadStart2(), v.wins1(), v.wins2(),
+                    v.winnerId(), v.matchIds());
+        }).toList();
         return new TournamentDto(t.getId(), t.getLeagueId(), t.getSeasonId(), t.getTitleId(), title,
-                t.getDefenderUserId(), t.getStatus(), t.getJoinBy(), t.getStartsAt(), t.getChampionUserId(),
-                entries(t.getId()), t.getCreatedAt(), t.getStartedAt(), t.getEndedAt());
+                t.getDefenderUserId(), t.getFormat(), t.getStatus(), t.getJoinBy(), t.getStartsAt(),
+                t.getChampionUserId(), entries(t.getId()), t.getCreatedAt(), t.getStartedAt(), t.getEndedAt(), series);
     }
 }

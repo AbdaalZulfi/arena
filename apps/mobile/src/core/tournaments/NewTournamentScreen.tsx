@@ -30,6 +30,12 @@ function nextAt(hour: number, daysAhead = 0): Date {
   return d;
 }
 
+const FORMATS: { label: string; value: string | null; help: string }[] = [
+  { label: 'Surprise me', value: null, help: 'Arena picks the format too, and reveals it with the title.' },
+  { label: 'Round robin', value: 'round_robin', help: 'Everyone plays everyone, a role per round. Most wins takes the title.' },
+  { label: 'The Climb', value: 'climb', help: 'Everyone plays everyone for seeds, then the lowest seed climbs the ladder to seed 1.' },
+];
+
 const CHOICES: Choice[] = [
   { label: 'In an hour', at: () => new Date(Date.now() + 60 * 60 * 1000) },
   { label: 'Tonight, 22:00', at: () => nextAt(22) },
@@ -50,6 +56,7 @@ export function NewTournamentScreen() {
   const toast = useToast();
   const { current } = useLeague();
   const [choice, setChoice] = useState<number>(2);
+  const [format, setFormat] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const joinBy = useMemo<Date>(() => CHOICES[choice]!.at(), [choice]);
@@ -61,7 +68,7 @@ export function NewTournamentScreen() {
     setError(null);
     const { data, error: e, response } = await api.POST('/v1/leagues/{leagueId}/tournaments', {
       params: { path: { leagueId: current.id } },
-      body: { joinBy: CHOICES[choice]!.at().toISOString() },
+      body: { joinBy: CHOICES[choice]!.at().toISOString(), format },
     });
     setBusy(false);
     if (!response.ok || !data) return setError(apiMessage(e, "Couldn't announce the tournament."));
@@ -80,6 +87,20 @@ export function NewTournamentScreen() {
           <Text variant="title">New tournament</Text>
           <Text muted>
             Arena draws the title you all play for when you announce it. Sometimes a title comes back, and whoever holds it has to defend it.
+          </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text variant="label" muted>
+            Format
+          </Text>
+          <View style={styles.chips}>
+            {FORMATS.map((f) => (
+              <Chip key={f.label} label={f.label} on={format === f.value} onPress={() => setFormat(f.value)} />
+            ))}
+          </View>
+          <Text variant="small" muted>
+            {FORMATS.find((f) => f.value === format)!.help}
           </Text>
         </View>
 

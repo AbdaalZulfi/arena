@@ -82,3 +82,52 @@ export function useTournamentAction(leagueId: number) {
     [api, leagueId, queryClient],
   );
 }
+
+export type Series = Tournament['series'][number];
+
+export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb' };
+
+/** A series that can be played now: the tournament is live, both players are known and it isn't won. */
+export function playable(t: Tournament, s: Series): boolean {
+  return t.status === 'live' && s.player1Id != null && s.player2Id != null && s.winnerId == null;
+}
+
+/** The series to play next: the first playable one, or the first one with this player in it. */
+export function nextSeries(t: Tournament, userId: number | null = null): Series | null {
+  const open = t.series.filter((s) => playable(t, s));
+  if (userId !== null) {
+    const mine = open.find((s) => s.player1Id === userId || s.player2Id === userId);
+    if (mine) return mine;
+  }
+  return open[0] ?? null;
+}
+
+export interface TableRow {
+  userId: number;
+  wins: number;
+  losses: number;
+}
+
+/**
+ * Wins and losses from the decided series of these stages, in the server's order (PLAN.md 3.9): most
+ * wins, then wins against the others on the same wins, then who joined first.
+ */
+export function table(t: Tournament, stages: string[]): TableRow[] {
+  const rows = new Map<number, TableRow>(t.entries.map((e) => [e.userId, { userId: e.userId, wins: 0, losses: 0 }]));
+  const decided = t.series.filter((s) => stages.includes(s.stage) && s.winnerId != null && s.player1Id != null && s.player2Id != null);
+  for (const s of decided) {
+    const loser = s.winnerId === s.player1Id ? s.player2Id! : s.player1Id!;
+    rows.get(s.winnerId!)!.wins += 1;
+    rows.get(loser)!.losses += 1;
+  }
+  const h2h = (id: number) =>
+    decided.filter((s) => {
+      if (s.winnerId !== id) return false;
+      const other = s.player1Id === id ? s.player2Id! : s.player1Id!;
+      return rows.get(other)?.wins === rows.get(id)!.wins;
+    }).length;
+  const order = new Map(t.entries.map((e, i) => [e.userId, i]));
+  return [...rows.values()].sort(
+    (a, b) => b.wins - a.wins || h2h(b.userId) - h2h(a.userId) || order.get(a.userId)! - order.get(b.userId)!,
+  );
+}

@@ -9,7 +9,9 @@ import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import {
   entriesOpen,
+  FORMAT_NAMES,
   isOpen,
+  nextSeries,
   month,
   useTitleHolds,
   useTournamentAction,
@@ -68,6 +70,7 @@ export function EventsScreen() {
           nameOf={nameOf}
           canJoin={!!me && memberIds.has(me.id)}
           myId={me?.id ?? null}
+          isAdmin={admin}
           onOpen={() => router.push(`/tournaments/${open.id}`)}
         />
       ) : (
@@ -127,6 +130,7 @@ function OpenCard({
   nameOf,
   canJoin,
   myId,
+  isAdmin,
   onOpen,
 }: {
   tournament: Tournament;
@@ -134,6 +138,7 @@ function OpenCard({
   nameOf: (id: number | null | undefined) => string;
   canJoin: boolean;
   myId: number | null;
+  isAdmin: boolean;
   onOpen: () => void;
 }) {
   const act = useTournamentAction(leagueId);
@@ -141,7 +146,11 @@ function OpenCard({
   const [error, setError] = useState<string | null>(null);
   const joined = myId !== null && t.entries.some((e) => e.userId === myId);
   const open = entriesOpen(t);
-  const status = t.status === 'live' ? `Live · ${t.entries.length} players` : `Join by ${when(t.joinBy)} · ${t.entries.length} in`;
+  const format = FORMAT_NAMES[t.format] ?? t.format;
+  const status = t.status === 'live' ? `${format} · live` : `${format} · join by ${when(t.joinBy)} · ${t.entries.length} in`;
+  const next = nextSeries(t, myId);
+  const router = useRouter();
+  const mayPlay = !!next && next.role != null && (isAdmin || (myId !== null && (next.player1Id === myId || next.player2Id === myId)));
 
   const toggle = async () => {
     setBusy(true);
@@ -174,6 +183,22 @@ function OpenCard({
           </Text>
         )}
       </Pressable>
+      {next && (
+        <View style={styles.cardFoot}>
+          <Text variant="label">{`Next: ${nameOf(next.player1Id)} vs ${nameOf(next.player2Id)}${next.role ? ` · ${next.role}` : ''}`}</Text>
+          {mayPlay && (
+            <Button
+              title="Play it"
+              onPress={() =>
+                router.push({
+                  pathname: '/face-off',
+                  params: { leagueId: String(leagueId), role: next.role ?? '', left: String(next.player1Id), right: String(next.player2Id), series: String(next.id) },
+                })
+              }
+            />
+          )}
+        </View>
+      )}
       {canJoin && open && (
         <View style={styles.cardFoot}>
           {error && <Text color={colors.danger}>{error}</Text>}

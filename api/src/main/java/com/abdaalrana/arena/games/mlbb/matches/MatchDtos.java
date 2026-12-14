@@ -24,7 +24,9 @@ public final class MatchDtos {
             @NotNull Long winnerId,
             @NotNull @Min(0) @Max(999) Integer score1,
             @NotNull @Min(0) @Max(999) Integer score2,
-            @ApiNullable @Size(max = 40) String externalRef) {
+            @ApiNullable @Size(max = 40) String externalRef,
+            /** A tournament series this match plays (PLAN.md 3.9); its players and role must match. */
+            @ApiNullable Long seriesId) {
     }
 
     /** Admin fix from History. Only the fields given change; a field can't be cleared this way. */

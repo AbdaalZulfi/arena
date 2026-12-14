@@ -44,7 +44,8 @@ export function FaceOffScreen({ leagueId, params }: FaceOffProps) {
         action={{ label: 'Back to the wheel', onPress: () => router.replace('/') }}
       />
     );
-  return <FaceOff leagueId={leagueId} boot={boot.data} roleName={params.role} leftId={left.userId} rightId={right.userId} />;
+  const seriesId = params.series ? Number(params.series) : null;
+  return <FaceOff leagueId={leagueId} boot={boot.data} roleName={params.role} leftId={left.userId} rightId={right.userId} seriesId={seriesId} />;
 }
 
 interface FaceOffInnerProps {
@@ -53,9 +54,11 @@ interface FaceOffInnerProps {
   roleName: string;
   leftId: number;
   rightId: number;
+  /** A tournament series this match plays (PLAN.md 3.9), from the tournament page or Events. */
+  seriesId: number | null;
 }
 
-function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProps) {
+function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOffInnerProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -132,6 +135,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
       winnerId: ids[winner],
       score1: kills.left,
       score2: kills.right,
+      ...(seriesId !== null ? { seriesId } : {}),
     };
     const { outcome, match } = await sendMatch(session, leagueId, body, key.current);
     setSaving(false);
@@ -141,6 +145,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId }: FaceOffInnerProp
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       addMatchToCache(queryClient, leagueId, match);
       queryClient.invalidateQueries({ queryKey: ['mlbb', 'bootstrap', leagueId] });
+      if (seriesId !== null) queryClient.invalidateQueries({ queryKey: ['tournaments', leagueId] });
       toast.show({
         message: `Match ${match.matchNo} saved. ${winnerName} wins.`,
         duration: UNDO_MS,

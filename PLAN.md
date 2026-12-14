@@ -267,7 +267,12 @@ Head to head: Rauf 11–3 Abdaal; Arsalan 9–8 Abdaal; Rauf 10–5 Arsalan. Mos
 - **Titles come back.** When one comes back, whoever holds it is its **defender**: entered automatically, and the title is on the line. Draw: if any title in the league has a holder who is still an active member, there is a 1 in 3 chance one of those comes back (picked at random); otherwise a title never played for in this league; once all have been, any title nobody holds now.
 - **Winning:** the champion takes the title. If someone else held it, their hold ends (the title is stripped); if the champion was the defender, it counts as a defence. A player can hold many titles at once; every hold is kept (`title_holds`: since, until, defences), so a title has a lineage.
 - **Lifecycle:** announced (players join until the join-by time; the admin may close entries early by starting) → live (entries locked, needs 2+ players) → finished (champion stored). The admin can cancel an announced or live tournament; nobody wins the title. One tournament at a time per league that isn't finished or cancelled.
-- **Finishing:** until fixtures exist (format decision pending: The Climb, Second chance or King of the Hill, design canvas "Arena tournaments"), the admin crowns the champion from the entrants. When the format lands, the last fixture finishes the tournament by itself and the admin action stays as an override.
+- **Formats (user decision 2026-12-14: each tournament can have its own, to keep it fun).** The admin picks one when announcing, or leaves it on Surprise me and the server draws it like the title. Every match is a **series** (first to N wins) between two players, with its own role drawn for its round (no repeats until every active role has had a turn). Matches are played through Face-off as usual and count for the season; the tournament page shows the bracket.
+  - **Round robin:** everyone plays everyone, 3 times with 3 players, twice with 4, once with 5+ (single games). Most wins takes the title; ties go to head-to-head among the tied players; if the top two are still level, a one-game **decider** settles it.
+  - **The Climb:** a qualifier round robin (twice with 3 players, once with 4+) sets the seeds (wins, then head-to-head, then who joined first). Then the ladder, best of 3 each: the lowest of the top four (or top three) seeds plays the next one up, the winner climbs a rung, and the last rung is against seed 1, who starts that final 1–0 up. With 2 players it's just a best-of-3 final.
+  - Later formats (Second chance, King of the Hill) plug into the same series engine.
+- **Finishing:** the series that decides it finishes the tournament by itself (the champion takes the title as above). The admin can still crown a champion by hand as an override, or cancel.
+- **Fixing tournament matches:** a match in a series can't change its players or role. Its winner can change, or it can be deleted or undone, only while the tournament is live and no match that depends on it has been played (the ladder after the qualifier, later rungs, the decider). Hero and kill fixes are always fine.
 - Permissions: guests read; players join or leave (their own entry, before it starts, in leagues they're a member of); the admin announces, starts, finishes and cancels (`@PreAuthorize`). Every write records an event (`tournament.*`).
 - Core only (PLAN.md 1.1): tournaments, entries, titles and holds know no game. Hero hands and roles per round belong to the MLBB module and come with the format.
 
@@ -757,8 +762,8 @@ There is no profile, no own-photo upload, no player-photo or hero-picture upload
 - A fifth tab, **Events** (lucide `trophy`), between Play and Stats; Stats moves to `chart-column`. Design: the "Arena tournaments" canvas (claude.ai/artifact/QA7KhSHJ1CeNFVtWeE1GE9).
 - **From here on, bigger flows are pages, not bottom sheets** (user decision 2026-12-13): a new tournament and a tournament itself are stack pages (`app/tournaments/new`, `app/tournaments/[id]`) with a back button. Sheets stay for quick picks.
 - Events tab: the current tournament (its title in Bebas Neue, the defender if any, who's in, Join / Leave), the titles and who holds them, and past champions. Admin: a + in the header opens the new-tournament page.
-- New tournament page (admin): join-by date and time, optional start time, then Announce. The title is revealed after announcing, never chosen.
-- Tournament page: the title, "Defended by X" or "A new title", status, entrants, Join / Leave for players, and for the admin Start, Crown the champion (pick an entrant) and Cancel. Finished: the champion with ♛ in amber.
+- New tournament page (admin): the format (Surprise me, Round robin, The Climb), when entries close, then Announce. The title is revealed after announcing, never chosen.
+- Tournament page: the title, "Defended by X" or "A new title", the format, status, entrants, Join / Leave for players, and for the admin Start, Crown the champion (override) and Cancel. Once live: the bracket. Round robin: the table and each round's games. The Climb: the qualifier table, then the ladder drawn bottom to top with the crown at the top. Every playable series has a Play button (its two players and the admin) that opens Face-off with the players and role filled in. Finished: the champion with ♛ in amber.
 
 ## 9. Design system: "Scorecard"
 
@@ -1005,7 +1010,8 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 
 15. **Tournaments and titles (added 2026-12-13, sections 3.9 and 8.7):**
     - **Slice 1:** title pool and seed, tournaments, entries, title holds, the draw, join and leave, start, crown, cancel, events; the Events tab and the two pages. Tests for the draw, defending, stripping and permissions.
-    - **Slice 2 (after the format decision):** fixtures and the bracket, roles per round, hero hands, the tournament page's bracket, finishing by itself.
+    - **Slice 2:** formats (Round robin, The Climb), series and roles per round, playing them through Face-off, the bracket on the tournament page, finishing by itself.
+    - **Slice 2b:** hero bans and hands (MLBB module). On the new-tournament page the admin can ban any number of heroes (user decision 2026-12-14): banned heroes are never dealt in that tournament and can't be picked in its matches. Each player gets a hand of 3 heroes of the round's role (from the heroes not banned and not used by them earlier in the tournament), locked and hidden until Face-off. A Play-tab card for your next tournament match.
     - **Slice 3:** titles worn under the name, the Hall of Fame, Stats as legacy (power ranking, record book), push notifications.
 
 ### Acceptance checklist

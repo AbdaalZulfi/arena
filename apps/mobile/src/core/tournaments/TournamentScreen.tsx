@@ -9,7 +9,8 @@ import { apiMessage } from '@/src/core/apiError';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
-import { entriesOpen, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
+import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
+import { BracketView } from '@/src/core/tournaments/BracketView';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Group, Row } from '@/src/ui/List';
@@ -51,7 +52,7 @@ export function TournamentScreen({ id }: { id: number }) {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.section }]}>
         <View style={styles.hero}>
           <Text variant="small" muted>
-            {STATUS[t.status] ?? t.status}
+            {`${FORMAT_NAMES[t.format] ?? t.format} · ${STATUS[t.status] ?? t.status}`}
           </Text>
           <Text fixed accessibilityRole="header" style={styles.title}>
             {t.title}
@@ -80,6 +81,19 @@ export function TournamentScreen({ id }: { id: number }) {
                   : 'First to hold this title in the league.'}
             </Text>
           </View>
+        )}
+
+        {t.series.length > 0 && (
+          <BracketView tournament={t} leagueId={leagueId} nameOf={nameOf} roles={core.data?.game.definition.defaultRoles ?? []}
+            myId={me?.id ?? null} isAdmin={me?.role === 'ADMIN'} />
+        )}
+
+        {t.status === 'announced' && (
+          <Text muted>
+            {t.format === 'climb'
+              ? 'The Climb: everyone plays everyone to set the seeds, then the lowest seed climbs the ladder, best of 3 a rung, up to seed 1 for the title.'
+              : 'Round robin: everyone plays everyone, one game each time, a role per round. Most wins takes the title.'}
+          </Text>
         )}
 
         <Group>

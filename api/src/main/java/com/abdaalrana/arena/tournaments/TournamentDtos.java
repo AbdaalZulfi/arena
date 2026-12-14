@@ -13,8 +13,32 @@ public final class TournamentDtos {
     private TournamentDtos() {
     }
 
-    /** Announce a tournament. The title is drawn by the server, never sent. */
-    public record AnnounceRequest(@NotNull Instant joinBy, @ApiNullable Instant startsAt) {
+    /**
+     * Announce a tournament. The title is drawn by the server, never sent. format: round_robin or
+     * climb; null = surprise (the server draws it).
+     */
+    public record AnnounceRequest(@NotNull Instant joinBy, @ApiNullable Instant startsAt, @ApiNullable String format) {
+    }
+
+    /**
+     * One series: first to winsNeeded between two players. stage: round_robin, qualifier, climb or
+     * decider. Players are null until known (a ladder rung). wins include head starts.
+     */
+    public record SeriesDto(
+            Long id,
+            String stage,
+            int round,
+            int slot,
+            @ApiNullable String role,
+            @ApiNullable Long player1Id,
+            @ApiNullable Long player2Id,
+            int winsNeeded,
+            int headStart1,
+            int headStart2,
+            int wins1,
+            int wins2,
+            @ApiNullable Long winnerId,
+            List<Long> matchIds) {
     }
 
     public record CrownRequest(@NotNull Long championId) {
@@ -24,7 +48,7 @@ public final class TournamentDtos {
     }
 
     /**
-     * A tournament. status: announced, live, finished or cancelled. defenderUserId: who held the
+     * A tournament. format: round_robin or climb. status: announced, live, finished or cancelled. defenderUserId: who held the
      * title when it was announced (they defend it); null for a title nobody held.
      */
     public record TournamentDto(
@@ -34,6 +58,7 @@ public final class TournamentDtos {
             Long titleId,
             String title,
             @ApiNullable Long defenderUserId,
+            String format,
             String status,
             Instant joinBy,
             @ApiNullable Instant startsAt,
@@ -41,7 +66,8 @@ public final class TournamentDtos {
             List<EntryDto> entries,
             Instant createdAt,
             @ApiNullable Instant startedAt,
-            @ApiNullable Instant endedAt) {
+            @ApiNullable Instant endedAt,
+            List<SeriesDto> series) {
     }
 
     /** One hold of a title: current when until is null. */
