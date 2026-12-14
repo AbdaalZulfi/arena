@@ -11,6 +11,7 @@ import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
 import { BracketView } from '@/src/core/tournaments/BracketView';
+import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Group, Row } from '@/src/ui/List';
@@ -61,7 +62,7 @@ export function TournamentScreen({ id }: { id: number }) {
           <View style={styles.line}>
             <Crown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
             <Text muted={!t.defenderUserId}>
-              {t.defenderUserId ? `${nameOf(t.defenderUserId)} holds it and has to defend it` : 'A new title: nobody holds it yet'}
+              {t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title'}
             </Text>
           </View>
           )}
@@ -83,6 +84,11 @@ export function TournamentScreen({ id }: { id: number }) {
           </View>
         )}
 
+        {(() => {
+          const Panel = current ? gameModules[current.gameId]?.TournamentPanel : undefined;
+          return Panel && leagueId ? <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} /> : null;
+        })()}
+
         {t.series.length > 0 && (
           <BracketView tournament={t} leagueId={leagueId} nameOf={nameOf} roles={core.data?.game.definition.defaultRoles ?? []}
             myId={me?.id ?? null} isAdmin={me?.role === 'ADMIN'} />
@@ -90,9 +96,7 @@ export function TournamentScreen({ id }: { id: number }) {
 
         {t.status === 'announced' && (
           <Text muted>
-            {t.format === 'climb'
-              ? 'The Climb: everyone plays everyone to set the seeds, then the lowest seed climbs the ladder, best of 3 a rung, up to seed 1 for the title.'
-              : 'Round robin: everyone plays everyone, one game each time, a role per round. Most wins takes the title.'}
+            {t.format === 'climb' ? 'Seeds first, then climb the ladder to seed 1.' : 'Everyone plays everyone; most wins takes it.'}
           </Text>
         )}
 

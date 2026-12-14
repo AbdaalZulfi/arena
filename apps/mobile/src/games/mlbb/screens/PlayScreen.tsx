@@ -10,6 +10,7 @@ import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { useFlushPendingSaves } from '@/src/games/mlbb/saves';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
+import { PlayTournamentCard } from '@/src/games/mlbb/tournaments/PlayTournamentCard';
 import { SpinSetupSheet } from '@/src/games/mlbb/wheel/SpinSetupSheet';
 import { useTonight } from '@/src/games/mlbb/wheel/useTonight';
 import { Wheel, type WheelHandle } from '@/src/games/mlbb/wheel/Wheel';
@@ -137,6 +138,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
 
   return (
     <View style={[styles.root, compact && styles.rootCompact]}>
+      <PlayTournamentCard leagueId={leagueId} boot={boot} />
 
       <View style={styles.area} onLayout={(e) => setAreaHeight(e.nativeEvent.layout.height)}>
         {areaHeight > 0 && canSpin && (

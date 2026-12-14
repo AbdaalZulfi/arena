@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.abdaalrana.arena.auth.AuthUser;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.events.EventLog;
+import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
 import com.abdaalrana.arena.tournaments.TournamentPlay;
 import com.abdaalrana.arena.games.GameDefinition;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.MatchDto;
@@ -48,11 +49,12 @@ public class MatchWriteService {
     private final MlbbModule module;
     private final EventLog events;
     private final TournamentPlay play;
+    private final TournamentHeroes tournamentHeroes;
     private final Clock clock;
 
     public MatchWriteService(LeagueAccess access, SeasonRepository seasons, MatchRepository matches,
             LeagueMemberRepository members, LeagueRoleRepository roles, CharacterRepository characters,
-            UserRepository users, MlbbModule module, EventLog events, TournamentPlay play, Clock clock) {
+            UserRepository users, MlbbModule module, EventLog events, TournamentPlay play, TournamentHeroes tournamentHeroes, Clock clock) {
         this.access = access;
         this.seasons = seasons;
         this.matches = matches;
@@ -63,6 +65,7 @@ public class MatchWriteService {
         this.module = module;
         this.events = events;
         this.play = play;
+        this.tournamentHeroes = tournamentHeroes;
         this.clock = clock;
     }
 
@@ -94,7 +97,10 @@ public class MatchWriteService {
         requireCharacter(league, req.character2Id());
         String role = requireRole(leagueId, req.role(), true);
         String ref = checkExternalRef(league, req.externalRef(), null);
-        if (req.seriesId() != null) play.requirePlayable(leagueId, req.seriesId(), req.player1Id(), req.player2Id(), role);
+        if (req.seriesId() != null) {
+            play.requirePlayable(leagueId, req.seriesId(), req.player1Id(), req.player2Id(), role);
+            tournamentHeroes.requireHeroes(req.seriesId(), req.player1Id(), req.character1Id(), req.player2Id(), req.character2Id());
+        }
 
         Match m = new Match();
         m.setLeagueId(leagueId);
@@ -167,6 +173,12 @@ public class MatchWriteService {
                 || (req.player2Id() != null && !req.player2Id().equals(m.getPlayer2Id()))
                 || (req.role() != null && !req.role().equalsIgnoreCase(m.getRole() == null ? "" : m.getRole()));
         play.requireChangeAllowed(m.getId(), resultChanges, playersOrRole);
+        Long seriesId = play.seriesOfMatch(m.getId());
+        if (seriesId != null && (req.character1Id() != null || req.character2Id() != null)) {
+            tournamentHeroes.requireHeroes(seriesId, m.getPlayer1Id(),
+                    req.character1Id() != null ? req.character1Id() : m.getCharacter1Id(), m.getPlayer2Id(),
+                    req.character2Id() != null ? req.character2Id() : m.getCharacter2Id());
+        }
         if (req.role() != null) m.setRole(requireRole(leagueId, req.role(), false));
         if (req.player1Id() != null) m.setPlayer1Id(requirePlayer(req.player1Id()));
         if (req.player2Id() != null) m.setPlayer2Id(requirePlayer(req.player2Id()));

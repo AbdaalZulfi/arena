@@ -762,7 +762,7 @@ There is no profile, no own-photo upload, no player-photo or hero-picture upload
 - A fifth tab, **Events** (lucide `trophy`), between Play and Stats; Stats moves to `chart-column`. Design: the "Arena tournaments" canvas (claude.ai/artifact/QA7KhSHJ1CeNFVtWeE1GE9).
 - **From here on, bigger flows are pages, not bottom sheets** (user decision 2026-12-13): a new tournament and a tournament itself are stack pages (`app/tournaments/new`, `app/tournaments/[id]`) with a back button. Sheets stay for quick picks.
 - Events tab: the current tournament (its title in Bebas Neue, the defender if any, who's in, Join / Leave), the titles and who holds them, and past champions. Admin: a + in the header opens the new-tournament page.
-- New tournament page (admin): the format (Surprise me, Round robin, The Climb), when entries close, then Announce. The title is revealed after announcing, never chosen.
+- New tournament page (admin, user decisions 2026-12-14): no chips and at most one line of text per item. Three format tiles with icons (Surprise, Round robin, The Climb), an "Entries close" row that opens a short list, the module's bans (MLBB: banned heroes as small round portraits with a red ban badge and the name under, ending in a dashed + avatar that opens the hero picker; tap one to unban), and Announce pinned to the footer. The title is revealed after announcing, never chosen.
 - Tournament page: the title, "Defended by X" or "A new title", the format, status, entrants, Join / Leave for players, and for the admin Start, Crown the champion (override) and Cancel. Once live: the bracket. Round robin: the table and each round's games. The Climb: the qualifier table, then the ladder drawn bottom to top with the crown at the top. Every playable series has a Play button (its two players and the admin) that opens Face-off with the players and role filled in. Finished: the champion with ♛ in amber.
 
 ## 9. Design system: "Scorecard"
@@ -1011,7 +1011,11 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 15. **Tournaments and titles (added 2026-12-13, sections 3.9 and 8.7):**
     - **Slice 1:** title pool and seed, tournaments, entries, title holds, the draw, join and leave, start, crown, cancel, events; the Events tab and the two pages. Tests for the draw, defending, stripping and permissions.
     - **Slice 2:** formats (Round robin, The Climb), series and roles per round, playing them through Face-off, the bracket on the tournament page, finishing by itself.
-    - **Slice 2b:** hero bans and hands (MLBB module). On the new-tournament page the admin can ban any number of heroes (user decision 2026-12-14): banned heroes are never dealt in that tournament and can't be picked in its matches. Each player gets a hand of 3 heroes of the round's role (from the heroes not banned and not used by them earlier in the tournament), locked and hidden until Face-off. A Play-tab card for your next tournament match.
+    - **Slice 2b:** hero bans and hands (MLBB module, `mlbb_tournament_bans`, `mlbb_hands`, `mlbb_hand_picks`).
+      - **Bans:** on the new-tournament page the admin can ban any number of heroes (user decision 2026-12-14). Banned heroes are never dealt and can't be played in that tournament's matches. Bans can change until the tournament starts.
+      - **Hands:** once a series has its two players, each gets a hand of 3 heroes of the series' role (primary or second role), drawn from heroes that aren't banned and that this player hasn't played earlier in the tournament (refilled from the role, then from any hero, if the role runs short). The hand is private: only its owner sees it before Face-off.
+      - **Locking:** a player locks one hero of their hand from the tournament page (changeable until the series' first game). When both have locked, Face-off fills in both heroes (the reveal). Otherwise each side picks from their own hand in Face-off. Either way the server only accepts heroes from the players' hands.
+      - Face-off shows the tournament and the stage under the match number. Play shows a card for your next tournament match (any playable one for the admin) that opens Face-off.
     - **Slice 3:** titles worn under the name, the Hall of Fame, Stats as legacy (power ranking, record book), push notifications.
 
 ### Acceptance checklist

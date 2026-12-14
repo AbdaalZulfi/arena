@@ -67,6 +67,13 @@ public class TournamentPlay {
         refresh(s.getTournamentId(), actorId);
     }
 
+    /** The series a match was played in, or null. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long seriesOfMatch(Long matchId) {
+        return jdbc.sql("select series_id from tournament_series_matches where match_id = :m")
+                .param("m", matchId).query(Long.class).optional().orElse(null);
+    }
+
     /** The tournament a match was played for, or null. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Long tournamentOfMatch(Long matchId) {

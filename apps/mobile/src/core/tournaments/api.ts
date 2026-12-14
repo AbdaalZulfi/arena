@@ -131,3 +131,16 @@ export function table(t: Tournament, stages: string[]): TableRow[] {
     (a, b) => b.wins - a.wins || h2h(b.userId) - h2h(a.userId) || order.get(a.userId)! - order.get(b.userId)!,
   );
 }
+
+/** Where a series sits: "Round 2", "Qualifier round 1", "Rung 1", "The final", "Decider". */
+export function seriesLabel(t: Tournament, s: Series): string {
+  if (s.stage === 'decider') return 'Decider';
+  if (s.stage === 'climb') {
+    const rungs = t.series.filter((x) => x.stage === 'climb');
+    const n = rungs.findIndex((x) => x.id === s.id) + 1;
+    return n === rungs.length ? 'The final' : `Rung ${n}`;
+  }
+  const rounds = [...new Set(t.series.filter((x) => x.stage === s.stage).map((x) => x.round))];
+  const n = rounds.indexOf(s.round) + 1;
+  return s.stage === 'qualifier' ? `Qualifier round ${n}` : `Round ${n}`;
+}

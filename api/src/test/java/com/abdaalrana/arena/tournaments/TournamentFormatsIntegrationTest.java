@@ -50,13 +50,22 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         return out;
     }
 
+    /** A valid match for the series: each side plays the first hero of their hand. */
     private Map<String, Object> body(League league, JsonNode s, long winner) {
         Map<String, Object> b = new HashMap<>();
         b.put("role", s.get("role").asString());
         b.put("player1Id", s.get("player1Id").asLong());
-        b.put("character1Id", league.hero("Brody"));
         b.put("player2Id", s.get("player2Id").asLong());
-        b.put("character2Id", league.hero("Layla"));
+        if (!s.get("player1Id").isNull() && !s.get("player2Id").isNull()) {
+            MvcTestResult f = get("/v1/mlbb/leagues/" + league.id() + "/series/" + s.get("id").asLong() + "/face-off", league.adminToken());
+            assertThat(f).hasStatusOk();
+            JsonNode hands = read(f);
+            b.put("character1Id", hands.get("hand1").get(0).asLong());
+            b.put("character2Id", hands.get("hand2").get(0).asLong());
+        } else {
+            b.put("character1Id", league.hero("Brody"));
+            b.put("character2Id", league.hero("Layla"));
+        }
         b.put("winnerId", winner);
         b.put("score1", 3);
         b.put("score2", 1);
@@ -202,6 +211,9 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         Map<String, Object> swapped = body(league, s, s.get("player2Id").asLong());
         swapped.put("player1Id", s.get("player2Id").asLong());
         swapped.put("player2Id", s.get("player1Id").asLong());
+        Object c1 = swapped.get("character1Id");
+        swapped.put("character1Id", swapped.get("character2Id"));
+        swapped.put("character2Id", c1);
         MvcTestResult saved = saveMatch(league, swapped, league.adminToken(), UUID.randomUUID());
         assertThat(saved).hasStatus(201);
         long matchId = read(saved).get("id").asLong();

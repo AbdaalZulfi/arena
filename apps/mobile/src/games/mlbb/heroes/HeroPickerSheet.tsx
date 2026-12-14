@@ -37,6 +37,8 @@ interface Props {
   playerName: string;
   /** The heading; default "Hero for <playerName>". */
   title?: string;
+  /** The line under the heading when there's no round (default "All heroes"). */
+  subtitle?: string;
   selectedId: number | null;
   onPick: (hero: Hero) => void;
   /** After the sheet has fully closed (used to open it again for the other player). */
@@ -50,7 +52,7 @@ interface Props {
  * the keyboard). The x at the bar's right end clears it and shrinks it back. At the top, the keyboard never covers
  * it. Reduce Motion: no animation. Deliberately shows no pick history or win rates.
  */
-export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, title, selectedId, onPick, onDismissed }: Props) {
+export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, title, subtitle, selectedId, onPick, onDismissed }: Props) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [query, setQuery] = useState<string>('');
@@ -150,7 +152,7 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, tit
               </View>
             ) : (
               <Text variant="label" muted>
-                All heroes
+                {subtitle ?? 'All heroes'}
               </Text>
             )}
           </Animated.View>

@@ -4,13 +4,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { ChevronLeft, Dices, Play, Plus, Save } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
+import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
+import { useFaceOffHeroes } from '@/src/games/mlbb/tournaments/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
 import type { FaceOffProps } from '@/src/games/registry';
@@ -78,6 +80,25 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const [saving, setSaving] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  // A tournament match (PLAN.md 3.9): each side picks from their own hand; locked heroes come filled in.
+  const tournamentHeroes = useFaceOffHeroes(leagueId, seriesId);
+  const tournaments = useTournaments(seriesId !== null ? leagueId : null);
+  const tournament = seriesId !== null ? tournaments.data?.find((t) => t.series.some((x) => x.id === seriesId)) : undefined;
+  const series = tournament?.series.find((x) => x.id === seriesId);
+  const tournamentLabel = tournament && series ? `${tournament.title} · ${seriesLabel(tournament, series)}` : null;
+  const handOf = (side: Side): number[] | null => {
+    const d = tournamentHeroes.data;
+    if (!d) return null;
+    const pid = side === 'left' ? leftId : rightId;
+    return pid === d.player1Id ? d.hand1 : pid === d.player2Id ? d.hand2 : null;
+  };
+  useEffect(() => {
+    const d = tournamentHeroes.data;
+    if (!d || d.pick1 == null || d.pick2 == null) return;
+    const byPlayer = (pid: number) => boot.heroes.find((h) => h.id === (pid === d.player1Id ? d.pick1 : d.pick2)) ?? null;
+    setHeroes((h) => (h.left || h.right ? h : { left: byPlayer(leftId), right: byPlayer(rightId) }));
+  }, [tournamentHeroes.data, boot.heroes, leftId, rightId]);
+
   const scoreMax = boot.core.game.definition.score.max;
   const matches: StatsMatch[] = useMemo(
     () => boot.matches.map((m) => ({ ...m, role: m.role ?? null, character1Id: m.character1Id ?? null, character2Id: m.character2Id ?? null })),
@@ -107,6 +128,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   };
 
   const openPicker = (side: Side) => {
+    if (seriesId !== null && !tournamentHeroes.data) return;
     setPicking(side);
     picker.current?.present();
   };
@@ -177,7 +199,9 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   };
 
   // One short line under the title (user decision: concise, never two lines).
-  const status = !heroes.left || !heroes.right
+  const status = seriesId !== null && tournamentHeroes.isError
+    ? (tournamentHeroes.error as Error).message
+    : !heroes.left || !heroes.right
     ? 'Pick both heroes.'
     : !started
       ? compact
@@ -195,6 +219,11 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
           <View style={styles.titleRow} accessible accessibilityLabel={`Match ${nextNo}, ${roleName} round`}>
             <Text variant="heading">Match {nextNo}</Text>
             <RoleIcon size={iconSize.md} strokeWidth={iconStroke} color={roleColor} />
+            {tournamentLabel && (
+              <Text variant="label" muted numberOfLines={1} style={styles.shrink}>
+                {tournamentLabel}
+              </Text>
+            )}
           </View>
           {/* The next step, changing as you go (errors in red). */}
           <Text
@@ -339,9 +368,11 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
 
       <HeroPickerSheet
         ref={picker}
-        heroes={boot.heroes}
+        heroes={handOf(picking) ? boot.heroes.filter((h) => handOf(picking)!.includes(h.id)) : boot.heroes}
         roles={boot.roles}
-        roundRole={roleName}
+        roundRole={handOf(picking) ? null : roleName}
+        title={handOf(picking) ? `${nameOf(ids[picking])}'s hand` : undefined}
+        subtitle={handOf(picking) ? `${roleName} round · dealt by Arena` : undefined}
         playerName={nameOf(ids[picking])}
         selectedId={heroes[picking]?.id ?? null}
         onPick={onPick}
@@ -397,4 +428,5 @@ const styles = StyleSheet.create({
   killBadgeText: { fontFamily: fonts.extraBold, fontSize: 24, lineHeight: 30, color: colors.onOverlay },
   heroLink: { textDecorationLine: 'underline', color: colors.textMuted },
   flex: { flex: 1 },
+  shrink: { flexShrink: 1 },
 });
