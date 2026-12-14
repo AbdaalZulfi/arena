@@ -133,9 +133,13 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
         assertThat(locked.get("lockedHeroId").asLong()).isEqualTo(h1);
         assertThat(locked.get("opponentLocked").asBoolean()).isFalse();
 
-        JsonNode face = read(get(base + "/face-off", league.adminToken()));
+        JsonNode face = read(get(base + "/face-off", p2.token()));
         assertThat(face.get("pick1").isNull()).isTrue(); // a lone lock stays hidden
-        assertThat(ids(face.get("hand1"))).contains(h1);
+        assertThat(face.get("locked1").asBoolean()).isTrue();
+        assertThat(face.get("locked2").asBoolean()).isFalse();
+        // Nobody ever gets another player's hand, before or after the locks.
+        assertThat(face.has("hand1")).isFalse();
+        assertThat(face.has("hand2")).isFalse();
 
         assertThat(postJson(base + "/hand/lock", Map.of("heroId", h2), p2.token())).hasStatusOk();
         assertThat(hand(league, series, p1).get("opponentLocked").asBoolean()).isTrue();
@@ -145,36 +149,50 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void aTournamentMatchPlaysHeroesFromTheHandsAndAUsedHeroIsNotDealtAgain() {
+    void aTournamentMatchPlaysTheLockedHeroesAndAUsedHeroIsNotDealtAgain() {
         Setup s = announced();
         League league = s.league();
         List<JsonNode> all = seriesOf(start(s));
         JsonNode first = all.get(0);
         long p1 = first.get("player1Id").asLong();
         long p2 = first.get("player2Id").asLong();
-        JsonNode face = read(get(mlbb(league) + "/series/" + first.get("id").asLong() + "/face-off", league.adminToken()));
-        long mine = face.get("hand1").get(0).asLong();
-        long theirs = face.get("hand2").get(0).asLong();
-        long outsider = characters.findByGameIdOrderByNameAsc("mlbb").stream().map(CharacterEntity::getId)
-                .filter(id -> !ids(face.get("hand1")).contains(id)).findFirst().orElseThrow();
+        Player one = playerById(league, p1);
+        Player two = playerById(league, p2);
+        String base = mlbb(league) + "/series/" + first.get("id").asLong();
+        long mine = hand(league, first, one).get("heroIds").get(0).asLong();
+        long other = hand(league, first, one).get("heroIds").get(1).asLong();
+        long theirs = hand(league, first, two).get("heroIds").get(0).asLong();
 
         Map<String, Object> body = new HashMap<>();
         body.put("role", first.get("role").asString());
         body.put("player1Id", p1);
         body.put("player2Id", p2);
-        body.put("character1Id", outsider);
+        body.put("character1Id", mine);
         body.put("character2Id", theirs);
         body.put("winnerId", p1);
         body.put("score1", 2);
         body.put("score2", 0);
         body.put("seriesId", first.get("id").asLong());
-        assertError(saveMatch(league, body, league.adminToken(), UUID.randomUUID()), 400, "NOT_IN_HAND");
+        // Nobody has locked: it can't be played yet.
+        assertError(saveMatch(league, body, league.adminToken(), UUID.randomUUID()), 409, "HEROES_NOT_LOCKED");
+
+        assertThat(postJson(base + "/hand/lock", Map.of("heroId", mine), one.token())).hasStatusOk();
+        assertThat(postJson(base + "/hand/lock", Map.of("heroId", theirs), two.token())).hasStatusOk();
+        JsonNode face = read(get(base + "/face-off", league.adminToken()));
+        assertThat(face.get("pick1").asLong()).isEqualTo(mine);
+        assertThat(face.get("pick2").asLong()).isEqualTo(theirs);
+
+        // Another hero from the same hand isn't the locked one.
+        body.put("character1Id", other);
+        assertError(saveMatch(league, body, league.adminToken(), UUID.randomUUID()), 400, "NOT_THE_LOCKED_HERO");
         body.put("character1Id", mine);
         assertThat(saveMatch(league, body, league.adminToken(), UUID.randomUUID())).hasStatus(201);
+        // Locks can't change once the match has started.
+        assertError(postJson(base + "/hand/lock", Map.of("heroId", other), one.token()), 409, "SERIES_STARTED");
 
         // p1's next game in the same round (same role) doesn't deal the hero p1 just played.
         JsonNode next = all.stream().filter(x -> x.get("round").asInt() == first.get("round").asInt() && x != first
                 && (x.get("player1Id").asLong() == p1 || x.get("player2Id").asLong() == p1)).findFirst().orElseThrow();
-        assertThat(ids(hand(league, next, playerById(league, p1)).get("heroIds"))).doesNotContain(mine);
+        assertThat(ids(hand(league, next, one).get("heroIds"))).doesNotContain(mine);
     }
 }

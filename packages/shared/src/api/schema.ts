@@ -790,8 +790,8 @@ export interface components {
             userId: number;
         };
         FaceOffHeroesDto: {
-            hand1: number[];
-            hand2: number[];
+            locked1: boolean;
+            locked2: boolean;
             /** Format: int64 */
             pick1?: number | null;
             /** Format: int64 */

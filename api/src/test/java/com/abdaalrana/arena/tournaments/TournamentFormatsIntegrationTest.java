@@ -57,11 +57,8 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         b.put("player1Id", s.get("player1Id").asLong());
         b.put("player2Id", s.get("player2Id").asLong());
         if (!s.get("player1Id").isNull() && !s.get("player2Id").isNull()) {
-            MvcTestResult f = get("/v1/mlbb/leagues/" + league.id() + "/series/" + s.get("id").asLong() + "/face-off", league.adminToken());
-            assertThat(f).hasStatusOk();
-            JsonNode hands = read(f);
-            b.put("character1Id", hands.get("hand1").get(0).asLong());
-            b.put("character2Id", hands.get("hand2").get(0).asLong());
+            b.put("character1Id", lockedHero(league, s, s.get("player1Id").asLong()));
+            b.put("character2Id", lockedHero(league, s, s.get("player2Id").asLong()));
         } else {
             b.put("character1Id", league.hero("Brody"));
             b.put("character2Id", league.hero("Layla"));
@@ -71,6 +68,18 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         b.put("score2", 1);
         b.put("seriesId", s.get("id").asLong());
         return b;
+    }
+
+    /** The hero this player locked for the series, locking the first of their hand if they haven't. */
+    private long lockedHero(League league, JsonNode s, long playerId) {
+        String token = List.of(league.a(), league.b(), league.c()).stream().filter(p -> p.userId() == playerId)
+                .findFirst().orElseThrow().token();
+        String base = "/v1/mlbb/leagues/" + league.id() + "/series/" + s.get("id").asLong() + "/hand";
+        JsonNode hand = read(get(base, token));
+        if (!hand.get("lockedHeroId").isNull()) return hand.get("lockedHeroId").asLong();
+        long hero = hand.get("heroIds").get(0).asLong();
+        assertThat(postJson(base + "/lock", Map.of("heroId", hero), token)).hasStatusOk();
+        return hero;
     }
 
     private MvcTestResult play(League league, JsonNode s, long winner) {

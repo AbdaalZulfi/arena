@@ -278,19 +278,11 @@
       },
       "FaceOffHeroesDto" : {
         "properties" : {
-          "hand1" : {
-            "items" : {
-              "format" : "int64",
-              "type" : "integer"
-            },
-            "type" : "array"
+          "locked1" : {
+            "type" : "boolean"
           },
-          "hand2" : {
-            "items" : {
-              "format" : "int64",
-              "type" : "integer"
-            },
-            "type" : "array"
+          "locked2" : {
+            "type" : "boolean"
           },
           "pick1" : {
             "format" : "int64",
@@ -313,7 +305,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "hand1", "hand2", "player1Id", "player2Id", "seriesId" ],
+        "required" : [ "locked1", "locked2", "player1Id", "player2Id", "seriesId" ],
         "type" : "object"
       },
       "GameAccountDto" : {
