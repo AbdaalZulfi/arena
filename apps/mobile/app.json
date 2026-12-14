@@ -44,6 +44,12 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      [
+        "onesignal-expo-plugin",
+        {
+          "mode": "production"
+        }
+      ],
       "expo-router",
       [
         "expo-splash-screen",
@@ -55,13 +61,7 @@
         }
       ],
       "expo-secure-store",
-      "expo-image",
-      [
-        "onesignal-expo-plugin",
-        {
-          "mode": "production"
-        }
-      ]
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true
