@@ -40,7 +40,9 @@ import com.abdaalrana.arena.users.UserRole;
         "arena.public-url=https://arena.test",
         "arena.upload-dir=target/test-uploads",
         // Every test signs in from 127.0.0.1; the per-IP limit has its own unit test.
-        "arena.rate-limits.login-attempts-per-ip=100000"})
+        "arena.rate-limits.login-attempts-per-ip=100000",
+        // Tests call TournamentService.autoStartDue themselves, so the clock they move stays theirs.
+        "arena.tournaments.auto-start=false"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
 public abstract class IntegrationTest {

@@ -70,10 +70,16 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         return b;
     }
 
-    /** The hero Arena dealt this player for the series (Face-off reveals both). */
+    /** This player's pick for the series: the first hero of their hand, picked as them if they haven't. */
     private long lockedHero(League league, JsonNode s, long playerId) {
-        JsonNode f = read(get("/v1/mlbb/leagues/" + league.id() + "/series/" + s.get("id").asLong() + "/face-off", league.adminToken()));
-        return f.get("player1Id").asLong() == playerId ? f.get("hero1").asLong() : f.get("hero2").asLong();
+        String path = "/v1/mlbb/leagues/" + league.id() + "/series/" + s.get("id").asLong() + "/hand";
+        String token = java.util.stream.Stream.of(league.a(), league.b(), league.c()).filter(p -> p.userId() == playerId)
+                .findFirst().orElseThrow().token();
+        JsonNode hand = read(get(path, token));
+        if (hand.get("pickedHeroId") != null && !hand.get("pickedHeroId").isNull()) return hand.get("pickedHeroId").asLong();
+        long hero = hand.get("heroIds").get(0).asLong();
+        assertThat(postJson(path + "/pick", Map.of("heroId", hero), token)).hasStatusOk();
+        return hero;
     }
 
     private MvcTestResult play(League league, JsonNode s, long winner) {

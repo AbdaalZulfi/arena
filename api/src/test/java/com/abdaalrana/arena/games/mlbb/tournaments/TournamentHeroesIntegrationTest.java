@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import tools.jackson.databind.JsonNode;
@@ -78,8 +80,21 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
         return read(r);
     }
 
+    private JsonNode pick(League league, JsonNode series, Player p, long heroId) {
+        MvcTestResult r = postJson(mlbb(league) + "/series/" + series.get("id").asLong() + "/hand/pick", Map.of("heroId", heroId), p.token());
+        assertThat(r).hasStatusOk();
+        return read(r);
+    }
+
+    private JsonNode picksOf(League league, long tournamentId, JsonNode series) {
+        for (JsonNode n : read(get(mlbb(league) + "/tournaments/" + tournamentId + "/picks", null))) {
+            if (n.get("seriesId").asLong() == series.get("id").asLong()) return n;
+        }
+        throw new IllegalStateException("no picks row");
+    }
+
     @Test
-    void bansAreSetBeforeTheStartAndNeverDealt() {
+    void bansAreSetBeforeTheStartAndNeverInAHand() {
         Setup s = announced();
         League league = s.league();
         String bans = mlbb(league) + "/tournaments/" + s.tournamentId() + "/bans";
@@ -94,66 +109,116 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
         JsonNode t = start(s);
         assertError(putJson(bans, Map.of("heroIds", List.of()), league.adminToken()), 409, "TOURNAMENT_STARTED");
         for (JsonNode series : seriesOf(t)) {
-            JsonNode f = faceOff(league, series, league.adminToken());
-            assertThat(List.of(f.get("hero1").asLong(), f.get("hero2").asLong())).doesNotContainAnyElementsOf(banned);
+            for (String side : List.of("player1Id", "player2Id")) {
+                assertThat(ids(hand(league, series, playerById(league, series.get(side).asLong())).get("heroIds")))
+                        .hasSize(3).doesNotContainAnyElementsOf(banned);
+            }
         }
     }
 
     @Test
-    void eachPlayerIsDealtOneHeroOfTheRoundsRoleAndFaceOffRevealsBoth() {
+    void aHandIsPrivateAndThePickIsBlindUntilBothHavePicked() {
         Setup s = announced();
         League league = s.league();
         JsonNode series = seriesOf(start(s)).get(0);
+        String path = mlbb(league) + "/series/" + series.get("id").asLong();
+        Player p1 = playerById(league, series.get("player1Id").asLong());
+        Player p2 = playerById(league, series.get("player2Id").asLong());
+        Player outsider = List.of(league.a(), league.b(), league.c()).stream().filter(p -> p != p1 && p != p2).findFirst().orElseThrow();
         String role = series.get("role").asString();
-        assertThat(get(mlbb(league) + "/series/" + series.get("id").asLong() + "/face-off", null)).hasStatus(401);
 
-        JsonNode f = faceOff(league, series, league.a().token());
-        for (String k : List.of("hero1", "hero2")) {
-            CharacterEntity c = characters.findById(f.get(k).asLong()).orElseThrow();
+        // Signed out: no hand, no Face-off. Not your match, or another player's hand: no.
+        assertThat(get(path + "/hand", null)).hasStatus(401);
+        assertThat(get(path + "/face-off", null)).hasStatus(401);
+        assertError(get(path + "/hand", outsider.token()), 403, "NOT_YOUR_MATCH");
+        assertError(get(path + "/hand?player=" + p1.userId(), league.adminToken()), 403, "NOT_YOUR_HAND");
+        assertError(get(path + "/hand?player=" + p1.userId(), p2.token()), 403, "NOT_YOUR_HAND");
+
+        JsonNode h1 = hand(league, series, p1);
+        List<Long> hand1 = ids(h1.get("heroIds"));
+        assertThat(hand1).hasSize(3);
+        for (Long id : hand1) {
+            CharacterEntity c = characters.findById(id).orElseThrow();
             assertThat(role.equalsIgnoreCase(c.getPrimaryRole()) || role.equalsIgnoreCase(c.getSecondaryRole())).isTrue();
         }
-        // Dealt once: everyone sees the same two heroes.
-        JsonNode again = faceOff(league, series, league.adminToken());
-        assertThat(again.get("hero1").asLong()).isEqualTo(f.get("hero1").asLong());
-        assertThat(again.get("hero2").asLong()).isEqualTo(f.get("hero2").asLong());
-        // The old hand and lock endpoints are gone.
-        assertThat(get(mlbb(league) + "/series/" + series.get("id").asLong() + "/hand", league.a().token()).getResponse().getStatus())
-                .isIn(404, 405);
+        assertThat(ids(hand(league, series, p1).get("heroIds"))).isEqualTo(hand1); // dealt once
+        long notMine = characters.findByGameIdOrderByNameAsc("mlbb").stream().map(CharacterEntity::getId)
+                .filter(id -> !hand1.contains(id)).findFirst().orElseThrow();
+        assertError(postJson(path + "/hand/pick", Map.of("heroId", notMine), p1.token()), 400, "NOT_IN_HAND");
+
+        // p1 picks, then changes their mind: everyone sees "picked", nobody sees what.
+        pick(league, series, p1, hand1.get(0));
+        JsonNode h = pick(league, series, p1, hand1.get(1));
+        assertThat(h.get("pickedHeroId").asLong()).isEqualTo(hand1.get(1));
+        JsonNode status = picksOf(league, s.tournamentId(), series);
+        assertThat(status.get("player1Picked").asBoolean()).isTrue();
+        assertThat(status.get("player2Picked").asBoolean()).isFalse();
+        JsonNode f = read(get(path + "/face-off", p2.token()));
+        assertThat(f.get("picked1").asBoolean()).isTrue();
+        assertThat(f.get("hero1").isNull()).isTrue();
+        assertThat(f.toString()).doesNotContain("heroIds");
+        assertThat(hand(league, series, p2).get("opponentPicked").asBoolean()).isTrue();
+
+        // p2 picks: Face-off reveals both, and the picks are set.
+        long hero2 = ids(hand(league, series, p2).get("heroIds")).get(0);
+        pick(league, series, p2, hero2);
+        JsonNode revealed = read(get(path + "/face-off", outsider.token()));
+        assertThat(revealed.get("hero1").asLong()).isEqualTo(hand1.get(1));
+        assertThat(revealed.get("hero2").asLong()).isEqualTo(hero2);
+        assertError(postJson(path + "/hand/pick", Map.of("heroId", hand1.get(0)), p1.token()), 409, "PICKS_SET");
     }
 
     @Test
-    void aTournamentMatchPlaysTheDealtHeroesAndAPlayedHeroIsNotDealtAgain() {
+    void theAdminPicksForAPlayerWithoutALogin(@Autowired JdbcClient jdbc) {
+        Setup s = announced();
+        League league = s.league();
+        JsonNode series = seriesOf(start(s)).get(0);
+        Player p1 = playerById(league, series.get("player1Id").asLong());
+        jdbc.sql("update users set username = null, password_hash = null where id = :u").param("u", p1.userId()).update();
+        String path = mlbb(league) + "/series/" + series.get("id").asLong();
+
+        JsonNode h = read(get(path + "/hand?player=" + p1.userId(), league.adminToken()));
+        long hero = ids(h.get("heroIds")).get(2);
+        MvcTestResult r = postJson(path + "/hand/pick", Map.of("heroId", hero, "playerId", p1.userId()), league.adminToken());
+        assertThat(r).hasStatusOk();
+        assertThat(picksOf(league, s.tournamentId(), series).get("player1Picked").asBoolean()).isTrue();
+    }
+
+    @Test
+    void aTournamentMatchPlaysThePickedHeroesAndAPlayedHeroIsNotDealtAgain() {
         Setup s = announced();
         League league = s.league();
         List<JsonNode> all = seriesOf(start(s));
         JsonNode first = all.get(0);
         long p1 = first.get("player1Id").asLong();
         long p2 = first.get("player2Id").asLong();
-        JsonNode f = faceOff(league, first, league.adminToken());
-        long mine = f.get("hero1").asLong();
-        long theirs = f.get("hero2").asLong();
-        long other = characters.findByGameIdOrderByNameAsc("mlbb").stream().map(CharacterEntity::getId)
-                .filter(id -> id != mine && id != theirs).findFirst().orElseThrow();
-
         Map<String, Object> body = new HashMap<>();
         body.put("role", first.get("role").asString());
         body.put("player1Id", p1);
         body.put("player2Id", p2);
-        body.put("character1Id", other);
-        body.put("character2Id", theirs);
         body.put("winnerId", p1);
         body.put("score1", 2);
         body.put("score2", 0);
         body.put("seriesId", first.get("id").asLong());
-        assertError(saveMatch(league, body, league.adminToken(), UUID.randomUUID()), 400, "NOT_THE_DEALT_HERO");
+
+        long mine = ids(hand(league, first, playerById(league, p1)).get("heroIds")).get(0);
+        long theirs = ids(hand(league, first, playerById(league, p2)).get("heroIds")).get(0);
+        body.put("character1Id", mine);
+        body.put("character2Id", theirs);
+        assertError(saveMatch(league, body, league.adminToken(), UUID.randomUUID()), 409, "HEROES_NOT_PICKED");
+
+        pick(league, first, playerById(league, p1), mine);
+        pick(league, first, playerById(league, p2), theirs);
+        long other = characters.findByGameIdOrderByNameAsc("mlbb").stream().map(CharacterEntity::getId)
+                .filter(id -> id != mine && id != theirs).findFirst().orElseThrow();
+        body.put("character1Id", other);
+        assertError(saveMatch(league, body, league.adminToken(), UUID.randomUUID()), 400, "NOT_THE_PICKED_HERO");
         body.put("character1Id", mine);
         assertThat(saveMatch(league, body, league.adminToken(), UUID.randomUUID())).hasStatus(201);
 
-        // p1's next game in the same round (same role) deals a different hero.
+        // p1's next game in the same round (same role) never deals the hero they just played.
         JsonNode next = all.stream().filter(x -> x.get("round").asInt() == first.get("round").asInt() && x != first
                 && (x.get("player1Id").asLong() == p1 || x.get("player2Id").asLong() == p1)).findFirst().orElseThrow();
-        JsonNode nf = faceOff(league, next, league.adminToken());
-        long p1Next = nf.get("player1Id").asLong() == p1 ? nf.get("hero1").asLong() : nf.get("hero2").asLong();
-        assertThat(p1Next).isNotEqualTo(mine);
+        assertThat(ids(hand(league, next, playerById(league, p1)).get("heroIds"))).doesNotContain(mine);
     }
 }

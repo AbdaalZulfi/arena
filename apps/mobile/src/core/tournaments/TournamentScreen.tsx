@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Check, ChevronLeft, ChevronRight, Crown } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+import { Check, ChevronLeft, ChevronRight, CircleX, Crown } from 'lucide-react-native';
+import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,11 +12,13 @@ import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { entriesOpen, FORMAT_NAMES, nextSeries, seriesLabel, table, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
 import { BracketView } from '@/src/core/tournaments/BracketView';
+import { readinessLine, useReadiness } from '@/src/core/tournaments/readiness';
 import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Group, Row } from '@/src/ui/List';
 import { IconButton } from '@/src/ui/IconButton';
+import { Sheet } from '@/src/ui/Sheet';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
@@ -38,9 +41,28 @@ export function TournamentScreen({ id }: { id: number }) {
   const [tab, setTab] = useState<'overview' | 'rounds'>('overview');
 
   const t = list.data?.find((x) => x.id === id);
+  const cancelSheet = useRef<BottomSheetModal>(null);
+  const act = useTournamentAction(leagueId ?? 0);
+  const toast = useToast();
+  const [cancelBusy, setCancelBusy] = useState<boolean>(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const { ready, step } = useReadiness(current?.gameId, leagueId ?? 0, t?.status === 'live' ? t.id : null);
+  const canCancel = !!t && me?.role === 'ADMIN' && (t.status === 'announced' || t.status === 'live');
+  const cancel = async () => {
+    if (!t) return;
+    setCancelBusy(true);
+    setCancelError(null);
+    const message = await act(t.id, 'cancel');
+    setCancelBusy(false);
+    if (message) return setCancelError(message);
+    cancelSheet.current?.dismiss();
+    toast.show({ message: 'Tournament cancelled.' });
+  };
   const top = (
     <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
       <IconButton icon={ChevronLeft} label="Back" onPress={back} />
+      <View style={styles.flex} />
+      {canCancel && <IconButton icon={CircleX} label="Cancel the tournament" color={colors.danger} onPress={() => cancelSheet.current?.present()} />}
     </View>
   );
   if (!leagueId || list.isPending) return <View style={styles.root}>{top}<StateView loading /></View>;
@@ -52,6 +74,7 @@ export function TournamentScreen({ id }: { id: number }) {
   const Panel = current ? gameModules[current.gameId]?.TournamentPanel : undefined;
   const played = t.series.filter((x) => x.winnerId != null).length;
   const next = nextSeries(t, me?.id ?? null);
+  const nextLine = next && step ? readinessLine(next, ready, step.done, nameOf) : null;
   const records = table(t, ['round_robin', 'qualifier', 'climb', 'decider']);
 
   return (
@@ -87,7 +110,7 @@ export function TournamentScreen({ id }: { id: number }) {
         )}
 
         {showRounds ? (
-          <BracketView tournament={t} leagueId={leagueId} nameOf={nameOf} roles={core.data?.game.definition.defaultRoles ?? []}
+          <BracketView tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} roles={core.data?.game.definition.defaultRoles ?? []}
             myId={me?.id ?? null} isAdmin={me?.role === 'ADMIN'} />
         ) : (
           <>
@@ -113,6 +136,11 @@ export function TournamentScreen({ id }: { id: number }) {
                 <View style={styles.flex}>
                   <Text variant="small" muted>{`Up next · ${seriesLabel(t, next)}${next.role ? ` · ${next.role}` : ''}`}</Text>
                   <Text variant="subheading">{`${nameOf(next.player1Id)} vs ${nameOf(next.player2Id)}`}</Text>
+                  {nextLine && (
+                    <Text variant="small" muted numberOfLines={1}>
+                      {nextLine}
+                    </Text>
+                  )}
                 </View>
                 <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
               </Pressable>
@@ -120,7 +148,7 @@ export function TournamentScreen({ id }: { id: number }) {
 
             {Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />}
 
-            <HowItWorks format={t.format} />
+            <HowItWorks format={t.format} players={t.entries.length} />
 
             <Group title={`Players · ${t.entries.length}`}>
               {t.entries.length === 0 ? (
@@ -144,8 +172,8 @@ export function TournamentScreen({ id }: { id: number }) {
 
             {t.status === 'announced' && (
               <Group>
-                <Row label={`Entries close ${when(t.joinBy)}`}>
-                  <Text style={styles.flex}>Entries close</Text>
+                <Row label={`Starts ${when(t.joinBy)}`}>
+                  <Text style={styles.flex}>Starts</Text>
                   <Text muted>{when(t.joinBy)}</Text>
                 </Row>
               </Group>
@@ -156,6 +184,12 @@ export function TournamentScreen({ id }: { id: number }) {
           </>
         )}
       </ScrollView>
+
+      <Sheet ref={cancelSheet} title="Cancel the tournament?">
+        <Text muted>Nobody wins {t.title}. It stays as it is.</Text>
+        {cancelError && <Text color={colors.danger}>{cancelError}</Text>}
+        <Button title="Cancel it" kind="danger" busy={cancelBusy} onPress={cancel} />
+      </Sheet>
     </View>
   );
 }
@@ -176,8 +210,11 @@ const STEPS: Record<string, string[]> = {
 };
 
 /** The format in a few numbered one-liners (user decision 2026-12-14: no long explanations). */
-function HowItWorks({ format }: { format: string }) {
-  const steps = STEPS[format] ?? [];
+function HowItWorks({ format, players }: { format: string; players: number }) {
+  // With exactly 3 players The Climb's qualifier goes round twice (PLAN.md 3.9).
+  const steps = (STEPS[format] ?? []).map((step, i) =>
+    format === 'climb' && i === 0 && players === 3 ? 'Qualifier: everyone plays everyone twice, one game each.' : step,
+  );
   if (steps.length === 0) return null;
   return (
     <Group title="How it works">
@@ -216,7 +253,6 @@ function Actions({
   const [error, setError] = useState<string | null>(null);
   const [crowning, setCrowning] = useState<boolean>(false);
   const [champion, setChampion] = useState<number | null>(null);
-  const [cancelling, setCancelling] = useState<boolean>(false);
   const joined = myId !== null && t.entries.some((e) => e.userId === myId);
 
   const run = async (key: string, fn: () => Promise<string | null>, done?: string) => {
@@ -244,7 +280,13 @@ function Actions({
     );
 
   const buttons: ReactNode[] = [];
-  if (isMember && entriesOpen(t)) {
+  if (isMember && entriesOpen(t) && myId !== null && myId === t.defenderUserId) {
+    buttons.push(
+      <Text key="defend" muted>
+        You hold this title, so you're in. Defend it.
+      </Text>,
+    );
+  } else if (isMember && entriesOpen(t)) {
     buttons.push(
       <Button key="join" title={joined ? 'Leave' : "I'm in"} kind={joined ? 'quiet' : 'primary'} busy={busy === 'join'}
         onPress={() => run('join', () => act(t.id, joined ? 'leave' : 'join'))} />,
@@ -264,7 +306,7 @@ function Actions({
     <View style={styles.actions}>
       {isAdmin && t.status === 'announced' && t.entries.length < 2 && (
         <Text variant="small" muted>
-          Two players need to be in before it can start.
+          Starts on its own then, with 2+ players. Start it now once two are in.
         </Text>
       )}
 
@@ -292,23 +334,6 @@ function Actions({
 
       {buttons}
 
-      {isAdmin && (t.status === 'announced' || t.status === 'live') && !cancelling && (
-        <Button title="Cancel the tournament" kind="danger" onPress={() => setCancelling(true)} />
-      )}
-      {cancelling && (
-        <View style={styles.confirm}>
-          <Text>Cancel it? Nobody wins the title, and it stays as it is.</Text>
-          <View style={styles.row}>
-            <View style={styles.flex}>
-              <Button title="Keep it" kind="quiet" onPress={() => setCancelling(false)} />
-            </View>
-            <View style={styles.flex}>
-              <Button title="Cancel it" kind="danger" busy={busy === 'cancel'}
-                onPress={() => run('cancel', async () => { const m = await act(t.id, 'cancel'); if (!m) setCancelling(false); return m; }, 'Tournament cancelled.')} />
-            </View>
-          </View>
-        </View>
-      )}
 
       {error && <Text color={colors.danger}>{error}</Text>}
     </View>
@@ -317,7 +342,7 @@ function Actions({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  top: { paddingHorizontal: space.sm, minHeight: space.touch },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm, minHeight: space.touch },
   content: { paddingHorizontal: space.edge, gap: space.section },
   hero: { gap: space.xs },
   title: { fontFamily: fonts.display, fontSize: 52, lineHeight: 54, color: colors.text, letterSpacing: 0.5 },

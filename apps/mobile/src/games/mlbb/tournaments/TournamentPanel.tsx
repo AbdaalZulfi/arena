@@ -21,7 +21,7 @@ export function TournamentPanel({ leagueId, tournament: t }: { leagueId: number;
       <Text variant="label" muted>
         Heroes
       </Text>
-      <Text numberOfLines={1}>One hero dealt each match, revealed in Face-off.</Text>
+      <Text numberOfLines={1}>Pick 1 of your 3 each match. Hidden until both pick.</Text>
       {banned.length > 0 && <BannedHeroes heroIds={banned} heroes={boot.data.heroes} roles={boot.data.roles} />}
     </View>
   );

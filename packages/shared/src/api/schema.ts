@@ -596,6 +596,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["hand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/bans": {
         parameters: {
             query?: never;
@@ -605,6 +637,22 @@ export interface paths {
         };
         get: operations["bans"];
         put: operations["setBans"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["picks"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -759,9 +807,11 @@ export interface components {
         };
         FaceOffHeroesDto: {
             /** Format: int64 */
-            hero1: number;
+            hero1?: number | null;
             /** Format: int64 */
-            hero2: number;
+            hero2?: number | null;
+            picked1: boolean;
+            picked2: boolean;
             /** Format: int64 */
             player1Id: number;
             /** Format: int64 */
@@ -800,6 +850,16 @@ export interface components {
             role: "ADMIN" | "PLAYER";
             username: string;
         };
+        HandDto: {
+            heroIds: number[];
+            opponentPicked: boolean;
+            /** Format: int64 */
+            pickedHeroId?: number | null;
+            /** Format: int64 */
+            playerId: number;
+            /** Format: int64 */
+            seriesId: number;
+        };
         HeroDto: {
             active: boolean;
             hasPortrait: boolean;
@@ -833,6 +893,12 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        LockRequest: {
+            /** Format: int64 */
+            heroId: number;
+            /** Format: int64 */
+            playerId?: number | null;
         };
         LoginGiven: {
             temporaryPassword: string;
@@ -992,6 +1058,12 @@ export interface components {
             wins2: number;
             /** Format: int32 */
             winsNeeded: number;
+        };
+        SeriesPicksDto: {
+            player1Picked: boolean;
+            player2Picked: boolean;
+            /** Format: int64 */
+            seriesId: number;
         };
         SseEmitter: {
             /** Format: int64 */
@@ -2024,6 +2096,58 @@ export interface operations {
             };
         };
     };
+    hand: {
+        parameters: {
+            query?: {
+                player?: number;
+            };
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HandDto"];
+                };
+            };
+        };
+    };
+    pick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LockRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HandDto"];
+                };
+            };
+        };
+    };
     bans: {
         parameters: {
             query?: never;
@@ -2070,6 +2194,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["BansDto"];
+                };
+            };
+        };
+    };
+    picks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                tournamentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SeriesPicksDto"][];
                 };
             };
         };

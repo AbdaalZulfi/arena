@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Crown, Plus, Trophy } from 'lucide-react-native';
+import { Crown, History, Trophy } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -12,24 +12,25 @@ import {
   FORMAT_NAMES,
   isOpen,
   nextSeries,
-  month,
   useTitleHolds,
   useTournamentAction,
   useTournaments,
   when,
   type Tournament,
 } from '@/src/core/tournaments/api';
+import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
+import { gameModules } from '@/src/games/registry';
+import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { IconButton } from '@/src/ui/IconButton';
-import { Group, Row } from '@/src/ui/List';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 
 /**
- * Events (PLAN.md 8.7): the tournament that's on (its title, the defender, who's in, Join), the
- * titles and who holds them, and past tournaments. The admin announces one from the header.
+ * Events (PLAN.md 8.7): two tabs, the tournament that's on (its title, the defender, who's in, Join)
+ * and the Hall of Fame (legends, the titles held now, the champions). Past tournaments open from the history icon; the admin announces from the empty state.
  */
 export function EventsScreen() {
   const router = useRouter();
@@ -40,11 +41,12 @@ export function EventsScreen() {
   const list = useTournaments(leagueId);
   const holds = useTitleHolds(leagueId);
   const admin = me?.role === 'ADMIN';
+  const [tab, setTab] = useState<'tournament' | 'hall'>('tournament');
 
   useHeaderSlot(
     {
       subtitle: 'Events',
-      actions: admin ? <IconButton icon={Plus} label="New tournament" onPress={() => router.push('/tournaments/new')} /> : null,
+      actions: <IconButton icon={History} label="Past tournaments" onPress={() => router.push('/tournaments/past')} />,
     },
     [admin],
   );
@@ -54,8 +56,12 @@ export function EventsScreen() {
 
   const nameOf = (id: number | null | undefined) => core.data?.members.find((m) => m.userId === id)?.name ?? 'A player';
   const open = list.data.find(isOpen) ?? null;
-  const past = list.data.filter((t) => !isOpen(t));
-  const current_ = (holds.data ?? []).filter((h) => !h.until);
+  // For a few days after it ends, Events celebrates the champion (user decision 2026-12-14).
+  const champion =
+    list.data
+      .filter((t) => t.status === 'finished' && t.championUserId != null && t.endedAt)
+      .sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!))
+      .find((t) => Date.now() - Date.parse(t.endedAt!) < CHAMPION_DAYS * 86_400_000) ?? null;
   const memberIds = new Set((core.data?.members ?? []).filter((m) => m.active).map((m) => m.userId));
 
   return (
@@ -63,7 +69,21 @@ export function EventsScreen() {
       style={styles.root}
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={colors.textMuted} />}>
-      {open ? (
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {(['tournament', 'hall'] as const).map((k) => (
+          <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
+            style={[styles.tab, tab === k && styles.tabOn]}>
+            <Text variant="label" color={tab === k ? colors.text : colors.textMuted}>
+              {k === 'tournament' ? 'Tournament' : 'Hall of Fame'}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {tab === 'hall' ? (
+        <HallOfFame leagueId={leagueId} gameId={current?.gameId} members={core.data?.members ?? []} holds={holds.data ?? []}
+          tournaments={list.data} />
+      ) : open ? (
         <OpenCard
           tournament={open}
           leagueId={leagueId}
@@ -71,7 +91,18 @@ export function EventsScreen() {
           canJoin={!!me && memberIds.has(me.id)}
           myId={me?.id ?? null}
           isAdmin={admin}
+          gameId={current?.gameId}
           onOpen={() => router.push(`/tournaments/${open.id}`)}
+        />
+      ) : champion ? (
+        <ChampionCard
+          tournament={champion}
+          leagueId={leagueId}
+          gameId={current?.gameId}
+          nameOf={nameOf}
+          isAdmin={admin}
+          onOpen={() => router.push(`/tournaments/${champion.id}`)}
+          onNew={() => router.push('/tournaments/new')}
         />
       ) : (
         <EmptyState
@@ -82,51 +113,99 @@ export function EventsScreen() {
         />
       )}
 
-      {current_.length > 0 && (
-        <Group title="Titles and who holds them">
-          {current_.map((h, i) => (
-            <Row key={`${h.titleId}`} divider={i > 0} label={`${h.title}, held by ${nameOf(h.userId)}`}>
-              <View style={styles.flex}>
-                <Text numberOfLines={1}>{h.title}</Text>
-                <Text variant="small" muted>
-                  {`Since ${month(h.since)}${h.defences > 0 ? ` · ${h.defences} ${h.defences === 1 ? 'defence' : 'defences'}` : ''}`}
-                </Text>
-              </View>
-              <Text variant="label" color={colors.winner}>{`♛ ${nameOf(h.userId)}`}</Text>
-            </Row>
-          ))}
-        </Group>
-      )}
-
-      {past.length > 0 && (
-        <Group title="Past tournaments">
-          {past.map((t, i) => (
-            <Row key={t.id} divider={i > 0} onPress={() => router.push(`/tournaments/${t.id}`)} label={pastLabel(t, nameOf)}>
-              <View style={styles.flex}>
-                <Text numberOfLines={1} muted={t.status === 'cancelled'}>
-                  {t.title}
-                </Text>
-                <Text variant="small" muted>
-                  {t.status === 'cancelled' ? `Cancelled · ${month(t.createdAt)}` : `${t.entries.length} players · ${month(t.endedAt ?? t.createdAt)}`}
-                </Text>
-              </View>
-              {t.status === 'finished' && <Text variant="label" color={colors.winner}>{`♛ ${nameOf(t.championUserId)}`}</Text>}
-            </Row>
-          ))}
-        </Group>
-      )}
     </ScrollView>
   );
 }
 
-function pastLabel(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
-  return t.status === 'finished' ? `${t.title}, won by ${nameOf(t.championUserId)}` : `${t.title}, cancelled`;
+const CHAMPION_DAYS = 3;
+
+/** One line on how the champion won: the final's score, or the table. */
+function howWon(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
+  const champ = t.championUserId;
+  const final = [...t.series].reverse().find((s) => (s.stage === 'climb' || s.stage === 'decider') && s.winnerId === champ);
+  const verb = t.defenderUserId === champ ? 'Defended it' : t.defenderUserId ? `Took it from ${nameOf(t.defenderUserId)}` : 'First to hold it';
+  if (!final) return `${verb}. Topped the table.`;
+  const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
+  return `${verb}. Beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the final.`;
 }
 
-/** The tournament that's on: announced (join) or live. */
+/** The latest champion, for a few days after the tournament ends: amber, theirs to enjoy. */
+function ChampionCard({
+  tournament: t,
+  leagueId,
+  gameId,
+  nameOf,
+  isAdmin,
+  onOpen,
+  onNew,
+}: {
+  tournament: Tournament;
+  leagueId: number;
+  gameId: string | undefined;
+  nameOf: (id: number | null | undefined) => string;
+  isAdmin: boolean;
+  onOpen: () => void;
+  onNew: () => void;
+}) {
+  const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
+  const name = nameOf(t.championUserId);
+  return (
+    <View style={styles.champCard}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name} is the champion of ${t.title}. Open the tournament`} onPress={onOpen}
+        style={({ pressed }) => [styles.champTop, pressed && styles.openPressed]}>
+        <View style={styles.watermark} pointerEvents="none">
+          <Crown size={170} strokeWidth={1} color={colors.winnerTint} />
+        </View>
+        <Text variant="small" color={colors.winner}>
+          {`Champion · ${new Date(t.endedAt!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`}
+        </Text>
+        <View style={styles.champRow}>
+          <View style={styles.champRing}>
+            {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={64} /> : <View style={styles.faceStub} />}
+          </View>
+          <View style={styles.flex}>
+            <Text fixed style={styles.champName} numberOfLines={1}>
+              {`♛ ${name}`}
+            </Text>
+            <Text fixed style={styles.champTitle} numberOfLines={2}>
+              {t.title}
+            </Text>
+          </View>
+        </View>
+        <Text variant="small" muted numberOfLines={1}>
+          {howWon(t, nameOf)}
+        </Text>
+      </Pressable>
+      {isAdmin && (
+        <View style={styles.champFoot}>
+          <Pill label="New tournament" onPress={onNew} primary />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** "starts in 1d 4h", "starts in 3h", "starts in 20m", or "starting" (it starts when entries close). */
+function closesIn(iso: string): string {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return 'starting';
+  const m = Math.floor(ms / 60000);
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  if (d > 0) return `starts in ${d}d${h ? ` ${h}h` : ''}`;
+  if (h > 0) return `starts in ${h}h`;
+  return `starts in ${Math.max(1, m)}m`;
+}
+
+/**
+ * The tournament that's on (user decision 2026-12-14: concise). One top line (format and countdown or
+ * live), the title over a faded trophy, the defender only when there is one, and one row: the faces of
+ * who's in and the one action (I'm in, Leave, or Play your next match).
+ */
 function OpenCard({
   tournament: t,
   leagueId,
+  gameId,
   nameOf,
   canJoin,
   myId,
@@ -135,6 +214,7 @@ function OpenCard({
 }: {
   tournament: Tournament;
   leagueId: number;
+  gameId: string | undefined;
   nameOf: (id: number | null | undefined) => string;
   canJoin: boolean;
   myId: number | null;
@@ -142,15 +222,19 @@ function OpenCard({
   onOpen: () => void;
 }) {
   const act = useTournamentAction(leagueId);
+  const router = useRouter();
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const joined = myId !== null && t.entries.some((e) => e.userId === myId);
   const open = entriesOpen(t);
+  const live = t.status === 'live';
   const format = FORMAT_NAMES[t.format] ?? t.format;
-  const status = t.status === 'live' ? `${format} · live` : `${format} · join by ${when(t.joinBy)} · ${t.entries.length} in`;
-  const next = nextSeries(t, myId);
-  const router = useRouter();
-  const mayPlay = !!next && next.role != null && (isAdmin || (myId !== null && (next.player1Id === myId || next.player2Id === myId)));
+  const next = live ? nextSeries(t, myId) : null;
+  const { ready, step } = useReadiness(gameId, leagueId, live ? t.id : null);
+  const action = next ? seriesAction(t, next, myId, isAdmin, !!step, ready) : null;
+  const pill = action === 'ready' ? step?.verb ?? 'Play' : action === 'play' ? 'Play' : action === 'open' ? 'Open' : null;
+  const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
+  const faces = t.entries.slice(0, 4);
 
   const toggle = async () => {
     setBusy(true);
@@ -158,54 +242,70 @@ function OpenCard({
     setError(await act(t.id, joined ? 'leave' : 'join'));
     setBusy(false);
   };
+  const play = () =>
+    next &&
+    router.push({
+      pathname: '/face-off',
+      params: { leagueId: String(leagueId), role: next.role ?? '', left: String(next.player1Id), right: String(next.player2Id), series: String(next.id) },
+    });
 
   return (
     <View style={styles.card}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}, ${status}. Open the tournament`} onPress={onOpen} style={({ pressed }) => [styles.cardTop, pressed && styles.pressed]}>
-        <Text variant="small" muted>
-          {t.status === 'live' ? 'Playing for' : 'Up for grabs'}
+      <View style={styles.watermark} pointerEvents="none">
+        <Trophy size={150} strokeWidth={1} color={colors.border} />
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}, ${format}, ${live ? 'live' : closesIn(t.joinBy)}, ${t.entries.length} in. Open the tournament`}
+        onPress={onOpen} style={({ pressed }) => [styles.open, pressed && styles.openPressed]}>
+      <View style={styles.topLine}>
+        {live && <View style={styles.liveDot} />}
+        <Text variant="small" muted numberOfLines={1}>
+          {live ? `${format} · live` : `${format} · ${closesIn(t.joinBy)}`}
         </Text>
-        <Text fixed style={styles.title} numberOfLines={2}>
-          {t.title}
-        </Text>
+      </View>
+      <Text fixed style={styles.title} numberOfLines={3}>
+        {t.title}
+      </Text>
+      {t.defenderUserId && (
         <View style={styles.defender}>
           <Crown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-          <Text variant="label" muted={!t.defenderUserId}>
-            {t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title: nobody holds it yet'}
-          </Text>
+          <Text variant="small" muted>{`${nameOf(t.defenderUserId)} defends it`}</Text>
         </View>
-        <Text variant="small" muted>
-          {status}
-        </Text>
-        {t.entries.length > 0 && (
-          <Text variant="small" muted numberOfLines={2}>
-            {t.entries.map((e) => nameOf(e.userId)).join(', ')}
-          </Text>
-        )}
+      )}
       </Pressable>
-      {next && (
-        <View style={styles.cardFoot}>
-          <Text variant="label">{`Next: ${nameOf(next.player1Id)} vs ${nameOf(next.player2Id)}${next.role ? ` · ${next.role}` : ''}`}</Text>
-          {mayPlay && (
-            <Button
-              title="Play it"
-              onPress={() =>
-                router.push({
-                  pathname: '/face-off',
-                  params: { leagueId: String(leagueId), role: next.role ?? '', left: String(next.player1Id), right: String(next.player2Id), series: String(next.id) },
-                })
-              }
-            />
-          )}
-        </View>
-      )}
-      {canJoin && open && (
-        <View style={styles.cardFoot}>
-          {error && <Text color={colors.danger}>{error}</Text>}
-          <Button title={joined ? 'Leave' : "I'm in"} kind={joined ? 'quiet' : 'primary'} busy={busy} onPress={toggle} />
-        </View>
-      )}
+      <View style={styles.bottom}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Open the tournament" onPress={onOpen} style={styles.faces}>
+          {faces.map((e, i) => (
+            <View key={e.userId} style={[styles.faceWrap, i > 0 && styles.faceOverlap]}>
+              {Avatar ? <Avatar leagueId={leagueId} userId={e.userId} name={nameOf(e.userId)} size={30} /> : <View style={styles.faceStub} />}
+            </View>
+          ))}
+          <Text variant="small" muted style={styles.count}>
+            {t.entries.length === 0 ? 'Nobody in yet' : `${t.entries.length} in`}
+          </Text>
+        </Pressable>
+        {pill ? (
+          <Pill label={pill} onPress={play} primary={action !== 'open'} />
+        ) : action === 'wait' ? (
+          <Text variant="small" muted>Waiting</Text>
+        ) : canJoin && open && myId !== null && myId === t.defenderUserId ? (
+          <Text variant="small" muted>You're defending</Text>
+        ) : canJoin && open ? (
+          <Pill label={joined ? 'Leave' : "I'm in"} onPress={toggle} primary={!joined} busy={busy} />
+        ) : null}
+      </View>
+      {error && <Text variant="small" color={colors.danger}>{error}</Text>}
     </View>
+  );
+}
+
+function Pill({ label, onPress, primary, busy }: { label: string; onPress: () => void; primary?: boolean; busy?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: !!busy }} disabled={busy} onPress={onPress} hitSlop={6}
+      style={({ pressed }) => [styles.pill, primary ? styles.pillPrimary : styles.pillQuiet, (pressed || busy) && styles.pillPressed]}>
+      <Text variant="label" color={primary ? colors.onAccent : colors.text}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -213,10 +313,33 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: space.edge, gap: space.section, paddingBottom: space.section * 2 },
   flex: { flex: 1 },
-  card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
-  cardTop: { padding: space.lg, gap: space.xs },
-  cardFoot: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.sm },
+  tabs: { flexDirection: 'row', gap: space.xs, padding: space.xs, borderRadius: radius.surface, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.control },
+  tabOn: { backgroundColor: colors.surfaceRaised },
+  card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', padding: space.lg, gap: space.sm },
   pressed: { backgroundColor: colors.surfaceRaised },
-  title: { fontFamily: fonts.display, fontSize: 40, lineHeight: 42, color: colors.text, letterSpacing: 0.5 },
-  defender: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
+  watermark: { position: 'absolute', right: -28, top: -12, opacity: 0.6, transform: [{ rotate: '12deg' }] },
+  open: { gap: space.sm },
+  champCard: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.winnerEdge, backgroundColor: colors.surface, overflow: 'hidden' },
+  champTop: { padding: space.lg, gap: space.md, backgroundColor: colors.winnerTint },
+  champRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  champRing: { padding: 3, borderRadius: radius.full, borderWidth: 2, borderColor: colors.winner },
+  champName: { fontFamily: fonts.display, fontSize: 44, lineHeight: 46, color: colors.winner, letterSpacing: 0.5 },
+  champTitle: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, color: colors.text, letterSpacing: 0.3 },
+  champFoot: { padding: space.lg, paddingTop: space.md, alignItems: 'flex-end' },
+  openPressed: { opacity: 0.7 },
+  topLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
+  title: { fontFamily: fonts.display, fontSize: 40, lineHeight: 40, color: colors.text, letterSpacing: 0.5, paddingRight: space.md },
+  defender: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  bottom: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.xs },
+  faces: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  faceWrap: { borderRadius: radius.full, borderWidth: 2, borderColor: colors.surface },
+  faceOverlap: { marginLeft: -10 },
+  faceStub: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceRaised },
+  count: { marginLeft: space.sm },
+  pill: { minWidth: 96, height: 40, paddingHorizontal: space.lg, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  pillPrimary: { backgroundColor: colors.accent },
+  pillQuiet: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+  pillPressed: { opacity: 0.8 },
 });

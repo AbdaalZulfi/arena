@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { ChevronLeft, Dices, Play, Plus, Save } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,6 +13,8 @@ import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes } from '@/src/games/mlbb/tournaments/api';
+import { PickScreen } from '@/src/games/mlbb/tournaments/PickScreen';
+import { SmokeReveal } from '@/src/games/mlbb/tournaments/SmokeReveal';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
 import type { FaceOffProps } from '@/src/games/registry';
@@ -86,11 +88,22 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const tournament = seriesId !== null ? tournaments.data?.find((t) => t.series.some((x) => x.id === seriesId)) : undefined;
   const series = tournament?.series.find((x) => x.id === seriesId);
   const tournamentLabel = tournament && series ? `${tournament.title} · ${seriesLabel(tournament, series)}` : null;
-  // A tournament match plays the heroes Arena dealt (user decision 2026-12-14): Face-off is the reveal.
-  const revealed = !!tournamentHeroes.data;
+  // A tournament match (user decision 2026-12-14): both pick blind first (PickScreen); once both have,
+  // the smoke clears on the two heroes and the match screen opens with them filled in.
+  const revealed = tournamentHeroes.data?.hero1 != null && tournamentHeroes.data?.hero2 != null;
+  const [intro, setIntro] = useState<boolean>(true);
+  const revealedHeroes = useMemo(() => {
+    const d = tournamentHeroes.data;
+    if (!d || d.hero1 == null || d.hero2 == null) return null;
+    const byPlayer = (pid: number) => boot.heroes.find((h) => h.id === (pid === d.player1Id ? d.hero1 : d.hero2));
+    const l = byPlayer(leftId);
+    const r = byPlayer(rightId);
+    return l && r ? { left: l, right: r } : null;
+  }, [tournamentHeroes.data, boot.heroes, leftId, rightId]);
+  const endIntro = useCallback(() => setIntro(false), []);
   useEffect(() => {
     const d = tournamentHeroes.data;
-    if (!d) return;
+    if (!d || d.hero1 == null || d.hero2 == null) return;
     const byPlayer = (pid: number) => boot.heroes.find((h) => h.id === (pid === d.player1Id ? d.hero1 : d.hero2)) ?? null;
     setHeroes((h) => (h.left || h.right ? h : { left: byPlayer(leftId), right: byPlayer(rightId) }));
   }, [tournamentHeroes.data, boot.heroes, leftId, rightId]);
@@ -207,6 +220,23 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         ? 'Tap a hero per kill, a name to win.'
         : 'Ready to save.';
 
+  if (seriesId !== null && !revealed && tournamentHeroes.data) {
+    const d = tournamentHeroes.data;
+    return (
+      <PickScreen
+        leagueId={leagueId}
+        boot={boot}
+        seriesId={seriesId}
+        roleName={roleName}
+        label={tournamentLabel}
+        player1Id={d.player1Id}
+        player2Id={d.player2Id}
+        picked1={d.picked1}
+        picked2={d.picked2}
+        onBack={leave}
+      />
+    );
+  }
   if (seriesId !== null && !revealed) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
@@ -215,7 +245,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         </View>
         <StateView
           loading={tournamentHeroes.isPending}
-          title={tournamentHeroes.isError ? "Couldn't deal the heroes" : undefined}
+          title={tournamentHeroes.isError ? "Couldn't load the heroes" : undefined}
           message={tournamentHeroes.isError ? (tournamentHeroes.error as Error).message : undefined}
           action={tournamentHeroes.isError ? { label: 'Try again', onPress: () => void tournamentHeroes.refetch() } : undefined}
         />
@@ -229,7 +259,9 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         <IconButton icon={ChevronLeft} label="Back to the draw" onPress={leave} />
         <View style={styles.flex}>
           <View style={styles.titleRow} accessible accessibilityLabel={`Match ${nextNo}, ${roleName} round`}>
-            <Text variant="heading">Match {nextNo}</Text>
+            <Text variant="heading" numberOfLines={1} style={styles.noShrink}>
+              Match {nextNo}
+            </Text>
             <RoleIcon size={iconSize.md} strokeWidth={iconStroke} color={roleColor} />
             {tournamentLabel && (
               <Text variant="label" muted numberOfLines={1} style={styles.shrink}>
@@ -392,6 +424,9 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
           if (side) setTimeout(() => openPicker(side), 250);
         }}
       />
+      {revealedHeroes && intro && (
+        <SmokeReveal boot={boot} left={revealedHeroes.left} right={revealedHeroes.right} leftName={nameOf(leftId)} rightName={nameOf(rightId)} onDone={endIntro} />
+      )}
     </View>
   );
 }
@@ -400,6 +435,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: space.edge },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: -space.sm },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  noShrink: { flexShrink: 0 },
   headerAction: { width: space.touch, height: space.touch, borderRadius: space.touch / 2, alignItems: 'center', justifyContent: 'center' },
   headerActionOn: { backgroundColor: colors.accent },
   headerActionOff: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },

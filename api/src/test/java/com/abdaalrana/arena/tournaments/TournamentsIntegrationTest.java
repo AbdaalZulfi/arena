@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import tools.jackson.databind.JsonNode;
@@ -152,6 +153,9 @@ class TournamentsIntegrationTest extends IntegrationTest {
         assertThat(rematch.get("titleId").asLong()).isEqualTo(titleId);
         assertThat(rematch.get("defenderUserId").asLong()).isEqualTo(league.a().userId());
         assertThat(entrants(rematch)).containsExactly(league.a().userId());
+        // The holder is dragged in: no backing out.
+        assertError(postJson(base(league) + "/" + rematch.get("id").asLong() + "/leave", Map.of(), league.a().token()), 409,
+                "DEFENDER_CANT_LEAVE");
 
         // b wins it: a is stripped of the title.
         playOut(league, rematch, league.b());
@@ -208,5 +212,27 @@ class TournamentsIntegrationTest extends IntegrationTest {
         long before = bootstrap(league.id()).get("core").get("version").asLong();
         announce(league);
         assertThat(bootstrap(league.id()).get("core").get("version").asLong()).isGreaterThan(before);
+    }
+
+    @Test
+    void whenEntriesCloseItStartsWithTwoPlayersOrIsCancelled(@Autowired TournamentService service) {
+        League league = newLeague();
+        JsonNode t = announce(league);
+        act(league, t, "join", league.a().token());
+        act(league, t, "join", league.b().token());
+        League other = newLeague();
+        JsonNode lonely = announce(other);
+        act(other, lonely, "join", other.a().token());
+
+        // Not yet due: nothing changes.
+        service.autoStartDue();
+        assertThat(read(get(base(league) + "/" + t.get("id").asLong(), null)).get("status").asString()).isEqualTo("announced");
+
+        clock.advance(Duration.ofDays(2));
+        assertThat(service.autoStartDue()).isGreaterThanOrEqualTo(2);
+        JsonNode started = read(get(base(league) + "/" + t.get("id").asLong(), null));
+        assertThat(started.get("status").asString()).isEqualTo("live");
+        assertThat(started.get("series").size()).isGreaterThan(0);
+        assertThat(read(get(base(other) + "/" + lonely.get("id").asLong(), null)).get("status").asString()).isEqualTo("cancelled");
     }
 }

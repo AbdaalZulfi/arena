@@ -99,6 +99,7 @@ function Shell() {
       <Stack.Screen name="change-password" options={{ gestureEnabled: false }} />
       <Stack.Screen name="face-off" />
       <Stack.Screen name="tournaments/new" />
+      <Stack.Screen name="tournaments/past" />
       <Stack.Screen name="tournaments/[id]" />
       <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
     </Stack>

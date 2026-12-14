@@ -158,6 +158,37 @@ public class TournamentService {
         return dto(t);
     }
 
+    /**
+     * Tournaments whose join-by time has passed (user decision 2026-12-14: they start by themselves):
+     * with two or more players they go live, otherwise they're cancelled. Returns how many changed.
+     */
+    @Transactional
+    public int autoStartDue() {
+        Instant now = clock.instant();
+        List<long[]> due = jdbc.sql("select id, league_id from tournaments where status = 'announced' and join_by <= :now order by id")
+                .param("now", java.sql.Timestamp.from(now))
+                .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                .list();
+        int changed = 0;
+        for (long[] row : due) {
+            Tournament t = lock(row[1], row[0]);
+            if (!Tournament.ANNOUNCED.equals(t.getStatus()) || t.getJoinBy().isAfter(now)) continue;
+            List<Long> players = entrants(t.getId());
+            if (players.size() >= 2) {
+                t.setStatus(Tournament.LIVE);
+                t.setStartedAt(now);
+                engine.generate(t, players);
+                record(t, (Long) null, "tournament.started");
+            } else {
+                t.setStatus(Tournament.CANCELLED);
+                t.setEndedAt(now);
+                record(t, (Long) null, "tournament.cancelled");
+            }
+            changed++;
+        }
+        return changed;
+    }
+
     /** The champion takes the title: from its holder if someone else had it, or as a defence. */
     @Transactional
     public TournamentDto crown(Long leagueId, Long id, Long championId, AuthUser admin) {
@@ -200,6 +231,10 @@ public class TournamentService {
     public TournamentDto leave(Long leagueId, Long id, AuthUser user) {
         Tournament t = lock(leagueId, id);
         requireEntriesOpen(t);
+        // A title that comes back drags its holder in (user decision 2026-12-14): no backing out.
+        if (user.id().equals(t.getDefenderUserId())) {
+            throw ApiException.conflict("DEFENDER_CANT_LEAVE", "You hold this title, so you have to defend it.");
+        }
         int removed = jdbc.sql("delete from tournament_entries where tournament_id = :t and user_id = :u")
                 .param("t", t.getId()).param("u", user.id()).update();
         if (removed > 0) record(t, user, "tournament.left");
@@ -260,7 +295,11 @@ public class TournamentService {
     }
 
     private void record(Tournament t, AuthUser actor, String kind) {
-        events.record(t.getLeagueId(), actor.id(), kind, new TournamentChanged(t.getId(), t.getStatus()));
+        record(t, actor == null ? null : actor.id(), kind);
+    }
+
+    private void record(Tournament t, Long actorId, String kind) {
+        events.record(t.getLeagueId(), actorId, kind, new TournamentChanged(t.getId(), t.getStatus()));
     }
 
     private TournamentDto dto(Tournament t) {

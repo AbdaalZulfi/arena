@@ -280,11 +280,17 @@
         "properties" : {
           "hero1" : {
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           },
           "hero2" : {
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
+          },
+          "picked1" : {
+            "type" : "boolean"
+          },
+          "picked2" : {
+            "type" : "boolean"
           },
           "player1Id" : {
             "format" : "int64",
@@ -299,7 +305,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "hero1", "hero2", "player1Id", "player2Id", "seriesId" ],
+        "required" : [ "picked1", "picked2", "player1Id", "player2Id", "seriesId" ],
         "type" : "object"
       },
       "GameAccountDto" : {
@@ -403,6 +409,34 @@
         "required" : [ "role", "username" ],
         "type" : "object"
       },
+      "HandDto" : {
+        "properties" : {
+          "heroIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "opponentPicked" : {
+            "type" : "boolean"
+          },
+          "pickedHeroId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "playerId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "seriesId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "heroIds", "opponentPicked", "playerId", "seriesId" ],
+        "type" : "object"
+      },
       "HeroDto" : {
         "properties" : {
           "active" : {
@@ -499,6 +533,20 @@
           }
         },
         "required" : [ "gameId", "id", "name" ],
+        "type" : "object"
+      },
+      "LockRequest" : {
+        "properties" : {
+          "heroId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "playerId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "heroId" ],
         "type" : "object"
       },
       "LoginGiven" : {
@@ -929,6 +977,22 @@
           }
         },
         "required" : [ "headStart1", "headStart2", "id", "matchIds", "round", "slot", "stage", "wins1", "wins2", "winsNeeded" ],
+        "type" : "object"
+      },
+      "SeriesPicksDto" : {
+        "properties" : {
+          "player1Picked" : {
+            "type" : "boolean"
+          },
+          "player2Picked" : {
+            "type" : "boolean"
+          },
+          "seriesId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "player1Picked", "player2Picked", "seriesId" ],
         "type" : "object"
       },
       "SseEmitter" : {
@@ -2434,6 +2498,94 @@
         "tags" : [ "tournament-heroes-controller" ]
       }
     },
+    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand" : {
+      "get" : {
+        "operationId" : "hand",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "seriesId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "player",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HandDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-heroes-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/pick" : {
+      "post" : {
+        "operationId" : "pick",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "seriesId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LockRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HandDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-heroes-controller" ]
+      }
+    },
     "/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/bans" : {
       "get" : {
         "operationId" : "bans",
@@ -2503,6 +2655,44 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/BansDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-heroes-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/picks" : {
+      "get" : {
+        "operationId" : "picks",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "tournamentId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SeriesPicksDto"
+                  },
+                  "type" : "array"
                 }
               }
             },

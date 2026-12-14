@@ -1,8 +1,9 @@
 import type { ArenaClient } from '@arena/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 
 import { apiMessage } from '@/src/core/apiError';
-import { useApi } from '@/src/core/session/SessionProvider';
+import { useApi, useSession } from '@/src/core/session/SessionProvider';
 
 /** A tournament's banned heroes (public). */
 export function useBans(leagueId: number, tournamentId: number) {
@@ -28,12 +29,16 @@ export async function saveBans(client: ArenaClient, leagueId: number, tournament
   return r.response.ok ? null : apiMessage(r.error, "Couldn't save the bans.");
 }
 
-/** The heroes Arena dealt the two players of a tournament match (Face-off is the reveal). */
+/**
+ * Face-off for a tournament match: who has picked, and both heroes only once both have (hero1/hero2
+ * stay null until then). Polls while waiting, so the reveal comes without a refresh.
+ */
 export function useFaceOffHeroes(leagueId: number, seriesId: number | null) {
   const api = useApi();
   return useQuery({
     queryKey: ['mlbb', 'face-off', leagueId, seriesId],
     enabled: seriesId !== null,
+    refetchInterval: (q) => (q.state.data && q.state.data.hero1 != null && q.state.data.hero2 != null ? false : 4000),
     queryFn: async () => {
       const { data, error } = await api.GET('/v1/mlbb/leagues/{leagueId}/series/{seriesId}/face-off', {
         params: { path: { leagueId, seriesId: seriesId! } },
@@ -42,4 +47,60 @@ export function useFaceOffHeroes(leagueId: number, seriesId: number | null) {
       return data;
     },
   });
+}
+
+/** A player's private hand for a series: your own, or (admin) a player's without a login. Null: not yours. */
+export function useHand(leagueId: number, seriesId: number | null, playerId: number | null, enabled: boolean) {
+  const api = useApi();
+  const { me } = useSession();
+  return useQuery({
+    queryKey: ['mlbb', 'hand', leagueId, seriesId, playerId, me?.id ?? null],
+    enabled: enabled && seriesId !== null && playerId !== null && !!me,
+    queryFn: async () => {
+      const { data, response } = await api.GET('/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand', {
+        params: { path: { leagueId, seriesId: seriesId! }, query: playerId === me?.id ? {} : { player: playerId! } },
+      });
+      if (!response.ok || !data) return null;
+      return data;
+    },
+  });
+}
+
+/** Picks a hero of the hand (playerId only when the admin picks for a player without a login). */
+export function usePickHero(leagueId: number) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const { me } = useSession();
+  return useCallback(
+    async (seriesId: number, heroId: number, playerId: number): Promise<string | null> => {
+      const r = await api.POST('/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/pick', {
+        params: { path: { leagueId, seriesId } },
+        body: { heroId, ...(playerId !== me?.id ? { playerId } : {}) },
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['mlbb', 'hand', leagueId, seriesId] }),
+        queryClient.invalidateQueries({ queryKey: ['mlbb', 'face-off', leagueId, seriesId] }),
+        queryClient.invalidateQueries({ queryKey: ['mlbb', 'picks', leagueId] }),
+      ]);
+      return r.response.ok ? null : apiMessage(r.error, "Couldn't pick the hero.");
+    },
+    [api, leagueId, me?.id, queryClient],
+  );
+}
+
+/** Who has picked in each series of a tournament (booleans only), by series id. */
+export function useSeriesPicks(leagueId: number, tournamentId: number | null): Record<number, [boolean, boolean]> | undefined {
+  const api = useApi();
+  const q = useQuery({
+    queryKey: ['mlbb', 'picks', leagueId, tournamentId],
+    enabled: tournamentId !== null,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/picks', {
+        params: { path: { leagueId, tournamentId: tournamentId! } },
+      });
+      if (error || !data) throw new Error('Could not load the picks');
+      return Object.fromEntries(data.map((p) => [p.seriesId, [p.player1Picked, p.player2Picked] as [boolean, boolean]]));
+    },
+  });
+  return q.data;
 }
