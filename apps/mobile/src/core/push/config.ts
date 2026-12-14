@@ -6,6 +6,9 @@ import Constants from 'expo-constants';
  */
 export const ONESIGNAL_APP_ID: string = (Constants.expoConfig?.extra?.oneSignalAppId as string | undefined) ?? '';
 
+/** Safari on a Mac needs this id too (public; from OneSignal's web setup). */
+export const ONESIGNAL_SAFARI_WEB_ID: string = (Constants.expoConfig?.extra?.oneSignalSafariWebId as string | undefined) ?? '';
+
 /** Where web push works: the production site (OneSignal checks the origin). Elsewhere it's off. */
 export const WEB_PUSH_HOST = 'arena.abdaalrana.com';
 

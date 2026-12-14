@@ -1,9 +1,9 @@
 // Web push (the web app, which iPhones use from the Home Screen): OneSignal's Web SDK v16, loaded on
 // demand. Android has push.native.ts with the same functions. PLAN.md 3.10.
-import { ONESIGNAL_APP_ID, WEB_PUSH_HOST, type PushState } from '@/src/core/push/config';
+import { ONESIGNAL_APP_ID, ONESIGNAL_SAFARI_WEB_ID, WEB_PUSH_HOST, type PushState } from '@/src/core/push/config';
 
 type OneSignalWeb = {
-  init(options: { appId: string }): Promise<void>;
+  init(options: { appId: string; safari_web_id?: string }): Promise<void>;
   login(externalId: string): Promise<void>;
   logout(): Promise<void>;
   Notifications: { permission: boolean; isPushSupported(): boolean; requestPermission(): Promise<void> };
@@ -37,7 +37,7 @@ function sdk(): Promise<OneSignalWeb | null> {
       window.OneSignalDeferred = window.OneSignalDeferred || [];
       window.OneSignalDeferred.push(async (os) => {
         try {
-          await os.init({ appId: ONESIGNAL_APP_ID });
+          await os.init({ appId: ONESIGNAL_APP_ID, ...(ONESIGNAL_SAFARI_WEB_ID ? { safari_web_id: ONESIGNAL_SAFARI_WEB_ID } : {}) });
           resolve(os);
         } catch {
           resolve(null);

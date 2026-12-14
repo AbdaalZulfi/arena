@@ -79,7 +79,8 @@
       "eas": {
         "projectId": "e795e5ac-8af5-4e8d-9740-3a2533220403"
       },
-      "oneSignalAppId": "e17390aa-3ec6-4cc1-b7d1-9af3117d4941"
+      "oneSignalAppId": "e17390aa-3ec6-4cc1-b7d1-9af3117d4941",
+      "oneSignalSafariWebId": "web.onesignal.auto.486fe890-0d3a-4b25-a01f-9ae2be714cd5"
     },
     "owner": "abdaalrana",
     "updates": {
