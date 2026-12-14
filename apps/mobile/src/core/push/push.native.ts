@@ -2,7 +2,7 @@
 // The web has push.ts with the same functions.
 import { OneSignal, type NotificationClickEvent } from 'react-native-onesignal';
 
-import { ONESIGNAL_APP_ID, type PushState } from '@/src/core/push/config';
+import { externalId, ONESIGNAL_APP_ID, type PushState } from '@/src/core/push/config';
 
 let started = false;
 
@@ -29,7 +29,7 @@ export function linkUser(userId: number | null): void {
     OneSignal.logout();
     return;
   }
-  OneSignal.login(String(userId));
+  OneSignal.login(externalId(userId));
   void OneSignal.Notifications.canRequestPermission().then((ask) => {
     if (ask) void OneSignal.Notifications.requestPermission(false);
   });
