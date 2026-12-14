@@ -128,7 +128,11 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
         long h1 = hand(league, series, p1).get("heroIds").get(1).asLong();
         long h2 = hand(league, series, p2).get("heroIds").get(2).asLong();
 
-        assertError(postJson(base + "/hand/lock", Map.of("heroId", h2), p1.token()), 400, "NOT_IN_HAND");
+        // Both hands come from the same role and may overlap, so use a hero that's surely not in p1's.
+        List<Long> p1Hand = ids(hand(league, series, p1).get("heroIds"));
+        long notMine = characters.findByGameIdOrderByNameAsc("mlbb").stream().map(CharacterEntity::getId)
+                .filter(id -> !p1Hand.contains(id)).findFirst().orElseThrow();
+        assertError(postJson(base + "/hand/lock", Map.of("heroId", notMine), p1.token()), 400, "NOT_IN_HAND");
         JsonNode locked = read(postJson(base + "/hand/lock", Map.of("heroId", h1), p1.token()));
         assertThat(locked.get("lockedHeroId").asLong()).isEqualTo(h1);
         assertThat(locked.get("opponentLocked").asBoolean()).isFalse();
