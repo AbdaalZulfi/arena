@@ -1,4 +1,7 @@
+import type { ArenaClient } from '@arena/shared';
 import type { ComponentType } from 'react';
+
+import type { Tournament } from '@/src/core/tournaments/api';
 
 import { FaceOffScreen } from '@/src/games/mlbb/screens/FaceOffScreen';
 import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
@@ -6,6 +9,9 @@ import { PlayScreen } from '@/src/games/mlbb/screens/PlayScreen';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
 import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
 import { MlbbSettings } from '@/src/games/mlbb/settings/MlbbSettings';
+import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
+import { saveBans } from '@/src/games/mlbb/tournaments/api';
+import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
 
 export interface ModuleScreenProps {
   leagueId: number;
@@ -36,11 +42,20 @@ export interface GameModuleScreens {
   ProfileAvatar?: ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
   /** The top of the profile sheet: the big face (MLBB: tap to pick any hero), name, the season at a glance. */
   ProfileHero?: ComponentType<{ leagueId: number; userId: number; name: string; subtitle: string }>;
+  /** Extra choices on the new-tournament page (MLBB: banned heroes), saved after it's announced. */
+  tournamentSetup?: {
+    Picker: ComponentType<{ leagueId: number; value: number[]; onChange: (ids: number[]) => void }>;
+    save: (client: ArenaClient, leagueId: number, tournamentId: number, value: number[]) => Promise<string | null>;
+  };
+  /** The module's part of a tournament page (MLBB: your hand and the banned heroes). */
+  TournamentPanel?: ComponentType<{ leagueId: number; tournament: Tournament; myId: number | null }>;
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
   mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, Settings: MlbbSettings, settingsRow: { title: 'Mobile Legends', summary: 'Heroes and portraits' },
     ProfileAvatar,
     ProfileHero,
+    tournamentSetup: { Picker: BanPicker, save: saveBans },
+    TournamentPanel,
   },
 };

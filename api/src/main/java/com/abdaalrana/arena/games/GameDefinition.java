@@ -15,6 +15,8 @@ public record GameDefinition(
         @ApiNullable MatchRef matchRef,
         List<AccountField> accountFields,
         String seedCharacters,
+        /** The title pool tournaments are played for (PLAN.md 3.9), seed/<id>/titles.csv; none: no tournaments. */
+        @ApiNullable String seedTitles,
         @ApiNullable String connector) {
 
     public record Noun(String one, String many) {

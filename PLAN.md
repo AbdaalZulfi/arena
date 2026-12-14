@@ -262,6 +262,20 @@ Head to head: Rauf 11–3 Abdaal; Arsalan 9–8 Abdaal; Rauf 10–5 Arsalan. Mos
 
 ---
 
+### 3.9 Tournaments and titles (user decisions 2026-12-13)
+- **A tournament is played for a title** and is named after it ("The Turtle Crown"). The admin never picks or rerolls the title: the server draws it when the tournament is announced, from the game's **title pool** (`titles`, seeded from `seed/<game>/titles.csv` via `seedTitles` in the game definition; rows are only ever added, so the pool grows).
+- **Titles come back.** When one comes back, whoever holds it is its **defender**: entered automatically, and the title is on the line. Draw: if any title in the league has a holder who is still an active member, there is a 1 in 3 chance one of those comes back (picked at random); otherwise a title never played for in this league; once all have been, any title nobody holds now.
+- **Winning:** the champion takes the title. If someone else held it, their hold ends (the title is stripped); if the champion was the defender, it counts as a defence. A player can hold many titles at once; every hold is kept (`title_holds`: since, until, defences), so a title has a lineage.
+- **Lifecycle:** announced (players join until the join-by time; the admin may close entries early by starting) → live (entries locked, needs 2+ players) → finished (champion stored). The admin can cancel an announced or live tournament; nobody wins the title. One tournament at a time per league that isn't finished or cancelled.
+- **Formats (user decision 2026-12-14: each tournament can have its own, to keep it fun).** The admin picks one when announcing, or leaves it on Surprise me and the server draws it like the title. Every match is a **series** (first to N wins) between two players, with its own role drawn for its round (no repeats until every active role has had a turn). Matches are played through Face-off as usual and count for the season; the tournament page shows the bracket.
+  - **Round robin:** everyone plays everyone, 3 times with 3 players, twice with 4, once with 5+ (single games). Most wins takes the title; ties go to head-to-head among the tied players; if the top two are still level, a one-game **decider** settles it.
+  - **The Climb:** a qualifier round robin (twice with 3 players, once with 4+) sets the seeds (wins, then head-to-head, then who joined first). Then the ladder, best of 3 each: the lowest of the top four (or top three) seeds plays the next one up, the winner climbs a rung, and the last rung is against seed 1, who starts that final 1–0 up. With 2 players it's just a best-of-3 final.
+  - Later formats (Second chance, King of the Hill) plug into the same series engine.
+- **Finishing:** the series that decides it finishes the tournament by itself (the champion takes the title as above). The admin can still crown a champion by hand as an override, or cancel.
+- **Fixing tournament matches:** a match in a series can't change its players or role. Its winner can change, or it can be deleted or undone, only while the tournament is live and no match that depends on it has been played (the ladder after the qualifier, later rungs, the decider). Hero and kill fixes are always fine.
+- Permissions: guests read; players join or leave (their own entry, before it starts, in leagues they're a member of); the admin announces, starts, finishes and cancels (`@PreAuthorize`). Every write records an event (`tournament.*`).
+- Core only (PLAN.md 1.1): tournaments, entries, titles and holds know no game. Hero hands and roles per round belong to the MLBB module and come with the format.
+
 ## 4. Architecture
 
 ```
@@ -744,6 +758,13 @@ There is no profile, no own-photo upload, no player-photo or hero-picture upload
 
 ---
 
+### 8.7 Events (tournaments and titles, 2026-12-13)
+- A fifth tab, **Events** (lucide `trophy`), between Play and Stats; Stats moves to `chart-column`. Design: the "Arena tournaments" canvas (claude.ai/artifact/QA7KhSHJ1CeNFVtWeE1GE9).
+- **From here on, bigger flows are pages, not bottom sheets** (user decision 2026-12-13): a new tournament and a tournament itself are stack pages (`app/tournaments/new`, `app/tournaments/[id]`) with a back button. Sheets stay for quick picks.
+- Events tab: the current tournament (its title in Bebas Neue, the defender if any, who's in, Join / Leave), the titles and who holds them, and past champions. Admin: a + in the header opens the new-tournament page.
+- New tournament page (admin, user decisions 2026-12-14): no chips and at most one line of text per item. Three format tiles with icons (Surprise, Round robin, The Climb), an "Entries close" row that opens a short list, the module's bans (MLBB: banned heroes as small round portraits with a red ban badge and the name under, ending in a dashed + avatar that opens the hero picker; tap one to unban), and Announce pinned to the footer. The title is revealed after announcing, never chosen.
+- Tournament page: the title, "Defended by X" or "A new title", the format, status, entrants, Join / Leave for players, and for the admin Start, Crown the champion (override) and Cancel. Once live: the bracket. Round robin: the table and each round's games. The Climb: the qualifier table, then the ladder drawn bottom to top with the crown at the top. Every playable series has a Play button (its two players and the admin) that opens Face-off with the players and role filled in. Finished: the champion with ♛ in amber.
+
 ## 9. Design system: "Scorecard"
 
 A quiet, flat dark board: the wheel carries the colour, and amber only ever means a win. Inspired by the user's Wolke-Wallet app (flat neutral ground, layered surfaces with hairlines, small radii, grouped list cards, bottom sheets with a grab handle, calm motion) minus its gradient cards and pill buttons. Dark is the primary theme; every colour is a **semantic token**, so a light theme later is only new values.
@@ -986,6 +1007,16 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
     - ~~An EAS internal Android build (APK)~~ see above against `https://arena.abdaalrana.com/api`; iPhones add the web app to the home screen.
     - Logins for Rauf and Arsalan from Settings; ~~remove `ADMIN_BOOTSTRAP_*` from the VPS `.env`~~ done 2026-12-12 (the admin had already set their own password; the API was recreated so its container no longer carries them).
     - The acceptance checklist below green.
+
+15. **Tournaments and titles (added 2026-12-13, sections 3.9 and 8.7):**
+    - **Slice 1:** title pool and seed, tournaments, entries, title holds, the draw, join and leave, start, crown, cancel, events; the Events tab and the two pages. Tests for the draw, defending, stripping and permissions.
+    - **Slice 2:** formats (Round robin, The Climb), series and roles per round, playing them through Face-off, the bracket on the tournament page, finishing by itself.
+    - **Slice 2b:** hero bans and hands (MLBB module, `mlbb_tournament_bans`, `mlbb_hands`, `mlbb_hand_picks`).
+      - **Bans:** on the new-tournament page the admin can ban any number of heroes (user decision 2026-12-14). Banned heroes are never dealt and can't be played in that tournament's matches. Bans can change until the tournament starts.
+      - **Hands:** once a series has its two players, each gets a hand of 3 heroes of the series' role (primary or second role), drawn from heroes that aren't banned and that this player hasn't played earlier in the tournament (refilled from the role, then from any hero, if the role runs short). The hand is private: only its owner sees it before Face-off.
+      - **Locking:** a player locks one hero of their hand from the tournament page (changeable until the series' first game). When both have locked, Face-off fills in both heroes (the reveal). Otherwise each side picks from their own hand in Face-off. Either way the server only accepts heroes from the players' hands.
+      - Face-off shows the tournament and the stage under the match number. Play shows a card for your next tournament match (any playable one for the admin) that opens Face-off.
+    - **Slice 3:** titles worn under the name, the Hall of Fame, Stats as legacy (power ranking, record book), push notifications.
 
 ### Acceptance checklist
 Run 2026-12-12 against production (read-only) and a local copy (anything that writes). All 13 pass (live updates were missing in the app and were added the same day).

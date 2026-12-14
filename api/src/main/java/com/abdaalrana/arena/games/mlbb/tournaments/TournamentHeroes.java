@@ -1,0 +1,243 @@
+package com.abdaalrana.arena.games.mlbb.tournaments;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.random.RandomGenerator;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.abdaalrana.arena.auth.AuthUser;
+import com.abdaalrana.arena.common.ApiException;
+import com.abdaalrana.arena.events.EventLog;
+import com.abdaalrana.arena.games.mlbb.MlbbModule;
+import com.abdaalrana.arena.games.mlbb.heroes.CharacterEntity;
+import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
+import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.FaceOffHeroesDto;
+import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.HandDto;
+import com.abdaalrana.arena.tournaments.Tournament;
+import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
+import com.abdaalrana.arena.tournaments.TournamentRepository;
+import com.abdaalrana.arena.tournaments.TournamentSeries;
+import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
+
+/**
+ * Heroes in an MLBB tournament (PLAN.md milestone 15, slice 2b): the admin's bans, each player's
+ * private hand of 3 heroes of the series' role, the hero they lock, and the check on saved matches.
+ */
+@Service
+public class TournamentHeroes {
+
+    static final int HAND_SIZE = 3;
+
+    private final MlbbModule module;
+    private final TournamentRepository tournaments;
+    private final TournamentSeriesRepository series;
+    private final CharacterRepository characters;
+    private final EventLog events;
+    private final JdbcClient jdbc;
+    private final RandomGenerator random;
+    private final Clock clock;
+
+    public TournamentHeroes(MlbbModule module, TournamentRepository tournaments, TournamentSeriesRepository series,
+            CharacterRepository characters, EventLog events, JdbcClient jdbc, RandomGenerator random, Clock clock) {
+        this.module = module;
+        this.tournaments = tournaments;
+        this.series = series;
+        this.characters = characters;
+        this.events = events;
+        this.jdbc = jdbc;
+        this.random = random;
+        this.clock = clock;
+    }
+
+    // ------------------------------------------------------------------ bans
+
+    @Transactional(readOnly = true)
+    public List<Long> bans(Long leagueId, Long tournamentId) {
+        module.requireLeague(leagueId);
+        tournament(leagueId, tournamentId);
+        return banned(tournamentId);
+    }
+
+    /** Replaces the bans; only while the tournament hasn't started. */
+    @Transactional
+    public List<Long> setBans(Long leagueId, Long tournamentId, List<Long> heroIds, AuthUser admin) {
+        module.requireLeague(leagueId);
+        Tournament t = tournaments.lock(tournamentId, leagueId).orElseThrow(() -> ApiException.notFound("Tournament"));
+        if (!Tournament.ANNOUNCED.equals(t.getStatus())) {
+            throw ApiException.conflict("TOURNAMENT_STARTED", "Bans can only change before the tournament starts.");
+        }
+        Set<Long> ids = new LinkedHashSet<>(heroIds == null ? List.of() : heroIds);
+        for (Long id : ids) {
+            characters.findById(id).filter(c -> MlbbModule.GAME_ID.equals(c.getGameId()))
+                    .orElseThrow(() -> ApiException.notFound("Hero"));
+        }
+        jdbc.sql("delete from mlbb_tournament_bans where tournament_id = :t").param("t", tournamentId).update();
+        for (Long id : ids) {
+            jdbc.sql("insert into mlbb_tournament_bans (tournament_id, character_id) values (:t, :c)")
+                    .param("t", tournamentId).param("c", id).update();
+        }
+        events.record(leagueId, admin.id(), "tournament.updated", new TournamentChanged(tournamentId, t.getStatus()));
+        return banned(tournamentId);
+    }
+
+    // ------------------------------------------------------------------ hands
+
+    /** The signed-in player's hand for a series (dealt on first look), and whether each side has locked. */
+    @Transactional
+    public HandDto myHand(Long leagueId, Long seriesId, AuthUser user) {
+        TournamentSeries s = playableSeries(leagueId, seriesId);
+        if (!user.id().equals(s.getPlayer1Id()) && !user.id().equals(s.getPlayer2Id())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_YOUR_MATCH", "Only its two players have hands for this match.");
+        }
+        Long opponent = user.id().equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
+        List<Long> hand = ensureHand(s, user.id());
+        return new HandDto(seriesId, hand, pick(seriesId, user.id()), pick(seriesId, opponent) != null);
+    }
+
+    /** Locks a hero of the player's hand; it can change until the series' first game is played. */
+    @Transactional
+    public HandDto lock(Long leagueId, Long seriesId, Long heroId, AuthUser user) {
+        TournamentSeries s = playableSeries(leagueId, seriesId);
+        if (!user.id().equals(s.getPlayer1Id()) && !user.id().equals(s.getPlayer2Id())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_YOUR_MATCH", "Only its two players have hands for this match.");
+        }
+        if (!ensureHand(s, user.id()).contains(heroId)) {
+            throw ApiException.badRequest("NOT_IN_HAND", "That hero isn't in your hand.");
+        }
+        int played = jdbc.sql("select count(*) from tournament_series_matches sm join matches m on m.id = sm.match_id where sm.series_id = :s and m.deleted_at is null")
+                .param("s", seriesId).query(Integer.class).single();
+        if (played > 0) throw ApiException.conflict("SERIES_STARTED", "This match has started: the heroes are set.");
+        jdbc.sql("""
+                insert into mlbb_hand_picks (series_id, user_id, character_id, locked_at) values (:s, :u, :c, :at)
+                on conflict (series_id, user_id) do update set character_id = excluded.character_id, locked_at = excluded.locked_at""")
+                .param("s", seriesId).param("u", user.id()).param("c", heroId).param("at", Timestamp.from(clock.instant()))
+                .update();
+        return myHand(leagueId, seriesId, user);
+    }
+
+    /**
+     * Face-off for a series: both hands (they're played together now), and both locked heroes only
+     * when both players have locked, so a lone lock never gives the other side a counter-pick.
+     */
+    @Transactional
+    public FaceOffHeroesDto faceOff(Long leagueId, Long seriesId) {
+        TournamentSeries s = playableSeries(leagueId, seriesId);
+        Long p1 = s.getPlayer1Id();
+        Long p2 = s.getPlayer2Id();
+        Long pick1 = pick(seriesId, p1);
+        Long pick2 = pick(seriesId, p2);
+        boolean reveal = pick1 != null && pick2 != null;
+        return new FaceOffHeroesDto(seriesId, p1, ensureHand(s, p1), p2, ensureHand(s, p2), reveal ? pick1 : null,
+                reveal ? pick2 : null);
+    }
+
+    /** Before a tournament match is saved: no banned heroes, and each side's hero from their hand. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireHeroes(Long seriesId, Long player1Id, Long hero1, Long player2Id, Long hero2) {
+        TournamentSeries s = series.findById(seriesId).orElseThrow(() -> ApiException.notFound("Tournament match"));
+        Set<Long> banned = new HashSet<>(banned(s.getTournamentId()));
+        if (banned.contains(hero1) || banned.contains(hero2)) {
+            throw ApiException.badRequest("HERO_BANNED", "A banned hero can't be played in this tournament.");
+        }
+        if (!ensureHand(s, player1Id).contains(hero1) || !ensureHand(s, player2Id).contains(hero2)) {
+            throw ApiException.badRequest("NOT_IN_HAND", "Each player plays a hero from their own hand.");
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private Tournament tournament(Long leagueId, Long tournamentId) {
+        return tournaments.findByIdAndLeagueId(tournamentId, leagueId).orElseThrow(() -> ApiException.notFound("Tournament"));
+    }
+
+    private TournamentSeries playableSeries(Long leagueId, Long seriesId) {
+        module.requireLeague(leagueId);
+        TournamentSeries s = series.findById(seriesId).orElseThrow(() -> ApiException.notFound("Tournament match"));
+        Tournament t = tournament(leagueId, s.getTournamentId());
+        if (!Tournament.LIVE.equals(t.getStatus()) && !Tournament.FINISHED.equals(t.getStatus())) {
+            throw ApiException.conflict("TOURNAMENT_NOT_LIVE", "This tournament isn't being played right now.");
+        }
+        if (s.getPlayer1Id() == null || s.getPlayer2Id() == null) {
+            throw ApiException.conflict("SERIES_NOT_READY", "Who plays this one isn't decided yet.");
+        }
+        return s;
+    }
+
+    private List<Long> banned(Long tournamentId) {
+        return jdbc.sql("select character_id from mlbb_tournament_bans where tournament_id = :t order by character_id")
+                .param("t", tournamentId).query(Long.class).list();
+    }
+
+    private Long pick(Long seriesId, Long userId) {
+        return jdbc.sql("select character_id from mlbb_hand_picks where series_id = :s and user_id = :u")
+                .param("s", seriesId).param("u", userId).query(Long.class).optional().orElse(null);
+    }
+
+    private List<Long> hand(Long seriesId, Long userId) {
+        return jdbc.sql("select character_id from mlbb_hands where series_id = :s and user_id = :u order by position")
+                .param("s", seriesId).param("u", userId).query(Long.class).list();
+    }
+
+    /** The player's hand, dealt now if it hasn't been (the series row is locked so two looks deal once). */
+    private List<Long> ensureHand(TournamentSeries s, Long userId) {
+        List<Long> hand = hand(s.getId(), userId);
+        if (!hand.isEmpty()) return hand;
+        jdbc.sql("select id from tournament_series where id = :s for update").param("s", s.getId()).query(Long.class).single();
+        hand = hand(s.getId(), userId);
+        if (!hand.isEmpty()) return hand;
+        List<Long> dealt = deal(s, userId);
+        for (int i = 0; i < dealt.size(); i++) {
+            jdbc.sql("insert into mlbb_hands (series_id, user_id, position, character_id) values (:s, :u, :p, :c)")
+                    .param("s", s.getId()).param("u", userId).param("p", i + 1).param("c", dealt.get(i)).update();
+        }
+        return dealt;
+    }
+
+    /** 3 heroes of the series' role this player hasn't used in the tournament, none banned. */
+    private List<Long> deal(TournamentSeries s, Long userId) {
+        Set<Long> banned = new HashSet<>(banned(s.getTournamentId()));
+        Set<Long> used = new HashSet<>(jdbc.sql("""
+                select case when m.player1_id = :u then m.character1_id else m.character2_id end
+                from tournament_series_matches sm
+                join tournament_series ts on ts.id = sm.series_id
+                join matches m on m.id = sm.match_id
+                where ts.tournament_id = :t and ts.id <> :s and m.deleted_at is null
+                  and (m.player1_id = :u or m.player2_id = :u)
+                union
+                select hp.character_id from mlbb_hand_picks hp join tournament_series ts on ts.id = hp.series_id
+                where ts.tournament_id = :t and ts.id <> :s and hp.user_id = :u""")
+                .param("u", userId).param("t", s.getTournamentId()).param("s", s.getId())
+                .query(Long.class).list());
+        String role = s.getRole();
+        List<CharacterEntity> all = characters.findByGameIdOrderByNameAsc(MlbbModule.GAME_ID).stream()
+                .filter(CharacterEntity::isActive).filter(c -> !banned.contains(c.getId())).toList();
+        List<Long> inRole = all.stream().filter(c -> role == null || role.equalsIgnoreCase(c.getPrimaryRole())
+                || role.equalsIgnoreCase(c.getSecondaryRole())).map(CharacterEntity::getId).toList();
+        List<Long> out = new ArrayList<>();
+        take(out, inRole.stream().filter(id -> !used.contains(id)).toList());
+        take(out, inRole);
+        take(out, all.stream().map(CharacterEntity::getId).toList());
+        return out;
+    }
+
+    /** Adds random heroes from candidates (not already in) until the hand is full. */
+    private void take(List<Long> hand, List<Long> candidates) {
+        List<Long> left = new ArrayList<>(candidates.stream().filter(id -> !hand.contains(id)).toList());
+        for (int i = left.size() - 1; i > 0; i--) Collections.swap(left, i, random.nextInt(i + 1));
+        for (Long id : left) {
+            if (hand.size() >= HAND_SIZE) return;
+            hand.add(id);
+        }
+    }
+}

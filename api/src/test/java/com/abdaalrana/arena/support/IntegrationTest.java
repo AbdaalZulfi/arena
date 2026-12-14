@@ -69,6 +69,9 @@ public abstract class IntegrationTest {
     protected MutableClock clock;
 
     @Autowired
+    protected ScriptedRandom random;
+
+    @Autowired
     protected SeedService seed;
 
     @Autowired
@@ -80,6 +83,7 @@ public abstract class IntegrationTest {
     @AfterEach
     void resetClock() {
         clock.reset();
+        random.reset();
     }
 
     protected static synchronized String unique(String prefix) {

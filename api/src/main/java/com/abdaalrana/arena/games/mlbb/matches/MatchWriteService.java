@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.abdaalrana.arena.auth.AuthUser;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.events.EventLog;
+import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
+import com.abdaalrana.arena.tournaments.TournamentPlay;
 import com.abdaalrana.arena.games.GameDefinition;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.MatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbModule;
@@ -46,11 +48,13 @@ public class MatchWriteService {
     private final UserRepository users;
     private final MlbbModule module;
     private final EventLog events;
+    private final TournamentPlay play;
+    private final TournamentHeroes tournamentHeroes;
     private final Clock clock;
 
     public MatchWriteService(LeagueAccess access, SeasonRepository seasons, MatchRepository matches,
             LeagueMemberRepository members, LeagueRoleRepository roles, CharacterRepository characters,
-            UserRepository users, MlbbModule module, EventLog events, Clock clock) {
+            UserRepository users, MlbbModule module, EventLog events, TournamentPlay play, TournamentHeroes tournamentHeroes, Clock clock) {
         this.access = access;
         this.seasons = seasons;
         this.matches = matches;
@@ -60,6 +64,8 @@ public class MatchWriteService {
         this.users = users;
         this.module = module;
         this.events = events;
+        this.play = play;
+        this.tournamentHeroes = tournamentHeroes;
         this.clock = clock;
     }
 
@@ -91,6 +97,10 @@ public class MatchWriteService {
         requireCharacter(league, req.character2Id());
         String role = requireRole(leagueId, req.role(), true);
         String ref = checkExternalRef(league, req.externalRef(), null);
+        if (req.seriesId() != null) {
+            play.requirePlayable(leagueId, req.seriesId(), req.player1Id(), req.player2Id(), role);
+            tournamentHeroes.requireHeroes(req.seriesId(), req.player1Id(), req.character1Id(), req.player2Id(), req.character2Id());
+        }
 
         Match m = new Match();
         m.setLeagueId(leagueId);
@@ -113,6 +123,7 @@ public class MatchWriteService {
 
         MatchDto dto = MatchDto.of(m);
         events.record(leagueId, user.id(), "match.created", dto);
+        if (req.seriesId() != null) play.link(req.seriesId(), m.getId(), user.id());
         return new Saved(dto, true);
     }
 
@@ -143,9 +154,12 @@ public class MatchWriteService {
         if (!inWindow || !latest) {
             throw ApiException.conflict("UNDO_TOO_LATE", "Too late to undo. Ask the admin to delete it from History.");
         }
+        Long tournamentId = play.tournamentOfMatch(m.getId());
+        play.requireChangeAllowed(m.getId(), true, false);
         matches.delete(m);
         matches.flush();
         events.record(leagueId, user.id(), "match.undone", new MatchRemoved(m.getId(), m.getMatchNo(), m.getSeasonId()));
+        if (tournamentId != null) play.refresh(tournamentId, user.id());
     }
 
     /** Admin fix from History. Inactive members stay valid here: old matches may involve them. */
@@ -154,6 +168,17 @@ public class MatchWriteService {
         League league = module.requireLeague(leagueId);
         Match m = matches.findByIdAndLeagueIdAndDeletedAtIsNull(matchId, leagueId)
                 .orElseThrow(() -> ApiException.notFound("Match"));
+        boolean resultChanges = req.winnerId() != null && !req.winnerId().equals(m.getWinnerId());
+        boolean playersOrRole = (req.player1Id() != null && !req.player1Id().equals(m.getPlayer1Id()))
+                || (req.player2Id() != null && !req.player2Id().equals(m.getPlayer2Id()))
+                || (req.role() != null && !req.role().equalsIgnoreCase(m.getRole() == null ? "" : m.getRole()));
+        play.requireChangeAllowed(m.getId(), resultChanges, playersOrRole);
+        Long seriesId = play.seriesOfMatch(m.getId());
+        if (seriesId != null && (req.character1Id() != null || req.character2Id() != null)) {
+            tournamentHeroes.requireHeroes(seriesId, m.getPlayer1Id(),
+                    req.character1Id() != null ? req.character1Id() : m.getCharacter1Id(), m.getPlayer2Id(),
+                    req.character2Id() != null ? req.character2Id() : m.getCharacter2Id());
+        }
         if (req.role() != null) m.setRole(requireRole(leagueId, req.role(), false));
         if (req.player1Id() != null) m.setPlayer1Id(requirePlayer(req.player1Id()));
         if (req.player2Id() != null) m.setPlayer2Id(requirePlayer(req.player2Id()));
@@ -171,6 +196,10 @@ public class MatchWriteService {
         matches.saveAndFlush(m);
         MatchDto dto = MatchDto.of(m);
         events.record(leagueId, user.id(), "match.updated", dto);
+        if (resultChanges) {
+            Long tournamentId = play.tournamentOfMatch(m.getId());
+            if (tournamentId != null) play.refresh(tournamentId, user.id());
+        }
         return dto;
     }
 
@@ -180,8 +209,12 @@ public class MatchWriteService {
         module.requireLeague(leagueId);
         Match m = matches.findByIdAndLeagueIdAndDeletedAtIsNull(matchId, leagueId)
                 .orElseThrow(() -> ApiException.notFound("Match"));
+        play.requireChangeAllowed(m.getId(), true, false);
         m.setDeletedAt(clock.instant());
+        matches.flush();
         events.record(leagueId, user.id(), "match.deleted", new MatchRemoved(m.getId(), m.getMatchNo(), m.getSeasonId()));
+        Long tournamentId = play.tournamentOfMatch(m.getId());
+        if (tournamentId != null) play.refresh(tournamentId, user.id());
     }
 
     private Saved replay(Match existing, Long leagueId) {

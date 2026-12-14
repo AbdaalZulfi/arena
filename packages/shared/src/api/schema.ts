@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -155,7 +155,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -254,6 +254,134 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["closeSeason"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["titles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/tournaments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["announce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/tournaments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/tournaments/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/tournaments/{id}/crown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["crown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/tournaments/{id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["join"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/tournaments/{id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/tournaments/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -452,6 +580,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/face-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["faceOff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["hand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["lock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/bans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bans"];
+        put: operations["setBans"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mlbb/me/avatar": {
         parameters: {
             query?: never;
@@ -523,6 +715,13 @@ export interface components {
             role: "ADMIN" | "PLAYER";
             username?: string | null;
         };
+        AnnounceRequest: {
+            format?: string | null;
+            /** Format: date-time */
+            joinBy: string;
+            /** Format: date-time */
+            startsAt?: string | null;
+        };
         AvatarDto: {
             /** Format: int64 */
             heroId?: number | null;
@@ -532,6 +731,14 @@ export interface components {
         AvatarRequest: {
             /** Format: int64 */
             heroId?: number | null;
+        };
+        BansDto: {
+            heroIds: number[];
+            /** Format: int64 */
+            tournamentId: number;
+        };
+        BansRequest: {
+            heroIds: number[];
         };
         BootstrapDto: {
             avatars: components["schemas"]["AvatarDto"][];
@@ -568,7 +775,33 @@ export interface components {
             /** Format: int32 */
             score2: number;
             /** Format: int64 */
+            seriesId?: number | null;
+            /** Format: int64 */
             winnerId: number;
+        };
+        CrownRequest: {
+            /** Format: int64 */
+            championId: number;
+        };
+        EntryDto: {
+            /** Format: date-time */
+            joinedAt: string;
+            /** Format: int64 */
+            userId: number;
+        };
+        FaceOffHeroesDto: {
+            hand1: number[];
+            hand2: number[];
+            /** Format: int64 */
+            pick1?: number | null;
+            /** Format: int64 */
+            pick2?: number | null;
+            /** Format: int64 */
+            player1Id: number;
+            /** Format: int64 */
+            player2Id: number;
+            /** Format: int64 */
+            seriesId: number;
         };
         GameAccountDto: {
             avatarUrl?: string | null;
@@ -587,6 +820,7 @@ export interface components {
             name: string;
             score: components["schemas"]["Score"];
             seedCharacters: string;
+            seedTitles?: string | null;
             shortName: string;
         };
         GameDto: {
@@ -599,6 +833,14 @@ export interface components {
             /** @enum {string} */
             role: "ADMIN" | "PLAYER";
             username: string;
+        };
+        HandDto: {
+            heroIds: number[];
+            /** Format: int64 */
+            lockedHeroId?: number | null;
+            opponentLocked: boolean;
+            /** Format: int64 */
+            seriesId: number;
         };
         HeroDto: {
             active: boolean;
@@ -633,6 +875,10 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        LockRequest: {
+            /** Format: int64 */
+            heroId: number;
         };
         LoginGiven: {
             temporaryPassword: string;
@@ -766,6 +1012,33 @@ export interface components {
             /** Format: date-time */
             startedAt: string;
         };
+        SeriesDto: {
+            /** Format: int32 */
+            headStart1: number;
+            /** Format: int32 */
+            headStart2: number;
+            /** Format: int64 */
+            id: number;
+            matchIds: number[];
+            /** Format: int64 */
+            player1Id?: number | null;
+            /** Format: int64 */
+            player2Id?: number | null;
+            role?: string | null;
+            /** Format: int32 */
+            round: number;
+            /** Format: int32 */
+            slot: number;
+            stage: string;
+            /** Format: int64 */
+            winnerId?: number | null;
+            /** Format: int32 */
+            wins1: number;
+            /** Format: int32 */
+            wins2: number;
+            /** Format: int32 */
+            winsNeeded: number;
+        };
         SseEmitter: {
             /** Format: int64 */
             timeout: number;
@@ -773,12 +1046,56 @@ export interface components {
         TemporaryPassword: {
             temporaryPassword: string;
         };
+        TitleHoldDto: {
+            /** Format: int32 */
+            defences: number;
+            /** Format: date-time */
+            since: string;
+            title: string;
+            /** Format: int64 */
+            titleId: number;
+            /** Format: int64 */
+            tournamentId: number;
+            /** Format: date-time */
+            until?: string | null;
+            /** Format: int64 */
+            userId: number;
+        };
         TokenResponse: {
             accessToken: string;
             /** Format: date-time */
             accessTokenExpiresAt: string;
             refreshToken: string;
             user: components["schemas"]["Me"];
+        };
+        TournamentDto: {
+            /** Format: int64 */
+            championUserId?: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            defenderUserId?: number | null;
+            /** Format: date-time */
+            endedAt?: string | null;
+            entries: components["schemas"]["EntryDto"][];
+            format: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            joinBy: string;
+            /** Format: int64 */
+            leagueId: number;
+            /** Format: int64 */
+            seasonId: number;
+            series: components["schemas"]["SeriesDto"][];
+            /** Format: date-time */
+            startedAt?: string | null;
+            /** Format: date-time */
+            startsAt?: string | null;
+            status: string;
+            title: string;
+            /** Format: int64 */
+            titleId: number;
         };
         UpdateHeroRequest: {
             active?: boolean | null;
@@ -819,7 +1136,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_1: {
+    list_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1027,7 +1344,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1207,6 +1524,218 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SeasonClosed"];
+                };
+            };
+        };
+    };
+    titles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TitleHoldDto"][];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"][];
+                };
+            };
+        };
+    };
+    announce: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnounceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
+                };
+            };
+        };
+    };
+    crown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrownRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
+                };
+            };
+        };
+    };
+    join: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
+                };
+            };
+        };
+    };
+    leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
                 };
             };
         };
@@ -1514,6 +2043,129 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MatchDto"][];
+                };
+            };
+        };
+    };
+    faceOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FaceOffHeroesDto"];
+                };
+            };
+        };
+    };
+    hand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HandDto"];
+                };
+            };
+        };
+    };
+    lock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LockRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HandDto"];
+                };
+            };
+        };
+    };
+    bans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                tournamentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BansDto"];
+                };
+            };
+        };
+    };
+    setBans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                tournamentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BansRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BansDto"];
                 };
             };
         };
