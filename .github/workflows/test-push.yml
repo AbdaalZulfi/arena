@@ -1,8 +1,8 @@
 name: "Production: send a test push"
 
-# Run by hand (Actions > this workflow > Run workflow): sends one push to every device with Arena's
-# push switched on (OneSignal's "Subscribed Users": Android app, website, iPhone Home Screen app) and
-# prints how many it reached. Uses the repository secret ONESIGNAL_REST_API_KEY; GitHub masks it.
+# Run by hand (Actions > this workflow > Run workflow): sends one push the way Arena does, to users by
+# their external id (arena-<user id>), on every device they switched on (Android app, website, iPhone
+# Home Screen app), and prints how many it reached. Uses ONESIGNAL_REST_API_KEY; GitHub masks it.
 on:
   workflow_dispatch:
     inputs:
@@ -10,6 +10,10 @@ on:
         description: "What the push says"
         required: true
         default: "If you can read this, push works."
+      users:
+        description: "Arena user ids, comma-separated"
+        required: true
+        default: "1,2,3"
 
 jobs:
   send:
@@ -19,11 +23,14 @@ jobs:
         env:
           KEY: ${{ secrets.ONESIGNAL_REST_API_KEY }}
           MESSAGE: ${{ inputs.message }}
+          USERS: ${{ inputs.users }}
           APP_ID: e17390aa-3ec6-4cc1-b7d1-9af3117d4941
         run: |
           if [ -z "$KEY" ]; then echo "::error::The ONESIGNAL_REST_API_KEY secret is missing."; exit 1; fi
-          body=$(jq -n --arg app "$APP_ID" --arg msg "$MESSAGE" '{
-            app_id: $app, target_channel: "push", included_segments: ["Subscribed Users"],
+          case "$USERS" in (*[!0-9,]*|'') echo "::error::users must be ids like 1,2,3"; exit 1;; esac
+          aliases=$(echo "$USERS" | jq -R 'split(",") | map(select(length > 0) | "arena-" + .)')
+          body=$(jq -n --arg app "$APP_ID" --arg msg "$MESSAGE" --argjson ids "$aliases" '{
+            app_id: $app, target_channel: "push", include_aliases: { external_id: $ids },
             headings: { en: "Arena test" }, contents: { en: $msg },
             web_url: "https://arena.abdaalrana.com/", data: { path: "/" } }')
           resp=$(curl -sS -X POST https://api.onesignal.com/notifications \
