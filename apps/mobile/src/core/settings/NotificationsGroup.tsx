@@ -1,8 +1,11 @@
 import { Bell } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 
 import { pushState, turnOff, turnOn } from '@/src/core/push/push';
+import { reportAppPush } from '@/src/core/push/report';
+import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import type { PushState } from '@/src/core/push/config';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Group, Row } from '@/src/ui/List';
@@ -22,7 +25,15 @@ const NOTE: Record<PushState, string | null> = {
  * asks the phone or browser for permission (it has to come from a tap).
  */
 export function NotificationsGroup() {
+  const api = useApi();
+  const { me } = useSession();
   const [state, setState] = useState<PushState | null>(null);
+  // Web: when the Android app has push on, this browser gets none (app first), so say so.
+  const inApp = useQuery({
+    queryKey: ['push', 'in-app', me?.id ?? null],
+    enabled: Platform.OS === 'web' && !!me,
+    queryFn: async () => (await api.GET('/v1/me/push')).data?.inApp ?? false,
+  });
   const [busy, setBusy] = useState<boolean>(false);
   const refresh = useCallback(() => {
     void pushState().then(setState);
@@ -37,13 +48,15 @@ export function NotificationsGroup() {
 
   const set = async (on: boolean) => {
     setBusy(true);
-    setState(await (on ? turnOn() : turnOff()));
+    const next = await (on ? turnOn() : turnOff());
+    setState(next);
+    reportAppPush(api, next);
     setBusy(false);
   };
 
   if (state === null) return null;
   const usable = state === 'on' || state === 'off' || state === 'blocked';
-  const note = NOTE[state];
+  const note = inApp.data ? 'You get these in the Android app.' : NOTE[state];
 
   return (
     <Group small title="Notifications">

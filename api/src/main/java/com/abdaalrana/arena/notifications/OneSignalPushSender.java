@@ -38,6 +38,8 @@ public class OneSignalPushSender implements PushSender {
         body.put("include_aliases", Map.of("external_id", m.userIds().stream().map(String::valueOf).toList()));
         body.put("headings", Map.of("en", m.heading()));
         body.put("contents", Map.of("en", m.body()));
+        // Their Android app has push on: only the app gets it, not browsers they once switched on.
+        if (m.appOnly()) body.put("isAndroid", true);
         if (m.path() != null) {
             body.put("data", Map.of("path", m.path()));
             if (props.webUrl() != null && !props.webUrl().isBlank()) body.put("web_url", props.webUrl() + m.path());

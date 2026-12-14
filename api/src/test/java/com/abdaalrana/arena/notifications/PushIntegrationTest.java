@@ -211,4 +211,26 @@ class PushIntegrationTest extends IntegrationTest {
         assertThat(headings(pushes.to(league.a().userId()))).containsExactly(t.get("title").asString() + " is off");
         assertThat(pushes.to(league.b().userId())).isEmpty();
     }
+
+    @Test
+    void withTheAppOnTheyGetItInTheAppOnlyUntilItStopsCheckingIn() {
+        League league = newLeague();
+        assertThat(get("/v1/me/push", null)).hasStatus(401);
+        assertThat(read(get("/v1/me/push", league.a().token())).get("inApp").asBoolean()).isFalse();
+        MvcTestResult on = putJson("/v1/me/push/app", Map.of("on", true), league.a().token());
+        assertThat(on).hasStatusOk();
+        assertThat(read(on).get("inApp").asBoolean()).isTrue();
+
+        announce(league, "round_robin", Duration.ofDays(1));
+        assertThat(pushes.to(league.a().userId())).singleElement().satisfies(m -> assertThat(m.appOnly()).isTrue());
+        assertThat(pushes.to(league.b().userId())).singleElement().satisfies(m -> assertThat(m.appOnly()).isFalse());
+
+        // An app that stops checking in (uninstalled) falls back to the browser after 30 days.
+        clock.advance(Duration.ofDays(31));
+        assertThat(read(get("/v1/me/push", league.a().token())).get("inApp").asBoolean()).isFalse();
+        // Turning push off in the app sends everything to the browser again straight away.
+        assertThat(putJson("/v1/me/push/app", Map.of("on", true), league.b().token())).hasStatusOk();
+        assertThat(read(putJson("/v1/me/push/app", Map.of("on", false), league.b().token())).get("inApp").asBoolean()).isFalse();
+        assertThat(putJson("/v1/me/push/app", Map.of(), league.b().token())).hasStatus(400);
+    }
 }
