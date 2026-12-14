@@ -32,6 +32,9 @@ writeFileSync(
 );
 copyFileSync('assets/images/icon.png', `${dist}/apple-touch-icon.png`);
 
+// Web push (PLAN.md 3.10): OneSignal's service worker, which must be served from the site root.
+writeFileSync(`${dist}/OneSignalSDKWorker.js`, 'importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");\n');
+
 writeFileSync(
   `${dist}/manifest.webmanifest`,
   JSON.stringify(

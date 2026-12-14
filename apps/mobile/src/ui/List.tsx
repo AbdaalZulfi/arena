@@ -10,6 +10,7 @@ export function Group({
   help,
   action,
   inSheet,
+  small,
   children,
 }: {
   title?: string;
@@ -18,13 +19,15 @@ export function Group({
   action?: ReactNode;
   /** Inside a bottom sheet: the card takes the page colour so it stands off the sheet. */
   inSheet?: boolean;
+  /** A small muted title, like the Appearance label (Settings, user decision 2026-12-14). */
+  small?: boolean;
   children: ReactNode;
 }) {
   return (
     <View style={styles.group}>
       {(title || action) && (
         <View style={styles.head}>
-          <Text variant="subheading" accessibilityRole="header" style={styles.flex}>
+          <Text variant={small ? 'label' : 'subheading'} muted={small} accessibilityRole="header" style={styles.flex}>
             {title}
           </Text>
           {action}

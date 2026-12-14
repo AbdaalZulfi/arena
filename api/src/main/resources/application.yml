@@ -65,6 +65,13 @@ arena:
       list-url: ${MLBB_HERO_LIST_URL:}
       portrait-hosts: ${MLBB_PORTRAIT_HOSTS:}
       gap: 250ms
+  # Push notifications (PLAN.md 3.10) through OneSignal's free plan. Both empty = push off. The REST
+  # API key lives only in the server .env and is never logged.
+  push:
+    onesignal-app-id: ${ONESIGNAL_APP_ID:}
+    onesignal-rest-api-key: ${ONESIGNAL_REST_API_KEY:}
+    web-url: ${PUBLIC_URL:http://localhost:8081}
+    async: true
   rate-limits:
     login-failures-per-user: 5
     login-attempts-per-ip: 20

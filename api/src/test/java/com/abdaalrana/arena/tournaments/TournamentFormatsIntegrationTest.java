@@ -70,15 +70,15 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         return b;
     }
 
-    /** The hero this player locked for the series, locking the first of their hand if they haven't. */
+    /** This player's pick for the series: the first hero of their hand, picked as them if they haven't. */
     private long lockedHero(League league, JsonNode s, long playerId) {
-        String token = List.of(league.a(), league.b(), league.c()).stream().filter(p -> p.userId() == playerId)
+        String path = "/v1/mlbb/leagues/" + league.id() + "/series/" + s.get("id").asLong() + "/hand";
+        String token = java.util.stream.Stream.of(league.a(), league.b(), league.c()).filter(p -> p.userId() == playerId)
                 .findFirst().orElseThrow().token();
-        String base = "/v1/mlbb/leagues/" + league.id() + "/series/" + s.get("id").asLong() + "/hand";
-        JsonNode hand = read(get(base, token));
-        if (!hand.get("lockedHeroId").isNull()) return hand.get("lockedHeroId").asLong();
+        JsonNode hand = read(get(path, token));
+        if (hand.get("pickedHeroId") != null && !hand.get("pickedHeroId").isNull()) return hand.get("pickedHeroId").asLong();
         long hero = hand.get("heroIds").get(0).asLong();
-        assertThat(postJson(base + "/lock", Map.of("heroId", hero), token)).hasStatusOk();
+        assertThat(postJson(path + "/pick", Map.of("heroId", hero), token)).hasStatusOk();
         return hero;
     }
 

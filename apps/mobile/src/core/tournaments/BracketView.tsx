@@ -1,9 +1,11 @@
 import { useRouter } from 'expo-router';
-import { Crown, Play } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronRight, Crown, Play } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { playable, table, type Series, type Tournament } from '@/src/core/tournaments/api';
-import { colors, fonts, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { table, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { readinessLine, seriesAction, useReadiness, type Readiness } from '@/src/core/tournaments/readiness';
+import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
@@ -21,88 +23,181 @@ interface Props {
   /** Who may press Play on a series: its two players and the admin. */
   myId: number | null;
   isAdmin: boolean;
+  /** The league's game: its "get ready" step before a match (MLBB: the blind hero pick). */
+  gameId?: string;
 }
 
+type State = 'done' | 'now' | 'later';
+
+interface Stage {
+  key: string;
+  name: string;
+  /** Right of the name: "2 of 6 played", "Best of 3". */
+  meta: string;
+  series: Series[];
+  /** The qualifier and round robin show their table. */
+  withTable?: string;
+  /** Collapsed: one line saying what it is or how it ended. */
+  summary: string;
+}
+
+const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+
 /**
- * The bracket (PLAN.md 8.7). Round robin: the table and each round's games, then a decider if the
- * top two finish level. The Climb: the qualifier table and games, then the ladder drawn from the
- * bottom rung up to the crown. Every playable series has a Play button that opens Face-off.
+ * The road to the title (user decision 2026-12-14: the old bracket was confusing). One rail in the
+ * order things are played: the qualifier (or the round robin), each rung, the final, then the crown.
+ * Only the stage being played is open; the rest are one line each and open on a tap. Empty slots say
+ * who will fill them ("3rd place", "Rung 1 winner") instead of "To be decided".
  */
-export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAdmin }: Props) {
-  const climb = t.format === 'climb';
-  const groupStage = climb ? 'qualifier' : 'round_robin';
-  const groupSeries = t.series.filter((s) => s.stage === groupStage);
-  const rounds = [...new Set(groupSeries.map((s) => s.round))];
-  const rungs = t.series.filter((s) => s.stage === 'climb');
-  const decider = t.series.find((s) => s.stage === 'decider');
-  const rows = table(t, [groupStage]);
-  const props = { t, leagueId, nameOf, roles, myId, isAdmin };
+export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAdmin, gameId }: Props) {
+  const stages = buildStages(t, nameOf);
+  const firstOpen = stages.findIndex((s) => s.series.some((x) => x.winnerId == null));
+  const stateOf = (i: number): State => (firstOpen === -1 || i < firstOpen ? 'done' : i === firstOpen && t.status === 'live' ? 'now' : 'later');
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const { ready, step } = useReadiness(gameId, leagueId, t.status === 'live' ? t.id : null);
+  const p = { t, leagueId, nameOf, roles, myId, isAdmin, ready, verb: step?.verb ?? null, done: step?.done ?? null };
+  const champion = t.championUserId;
 
   return (
-    <View style={styles.root}>
-      {climb && rungs.length > 0 && (
-        <View style={styles.section}>
-          <Text variant="label" muted>
-            The Climb · best of 3 each
-          </Text>
-          <View style={styles.crownRow}>
-            <Crown size={20} strokeWidth={iconStroke} color={t.championUserId ? colors.winner : colors.textMuted} />
-            <Text variant="label" color={t.championUserId ? colors.winner : colors.textMuted}>
-              {t.championUserId ? `♛ ${nameOf(t.championUserId)}` : 'The crown'}
-            </Text>
-          </View>
-          {[...rungs].reverse().map((s, i) => (
-            <SeriesCard
-              key={s.id}
-              series={s}
-              heading={i === 0 ? (rungs.length === 1 ? 'The final' : `Rung ${rungs.length} · the final`) : `Rung ${rungs.length - i}`}
-              note={s.headStart2 > 0 ? 'Seed 1 waits here and starts 1–0 up.' : s.player1Id == null ? (i === rungs.length - 1 ? 'Waiting for the qualifier.' : 'Waiting for the rung below.') : undefined}
-              {...props}
-            />
-          ))}
-        </View>
-      )}
-
-      {decider && (
-        <View style={styles.section}>
-          <Text variant="label" muted>
-            Decider · the top two finished level
-          </Text>
-          <SeriesCard series={decider} heading="One game for the title" {...props} />
-        </View>
-      )}
-
-      {groupSeries.length > 0 && (
-        <View style={styles.section}>
-          <Text variant="label" muted>
-            {climb ? 'Qualifier · sets the seeds' : 'Table'}
-          </Text>
-          <View style={styles.card}>
-            {rows.map((r, i) => (
-              <View key={r.userId} style={[styles.tableRow, i > 0 && styles.divider]} accessible accessibilityLabel={`${i + 1}, ${nameOf(r.userId)}, ${r.wins} wins, ${r.losses} losses`}>
-                <Text fixed style={styles.pos}>
-                  {i + 1}
+    <View>
+      {stages.map((stage, i) => {
+        const state = stateOf(i);
+        const open = toggled[stage.key] ?? state === 'now';
+        return (
+          <View key={stage.key} style={styles.step}>
+            <Rail state={state} index={i + 1} last={false} />
+            <View style={styles.body}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+                accessibilityLabel={`${stage.name}, ${stage.meta}${state === 'now' ? ', playing now' : state === 'done' ? ', done' : ''}`}
+                onPress={() => setToggled((m) => ({ ...m, [stage.key]: !open }))}
+                style={styles.head}>
+                <Text fixed style={[styles.stageName, state === 'later' && styles.dim]} numberOfLines={1}>
+                  {stage.name}
                 </Text>
-                <Text style={styles.flex}>{nameOf(r.userId)}</Text>
-                <Text numeric muted>{`${r.wins}–${r.losses}`}</Text>
-              </View>
-            ))}
-          </View>
-          {rounds.map((round) => {
-            const games = groupSeries.filter((s) => s.round === round);
-            return (
-              <View key={round} style={styles.round}>
-                <RoleHeading role={games[0]?.role ?? null} roles={roles} label={`Round ${round}`} />
-                <View style={styles.card}>
-                  {games.map((s, i) => (
-                    <GameRow key={s.id} series={s} divider={i > 0} {...props} />
-                  ))}
+                <Text variant="small" muted style={styles.meta} numberOfLines={1}>
+                  {stage.meta}
+                </Text>
+                {open ? (
+                  <ChevronDown size={16} strokeWidth={iconStroke} color={colors.textMuted} />
+                ) : (
+                  <ChevronRight size={16} strokeWidth={iconStroke} color={colors.textMuted} />
+                )}
+              </Pressable>
+              {open ? (
+                <View style={styles.open}>
+                  <View style={styles.card}>
+                    {stage.series.map((s, j) => (
+                      <SeriesRow key={s.id} series={s} divider={j > 0} placeholder={placeholders(t, s, nameOf)} {...p} />
+                    ))}
+                  </View>
+                  {stage.withTable && <Table t={t} stage={stage.withTable} nameOf={nameOf} />}
                 </View>
-              </View>
-            );
-          })}
+              ) : (
+                <Text variant="small" muted numberOfLines={1} style={styles.summary}>
+                  {stage.summary}
+                </Text>
+              )}
+            </View>
+          </View>
+        );
+      })}
+
+      {/* The crown at the end of the road. */}
+      <View style={styles.step}>
+        <View style={styles.rail}>
+          <View style={[styles.node, champion ? styles.nodeCrown : styles.nodeLater]}>
+            <Crown size={14} strokeWidth={2.5} color={champion ? colors.bg : colors.textMuted} fill={champion ? colors.bg : 'transparent'} />
+          </View>
         </View>
-      )}
+        <View style={[styles.body, styles.crownBody]}>
+          <Text fixed style={[styles.stageName, champion ? styles.amber : styles.dim]} numberOfLines={1}>
+            {champion ? `♛ ${nameOf(champion)}` : 'The title'}
+          </Text>
+          <Text variant="small" muted numberOfLines={1}>
+            {champion ? `Took ${t.title}` : `Win the final, take ${t.title}`}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => string): Stage[] {
+  const out: Stage[] = [];
+  const played = (list: Series[]) => list.filter((s) => s.winnerId != null).length;
+  const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'round_robin');
+  if (group.length > 0) {
+    const stage = group[0].stage;
+    const top = table(t, [stage]);
+    const done = played(group) === group.length;
+    out.push({
+      key: stage,
+      name: stage === 'qualifier' ? 'Qualifier' : 'Round robin',
+      meta: `${played(group)} of ${group.length} played`,
+      series: group,
+      withTable: stage,
+      summary: done
+        ? stage === 'qualifier'
+          ? `Seeds: ${top.map((r) => nameOf(r.userId)).join(', ')}`
+          : `${nameOf(top[0]?.userId)} topped the table`
+        : stage === 'qualifier'
+          ? 'Everyone plays everyone. It sets the seeds.'
+          : 'Everyone plays everyone. Top of the table wins.',
+    });
+  }
+  const rungs = t.series.filter((s) => s.stage === 'climb');
+  rungs.forEach((s, i) => {
+    const final = i === rungs.length - 1;
+    const ph = placeholders(t, s, nameOf);
+    out.push({
+      key: `rung-${s.id}`,
+      name: final ? 'The final' : `Rung ${i + 1}`,
+      meta: `Best of ${s.winsNeeded * 2 - 1}`,
+      series: [s],
+      summary: s.winnerId != null ? `♛ ${nameOf(s.winnerId)} won ${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : `${ph.a} vs ${ph.b}${s.headStart2 > 0 ? ', 1–0 up' : ''}`,
+    });
+  });
+  const decider = t.series.find((s) => s.stage === 'decider');
+  if (decider) {
+    out.push({
+      key: 'decider',
+      name: 'Decider',
+      meta: 'One game',
+      series: [decider],
+      summary: decider.winnerId != null ? `♛ ${nameOf(decider.winnerId)} won it` : 'The top two finished level',
+    });
+  }
+  return out;
+}
+
+/** Who plays in each slot, or who will: "3rd place", "Rung 1 winner" (matches TournamentEngine.progress). */
+function placeholders(t: Tournament, s: Series, nameOf: (id: number | null | undefined) => string): { a: string; b: string } {
+  const named = (id: number | null | undefined, fallback: string) => (id != null ? nameOf(id) : fallback);
+  if (s.stage !== 'climb') return { a: named(s.player1Id, 'To come'), b: named(s.player2Id, 'To come') };
+  const rungs = t.series.filter((x) => x.stage === 'climb');
+  const j = rungs.findIndex((x) => x.id === s.id);
+  const k = rungs.length + 1; // seeds on the ladder
+  return {
+    a: named(s.player1Id, j === 0 ? `${ordinal(k)} place` : `Rung ${j} winner`),
+    b: named(s.player2Id, `${ordinal(k - 1 - j)} place`),
+  };
+}
+
+function Rail({ state, index }: { state: State; index: number; last: boolean }) {
+  return (
+    <View style={styles.rail}>
+      <View style={[styles.node, state === 'done' ? styles.nodeDone : state === 'now' ? styles.nodeNow : styles.nodeLater]}>
+        {state === 'done' ? (
+          <Check size={14} strokeWidth={3} color={colors.text} />
+        ) : (
+          <Text fixed style={[styles.nodeNo, state === 'now' && styles.nodeNoNow]}>
+            {index}
+          </Text>
+        )}
+      </View>
+      <View style={[styles.line, state === 'done' && styles.lineDone]} />
     </View>
   );
 }
@@ -114,135 +209,126 @@ interface ItemProps {
   roles: RoleLook[];
   myId: number | null;
   isAdmin: boolean;
+  ready: Readiness;
+  /** The module's step: "Pick" and "picked" (null: none, play straight away). */
+  verb: string | null;
+  done: string | null;
 }
 
-function RoleHeading({ role, roles, label }: { role: string | null; roles: RoleLook[]; label: string }) {
-  const look = roles.find((r) => r.name.toLowerCase() === role?.toLowerCase());
+function RoleDot({ role, roles }: { role: string | null | undefined; roles: RoleLook[] }) {
+  if (!role) return <View style={styles.roleSpacer} />;
+  const look = roles.find((r) => r.name.toLowerCase() === role.toLowerCase());
   const Icon = roleIcon(look?.icon);
-  const fill = roleFill(role ?? '', look?.color);
   return (
-    <View style={styles.roleHeading}>
-      {role && (
-        <View style={[styles.roleDot, { backgroundColor: fill }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Icon size={12} strokeWidth={2.5} color="#FFFFFF" />
-        </View>
-      )}
-      <Text variant="small" color={role ? roleLine(fill) : colors.textMuted}>
-        {role ? `${label} · ${role}` : label}
-      </Text>
+    <View style={[styles.roleDot, { backgroundColor: roleFill(role, look?.color) }]} accessible accessibilityLabel={role}>
+      <Icon size={13} strokeWidth={2.5} color="#FFFFFF" />
     </View>
   );
 }
 
-/** Opens Face-off for a series, with its players and role filled in. */
-function usePlay(leagueId: number) {
+/** One series: role, "A vs B", then Play, the score, or ♛ the winner. */
+function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { series: Series; divider: boolean; placeholder: { a: string; b: string } }) {
   const router = useRouter();
-  return (s: Series) =>
+  const bestOf = s.winsNeeded > 1;
+  const started = s.wins1 + s.wins2 > s.headStart1 + s.headStart2;
+  const name = (id: number | null | undefined, label: string) => (
+    <Text style={[s.winnerId != null && s.winnerId === id ? styles.amberBold : undefined, id == null && styles.dim]} numberOfLines={1}>
+      {s.winnerId != null && s.winnerId === id ? `♛ ${label}` : label}
+    </Text>
+  );
+  const play = () =>
     router.push({
       pathname: '/face-off',
-      params: { leagueId: String(leagueId), role: s.role ?? '', left: String(s.player1Id), right: String(s.player2Id), series: String(s.id) },
+      params: { leagueId: String(p.leagueId), role: s.role ?? '', left: String(s.player1Id), right: String(s.player2Id), series: String(s.id) },
     });
-}
-
-function canPlay({ t, myId, isAdmin }: ItemProps, s: Series): boolean {
-  return playable(t, s) && s.role != null && (isAdmin || (myId !== null && (s.player1Id === myId || s.player2Id === myId)));
-}
-
-/** One single-game series in a round: "A vs B", the winner, or Play. */
-function GameRow({ series: s, divider, ...p }: ItemProps & { series: Series; divider: boolean }) {
-  const play = usePlay(p.leagueId);
-  const a = p.nameOf(s.player1Id);
-  const b = p.nameOf(s.player2Id);
-  const result = s.winnerId != null ? `${p.nameOf(s.winnerId)} won` : null;
+  const action = seriesAction(p.t, s, p.myId, p.isAdmin, p.verb !== null, p.ready);
+  // Everyone sees who has picked in every open match, not only their own.
+  const line = p.done && p.t.status === 'live' && s.winnerId == null && s.role != null ? readinessLine(s, p.ready, p.done, p.nameOf) : null;
+  const button = action === 'ready' ? p.verb ?? 'Play' : action === 'play' ? 'Play' : action === 'open' ? 'Open' : null;
   return (
-    <View style={[styles.game, divider && styles.divider]}>
-      <Text style={styles.flex} numberOfLines={1}>
-        <Text style={s.winnerId === s.player1Id ? styles.won : undefined}>{a}</Text>
-        <Text muted>{'  vs  '}</Text>
-        <Text style={s.winnerId === s.player2Id ? styles.won : undefined}>{b}</Text>
-      </Text>
-      {result ? (
-        <Text variant="small" muted>
-          {result}
+    <View style={[styles.row, divider && styles.divider]}>
+      <RoleDot role={s.role} roles={p.roles} />
+      <View style={styles.flex}>
+        <Text numberOfLines={1}>
+          {name(s.player1Id, placeholder.a)}
+          <Text muted>{'  vs  '}</Text>
+          {name(s.player2Id, placeholder.b)}
         </Text>
-      ) : canPlay(p, s) ? (
-        <PlayButton label={`Play ${a} vs ${b}`} onPress={() => play(s)} />
-      ) : null}
-    </View>
-  );
-}
-
-/** A best-of series (a ladder rung or the decider), with both players' wins. */
-function SeriesCard({ series: s, heading, note, ...p }: ItemProps & { series: Series; heading: string; note?: string }) {
-  const play = usePlay(p.leagueId);
-  const side = (id: number | null | undefined, wins: number) => (
-    <View style={styles.side}>
-      <Text style={[styles.flex, s.winnerId != null && s.winnerId === id ? styles.won : undefined]} muted={id == null} numberOfLines={1}>
-        {id == null ? 'To be decided' : p.nameOf(id)}
-      </Text>
-      <Text fixed style={styles.wins}>
-        {id == null ? '' : String(wins)}
-      </Text>
-    </View>
-  );
-  return (
-    <View style={styles.card}>
-      <View style={styles.cardHead}>
-        <Text variant="label" style={styles.flex}>
-          {heading}
-        </Text>
-        <RoleHeading role={s.role ?? null} roles={p.roles} label={s.winsNeeded > 1 ? `First to ${s.winsNeeded}` : 'One game'} />
+        {line && (
+          <Text variant="small" muted numberOfLines={1}>
+            {line}
+          </Text>
+        )}
       </View>
-      <View style={styles.sides}>
-        {side(s.player1Id, s.wins1)}
-        {side(s.player2Id, s.wins2)}
-      </View>
-      {(note || canPlay(p, s)) && (
-        <View style={styles.cardFoot}>
-          {note ? (
-            <Text variant="small" muted style={styles.flex}>
-              {note}
-            </Text>
-          ) : (
-            <View style={styles.flex} />
-          )}
-          {canPlay(p, s) && <PlayButton label={`Play ${heading}`} onPress={() => play(s)} />}
-        </View>
+      {bestOf && (started || s.winnerId != null || s.headStart2 > 0) && s.player1Id != null && (
+        <Text fixed style={styles.score}>{`${s.wins1}–${s.wins2}`}</Text>
+      )}
+      {button && (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${button} ${placeholder.a} vs ${placeholder.b}`} onPress={play} hitSlop={6}
+          style={({ pressed }) => [styles.play, action === 'open' && styles.playQuiet, pressed && styles.pressed]}>
+          {action === 'play' && <Play size={12} strokeWidth={2.5} color={colors.onAccent} fill={colors.onAccent} />}
+          <Text variant="label" color={action === 'open' ? colors.text : colors.onAccent}>
+            {button}
+          </Text>
+        </Pressable>
       )}
     </View>
   );
 }
 
-function PlayButton({ label, onPress }: { label: string; onPress: () => void }) {
+function Table({ t, stage, nameOf }: { t: Tournament; stage: string; nameOf: (id: number | null | undefined) => string }) {
+  const rows = table(t, [stage]);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={({ pressed }) => [styles.play, pressed && styles.pressed]}>
-      <Play size={14} strokeWidth={2.5} color={colors.onAccent} fill={colors.onAccent} />
-      <Text variant="label" color={colors.onAccent}>
-        Play
-      </Text>
-    </Pressable>
+    <View style={styles.card}>
+      {rows.map((r, i) => (
+        <View key={r.userId} style={[styles.tableRow, i > 0 && styles.divider]} accessible accessibilityLabel={`${ordinal(i + 1)}, ${nameOf(r.userId)}, ${r.wins} wins, ${r.losses} losses`}>
+          <Text fixed style={styles.pos}>
+            {i + 1}
+          </Text>
+          <Text style={styles.flex} numberOfLines={1}>
+            {nameOf(r.userId)}
+          </Text>
+          <Text numeric muted>{`${r.wins}–${r.losses}`}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
+const NODE = 28;
+
 const styles = StyleSheet.create({
-  root: { gap: space.section },
-  section: { gap: space.sm },
-  round: { gap: space.xs, marginTop: space.sm },
+  step: { flexDirection: 'row', gap: space.md },
+  rail: { width: NODE, alignItems: 'center' },
+  node: { width: NODE, height: NODE, borderRadius: NODE / 2, alignItems: 'center', justifyContent: 'center' },
+  nodeDone: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+  nodeNow: { backgroundColor: colors.accent },
+  nodeLater: { borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.bg },
+  nodeCrown: { backgroundColor: colors.winner },
+  nodeNo: { fontFamily: fonts.display, fontSize: 16, lineHeight: 18, color: colors.textMuted },
+  nodeNoNow: { color: colors.onAccent },
+  line: { flex: 1, width: 2, backgroundColor: colors.border, marginVertical: space.xs },
+  lineDone: { backgroundColor: colors.textMuted },
+  body: { flex: 1, paddingBottom: space.section },
+  crownBody: { paddingBottom: 0, gap: 2 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: NODE },
+  stageName: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, color: colors.text, letterSpacing: 0.4, flexShrink: 1 },
+  meta: { flex: 1, textAlign: 'right' },
+  dim: { color: colors.textMuted },
+  amber: { color: colors.winner },
+  amberBold: { color: colors.winner, fontFamily: fonts.bold },
+  summary: { marginTop: 2 },
+  open: { gap: space.sm, marginTop: space.sm },
   card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   flex: { flex: 1 },
-  tableRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, paddingHorizontal: space.lg },
-  pos: { width: 16, fontFamily: fonts.display, fontSize: 22, color: colors.textMuted },
-  game: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.lg },
-  won: { fontFamily: fonts.bold },
-  roleHeading: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  roleDot: { width: 18, height: 18, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  crownRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, paddingVertical: space.xs },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.md },
-  sides: { paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.xs },
-  side: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32 },
-  wins: { fontFamily: fonts.display, fontSize: 26, color: colors.text, minWidth: 18, textAlign: 'right' },
-  cardFoot: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 52, paddingHorizontal: space.md },
+  roleDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  roleSpacer: { width: 22 },
+  score: { fontFamily: fonts.display, fontSize: 22, color: colors.text },
   play: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 32, paddingHorizontal: space.md, borderRadius: radius.full, backgroundColor: colors.accent },
+  playQuiet: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   pressed: { opacity: 0.8 },
+  tableRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 40, paddingHorizontal: space.md },
+  pos: { width: 16, fontFamily: fonts.display, fontSize: 20, color: colors.textMuted },
 });

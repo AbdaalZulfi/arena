@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { nextSeries, seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
+import { useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
@@ -17,12 +18,17 @@ export function PlayTournamentCard({ leagueId, boot }: { leagueId: number; boot:
   const { me } = useSession();
   const list = useTournaments(leagueId);
   const live = list.data?.find((t) => t.status === 'live');
+  const picks = useSeriesPicks(leagueId, live?.id ?? null);
   if (!live || !me) return null;
   const next = nextSeries(live, me.id);
   const mine = !!next && (next.player1Id === me.id || next.player2Id === me.id);
   if (!next || !next.role || (!mine && me.role !== 'ADMIN')) return null;
   const nameOf = (id: number | null | undefined) => boot.core.members.find((m) => m.userId === id)?.name ?? 'A player';
   const line = `${nameOf(next.player1Id)} vs ${nameOf(next.player2Id)} · ${next.role} · ${seriesLabel(live, next)}`;
+  // The blind pick comes first: say where you are with it.
+  const [p1, p2] = picks?.[next.id] ?? [false, false];
+  const mySide = next.player1Id === me.id ? p1 : next.player2Id === me.id ? p2 : null;
+  const step = p1 && p2 ? 'Both heroes in' : mySide === false ? 'Pick your hero' : mySide === true ? 'Waiting for their pick' : 'Picking heroes';
 
   return (
     <Pressable
@@ -38,7 +44,7 @@ export function PlayTournamentCard({ leagueId, boot }: { leagueId: number; boot:
       <Trophy size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
       <View style={styles.flex}>
         <Text variant="small" muted numberOfLines={1}>
-          {`${mine ? 'Your tournament match' : 'Tournament match'} · ${live.title}`}
+          {`${mine ? 'Your tournament match' : 'Tournament match'} · ${step}`}
         </Text>
         <Text variant="label" numberOfLines={1}>
           {line}

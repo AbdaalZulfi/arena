@@ -10,7 +10,7 @@ import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
 import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
 import { MlbbSettings } from '@/src/games/mlbb/settings/MlbbSettings';
 import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
-import { saveBans } from '@/src/games/mlbb/tournaments/api';
+import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
 
 export interface ModuleScreenProps {
@@ -47,8 +47,18 @@ export interface GameModuleScreens {
     Picker: ComponentType<{ leagueId: number; value: number[]; onChange: (ids: number[]) => void }>;
     save: (client: ArenaClient, leagueId: number, tournamentId: number, value: number[]) => Promise<string | null>;
   };
-  /** The module's part of a tournament page (MLBB: your hand and the banned heroes). */
+  /** The module's part of a tournament page (MLBB: how heroes work and the banned heroes). */
   TournamentPanel?: ComponentType<{ leagueId: number; tournament: Tournament; myId: number | null }>;
+  /**
+   * A step each player takes before a tournament match can be played (MLBB: the blind hero pick).
+   * useReady: per series, whether each side has done it (booleans only). verb: the button ("Pick").
+   * done: the word for a side that has ("picked"). Both opened through FaceOff, which runs the step.
+   */
+  tournamentReadiness?: {
+    useReady: (leagueId: number, tournamentId: number | null) => Record<number, [boolean, boolean]> | undefined;
+    verb: string;
+    done: string;
+  };
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
@@ -57,5 +67,6 @@ export const gameModules: Record<string, GameModuleScreens> = {
     ProfileHero,
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,
+    tournamentReadiness: { useReady: useSeriesPicks, verb: 'Pick', done: 'picked' },
   },
 };

@@ -9,6 +9,7 @@ import { useRouter } from 'expo-router';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
+import { NotificationsGroup } from '@/src/core/settings/NotificationsGroup';
 import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
 import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
 import { VersionSheet } from '@/src/core/settings/VersionSheet';
@@ -45,8 +46,10 @@ export function SettingsScreen() {
     <ScrollView contentContainerStyle={styles.root} keyboardShouldPersistTaps="handled">
       <ProfileCard />
 
+      {me && <NotificationsGroup />}
+
       {isAdmin && (
-        <Group title="Manage">
+        <Group small title="Manage">
           {current && (
             <NavRow icon={Users} title="Players" summary="Add, rename, give logins" onPress={() => players.current?.present()} />
           )}
@@ -72,7 +75,7 @@ export function SettingsScreen() {
         </Group>
       )}
 
-      <Group title="About">
+      <Group small title="About">
         <NavRow
           icon={Info}
           title="Version"

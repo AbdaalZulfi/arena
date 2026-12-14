@@ -48,10 +48,12 @@ public class TournamentService {
     private final EventLog events;
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final TournamentPushes pushes;
 
     public TournamentService(TournamentRepository tournaments, TitleRepository titles, SeasonRepository seasons,
             LeagueMemberRepository members, LeagueAccess access, TitleDraw draw, TournamentEngine engine,
-            RandomGenerator random, EventLog events, JdbcClient jdbc, Clock clock) {
+            RandomGenerator random, EventLog events, JdbcClient jdbc, Clock clock, TournamentPushes pushes) {
+        this.pushes = pushes;
         this.tournaments = tournaments;
         this.titles = titles;
         this.seasons = seasons;
@@ -140,6 +142,7 @@ public class TournamentService {
         // The holder defends: they're in without asking.
         if (t.getDefenderUserId() != null) addEntry(t.getId(), t.getDefenderUserId(), now);
         record(t, admin, "tournament.announced");
+        pushes.announced(t, admin.id());
         return dto(t);
     }
 
@@ -155,7 +158,69 @@ public class TournamentService {
         t.setStartedAt(clock.instant());
         engine.generate(t, players);
         record(t, admin, "tournament.started");
+        pushes.started(t, players, admin.id());
         return dto(t);
+    }
+
+    /**
+     * Tournaments whose join-by time has passed (user decision 2026-12-14: they start by themselves):
+     * with two or more players they go live, otherwise they're cancelled. Returns how many changed.
+     */
+    @Transactional
+    public int autoStartDue() {
+        Instant now = clock.instant();
+        List<long[]> due = jdbc.sql("select id, league_id from tournaments where status = 'announced' and join_by <= :now order by id")
+                .param("now", java.sql.Timestamp.from(now))
+                .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                .list();
+        int changed = 0;
+        for (long[] row : due) {
+            Tournament t = lock(row[1], row[0]);
+            if (!Tournament.ANNOUNCED.equals(t.getStatus()) || t.getJoinBy().isAfter(now)) continue;
+            List<Long> players = entrants(t.getId());
+            if (players.size() >= 2) {
+                t.setStatus(Tournament.LIVE);
+                t.setStartedAt(now);
+                engine.generate(t, players);
+                record(t, (Long) null, "tournament.started");
+                pushes.started(t, players, null);
+            } else {
+                t.setStatus(Tournament.CANCELLED);
+                t.setEndedAt(now);
+                record(t, (Long) null, "tournament.cancelled");
+                pushes.cancelled(t, players, null, true);
+            }
+            changed++;
+        }
+        return changed;
+    }
+
+    /** How long before entries close the last call goes out. */
+    static final Duration LAST_CALL = Duration.ofHours(1);
+
+    /**
+     * The last call (PLAN.md 3.10): within an hour of entries closing, everyone who hasn't joined gets
+     * one push, once per tournament. Returns how many tournaments it went out for.
+     */
+    @Transactional
+    public int remindClosing() {
+        Instant now = clock.instant();
+        List<long[]> due = jdbc.sql("""
+                select id, league_id from tournaments
+                where status = 'announced' and reminder_sent_at is null and join_by > :now and join_by <= :soon order by id""")
+                .param("now", java.sql.Timestamp.from(now)).param("soon", java.sql.Timestamp.from(now.plus(LAST_CALL)))
+                .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                .list();
+        int sent = 0;
+        for (long[] row : due) {
+            Tournament t = lock(row[1], row[0]);
+            if (t.getReminderSentAt() != null || !Tournament.ANNOUNCED.equals(t.getStatus())) continue;
+            t.setReminderSentAt(now);
+            record(t, (Long) null, "tournament.reminded");
+            pushes.closingSoon(t, entrants(t.getId()));
+            sent++;
+        }
+        return sent;
     }
 
     /** The champion takes the title: from its holder if someone else had it, or as a defence. */
@@ -177,6 +242,7 @@ public class TournamentService {
         t.setStatus(Tournament.CANCELLED);
         t.setEndedAt(clock.instant());
         record(t, admin, "tournament.cancelled");
+        pushes.cancelled(t, entrants(t.getId()), admin.id(), false);
         return dto(t);
     }
 
@@ -200,6 +266,10 @@ public class TournamentService {
     public TournamentDto leave(Long leagueId, Long id, AuthUser user) {
         Tournament t = lock(leagueId, id);
         requireEntriesOpen(t);
+        // A title that comes back drags its holder in (user decision 2026-12-14): no backing out.
+        if (user.id().equals(t.getDefenderUserId())) {
+            throw ApiException.conflict("DEFENDER_CANT_LEAVE", "You hold this title, so you have to defend it.");
+        }
         int removed = jdbc.sql("delete from tournament_entries where tournament_id = :t and user_id = :u")
                 .param("t", t.getId()).param("u", user.id()).update();
         if (removed > 0) record(t, user, "tournament.left");
@@ -260,7 +330,11 @@ public class TournamentService {
     }
 
     private void record(Tournament t, AuthUser actor, String kind) {
-        events.record(t.getLeagueId(), actor.id(), kind, new TournamentChanged(t.getId(), t.getStatus()));
+        record(t, actor == null ? null : actor.id(), kind);
+    }
+
+    private void record(Tournament t, Long actorId, String kind) {
+        events.record(t.getLeagueId(), actorId, kind, new TournamentChanged(t.getId(), t.getStatus()));
     }
 
     private TournamentDto dto(Tournament t) {

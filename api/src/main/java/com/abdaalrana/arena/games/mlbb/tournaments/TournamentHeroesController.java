@@ -7,6 +7,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,10 +19,13 @@ import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.BansReques
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.FaceOffHeroesDto;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.HandDto;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.LockRequest;
+import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.SeriesPicksDto;
+
+import java.util.List;
 
 /**
- * Bans (public to read, admin to set), a player's own hand and lock (signed in, their series only),
- * and the Face-off heroes (signed in).
+ * Bans (public to read, admin to set), who has picked (public, booleans), a player's own hand and pick
+ * (signed in; their series only), and the Face-off heroes (signed in; both only once both have picked).
  */
 @RestController
 public class TournamentHeroesController {
@@ -44,16 +48,22 @@ public class TournamentHeroesController {
         return new BansDto(tournamentId, heroes.setBans(leagueId, tournamentId, body.heroIds(), user));
     }
 
-    /** Signed in only (this prefix is otherwise public to read): it's the caller's private hand. */
-    @GetMapping("/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand")
-    public HandDto hand(@PathVariable Long leagueId, @PathVariable Long seriesId, @AuthenticationPrincipal AuthUser user) {
-        return heroes.myHand(leagueId, seriesId, requireSignedIn(user));
+    @GetMapping("/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/picks")
+    public List<SeriesPicksDto> picks(@PathVariable Long leagueId, @PathVariable Long tournamentId) {
+        return heroes.picks(leagueId, tournamentId);
     }
 
-    @PostMapping("/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/lock")
-    public HandDto lock(@PathVariable Long leagueId, @PathVariable Long seriesId, @Valid @RequestBody LockRequest body,
+    /** The caller's private hand (player: only the admin, for a player without a login). */
+    @GetMapping("/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand")
+    public HandDto hand(@PathVariable Long leagueId, @PathVariable Long seriesId, @RequestParam(required = false) Long player,
             @AuthenticationPrincipal AuthUser user) {
-        return heroes.lock(leagueId, seriesId, body.heroId(), requireSignedIn(user));
+        return heroes.hand(leagueId, seriesId, player, requireSignedIn(user));
+    }
+
+    @PostMapping("/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/pick")
+    public HandDto pick(@PathVariable Long leagueId, @PathVariable Long seriesId, @Valid @RequestBody LockRequest body,
+            @AuthenticationPrincipal AuthUser user) {
+        return heroes.lock(leagueId, seriesId, body.playerId(), body.heroId(), requireSignedIn(user));
     }
 
     @GetMapping("/v1/mlbb/leagues/{leagueId}/series/{seriesId}/face-off")

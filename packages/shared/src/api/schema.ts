@@ -612,7 +612,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/lock": {
+    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/pick": {
         parameters: {
             query?: never;
             header?: never;
@@ -621,7 +621,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["lock"];
+        post: operations["pick"];
         delete?: never;
         options?: never;
         head?: never;
@@ -637,6 +637,22 @@ export interface paths {
         };
         get: operations["bans"];
         put: operations["setBans"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["picks"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -790,12 +806,12 @@ export interface components {
             userId: number;
         };
         FaceOffHeroesDto: {
-            locked1: boolean;
-            locked2: boolean;
             /** Format: int64 */
-            pick1?: number | null;
+            hero1?: number | null;
             /** Format: int64 */
-            pick2?: number | null;
+            hero2?: number | null;
+            picked1: boolean;
+            picked2: boolean;
             /** Format: int64 */
             player1Id: number;
             /** Format: int64 */
@@ -836,9 +852,11 @@ export interface components {
         };
         HandDto: {
             heroIds: number[];
+            opponentPicked: boolean;
             /** Format: int64 */
-            lockedHeroId?: number | null;
-            opponentLocked: boolean;
+            pickedHeroId?: number | null;
+            /** Format: int64 */
+            playerId: number;
             /** Format: int64 */
             seriesId: number;
         };
@@ -879,6 +897,8 @@ export interface components {
         LockRequest: {
             /** Format: int64 */
             heroId: number;
+            /** Format: int64 */
+            playerId?: number | null;
         };
         LoginGiven: {
             temporaryPassword: string;
@@ -1038,6 +1058,12 @@ export interface components {
             wins2: number;
             /** Format: int32 */
             winsNeeded: number;
+        };
+        SeriesPicksDto: {
+            player1Picked: boolean;
+            player2Picked: boolean;
+            /** Format: int64 */
+            seriesId: number;
         };
         SseEmitter: {
             /** Format: int64 */
@@ -2072,7 +2098,9 @@ export interface operations {
     };
     hand: {
         parameters: {
-            query?: never;
+            query?: {
+                player?: number;
+            };
             header?: never;
             path: {
                 leagueId: number;
@@ -2093,7 +2121,7 @@ export interface operations {
             };
         };
     };
-    lock: {
+    pick: {
         parameters: {
             query?: never;
             header?: never;
@@ -2166,6 +2194,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["BansDto"];
+                };
+            };
+        };
+    };
+    picks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                tournamentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SeriesPicksDto"][];
                 };
             };
         };
