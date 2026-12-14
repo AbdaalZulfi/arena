@@ -1,0 +1,59 @@
+name: "Production: set the push keys"
+
+# Run by hand (Actions > this workflow > Run workflow) after adding the repository secret
+# ONESIGNAL_REST_API_KEY (Settings > Secrets and variables > Actions). It writes the OneSignal
+# keys into the VPS .env and restarts the API (PLAN.md 3.10). The key travels over SSH on stdin,
+# never on a command line, and GitHub masks it in the logs.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-arena-api-prod
+  cancel-in-progress: false
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the secret is there
+        env:
+          KEY: ${{ secrets.ONESIGNAL_REST_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Add the repository secret ONESIGNAL_REST_API_KEY first (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      - name: Trust the VPS host key
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Write the keys into the server .env and restart arena-api
+        env:
+          KEY: ${{ secrets.ONESIGNAL_REST_API_KEY }}
+          APP_ID: e17390aa-3ec6-4cc1-b7d1-9af3117d4941
+        run: |
+          printf '%s' "$KEY" | ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} "
+            set -e
+            cd ${{ secrets.DEPLOY_COMPOSE_DIR }}
+            K=\$(cat)
+            cp -p .env .env.bak-\$(date -u +%Y%m%dT%H%M%SZ)
+            sed -i '/^ONESIGNAL_APP_ID=/d;/^ONESIGNAL_REST_API_KEY=/d' .env
+            printf 'ONESIGNAL_APP_ID=%s\nONESIGNAL_REST_API_KEY=%s\n' '$APP_ID' \"\$K\" >> .env
+            unset K
+            docker compose up -d --force-recreate arena-api >/dev/null
+            echo 'Keys saved; arena-api restarted.'"
+
+      - name: Wait for health
+        run: |
+          ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} '
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8081/actuator/health | grep -q "\"UP\""; then echo "arena-api is UP with push on"; exit 0; fi
+              sleep 3
+            done
+            echo "arena-api did not become healthy"; docker logs --tail 80 arena_api; exit 1'
