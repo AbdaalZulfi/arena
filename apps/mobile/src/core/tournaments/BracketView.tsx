@@ -35,8 +35,6 @@ interface Stage {
   /** Right of the name: "2 of 6 played", "Best of 3". */
   meta: string;
   series: Series[];
-  /** The qualifier and round robin show their table. */
-  withTable?: string;
   /** Collapsed: one line saying what it is or how it ended. */
   summary: string;
 }
@@ -92,7 +90,6 @@ export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAd
                       <SeriesRow key={s.id} series={s} divider={j > 0} placeholder={placeholders(t, s, nameOf)} {...p} />
                     ))}
                   </View>
-                  {stage.withTable && <Table t={t} stage={stage.withTable} nameOf={nameOf} />}
                 </View>
               ) : (
                 <Text variant="small" muted numberOfLines={1} style={styles.summary}>
@@ -137,7 +134,6 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
       name: stage === 'qualifier' ? 'Qualifier' : 'Round robin',
       meta: `${played(group)} of ${group.length} played`,
       series: group,
-      withTable: stage,
       summary: done
         ? stage === 'qualifier'
           ? `Seeds: ${top.map((r) => nameOf(r.userId)).join(', ')}`
@@ -236,7 +232,7 @@ function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { seri
   const bestOf = s.winsNeeded > 1;
   const started = s.wins1 + s.wins2 > s.headStart1 + s.headStart2;
   const name = (id: number | null | undefined, label: string) => (
-    <Text style={[s.winnerId != null && s.winnerId === id ? styles.amberBold : undefined, id == null && styles.dim]} numberOfLines={1}>
+    <Text style={[s.winnerId != null && s.winnerId === id ? styles.amberBold : undefined, (id == null || (s.winnerId != null && s.winnerId !== id)) && styles.dim]} numberOfLines={1}>
       {s.winnerId != null && s.winnerId === id ? `♛ ${label}` : label}
     </Text>
   );
@@ -249,7 +245,10 @@ function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { seri
   const openMatch = p.t.status === 'live' && s.winnerId == null && s.role != null;
   // Everyone sees who has picked in every open match; your own turn stands out.
   const yourTurn = action === 'ready';
-  const line = !openMatch || !p.done ? null : yourTurn ? 'Your turn to pick' : action === 'play' ? 'Both picked. Tap to play.' : readinessLine(s, p.ready, p.done, p.nameOf);
+  const done = s.winnerId != null;
+  // A finished match: who won (and the series score), and a check at the end (user decision 2026-12-14).
+  const result = done ? `${p.nameOf(s.winnerId)} won${bestOf ? ` ${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : ''}` : null;
+  const line = result ?? (!openMatch || !p.done ? null : yourTurn ? 'Your turn to pick' : action === 'play' ? 'Both picked. Tap to play.' : readinessLine(s, p.ready, p.done, p.nameOf));
   const tappable = action !== null;
   const body = (
     <>
@@ -266,10 +265,14 @@ function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { seri
           </Text>
         )}
       </View>
-      {bestOf && (started || s.winnerId != null || s.headStart2 > 0) && s.player1Id != null && (
+      {!done && bestOf && (started || s.headStart2 > 0) && s.player1Id != null && (
         <Text fixed style={styles.score}>{`${s.wins1}–${s.wins2}`}</Text>
       )}
-      {action === 'play' ? (
+      {done ? (
+        <View style={styles.doneDot} accessibilityLabel="Played">
+          <Check size={14} strokeWidth={3} color={colors.text} />
+        </View>
+      ) : action === 'play' ? (
         <View style={styles.playDot}>
           <Play size={12} strokeWidth={2.5} color={colors.onAccent} fill={colors.onAccent} />
         </View>
@@ -287,46 +290,6 @@ function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { seri
       style={({ pressed }) => [styles.row, divider && styles.divider, pressed && styles.rowPressed]}>
       {body}
     </Pressable>
-  );
-}
-
-/**
- * The standings as a small chart (user decision 2026-12-14: no plain score table). One row per
- * player in table order: place, name, one dot per game in playing order (filled won, ring lost,
- * faint still to play) and the record. Text and marks in text colours only: amber is for the winner.
- */
-function Table({ t, stage, nameOf }: { t: Tournament; stage: string; nameOf: (id: number | null | undefined) => string }) {
-  const rows = table(t, [stage]);
-  const games = t.series.filter((x) => x.stage === stage);
-  return (
-    <View style={styles.standings}>
-      <Text variant="small" muted>
-        {stage === 'qualifier' ? 'Seeds so far' : 'Standings'}
-      </Text>
-      <View style={styles.card}>
-        {rows.map((r, i) => {
-          const mine = games.filter((g) => g.player1Id === r.userId || g.player2Id === r.userId);
-          const left = mine.filter((g) => g.winnerId == null).length;
-          return (
-            <View key={r.userId} style={[styles.standRow, i > 0 && styles.divider]} accessible
-              accessibilityLabel={`${ordinal(i + 1)}, ${nameOf(r.userId)}, ${r.wins} won, ${r.losses} lost${left ? `, ${left} to play` : ''}`}>
-              <Text fixed style={styles.pos}>
-                {i + 1}
-              </Text>
-              <Text style={styles.standName} numberOfLines={1}>
-                {nameOf(r.userId)}
-              </Text>
-              <View style={styles.track}>
-                {mine.map((g) => (
-                  <View key={g.id} style={[styles.pip, g.winnerId == null ? styles.pipLeft : g.winnerId === r.userId ? styles.pipWon : styles.pipLost]} />
-                ))}
-              </View>
-              <Text numeric muted style={styles.record}>{`${r.wins}–${r.losses}`}</Text>
-            </View>
-          );
-        })}
-      </View>
-    </View>
   );
 }
 
@@ -361,19 +324,10 @@ const styles = StyleSheet.create({
   rowPressed: { backgroundColor: colors.surfaceRaised },
   rowText: { flex: 1, gap: 3 },
   turn: { fontFamily: fonts.bold },
+  doneDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   playDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   roleDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   roleSpacer: { width: 22 },
   score: { fontFamily: fonts.display, fontSize: 22, color: colors.text },
   pressed: { opacity: 0.8 },
-  standings: { gap: space.xs },
-  standRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
-  standName: { flex: 1 },
-  track: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pip: { width: 12, height: 12, borderRadius: 6 },
-  pipWon: { backgroundColor: colors.text },
-  pipLost: { borderWidth: 2, borderColor: colors.textMuted },
-  pipLeft: { width: 6, height: 6, borderRadius: 3, marginHorizontal: 3, backgroundColor: colors.border },
-  record: { minWidth: 32, textAlign: 'right' },
-  pos: { width: 16, fontFamily: fonts.display, fontSize: 22, color: colors.textMuted },
 });

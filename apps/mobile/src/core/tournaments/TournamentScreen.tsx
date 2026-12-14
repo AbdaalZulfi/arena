@@ -12,6 +12,7 @@ import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { entriesOpen, FORMAT_NAMES, nextSeries, seriesLabel, table, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
 import { BracketView } from '@/src/core/tournaments/BracketView';
+import { StandingsRows } from '@/src/core/tournaments/Standings';
 import { readinessLine, useReadiness } from '@/src/core/tournaments/readiness';
 import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -156,17 +157,19 @@ export function TournamentScreen({ id }: { id: number }) {
                   <Text muted>Nobody yet.</Text>
                 </Row>
               ) : (
-                (hasRounds ? records.map((r) => r.userId) : t.entries.map((e) => e.userId)).map((uid, i) => {
-                  const r = records.find((x) => x.userId === uid);
+                hasRounds ? (
+                  <StandingsRows t={t} rows={records} nameOf={nameOf} />
+                ) : (
+                t.entries.map((e) => e.userId).map((uid, i) => {
                   return (
                     <Row key={uid} divider={i > 0} label={nameOf(uid)}>
                       <Text style={styles.flex}>{nameOf(uid)}</Text>
                       {uid === t.defenderUserId && <Text variant="small" muted>Defending</Text>}
                       {uid === t.championUserId && <Text variant="label" color={colors.winner}>♛</Text>}
-                      {hasRounds && r && <Text numeric muted>{`${r.wins}–${r.losses}`}</Text>}
                     </Row>
                   );
                 })
+                )
               )}
             </Group>
 
