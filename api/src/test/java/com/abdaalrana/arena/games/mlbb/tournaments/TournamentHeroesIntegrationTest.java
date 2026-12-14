@@ -185,6 +185,34 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void anAdminWhoPlaysAPlayerWithoutALoginNeverSeesTheirHandAndArenaPicksBlind(@Autowired JdbcClient jdbc) {
+        Setup s = announced();
+        League league = s.league();
+        JsonNode series = seriesOf(start(s)).get(0);
+        Player p1 = playerById(league, series.get("player1Id").asLong());
+        Player p2 = playerById(league, series.get("player2Id").asLong());
+        // p1 is the admin here and plays p2, who has no login.
+        jdbc.sql("update users set role = 'ADMIN' where id = :u").param("u", p1.userId()).update();
+        jdbc.sql("update users set username = null, password_hash = null where id = :u").param("u", p2.userId()).update();
+        String admin = accessToken(users.findById(p1.userId()).orElseThrow());
+        String path = mlbb(league) + "/series/" + series.get("id").asLong() + "/hand";
+
+        assertError(get(path + "?player=" + p2.userId(), admin), 403, "OPPONENT_HAND");
+        assertError(postJson(path + "/pick", Map.of("heroId", 1L, "playerId", p2.userId()), admin), 403, "OPPONENT_HAND");
+        Map<String, Object> blind = new HashMap<>();
+        blind.put("playerId", p2.userId());
+        MvcTestResult r = postJson(path + "/pick", blind, admin);
+        assertThat(r).hasStatusOk();
+        assertThat(read(r).get("heroIds").size()).isZero();
+        assertThat(read(r).get("pickedHeroId").isNull()).isTrue();
+        JsonNode f = read(get(mlbb(league) + "/series/" + series.get("id").asLong() + "/face-off", admin));
+        assertThat(f.get(p2.userId() == f.get("player1Id").asLong() ? "picked1" : "picked2").asBoolean()).isTrue();
+        assertThat(f.get("hero1").isNull()).isTrue(); // hidden until the admin picks too
+        // Your own pick is never random.
+        assertError(postJson(path + "/pick", Map.of(), admin), 400, "PICK_A_HERO");
+    }
+
+    @Test
     void aTournamentMatchPlaysThePickedHeroesAndAPlayedHeroIsNotDealtAgain() {
         Setup s = announced();
         League league = s.league();

@@ -55,6 +55,12 @@ public class Notifier {
         if (!elsewhere.isEmpty()) publisher.publishEvent(new PushMessage(elsewhere, heading, body, path, false));
     }
 
+    /** To the Android app only (a new APK): browsers and iPhones don't need it. */
+    public void toAndroidApps(Collection<Long> userIds, String heading, String body, String path) {
+        List<Long> ids = withLogin(userIds);
+        if (!ids.isEmpty()) publisher.publishEvent(new PushMessage(ids, heading, body, path, true));
+    }
+
     public boolean inApp(Long userId) {
         return jdbc.sql("select coalesce(push_app_at > :fresh, false) from users where id = :u")
                 .param("u", userId).param("fresh", Timestamp.from(clock.instant().minus(APP_FRESH)))

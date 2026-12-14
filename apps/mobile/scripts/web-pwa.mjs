@@ -9,6 +9,8 @@ const bg = '#111827';
 const lightBg = '#F3F4F6';
 
 copyFileSync('assets/images/icon.png', `${dist}/icon-1024.png`);
+// Sharp icons for browser tabs, the web manifest and the Home Screen (user request 2026-12-14).
+for (const size of [32, 192, 512]) copyFileSync(`assets/images/web/icon-${size}.png`, `${dist}/icon-${size}.png`);
 
 // Android App Links (PLAN.md 7): lets the installed app open invite links (/welcome) instead of the
 // browser. The fingerprint is the SHA-256 of the app's signing certificate, which Expo holds.
@@ -47,7 +49,11 @@ writeFileSync(
       orientation: 'portrait',
       background_color: bg,
       theme_color: bg,
-      icons: [{ src: '/icon-1024.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }],
+      icons: [
+        { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/icon-1024.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' },
+      ],
     },
     null,
     2,
@@ -61,6 +67,8 @@ html = html.replace(
 );
 const head = [
   '<link rel="manifest" href="/manifest.webmanifest" />',
+  '<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />',
+  '<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />',
   '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
   '<meta name="apple-mobile-web-app-capable" content="yes" />',
   '<meta name="mobile-web-app-capable" content="yes" />',

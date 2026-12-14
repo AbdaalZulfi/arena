@@ -50,6 +50,21 @@
         "required" : [ "activeSessions", "disabled", "hasLogin", "id", "mustChangePassword", "name", "role" ],
         "type" : "object"
       },
+      "AndroidAppDto" : {
+        "properties" : {
+          "known" : {
+            "type" : "boolean"
+          },
+          "latestRuntime" : {
+            "type" : [ "string", "null" ]
+          },
+          "updateAvailable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "known", "updateAvailable" ],
+        "type" : "object"
+      },
       "AnnounceRequest" : {
         "properties" : {
           "format" : {
@@ -65,6 +80,18 @@
           }
         },
         "required" : [ "joinBy" ],
+        "type" : "object"
+      },
+      "AppAnnounceRequest" : {
+        "properties" : {
+          "runtimeVersion" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "pattern" : "[A-Za-z0-9._-]+",
+            "type" : "string"
+          }
+        },
+        "required" : [ "runtimeVersion" ],
         "type" : "object"
       },
       "AppPushRequest" : {
@@ -548,14 +575,13 @@
         "properties" : {
           "heroId" : {
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           },
           "playerId" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "heroId" ],
         "type" : "object"
       },
       "LoginGiven" : {
@@ -1256,6 +1282,34 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/v1/admin/app/android" : {
+      "post" : {
+        "operationId" : "announce_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AppAnnounceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AndroidAppDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "app-release-controller" ]
+      }
+    },
     "/v1/admin/users" : {
       "get" : {
         "operationId" : "list_2",
@@ -1396,6 +1450,34 @@
           }
         },
         "tags" : [ "admin-user-controller" ]
+      }
+    },
+    "/v1/app/android" : {
+      "get" : {
+        "operationId" : "android",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "runtime",
+          "required" : true,
+          "schema" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AndroidAppDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "app-release-controller" ]
       }
     },
     "/v1/auth/login" : {

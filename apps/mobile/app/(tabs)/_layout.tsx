@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Header } from '@/src/core/shell/Header';
 import { HeaderSlotProvider } from '@/src/core/shell/HeaderSlot';
+import { UpdateBanner } from '@/src/core/shell/UpdateBanner';
 import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke } from '@/src/theme/tokens';
 
@@ -21,7 +22,12 @@ export default function TabLayout() {
     <HeaderSlotProvider>
     <Tabs
       screenOptions={{
-        header: () => <Header />,
+        header: () => (
+          <>
+            <Header />
+            <UpdateBanner />
+          </>
+        ),
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {

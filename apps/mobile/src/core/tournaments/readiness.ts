@@ -25,6 +25,7 @@ export function seriesAction(t: Tournament, s: Series, myId: number | null, isAd
   if (!hasStep) return side !== null || isAdmin ? 'play' : null;
   const r = ready?.[s.id] ?? [false, false];
   if (r[0] && r[1]) return side !== null || isAdmin ? 'play' : null;
+  // Your own match after you've picked: 'wait', still tappable to see or change your pick.
   if (side !== null) return r[side] ? 'wait' : 'ready';
   return isAdmin ? 'open' : null;
 }

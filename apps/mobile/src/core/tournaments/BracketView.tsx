@@ -227,6 +227,10 @@ function RoleDot({ role, roles }: { role: string | null | undefined; roles: Role
 }
 
 /** One series: role, "A vs B", then Play, the score, or ♛ the winner. */
+/**
+ * One series (user decision 2026-12-14: the whole row is the button). Role, "A vs B" and one status
+ * line; a row you can act on opens the pick page or the match, with › (pick) or ▶ (play) at the end.
+ */
 function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { series: Series; divider: boolean; placeholder: { a: string; b: string } }) {
   const router = useRouter();
   const bestOf = s.winsNeeded > 1;
@@ -236,26 +240,28 @@ function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { seri
       {s.winnerId != null && s.winnerId === id ? `♛ ${label}` : label}
     </Text>
   );
-  const play = () =>
+  const open = () =>
     router.push({
       pathname: '/face-off',
       params: { leagueId: String(p.leagueId), role: s.role ?? '', left: String(s.player1Id), right: String(s.player2Id), series: String(s.id) },
     });
   const action = seriesAction(p.t, s, p.myId, p.isAdmin, p.verb !== null, p.ready);
-  // Everyone sees who has picked in every open match, not only their own.
-  const line = p.done && p.t.status === 'live' && s.winnerId == null && s.role != null ? readinessLine(s, p.ready, p.done, p.nameOf) : null;
-  const button = action === 'ready' ? p.verb ?? 'Play' : action === 'play' ? 'Play' : action === 'open' ? 'Open' : null;
-  return (
-    <View style={[styles.row, divider && styles.divider]}>
+  const openMatch = p.t.status === 'live' && s.winnerId == null && s.role != null;
+  // Everyone sees who has picked in every open match; your own turn stands out.
+  const yourTurn = action === 'ready';
+  const line = !openMatch || !p.done ? null : yourTurn ? 'Your turn to pick' : action === 'play' ? 'Both picked. Tap to play.' : readinessLine(s, p.ready, p.done, p.nameOf);
+  const tappable = action !== null;
+  const body = (
+    <>
       <RoleDot role={s.role} roles={p.roles} />
-      <View style={styles.flex}>
+      <View style={styles.rowText}>
         <Text numberOfLines={1}>
           {name(s.player1Id, placeholder.a)}
           <Text muted>{'  vs  '}</Text>
           {name(s.player2Id, placeholder.b)}
         </Text>
         {line && (
-          <Text variant="small" muted numberOfLines={1}>
+          <Text variant="small" muted={!yourTurn} color={yourTurn ? colors.text : undefined} style={yourTurn ? styles.turn : undefined} numberOfLines={1}>
             {line}
           </Text>
         )}
@@ -263,34 +269,63 @@ function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { seri
       {bestOf && (started || s.winnerId != null || s.headStart2 > 0) && s.player1Id != null && (
         <Text fixed style={styles.score}>{`${s.wins1}–${s.wins2}`}</Text>
       )}
-      {button && (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${button} ${placeholder.a} vs ${placeholder.b}`} onPress={play} hitSlop={6}
-          style={({ pressed }) => [styles.play, action === 'open' && styles.playQuiet, pressed && styles.pressed]}>
-          {action === 'play' && <Play size={12} strokeWidth={2.5} color={colors.onAccent} fill={colors.onAccent} />}
-          <Text variant="label" color={action === 'open' ? colors.text : colors.onAccent}>
-            {button}
-          </Text>
-        </Pressable>
-      )}
-    </View>
+      {action === 'play' ? (
+        <View style={styles.playDot}>
+          <Play size={12} strokeWidth={2.5} color={colors.onAccent} fill={colors.onAccent} />
+        </View>
+      ) : tappable ? (
+        <ChevronRight size={18} strokeWidth={iconStroke} color={yourTurn ? colors.text : colors.textMuted} />
+      ) : null}
+    </>
+  );
+  if (!tappable) return <View style={[styles.row, divider && styles.divider]}>{body}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${placeholder.a} vs ${placeholder.b}${line ? `, ${line}` : ''}. ${action === 'play' ? 'Play it' : 'Open'}`}
+      onPress={open}
+      style={({ pressed }) => [styles.row, divider && styles.divider, pressed && styles.rowPressed]}>
+      {body}
+    </Pressable>
   );
 }
 
+/**
+ * The standings as a small chart (user decision 2026-12-14: no plain score table). One row per
+ * player in table order: place, name, one dot per game in playing order (filled won, ring lost,
+ * faint still to play) and the record. Text and marks in text colours only: amber is for the winner.
+ */
 function Table({ t, stage, nameOf }: { t: Tournament; stage: string; nameOf: (id: number | null | undefined) => string }) {
   const rows = table(t, [stage]);
+  const games = t.series.filter((x) => x.stage === stage);
   return (
-    <View style={styles.card}>
-      {rows.map((r, i) => (
-        <View key={r.userId} style={[styles.tableRow, i > 0 && styles.divider]} accessible accessibilityLabel={`${ordinal(i + 1)}, ${nameOf(r.userId)}, ${r.wins} wins, ${r.losses} losses`}>
-          <Text fixed style={styles.pos}>
-            {i + 1}
-          </Text>
-          <Text style={styles.flex} numberOfLines={1}>
-            {nameOf(r.userId)}
-          </Text>
-          <Text numeric muted>{`${r.wins}–${r.losses}`}</Text>
-        </View>
-      ))}
+    <View style={styles.standings}>
+      <Text variant="small" muted>
+        {stage === 'qualifier' ? 'Seeds so far' : 'Standings'}
+      </Text>
+      <View style={styles.card}>
+        {rows.map((r, i) => {
+          const mine = games.filter((g) => g.player1Id === r.userId || g.player2Id === r.userId);
+          const left = mine.filter((g) => g.winnerId == null).length;
+          return (
+            <View key={r.userId} style={[styles.standRow, i > 0 && styles.divider]} accessible
+              accessibilityLabel={`${ordinal(i + 1)}, ${nameOf(r.userId)}, ${r.wins} won, ${r.losses} lost${left ? `, ${left} to play` : ''}`}>
+              <Text fixed style={styles.pos}>
+                {i + 1}
+              </Text>
+              <Text style={styles.standName} numberOfLines={1}>
+                {nameOf(r.userId)}
+              </Text>
+              <View style={styles.track}>
+                {mine.map((g) => (
+                  <View key={g.id} style={[styles.pip, g.winnerId == null ? styles.pipLeft : g.winnerId === r.userId ? styles.pipWon : styles.pipLost]} />
+                ))}
+              </View>
+              <Text numeric muted style={styles.record}>{`${r.wins}–${r.losses}`}</Text>
+            </View>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -322,13 +357,23 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   flex: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 52, paddingHorizontal: space.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 68, paddingHorizontal: space.lg, paddingVertical: space.md },
+  rowPressed: { backgroundColor: colors.surfaceRaised },
+  rowText: { flex: 1, gap: 3 },
+  turn: { fontFamily: fonts.bold },
+  playDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   roleDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   roleSpacer: { width: 22 },
   score: { fontFamily: fonts.display, fontSize: 22, color: colors.text },
-  play: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 32, paddingHorizontal: space.md, borderRadius: radius.full, backgroundColor: colors.accent },
-  playQuiet: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   pressed: { opacity: 0.8 },
-  tableRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 40, paddingHorizontal: space.md },
-  pos: { width: 16, fontFamily: fonts.display, fontSize: 20, color: colors.textMuted },
+  standings: { gap: space.xs },
+  standRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
+  standName: { flex: 1 },
+  track: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pip: { width: 12, height: 12, borderRadius: 6 },
+  pipWon: { backgroundColor: colors.text },
+  pipLost: { borderWidth: 2, borderColor: colors.textMuted },
+  pipLeft: { width: 6, height: 6, borderRadius: 3, marginHorizontal: 3, backgroundColor: colors.border },
+  record: { minWidth: 32, textAlign: 'right' },
+  pos: { width: 16, fontFamily: fonts.display, fontSize: 22, color: colors.textMuted },
 });
