@@ -22,8 +22,8 @@ interface Props {
 }
 
 /**
- * An empty or error state (PLAN.md 8): the icon on a round plate with an amber spark for the one
- * accent, a title, one line of why, and the next step as a button when there is one. Sized with the
+ * An empty or error state (PLAN.md 8): the icon on a round plate (no amber: only the winner is amber,
+ * user decision 2026-12-14), a title, one line of why, and the next step as a button when there is one. Sized with the
  * window scale.
  */
 export function EmptyState({ icon: Icon, title, body, action, fill, actionLargeOnly }: Props) {
@@ -34,7 +34,6 @@ export function EmptyState({ icon: Icon, title, body, action, fill, actionLargeO
     <View style={[styles.root, fill && styles.fill]} accessible={!action} accessibilityLabel={[title, body].filter(Boolean).join('. ')}>
       <View style={[styles.plate, { width: plate, height: plate, borderRadius: plate / 2 }]}>
         <Icon size={Math.round(28 * s)} strokeWidth={iconStroke} color={colors.text} />
-        <View style={[styles.spark, { top: Math.round(plate * 0.06), right: Math.round(plate * 0.06) }]} />
       </View>
       <Text variant="subheading" style={styles.center}>
         {title}
@@ -70,7 +69,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.track,
   },
-  spark: { position: 'absolute', width: 8, height: 8, borderRadius: 4, backgroundColor: colors.winner },
   center: { textAlign: 'center' },
   body: { maxWidth: 300 },
   action: {
