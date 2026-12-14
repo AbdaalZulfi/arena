@@ -47,9 +47,21 @@ export function PickScreen({ leagueId, boot, seriesId, roleName, label, player1I
   const RoleIcon = roleIcon(role?.icon);
   const fill = roleFill(roleName, role?.color);
   const hands = [
-    { playerId: player1Id, data: hand1.data },
-    { playerId: player2Id, data: hand2.data },
+    { playerId: player1Id, data: hand1.data?.hand ?? null },
+    { playerId: player2Id, data: hand2.data?.hand ?? null },
   ].filter((h) => h.data);
+  // You play someone without a login: you never see their hand; Arena picks one of their three for them.
+  const blindFor = [
+    { playerId: player1Id, code: hand1.data?.code, picked: picked1 },
+    { playerId: player2Id, code: hand2.data?.code, picked: picked2 },
+  ].find((h) => h.code === 'OPPONENT_HAND' && !h.picked);
+  const [blindBusy, setBlindBusy] = useState<boolean>(false);
+  const pickBlind = async () => {
+    if (!blindFor) return;
+    setBlindBusy(true);
+    setError(await pick(seriesId, null, blindFor.playerId));
+    setBlindBusy(false);
+  };
   const pick = usePickHero(leagueId);
   const [chosen, setChosen] = useState<Record<number, number>>({});
   const [busy, setBusy] = useState<boolean>(false);
@@ -111,7 +123,16 @@ export function PickScreen({ leagueId, boot, seriesId, roleName, label, player1I
           />
         ))}
 
-        {hands.length === 0 && (
+        {blindFor && (
+          <View style={styles.hand}>
+            <Text variant="label" muted>
+              {`${nameOf(blindFor.playerId)} has no login, and you play them.`}
+            </Text>
+            <Button title={`Let Arena pick for ${nameOf(blindFor.playerId)}`} kind="quiet" busy={blindBusy} onPress={() => void pickBlind()} />
+          </View>
+        )}
+
+        {hands.length === 0 && !blindFor && (
           <Text muted style={styles.center}>
             Both players pick their hero. The match opens once they have.
           </Text>

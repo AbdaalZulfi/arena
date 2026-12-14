@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { Check, ChevronLeft, ChevronRight, CircleX, Crown } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { entriesOpen, FORMAT_NAMES, nextSeries, seriesLabel, table, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
 import { BracketView } from '@/src/core/tournaments/BracketView';
+import { StandingsRows } from '@/src/core/tournaments/Standings';
 import { readinessLine, useReadiness } from '@/src/core/tournaments/readiness';
 import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -42,6 +43,13 @@ export function TournamentScreen({ id }: { id: number }) {
 
   const t = list.data?.find((x) => x.id === id);
   const cancelSheet = useRef<BottomSheetModal>(null);
+  const menuSheet = useRef<BottomSheetModal>(null);
+  const crownSheet = useRef<BottomSheetModal>(null);
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const [menuBusy, setMenuBusy] = useState<'start' | 'crown' | null>(null);
+  const [menuError, setMenuError] = useState<string | null>(null);
+  const [champion, setChampion] = useState<number | null>(null);
   const act = useTournamentAction(leagueId ?? 0);
   const toast = useToast();
   const [cancelBusy, setCancelBusy] = useState<boolean>(false);
@@ -58,11 +66,42 @@ export function TournamentScreen({ id }: { id: number }) {
     cancelSheet.current?.dismiss();
     toast.show({ message: 'Tournament cancelled.' });
   };
+  // The ⋮ menu (user decision 2026-12-14): the admin's rare actions, each in one place.
+  const openFromMenu = (sheet: { current: BottomSheetModal | null }) => {
+    menuSheet.current?.dismiss();
+    setMenuError(null);
+    setTimeout(() => sheet.current?.present(), 250);
+  };
+  const startNow = async () => {
+    if (!t) return;
+    setMenuBusy('start');
+    setMenuError(null);
+    const message = await act(t.id, 'start');
+    setMenuBusy(null);
+    if (message) return setMenuError(message);
+    menuSheet.current?.dismiss();
+    toast.show({ message: 'Started. Entries are closed.' });
+  };
+  const crown = async () => {
+    if (!t || champion === null || !leagueId) return;
+    setMenuBusy('crown');
+    setMenuError(null);
+    const r = await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/crown', {
+      params: { path: { leagueId, id: t.id } },
+      body: { championId: champion },
+    });
+    await queryClient.invalidateQueries({ queryKey: ['tournaments', leagueId] });
+    await queryClient.invalidateQueries({ queryKey: ['titles', leagueId] });
+    setMenuBusy(null);
+    if (!r.response.ok) return setMenuError(apiMessage(r.error, "Couldn't crown the champion."));
+    crownSheet.current?.dismiss();
+    toast.show({ message: `${core.data?.members.find((m) => m.userId === champion)?.name ?? 'They'} wins ${t.title}.` });
+  };
   const top = (
     <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
       <IconButton icon={ChevronLeft} label="Back" onPress={back} />
       <View style={styles.flex} />
-      {canCancel && <IconButton icon={CircleX} label="Cancel the tournament" color={colors.danger} onPress={() => cancelSheet.current?.present()} />}
+      {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
     </View>
   );
   if (!leagueId || list.isPending) return <View style={styles.root}>{top}<StateView loading /></View>;
@@ -156,17 +195,19 @@ export function TournamentScreen({ id }: { id: number }) {
                   <Text muted>Nobody yet.</Text>
                 </Row>
               ) : (
-                (hasRounds ? records.map((r) => r.userId) : t.entries.map((e) => e.userId)).map((uid, i) => {
-                  const r = records.find((x) => x.userId === uid);
+                hasRounds ? (
+                  <StandingsRows t={t} rows={records} nameOf={nameOf} />
+                ) : (
+                t.entries.map((e) => e.userId).map((uid, i) => {
                   return (
                     <Row key={uid} divider={i > 0} label={nameOf(uid)}>
                       <Text style={styles.flex}>{nameOf(uid)}</Text>
                       {uid === t.defenderUserId && <Text variant="small" muted>Defending</Text>}
                       {uid === t.championUserId && <Text variant="label" color={colors.winner}>♛</Text>}
-                      {hasRounds && r && <Text numeric muted>{`${r.wins}–${r.losses}`}</Text>}
                     </Row>
                   );
                 })
+                )
               )}
             </Group>
 
@@ -184,6 +225,34 @@ export function TournamentScreen({ id }: { id: number }) {
           </>
         )}
       </ScrollView>
+
+      <Sheet ref={menuSheet} title={t.title} onDismiss={() => setMenuError(null)}>
+        <View style={styles.menu}>
+          {t.status === 'announced' && (
+            <MenuRow icon={Play} title="Start it now" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Otherwise it starts by itself when entries close.'}
+              disabled={t.entries.length < 2} busy={menuBusy === 'start'} onPress={() => void startNow()} />
+          )}
+          {t.status === 'live' && (
+            <MenuRow icon={Crown} title="Crown the champion" summary="Settle it by hand." onPress={() => openFromMenu(crownSheet)} />
+          )}
+          <MenuRow icon={CircleX} title="Cancel the tournament" summary="Nobody wins the title." danger divider onPress={() => openFromMenu(cancelSheet)} />
+        </View>
+        {menuError && <Text color={colors.danger}>{menuError}</Text>}
+      </Sheet>
+
+      <Sheet ref={crownSheet} title="Who won?" onDismiss={() => setChampion(null)}>
+        <View style={styles.menu}>
+          {t.entries.map((e, i) => (
+            <Pressable key={e.userId} accessibilityRole="radio" accessibilityLabel={nameOf(e.userId)} accessibilityState={{ checked: champion === e.userId }}
+              onPress={() => setChampion(e.userId)} style={({ pressed }) => [styles.choice, i > 0 && styles.divider, pressed && styles.pressed]}>
+              <Text style={styles.flex}>{nameOf(e.userId)}</Text>
+              {champion === e.userId && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+            </Pressable>
+          ))}
+        </View>
+        {menuError && <Text color={colors.danger}>{menuError}</Text>}
+        <Button title={champion ? `Crown ${nameOf(champion)}` : 'Pick the winner'} disabled={champion === null} busy={menuBusy === 'crown'} onPress={() => void crown()} />
+      </Sheet>
 
       <Sheet ref={cancelSheet} title="Cancel the tournament?">
         <Text muted>Nobody wins {t.title}. It stays as it is.</Text>
@@ -209,24 +278,80 @@ const STEPS: Record<string, string[]> = {
   ],
 };
 
-/** The format in a few numbered one-liners (user decision 2026-12-14: no long explanations). */
+/** The format's gist, one line, when How it works is closed. */
+const GIST: Record<string, string> = {
+  climb: 'Qualifier, then climb the ladder to the title.',
+  round_robin: 'Everyone plays everyone. Most wins takes it.',
+};
+
+/**
+ * How it works as a panel (user decision 2026-12-14): closed it's one row with the format's gist;
+ * a tap opens the numbered one-liners.
+ */
 function HowItWorks({ format, players }: { format: string; players: number }) {
+  const [open, setOpen] = useState<boolean>(false);
   // With exactly 3 players The Climb's qualifier goes round twice (PLAN.md 3.9).
   const steps = (STEPS[format] ?? []).map((step, i) =>
     format === 'climb' && i === 0 && players === 3 ? 'Qualifier: everyone plays everyone twice, one game each.' : step,
   );
   if (steps.length === 0) return null;
   return (
-    <Group title="How it works">
-      {steps.map((step, i) => (
-        <Row key={step} divider={i > 0} label={`${i + 1}. ${step}`}>
-          <Text fixed style={styles.step}>
-            {i + 1}
-          </Text>
-          <Text style={styles.flex}>{step}</Text>
-        </Row>
-      ))}
-    </Group>
+    <View style={styles.menu}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`How it works. ${GIST[format] ?? ''}`}
+        onPress={() => setOpen((o) => !o)} style={({ pressed }) => [styles.howHead, pressed && styles.pressed]}>
+        <View style={styles.flex}>
+          <Text variant="label">How it works</Text>
+          {!open && (
+            <Text variant="small" muted numberOfLines={1}>
+              {GIST[format]}
+            </Text>
+          )}
+        </View>
+        {open ? (
+          <ChevronUp size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+        ) : (
+          <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+        )}
+      </Pressable>
+      {open &&
+        steps.map((step, i) => (
+          <View key={step} style={styles.howRow} accessible accessibilityLabel={`${i + 1}. ${step}`}>
+            <Text fixed style={styles.step}>
+              {i + 1}
+            </Text>
+            <Text style={styles.flex}>{step}</Text>
+          </View>
+        ))}
+    </View>
+  );
+}
+
+/** One option in the ⋮ menu: icon, title, one line under it. */
+function MenuRow({ icon: Icon, title, summary, onPress, danger, divider, disabled, busy }: {
+  icon: LucideIcon;
+  title: string;
+  summary: string;
+  onPress: () => void;
+  danger?: boolean;
+  divider?: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+}) {
+  const tint = danger ? colors.danger : colors.text;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${summary}`} accessibilityState={{ disabled: !!disabled, busy: !!busy }}
+      disabled={disabled || busy} onPress={onPress}
+      style={({ pressed }) => [styles.menuRow, divider && styles.divider, (disabled || busy) && styles.dim, pressed && styles.pressed]}>
+      <View style={styles.menuIcon}>
+        <Icon size={iconSize.sm} strokeWidth={iconStroke} color={tint} />
+      </View>
+      <View style={styles.flex}>
+        <Text color={danger ? colors.danger : undefined}>{busy ? 'Working…' : title}</Text>
+        <Text variant="small" muted numberOfLines={1}>
+          {summary}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -251,8 +376,6 @@ function Actions({
   const act = useTournamentAction(leagueId);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [crowning, setCrowning] = useState<boolean>(false);
-  const [champion, setChampion] = useState<number | null>(null);
   const joined = myId !== null && t.entries.some((e) => e.userId === myId);
 
   const run = async (key: string, fn: () => Promise<string | null>, done?: string) => {
@@ -263,21 +386,6 @@ function Actions({
     if (message) setError(message);
     else if (done) toast.show({ message: done });
   };
-
-  const crown = () =>
-    run(
-      'crown',
-      async () => {
-        const r = await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/crown', {
-          params: { path: { leagueId, id: t.id } },
-          body: { championId: champion! },
-        });
-        await queryClient.invalidateQueries({ queryKey: ['tournaments', leagueId] });
-        await queryClient.invalidateQueries({ queryKey: ['titles', leagueId] });
-        return r.response.ok ? null : apiMessage(r.error, "Couldn't crown the champion.");
-      },
-      `${nameOf(champion)} wins ${t.title}.`,
-    );
 
   const buttons: ReactNode[] = [];
   if (isMember && entriesOpen(t) && myId !== null && myId === t.defenderUserId) {
@@ -292,46 +400,9 @@ function Actions({
         onPress={() => run('join', () => act(t.id, joined ? 'leave' : 'join'))} />,
     );
   }
-  if (isAdmin && t.status === 'announced') {
-    buttons.push(
-      <Button key="start" title="Start the tournament" kind={buttons.length ? 'quiet' : 'primary'} busy={busy === 'start'}
-        disabled={t.entries.length < 2} onPress={() => run('start', () => act(t.id, 'start'), 'Started. Entries are closed.')} />,
-    );
-  }
-  if (isAdmin && t.status === 'live' && !crowning) {
-    buttons.push(<Button key="crown" title="Crown the champion" onPress={() => setCrowning(true)} />);
-  }
 
   return (
     <View style={styles.actions}>
-      {isAdmin && t.status === 'announced' && t.entries.length < 2 && (
-        <Text variant="small" muted>
-          Starts on its own then, with 2+ players. Start it now once two are in.
-        </Text>
-      )}
-
-      {crowning && t.status === 'live' && (
-        <Group title="Who won?">
-          {t.entries.map((e, i) => (
-            <Pressable key={e.userId} accessibilityRole="radio" accessibilityLabel={nameOf(e.userId)} accessibilityState={{ checked: champion === e.userId }}
-              onPress={() => setChampion(e.userId)} style={({ pressed }) => [styles.choice, i > 0 && styles.divider, pressed && styles.pressed]}>
-              <Text style={styles.flex}>{nameOf(e.userId)}</Text>
-              {champion === e.userId && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
-            </Pressable>
-          ))}
-        </Group>
-      )}
-      {crowning && t.status === 'live' && (
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <Button title="Not yet" kind="quiet" onPress={() => { setCrowning(false); setChampion(null); }} />
-          </View>
-          <View style={styles.flex}>
-            <Button title={champion ? `Crown ${nameOf(champion)}` : 'Pick the winner'} disabled={!champion} busy={busy === 'crown'} onPress={crown} />
-          </View>
-        </View>
-      )}
-
       {buttons}
 
 
@@ -360,5 +431,11 @@ const styles = StyleSheet.create({
   choice: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.lg },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   pressed: { backgroundColor: colors.surfaceRaised },
+  menu: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  menuIcon: { width: 32, height: 32, borderRadius: radius.control, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  dim: { opacity: 0.5 },
+  howHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  howRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
   confirm: { gap: space.sm, padding: space.lg, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
 });

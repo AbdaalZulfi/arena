@@ -49,7 +49,10 @@ export function useFaceOffHeroes(leagueId: number, seriesId: number | null) {
   });
 }
 
-/** A player's private hand for a series: your own, or (admin) a player's without a login. Null: not yours. */
+/**
+ * A player's private hand for a series: your own, or (admin) a player's without a login. hand null:
+ * not yours; code says why (OPPONENT_HAND: you play them, so Arena picks for them, blind).
+ */
 export function useHand(leagueId: number, seriesId: number | null, playerId: number | null, enabled: boolean) {
   const api = useApi();
   const { me } = useSession();
@@ -57,11 +60,11 @@ export function useHand(leagueId: number, seriesId: number | null, playerId: num
     queryKey: ['mlbb', 'hand', leagueId, seriesId, playerId, me?.id ?? null],
     enabled: enabled && seriesId !== null && playerId !== null && !!me,
     queryFn: async () => {
-      const { data, response } = await api.GET('/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand', {
+      const { data, error, response } = await api.GET('/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand', {
         params: { path: { leagueId, seriesId: seriesId! }, query: playerId === me?.id ? {} : { player: playerId! } },
       });
-      if (!response.ok || !data) return null;
-      return data;
+      if (!response.ok || !data) return { hand: null, code: (error as { error?: { code?: string } } | undefined)?.error?.code ?? null };
+      return { hand: data, code: null };
     },
   });
 }
@@ -72,10 +75,11 @@ export function usePickHero(leagueId: number) {
   const queryClient = useQueryClient();
   const { me } = useSession();
   return useCallback(
-    async (seriesId: number, heroId: number, playerId: number): Promise<string | null> => {
+    /** heroId null: Arena picks blind for that player (the admin, for their own opponent without a login). */
+    async (seriesId: number, heroId: number | null, playerId: number): Promise<string | null> => {
       const r = await api.POST('/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/pick', {
         params: { path: { leagueId, seriesId } },
-        body: { heroId, ...(playerId !== me?.id ? { playerId } : {}) },
+        body: { ...(heroId !== null ? { heroId } : {}), ...(playerId !== me?.id ? { playerId } : {}) },
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['mlbb', 'hand', leagueId, seriesId] }),

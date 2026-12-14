@@ -4,7 +4,12 @@ import { Download } from 'lucide-react-native';
 import { useState, type RefObject } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { useQueryClient } from '@tanstack/react-query';
+
+import { apiMessage } from '@/src/core/apiError';
 import { WEB_URL } from '@/src/core/config';
+import { useApi, useSession } from '@/src/core/session/SessionProvider';
+import { useAndroidRelease } from '@/src/core/shell/appRelease';
 import type { AppVersionInfo } from '@/src/core/shell/useAppUpdates';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -30,6 +35,21 @@ const published = (d: Date) =>
  */
 export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomSheetModal | null>; info: AppVersionInfo }) {
   const [check, setCheck] = useState<Check>('idle');
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const { me } = useSession();
+  const release = useAndroidRelease();
+  const [announce, setAnnounce] = useState<'idle' | 'busy' | 'done' | string>('idle');
+  // A new APK the admin has installed but not announced: they tell everyone from here (PLAN.md 3.10).
+  const canAnnounce = me?.role === 'ADMIN' && !!release.data && !release.data.known;
+  const announceIt = async () => {
+    if (!release.data) return;
+    setAnnounce('busy');
+    const r = await api.POST('/v1/admin/app/android', { body: { runtimeVersion: release.data.runtime } });
+    if (!r.response.ok) return setAnnounce(apiMessage(r.error, "Couldn't announce it."));
+    setAnnounce('done');
+    void queryClient.invalidateQueries({ queryKey: ['app', 'android'] });
+  };
   const canCheck = info.source !== 'web' && Updates.isEnabled && !__DEV__;
 
   const run = async () => {
@@ -92,6 +112,22 @@ export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomShe
         )}
       </View>
 
+      {(canAnnounce || announce === 'done') && (
+        <View style={styles.announce}>
+          {announce === 'done' ? (
+            <Text muted>Announced. Android phones are getting a push.</Text>
+          ) : (
+            <>
+              <Text variant="small" muted>
+                This app is new. Tell everyone to install it.
+              </Text>
+              {announce !== 'idle' && announce !== 'busy' && <Text color={colors.danger}>{announce}</Text>}
+              <Button title="Announce this app to everyone" busy={announce === 'busy'} onPress={() => void announceIt()} />
+            </>
+          )}
+        </View>
+      )}
+
       {info.source === 'web' ? (
         <Text variant="small" muted>
           The web app is always the latest version.
@@ -117,6 +153,7 @@ export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomShe
 }
 
 const styles = StyleSheet.create({
+  announce: { gap: space.sm },
   card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },

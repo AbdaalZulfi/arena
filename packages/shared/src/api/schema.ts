@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/v1/admin/app/android": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["announce_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users": {
         parameters: {
             query?: never;
@@ -79,6 +95,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revokeSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/app/android": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["android"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -763,12 +795,20 @@ export interface components {
             role: "ADMIN" | "PLAYER";
             username?: string | null;
         };
+        AndroidAppDto: {
+            known: boolean;
+            latestRuntime?: string | null;
+            updateAvailable: boolean;
+        };
         AnnounceRequest: {
             format?: string | null;
             /** Format: date-time */
             joinBy: string;
             /** Format: date-time */
             startsAt?: string | null;
+        };
+        AppAnnounceRequest: {
+            runtimeVersion: string;
         };
         AppPushRequest: {
             on: boolean;
@@ -931,7 +971,7 @@ export interface components {
         };
         LockRequest: {
             /** Format: int64 */
-            heroId: number;
+            heroId?: number | null;
             /** Format: int64 */
             playerId?: number | null;
         };
@@ -1200,6 +1240,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    announce_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppAnnounceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AndroidAppDto"];
+                };
+            };
+        };
+    };
     list_2: {
         parameters: {
             query?: never;
@@ -1311,6 +1375,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    android: {
+        parameters: {
+            query: {
+                runtime: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AndroidAppDto"];
+                };
             };
         };
     };

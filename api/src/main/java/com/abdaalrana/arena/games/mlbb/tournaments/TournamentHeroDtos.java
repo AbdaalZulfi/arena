@@ -18,8 +18,11 @@ public final class TournamentHeroDtos {
     public record BansDto(Long tournamentId, List<Long> heroIds) {
     }
 
-    /** playerId: whose pick it is; only the admin sets it, for a player without a login. Empty: the caller's own. */
-    public record LockRequest(@NotNull Long heroId, @ApiNullable Long playerId) {
+    /**
+     * playerId: whose pick it is; only the admin sets it, for a player without a login. Empty: the caller's own.
+     * heroId empty: Arena picks one of that player's hand at random (the admin, for a player without a login).
+     */
+    public record LockRequest(@ApiNullable Long heroId, @ApiNullable Long playerId) {
     }
 
     /** One player's private hand for a series, their pick, and whether the other side has picked (never what). */

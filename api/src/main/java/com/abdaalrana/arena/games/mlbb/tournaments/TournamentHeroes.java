@@ -108,17 +108,27 @@ public class TournamentHeroes {
     public HandDto hand(Long leagueId, Long seriesId, Long playerId, AuthUser user) {
         TournamentSeries s = playableSeries(leagueId, seriesId);
         Long player = playerId == null ? user.id() : playerId;
-        requireHandOwner(s, player, user);
+        requireHandOwner(s, player, user, false);
         Long opponent = player.equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
         return new HandDto(seriesId, player, ensureHand(s, player), pick(seriesId, player), pick(seriesId, opponent) != null);
     }
 
-    /** Picks a hero of the hand. It can change until both players have picked; then the heroes are set. */
+    /**
+     * Picks a hero of the hand. It can change until both players have picked; then the heroes are set.
+     * heroId null: Arena picks one of the hand at random, for a player without a login, by the admin.
+     * That's how the admin's own opponent gets a hero without the admin ever seeing their hand.
+     */
     @Transactional
     public HandDto lock(Long leagueId, Long seriesId, Long playerId, Long heroId, AuthUser user) {
         TournamentSeries s = playableSeries(leagueId, seriesId);
         Long player = playerId == null ? user.id() : playerId;
-        requireHandOwner(s, player, user);
+        boolean blind = heroId == null;
+        if (blind && player.equals(user.id())) throw ApiException.badRequest("PICK_A_HERO", "Pick one of your three.");
+        requireHandOwner(s, player, user, blind);
+        if (blind) {
+            List<Long> hand = ensureHand(s, player);
+            heroId = hand.get(random.nextInt(hand.size()));
+        }
         jdbc.sql("select id from tournament_series where id = :s for update").param("s", seriesId).query(Long.class).single();
         if (pick(seriesId, s.getPlayer1Id()) != null && pick(seriesId, s.getPlayer2Id()) != null) {
             throw ApiException.conflict("PICKS_SET", "Both heroes are in: they're set for this match.");
@@ -144,6 +154,10 @@ public class TournamentHeroes {
             } else {
                 notifier.toUsers(List.of(opponent), nameOf(player) + " has picked", "Your turn. Pick your hero.", path);
             }
+        }
+        if (blind) {
+            // Never the hand or the pick back: the admin may be this player's opponent.
+            return new HandDto(seriesId, player, List.of(), null, pick(seriesId, opponent) != null);
         }
         return hand(leagueId, seriesId, player, user);
     }
@@ -220,7 +234,11 @@ public class TournamentHeroes {
                 .param("t", tournamentId).query(Long.class).list();
     }
 
-    private void requireHandOwner(TournamentSeries s, Long player, AuthUser user) {
+    /**
+     * Only that player sees their hand. The admin may act for a player without a login, but sees their
+     * hand only in a match the admin doesn't play: against them, it's a blind pick (Arena picks).
+     */
+    private void requireHandOwner(TournamentSeries s, Long player, AuthUser user, boolean blind) {
         if (!player.equals(s.getPlayer1Id()) && !player.equals(s.getPlayer2Id())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "NOT_YOUR_MATCH", "Only its two players have hands for this match.");
         }
@@ -228,6 +246,10 @@ public class TournamentHeroes {
         boolean hasLogin = jdbc.sql("select username is not null from users where id = :u").param("u", player).query(Boolean.class).single();
         if (!user.isAdmin() || hasLogin) {
             throw new ApiException(HttpStatus.FORBIDDEN, "NOT_YOUR_HAND", "Only that player sees their hand.");
+        }
+        boolean opponent = user.id().equals(s.getPlayer1Id()) || user.id().equals(s.getPlayer2Id());
+        if (opponent && !blind) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "OPPONENT_HAND", "You play them, so Arena picks for them.");
         }
     }
 

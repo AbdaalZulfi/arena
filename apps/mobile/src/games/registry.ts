@@ -1,7 +1,7 @@
 import type { ArenaClient } from '@arena/shared';
 import type { ComponentType } from 'react';
 
-import type { Tournament } from '@/src/core/tournaments/api';
+import type { Series, Tournament } from '@/src/core/tournaments/api';
 
 import { FaceOffScreen } from '@/src/games/mlbb/screens/FaceOffScreen';
 import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
@@ -12,6 +12,7 @@ import { MlbbSettings } from '@/src/games/mlbb/settings/MlbbSettings';
 import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
 import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
+import { PlayedHeroes, SeriesPanel } from '@/src/games/mlbb/tournaments/SeriesPanel';
 
 export interface ModuleScreenProps {
   leagueId: number;
@@ -54,6 +55,14 @@ export interface GameModuleScreens {
    * useReady: per series, whether each side has done it (booleans only). verb: the button ("Pick").
    * done: the word for a side that has ("picked"). Both opened through FaceOff, which runs the step.
    */
+  /**
+   * The module's parts of the Rounds tab (MLBB: the blind pick). Panel: the bottom of a Your turn card
+   * (pick your hero, your hero once locked in, or Play). Heroes: a played match's two heroes.
+   */
+  tournamentSeries?: {
+    Panel: ComponentType<{ leagueId: number; series: Series; myId: number; opponentName: string; onPlay: () => void }>;
+    Heroes: ComponentType<{ leagueId: number; series: Series }>;
+  };
   tournamentReadiness?: {
     useReady: (leagueId: number, tournamentId: number | null) => Record<number, [boolean, boolean]> | undefined;
     verb: string;
@@ -68,5 +77,6 @@ export const gameModules: Record<string, GameModuleScreens> = {
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,
     tournamentReadiness: { useReady: useSeriesPicks, verb: 'Pick', done: 'picked' },
+    tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes },
   },
 };
