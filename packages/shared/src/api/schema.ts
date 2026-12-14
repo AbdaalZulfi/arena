@@ -596,38 +596,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["hand"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/mlbb/leagues/{leagueId}/series/{seriesId}/hand/lock": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["lock"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/bans": {
         parameters: {
             query?: never;
@@ -790,12 +758,10 @@ export interface components {
             userId: number;
         };
         FaceOffHeroesDto: {
-            locked1: boolean;
-            locked2: boolean;
             /** Format: int64 */
-            pick1?: number | null;
+            hero1: number;
             /** Format: int64 */
-            pick2?: number | null;
+            hero2: number;
             /** Format: int64 */
             player1Id: number;
             /** Format: int64 */
@@ -834,14 +800,6 @@ export interface components {
             role: "ADMIN" | "PLAYER";
             username: string;
         };
-        HandDto: {
-            heroIds: number[];
-            /** Format: int64 */
-            lockedHeroId?: number | null;
-            opponentLocked: boolean;
-            /** Format: int64 */
-            seriesId: number;
-        };
         HeroDto: {
             active: boolean;
             hasPortrait: boolean;
@@ -875,10 +833,6 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
-        };
-        LockRequest: {
-            /** Format: int64 */
-            heroId: number;
         };
         LoginGiven: {
             temporaryPassword: string;
@@ -2066,56 +2020,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FaceOffHeroesDto"];
-                };
-            };
-        };
-    };
-    hand: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                leagueId: number;
-                seriesId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["HandDto"];
-                };
-            };
-        };
-    };
-    lock: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                leagueId: number;
-                seriesId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LockRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["HandDto"];
                 };
             };
         };

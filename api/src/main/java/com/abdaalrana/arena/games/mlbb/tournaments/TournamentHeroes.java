@@ -23,7 +23,6 @@ import com.abdaalrana.arena.games.mlbb.MlbbModule;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterEntity;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.FaceOffHeroesDto;
-import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.HandDto;
 import com.abdaalrana.arena.tournaments.Tournament;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
 import com.abdaalrana.arena.tournaments.TournamentRepository;
@@ -31,13 +30,14 @@ import com.abdaalrana.arena.tournaments.TournamentSeries;
 import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
 
 /**
- * Heroes in an MLBB tournament (PLAN.md milestone 15, slice 2b): the admin's bans, each player's
- * private hand of 3 heroes of the series' role, the hero they lock, and the check on saved matches.
+ * Heroes in an MLBB tournament (PLAN.md milestone 15, slice 2b): the admin's bans, the one hero Arena
+ * deals each player for a match (revealed in Face-off), and the check on saved matches.
  */
 @Service
 public class TournamentHeroes {
 
-    static final int HAND_SIZE = 3;
+    /** One hero each (user decision 2026-12-14: Arena deals it, Face-off reveals it, nobody picks). */
+    static final int HAND_SIZE = 1;
 
     private final MlbbModule module;
     private final TournamentRepository tournaments;
@@ -93,73 +93,22 @@ public class TournamentHeroes {
 
     // ------------------------------------------------------------------ hands
 
-    /** The signed-in player's hand for a series (dealt on first look), and whether each side has locked. */
-    @Transactional
-    public HandDto myHand(Long leagueId, Long seriesId, AuthUser user) {
-        TournamentSeries s = playableSeries(leagueId, seriesId);
-        if (!user.id().equals(s.getPlayer1Id()) && !user.id().equals(s.getPlayer2Id())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_YOUR_MATCH", "Only its two players have hands for this match.");
-        }
-        Long opponent = user.id().equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
-        List<Long> hand = ensureHand(s, user.id());
-        return new HandDto(seriesId, hand, pick(seriesId, user.id()), pick(seriesId, opponent) != null);
-    }
-
-    /** Locks a hero of the player's hand; it can change until the series' first game is played. */
-    @Transactional
-    public HandDto lock(Long leagueId, Long seriesId, Long heroId, AuthUser user) {
-        TournamentSeries s = playableSeries(leagueId, seriesId);
-        if (!user.id().equals(s.getPlayer1Id()) && !user.id().equals(s.getPlayer2Id())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_YOUR_MATCH", "Only its two players have hands for this match.");
-        }
-        if (!ensureHand(s, user.id()).contains(heroId)) {
-            throw ApiException.badRequest("NOT_IN_HAND", "That hero isn't in your hand.");
-        }
-        int played = jdbc.sql("select count(*) from tournament_series_matches sm join matches m on m.id = sm.match_id where sm.series_id = :s and m.deleted_at is null")
-                .param("s", seriesId).query(Integer.class).single();
-        if (played > 0) throw ApiException.conflict("SERIES_STARTED", "This match has started: the heroes are set.");
-        jdbc.sql("""
-                insert into mlbb_hand_picks (series_id, user_id, character_id, locked_at) values (:s, :u, :c, :at)
-                on conflict (series_id, user_id) do update set character_id = excluded.character_id, locked_at = excluded.locked_at""")
-                .param("s", seriesId).param("u", user.id()).param("c", heroId).param("at", Timestamp.from(clock.instant()))
-                .update();
-        return myHand(leagueId, seriesId, user);
-    }
-
     /**
-     * Face-off for a series: who has locked, and both locked heroes only once both players have.
-     * Never a hand: nobody sees what another player was dealt (fixed 2026-12-14, the first version
-     * sent both hands to Face-off, so anyone could tap the other side and see their options).
+     * Face-off for a series: deals each player their hero if it hasn't been (user decision 2026-12-14:
+     * no hands, no picking; Arena deals one hero each and Face-off is the reveal) and returns both.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public FaceOffHeroesDto faceOff(Long leagueId, Long seriesId) {
         TournamentSeries s = playableSeries(leagueId, seriesId);
-        Long p1 = s.getPlayer1Id();
-        Long p2 = s.getPlayer2Id();
-        Long pick1 = pick(seriesId, p1);
-        Long pick2 = pick(seriesId, p2);
-        boolean reveal = pick1 != null && pick2 != null;
-        return new FaceOffHeroesDto(seriesId, p1, pick1 != null, p2, pick2 != null, reveal ? pick1 : null, reveal ? pick2 : null);
+        return new FaceOffHeroesDto(seriesId, s.getPlayer1Id(), dealt(s, s.getPlayer1Id()), s.getPlayer2Id(), dealt(s, s.getPlayer2Id()));
     }
 
-    /**
-     * Before a tournament match is saved or its heroes fixed: both players have locked, and each side
-     * plays exactly the hero they locked (never banned: a hand has no banned heroes).
-     */
+    /** Before a tournament match is saved or its heroes fixed: each side plays the hero Arena dealt them. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireHeroes(Long seriesId, Long player1Id, Long hero1, Long player2Id, Long hero2) {
         TournamentSeries s = series.findById(seriesId).orElseThrow(() -> ApiException.notFound("Tournament match"));
-        Set<Long> banned = new HashSet<>(banned(s.getTournamentId()));
-        if (banned.contains(hero1) || banned.contains(hero2)) {
-            throw ApiException.badRequest("HERO_BANNED", "A banned hero can't be played in this tournament.");
-        }
-        Long pick1 = pick(seriesId, player1Id);
-        Long pick2 = pick(seriesId, player2Id);
-        if (pick1 == null || pick2 == null) {
-            throw ApiException.conflict("HEROES_NOT_LOCKED", "Both players lock a hero from their hand first.");
-        }
-        if (!pick1.equals(hero1) || !pick2.equals(hero2)) {
-            throw ApiException.badRequest("NOT_THE_LOCKED_HERO", "Each player plays the hero they locked.");
+        if (!dealt(s, player1Id).equals(hero1) || !dealt(s, player2Id).equals(hero2)) {
+            throw ApiException.badRequest("NOT_THE_DEALT_HERO", "Each player plays the hero Arena dealt them. Open Face-off from the tournament.");
         }
     }
 
@@ -187,32 +136,27 @@ public class TournamentHeroes {
                 .param("t", tournamentId).query(Long.class).list();
     }
 
-    private Long pick(Long seriesId, Long userId) {
+    /** The hero dealt to this player for the series, dealt now if it hasn't been (the series row is locked so it's dealt once). */
+    private Long dealt(TournamentSeries s, Long userId) {
+        Long hero = picked(s.getId(), userId);
+        if (hero != null) return hero;
+        jdbc.sql("select id from tournament_series where id = :s for update").param("s", s.getId()).query(Long.class).single();
+        hero = picked(s.getId(), userId);
+        if (hero != null) return hero;
+        List<Long> dealt = deal(s, userId);
+        if (dealt.isEmpty()) throw ApiException.conflict("NO_HEROES", "There are no heroes left to deal.");
+        hero = dealt.get(0);
+        jdbc.sql("insert into mlbb_hand_picks (series_id, user_id, character_id, locked_at) values (:s, :u, :c, :at)")
+                .param("s", s.getId()).param("u", userId).param("c", hero).param("at", Timestamp.from(clock.instant())).update();
+        return hero;
+    }
+
+    private Long picked(Long seriesId, Long userId) {
         return jdbc.sql("select character_id from mlbb_hand_picks where series_id = :s and user_id = :u")
                 .param("s", seriesId).param("u", userId).query(Long.class).optional().orElse(null);
     }
 
-    private List<Long> hand(Long seriesId, Long userId) {
-        return jdbc.sql("select character_id from mlbb_hands where series_id = :s and user_id = :u order by position")
-                .param("s", seriesId).param("u", userId).query(Long.class).list();
-    }
-
-    /** The player's hand, dealt now if it hasn't been (the series row is locked so two looks deal once). */
-    private List<Long> ensureHand(TournamentSeries s, Long userId) {
-        List<Long> hand = hand(s.getId(), userId);
-        if (!hand.isEmpty()) return hand;
-        jdbc.sql("select id from tournament_series where id = :s for update").param("s", s.getId()).query(Long.class).single();
-        hand = hand(s.getId(), userId);
-        if (!hand.isEmpty()) return hand;
-        List<Long> dealt = deal(s, userId);
-        for (int i = 0; i < dealt.size(); i++) {
-            jdbc.sql("insert into mlbb_hands (series_id, user_id, position, character_id) values (:s, :u, :p, :c)")
-                    .param("s", s.getId()).param("u", userId).param("p", i + 1).param("c", dealt.get(i)).update();
-        }
-        return dealt;
-    }
-
-    /** 3 heroes of the series' role this player hasn't used in the tournament, none banned. */
+    /** A hero of the series' role this player hasn't played in the tournament, never a banned one. */
     private List<Long> deal(TournamentSeries s, Long userId) {
         Set<Long> banned = new HashSet<>(banned(s.getTournamentId()));
         Set<Long> used = new HashSet<>(jdbc.sql("""

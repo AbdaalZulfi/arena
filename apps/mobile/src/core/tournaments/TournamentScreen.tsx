@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Check, ChevronLeft, Crown } from 'lucide-react-native';
+import { Check, ChevronLeft, ChevronRight, Crown } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { apiMessage } from '@/src/core/apiError';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
-import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
+import { entriesOpen, FORMAT_NAMES, nextSeries, seriesLabel, table, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
 import { BracketView } from '@/src/core/tournaments/BracketView';
 import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -35,6 +35,7 @@ export function TournamentScreen({ id }: { id: number }) {
   const list = useTournaments(leagueId);
   const core = useLeagueCore(leagueId);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
+  const [tab, setTab] = useState<'overview' | 'rounds'>('overview');
 
   const t = list.data?.find((x) => x.id === id);
   const top = (
@@ -46,6 +47,12 @@ export function TournamentScreen({ id }: { id: number }) {
   if (!t) return <View style={styles.root}>{top}<StateView message="This tournament isn't in this league." /></View>;
 
   const nameOf = (uid: number | null | undefined) => core.data?.members.find((m) => m.userId === uid)?.name ?? 'A player';
+  const hasRounds = t.series.length > 0;
+  const showRounds = hasRounds && tab === 'rounds';
+  const Panel = current ? gameModules[current.gameId]?.TournamentPanel : undefined;
+  const played = t.series.filter((x) => x.winnerId != null).length;
+  const next = nextSeries(t, me?.id ?? null);
+  const records = table(t, ['round_robin', 'qualifier', 'climb', 'decider']);
 
   return (
     <View style={styles.root}>
@@ -59,80 +66,130 @@ export function TournamentScreen({ id }: { id: number }) {
             {t.title}
           </Text>
           {t.status !== 'finished' && (
-          <View style={styles.line}>
-            <Crown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-            <Text muted={!t.defenderUserId}>
-              {t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title'}
-            </Text>
-          </View>
+            <View style={styles.line}>
+              <Crown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+              <Text muted={!t.defenderUserId}>{t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title'}</Text>
+            </View>
           )}
         </View>
 
-        {t.status === 'finished' && (
-          <View style={styles.champion}>
-            <Text variant="small" muted>
-              Champion
-            </Text>
-            <Text fixed style={styles.championName}>{`♛ ${nameOf(t.championUserId)}`}</Text>
-            <Text muted>
-              {t.defenderUserId === t.championUserId
-                ? 'Defended the title.'
-                : t.defenderUserId
-                  ? `Took the title from ${nameOf(t.defenderUserId)}.`
-                  : 'First to hold this title in the league.'}
-            </Text>
+        {hasRounds && (
+          <View style={styles.tabs} accessibilityRole="tablist">
+            {(['overview', 'rounds'] as const).map((k) => (
+              <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
+                style={[styles.tab, tab === k && styles.tabOn]}>
+                <Text variant="label" color={tab === k ? colors.text : colors.textMuted}>
+                  {k === 'overview' ? 'Overview' : `Rounds · ${played}/${t.series.length}`}
+                </Text>
+              </Pressable>
+            ))}
           </View>
         )}
 
-        {(() => {
-          const Panel = current ? gameModules[current.gameId]?.TournamentPanel : undefined;
-          return Panel && leagueId ? <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} /> : null;
-        })()}
-
-        {t.series.length > 0 && (
+        {showRounds ? (
           <BracketView tournament={t} leagueId={leagueId} nameOf={nameOf} roles={core.data?.game.definition.defaultRoles ?? []}
             myId={me?.id ?? null} isAdmin={me?.role === 'ADMIN'} />
+        ) : (
+          <>
+            {t.status === 'finished' && (
+              <View style={styles.champion}>
+                <Text variant="small" muted>
+                  Champion
+                </Text>
+                <Text fixed style={styles.championName}>{`♛ ${nameOf(t.championUserId)}`}</Text>
+                <Text muted>
+                  {t.defenderUserId === t.championUserId
+                    ? 'Defended the title.'
+                    : t.defenderUserId
+                      ? `Took the title from ${nameOf(t.defenderUserId)}.`
+                      : 'First to hold this title in the league.'}
+                </Text>
+              </View>
+            )}
+
+            {t.status === 'live' && next && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Next: ${nameOf(next.player1Id)} vs ${nameOf(next.player2Id)}. See the rounds`}
+                onPress={() => setTab('rounds')} style={({ pressed }) => [styles.nextCard, pressed && styles.pressed]}>
+                <View style={styles.flex}>
+                  <Text variant="small" muted>{`Up next · ${seriesLabel(t, next)}${next.role ? ` · ${next.role}` : ''}`}</Text>
+                  <Text variant="subheading">{`${nameOf(next.player1Id)} vs ${nameOf(next.player2Id)}`}</Text>
+                </View>
+                <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+              </Pressable>
+            )}
+
+            {Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />}
+
+            <HowItWorks format={t.format} />
+
+            <Group title={`Players · ${t.entries.length}`}>
+              {t.entries.length === 0 ? (
+                <Row>
+                  <Text muted>Nobody yet.</Text>
+                </Row>
+              ) : (
+                (hasRounds ? records.map((r) => r.userId) : t.entries.map((e) => e.userId)).map((uid, i) => {
+                  const r = records.find((x) => x.userId === uid);
+                  return (
+                    <Row key={uid} divider={i > 0} label={nameOf(uid)}>
+                      <Text style={styles.flex}>{nameOf(uid)}</Text>
+                      {uid === t.defenderUserId && <Text variant="small" muted>Defending</Text>}
+                      {uid === t.championUserId && <Text variant="label" color={colors.winner}>♛</Text>}
+                      {hasRounds && r && <Text numeric muted>{`${r.wins}–${r.losses}`}</Text>}
+                    </Row>
+                  );
+                })
+              )}
+            </Group>
+
+            {t.status === 'announced' && (
+              <Group>
+                <Row label={`Entries close ${when(t.joinBy)}`}>
+                  <Text style={styles.flex}>Entries close</Text>
+                  <Text muted>{when(t.joinBy)}</Text>
+                </Row>
+              </Group>
+            )}
+
+            <Actions tournament={t} leagueId={leagueId} nameOf={nameOf} isAdmin={me?.role === 'ADMIN'} myId={me?.id ?? null}
+              isMember={!!me && !!core.data?.members.some((m) => m.userId === me.id && m.active)} />
+          </>
         )}
-
-        {t.status === 'announced' && (
-          <Text muted>
-            {t.format === 'climb' ? 'Seeds first, then climb the ladder to seed 1.' : 'Everyone plays everyone; most wins takes it.'}
-          </Text>
-        )}
-
-        <Group>
-          <Row label={`Entries close ${when(t.joinBy)}`}>
-            <Text style={styles.flex}>Entries close</Text>
-            <Text muted>{when(t.joinBy)}</Text>
-          </Row>
-          {t.startsAt && (
-            <Row divider label={`Starts ${when(t.startsAt)}`}>
-              <Text style={styles.flex}>Starts</Text>
-              <Text muted>{when(t.startsAt)}</Text>
-            </Row>
-          )}
-        </Group>
-
-        <Group title={`Who's in · ${t.entries.length}`}>
-          {t.entries.length === 0 ? (
-            <Row>
-              <Text muted>Nobody yet.</Text>
-            </Row>
-          ) : (
-            t.entries.map((e, i) => (
-              <Row key={e.userId} divider={i > 0} label={nameOf(e.userId)}>
-                <Text style={styles.flex}>{nameOf(e.userId)}</Text>
-                {e.userId === t.defenderUserId && <Text variant="small" muted>Defending</Text>}
-                {e.userId === t.championUserId && <Text variant="label" color={colors.winner}>♛</Text>}
-              </Row>
-            ))
-          )}
-        </Group>
-
-        <Actions tournament={t} leagueId={leagueId} nameOf={nameOf} isAdmin={me?.role === 'ADMIN'} myId={me?.id ?? null}
-          isMember={!!me && !!core.data?.members.some((m) => m.userId === me.id && m.active)} />
       </ScrollView>
     </View>
+  );
+}
+
+const STEPS: Record<string, string[]> = {
+  climb: [
+    'Qualifier: everyone plays everyone, one game each.',
+    'The table sets the seeds.',
+    'The lowest seed climbs: best of 3 a rung.',
+    'Seed 1 waits at the top, 1–0 up. Win the final, take the title.',
+  ],
+  round_robin: [
+    'Everyone plays everyone, one game each.',
+    'Every round has its own role.',
+    'Most wins takes the title.',
+    'Level at the top? One game decides it.',
+  ],
+};
+
+/** The format in a few numbered one-liners (user decision 2026-12-14: no long explanations). */
+function HowItWorks({ format }: { format: string }) {
+  const steps = STEPS[format] ?? [];
+  if (steps.length === 0) return null;
+  return (
+    <Group title="How it works">
+      {steps.map((step, i) => (
+        <Row key={step} divider={i > 0} label={`${i + 1}. ${step}`}>
+          <Text fixed style={styles.step}>
+            {i + 1}
+          </Text>
+          <Text style={styles.flex}>{step}</Text>
+        </Row>
+      ))}
+    </Group>
   );
 }
 
@@ -268,6 +325,11 @@ const styles = StyleSheet.create({
   champion: { gap: space.xs, padding: space.lg, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },
   championName: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, color: colors.winner },
   flex: { flex: 1 },
+  tabs: { flexDirection: 'row', gap: space.xs, padding: space.xs, borderRadius: radius.surface, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.control },
+  tabOn: { backgroundColor: colors.surfaceRaised },
+  nextCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  step: { width: 18, fontFamily: fonts.display, fontSize: 22, color: colors.textMuted },
   actions: { gap: space.sm },
   row: { flexDirection: 'row', gap: space.sm },
   choice: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.lg },

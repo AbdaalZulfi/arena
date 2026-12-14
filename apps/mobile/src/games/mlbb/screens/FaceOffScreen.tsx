@@ -3,7 +3,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, Dices, Lock, Play, Plus, Save } from 'lucide-react-native';
+import { ChevronLeft, Dices, Play, Plus, Save } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -86,12 +86,12 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const tournament = seriesId !== null ? tournaments.data?.find((t) => t.series.some((x) => x.id === seriesId)) : undefined;
   const series = tournament?.series.find((x) => x.id === seriesId);
   const tournamentLabel = tournament && series ? `${tournament.title} · ${seriesLabel(tournament, series)}` : null;
-  // Hands are private (fixed 2026-12-14): Face-off only gets the two locked heroes, once both have locked.
-  const bothLocked = !!tournamentHeroes.data && tournamentHeroes.data.pick1 != null && tournamentHeroes.data.pick2 != null;
+  // A tournament match plays the heroes Arena dealt (user decision 2026-12-14): Face-off is the reveal.
+  const revealed = !!tournamentHeroes.data;
   useEffect(() => {
     const d = tournamentHeroes.data;
-    if (!d || d.pick1 == null || d.pick2 == null) return;
-    const byPlayer = (pid: number) => boot.heroes.find((h) => h.id === (pid === d.player1Id ? d.pick1 : d.pick2)) ?? null;
+    if (!d) return;
+    const byPlayer = (pid: number) => boot.heroes.find((h) => h.id === (pid === d.player1Id ? d.hero1 : d.hero2)) ?? null;
     setHeroes((h) => (h.left || h.right ? h : { left: byPlayer(leftId), right: byPlayer(rightId) }));
   }, [tournamentHeroes.data, boot.heroes, leftId, rightId]);
 
@@ -124,7 +124,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   };
 
   const openPicker = (side: Side) => {
-    if (seriesId !== null) return; // a tournament match plays the locked heroes
+    if (seriesId !== null) return; // a tournament match plays the dealt heroes
     setPicking(side);
     picker.current?.present();
   };
@@ -207,9 +207,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         ? 'Tap a hero per kill, a name to win.'
         : 'Ready to save.';
 
-  if (seriesId !== null && !bothLocked) {
-    const d = tournamentHeroes.data;
-    const waiting = d ? [d.locked1 ? null : nameOf(d.player1Id), d.locked2 ? null : nameOf(d.player2Id)].filter(Boolean) : [];
+  if (seriesId !== null && !revealed) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
         <View style={styles.top}>
@@ -217,10 +215,9 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         </View>
         <StateView
           loading={tournamentHeroes.isPending}
-          icon={Lock}
-          title="Waiting for heroes"
-          message={tournamentHeroes.isError ? (tournamentHeroes.error as Error).message : `${waiting.join(' and ')} still ${waiting.length > 1 ? 'have' : 'has'} to lock a hero.`}
-          action={tournament ? { label: 'Open the tournament', onPress: () => router.replace(`/tournaments/${tournament.id}`) } : undefined}
+          title={tournamentHeroes.isError ? "Couldn't deal the heroes" : undefined}
+          message={tournamentHeroes.isError ? (tournamentHeroes.error as Error).message : undefined}
+          action={tournamentHeroes.isError ? { label: 'Try again', onPress: () => void tournamentHeroes.refetch() } : undefined}
         />
       </View>
     );
