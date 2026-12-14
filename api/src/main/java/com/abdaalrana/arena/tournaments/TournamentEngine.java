@@ -44,9 +44,11 @@ public class TournamentEngine {
     private final RandomGenerator random;
     private final EventLog events;
     private final Clock clock;
+    private final TournamentPushes pushes;
 
     public TournamentEngine(TournamentSeriesRepository seriesRepo, JdbcClient jdbc, RandomGenerator random,
-            EventLog events, Clock clock) {
+            EventLog events, Clock clock, TournamentPushes pushes) {
+        this.pushes = pushes;
         this.seriesRepo = seriesRepo;
         this.jdbc = jdbc;
         this.random = random;
@@ -145,11 +147,26 @@ public class TournamentEngine {
     public void progress(Tournament t, List<Long> entrants, Long actorId) {
         if (!Tournament.LIVE.equals(t.getStatus())) return;
         List<TournamentSeries> all = seriesRepo.findByTournamentIdOrderByRoundAscSlotAsc(t.getId());
+        Set<Long> readyBefore = new HashSet<>();
+        for (TournamentSeries s : all) if (s.getPlayer1Id() != null && s.getPlayer2Id() != null) readyBefore.add(s.getId());
         Map<Long, List<long[]>> played = playedBySeries(t.getId());
         Long champion = Bracket.ROUND_ROBIN.equals(t.getFormat())
                 ? progressRoundRobin(t, all, played, entrants)
                 : progressClimb(all, played, entrants);
-        if (champion != null) award(t, champion, actorId);
+        if (champion != null) {
+            award(t, champion, actorId);
+            return;
+        }
+        // A later match just got both its players (a rung, the final, a decider): they're up.
+        List<TournamentSeries> now = seriesRepo.findByTournamentIdOrderByRoundAscSlotAsc(t.getId());
+        List<TournamentSeries> rungs = now.stream().filter(x -> TournamentSeries.CLIMB.equals(x.getStage())).toList();
+        for (TournamentSeries s : now) {
+            if (s.getPlayer1Id() == null || s.getPlayer2Id() == null || readyBefore.contains(s.getId())) continue;
+            if (!played.getOrDefault(s.getId(), List.of()).isEmpty()) continue;
+            String stage = TournamentSeries.DECIDER.equals(s.getStage()) ? "the decider"
+                    : rungs.indexOf(s) == rungs.size() - 1 ? "the final" : "Rung " + (rungs.indexOf(s) + 1);
+            pushes.ready(t, s, stage);
+        }
     }
 
     private Long progressRoundRobin(Tournament t, List<TournamentSeries> all, Map<Long, List<long[]>> played, List<Long> entrants) {
@@ -277,5 +294,6 @@ public class TournamentEngine {
                     .param("tournament", t.getId()).param("now", at).update();
         }
         events.record(t.getLeagueId(), actorId, "tournament.finished", new TournamentChanged(t.getId(), t.getStatus()));
+        pushes.champion(t, championId, holder);
     }
 }

@@ -68,6 +68,10 @@ public class Tournament {
     @Column(name = "ended_at")
     private Instant endedAt;
 
+    /** When the "entries close in an hour" push went out (once per tournament). */
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
+
     public boolean isOpen() {
         return ANNOUNCED.equals(status) || LIVE.equals(status);
     }

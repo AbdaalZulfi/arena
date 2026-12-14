@@ -23,6 +23,7 @@ import com.abdaalrana.arena.games.mlbb.MlbbModule;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterEntity;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.FaceOffHeroesDto;
+import com.abdaalrana.arena.notifications.Notifier;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.HandDto;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.SeriesPicksDto;
 import com.abdaalrana.arena.tournaments.Tournament;
@@ -50,9 +51,11 @@ public class TournamentHeroes {
     private final JdbcClient jdbc;
     private final RandomGenerator random;
     private final Clock clock;
+    private final Notifier notifier;
 
     public TournamentHeroes(MlbbModule module, TournamentRepository tournaments, TournamentSeriesRepository series,
-            CharacterRepository characters, EventLog events, JdbcClient jdbc, RandomGenerator random, Clock clock) {
+            CharacterRepository characters, EventLog events, JdbcClient jdbc, RandomGenerator random, Clock clock, Notifier notifier) {
+        this.notifier = notifier;
         this.module = module;
         this.tournaments = tournaments;
         this.series = series;
@@ -123,6 +126,8 @@ public class TournamentHeroes {
         if (!ensureHand(s, player).contains(heroId)) {
             throw ApiException.badRequest("NOT_IN_HAND", "That hero isn't in your hand.");
         }
+        boolean firstPick = pick(seriesId, player) == null;
+        Long opponent = player.equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
         jdbc.sql("""
                 insert into mlbb_hand_picks (series_id, user_id, character_id, locked_at) values (:s, :u, :c, :at)
                 on conflict (series_id, user_id) do update set character_id = excluded.character_id, locked_at = excluded.locked_at""")
@@ -131,6 +136,15 @@ public class TournamentHeroes {
         // Everyone's rows refresh to "picked"; the event never says which hero.
         Tournament t = tournament(leagueId, s.getTournamentId());
         events.record(leagueId, user.id(), "tournament.picked", new TournamentChanged(t.getId(), t.getStatus()));
+        // The other player hears about a first pick (never which hero); a changed pick says nothing new.
+        if (firstPick) {
+            String path = "/tournaments/" + t.getId();
+            if (pick(seriesId, opponent) != null) {
+                notifier.toUsers(List.of(opponent), "Heroes are in", nameOf(player) + " vs " + nameOf(opponent) + ". Go play it.", path);
+            } else {
+                notifier.toUsers(List.of(opponent), nameOf(player) + " has picked", "Your turn. Pick your hero.", path);
+            }
+        }
         return hand(leagueId, seriesId, player, user);
     }
 
@@ -215,6 +229,10 @@ public class TournamentHeroes {
         if (!user.isAdmin() || hasLogin) {
             throw new ApiException(HttpStatus.FORBIDDEN, "NOT_YOUR_HAND", "Only that player sees their hand.");
         }
+    }
+
+    private String nameOf(Long userId) {
+        return jdbc.sql("select name from users where id = :u").param("u", userId).query(String.class).optional().orElse("Someone");
     }
 
     private Long pick(Long seriesId, Long userId) {

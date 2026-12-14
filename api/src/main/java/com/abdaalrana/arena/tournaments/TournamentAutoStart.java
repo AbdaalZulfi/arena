@@ -7,7 +7,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Starts (or cancels) tournaments when their entries close, once a minute (PLAN.md 3.9). Tests turn it
+ * Once a minute: the last call an hour before entries close, then starts (or cancels) tournaments whose
+ * entries have closed (PLAN.md 3.9, 3.10). Tests turn it
  * off (arena.tournaments.auto-start=false) and call TournamentService.autoStartDue themselves.
  */
 @Component
@@ -25,6 +26,7 @@ public class TournamentAutoStart {
     @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
     public void run() {
         try {
+            tournaments.remindClosing();
             int changed = tournaments.autoStartDue();
             if (changed > 0) log.info("Auto-started or cancelled {} tournament(s) whose entries closed", changed);
         } catch (RuntimeException e) {

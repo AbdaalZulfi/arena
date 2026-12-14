@@ -58,6 +58,15 @@ Run the API image locally with `CORS_ORIGINS=http://localhost:8081` (CORS is off
 
 Node: React Native 0.88 wants Node 22.13+ (24 recommended). If Corepack is broken, run pnpm as `npx pnpm@12.29.0`; `npx expo install` needs a `pnpm` command on the PATH.
 
+## Push notifications (OneSignal)
+
+Set up once (PLAN.md 3.10):
+1. OneSignal app "Arena" with Push only. Web: Custom Code, site `https://arena.abdaalrana.com`. Google Android (FCM): upload a Firebase project's service-account JSON (Project settings > Service accounts > Generate new private key). Keep that file out of the repo.
+2. Put the App ID in `apps/mobile/app.json` (`extra.oneSignalAppId`, public) and on the VPS in `.env` as `ONESIGNAL_APP_ID`; create a REST API key (Settings > Keys & IDs) and add it to the VPS `.env` only, as `ONESIGNAL_REST_API_KEY`. Restart the API.
+3. Build a new APK (the SDK is native code). Web push works once the web deploy has `/OneSignalSDKWorker.js`.
+
+Without the keys the API sends nothing and the Settings switch shows "Not available".
+
 ## Branches
 
 Work on `dev`. Merging into `main` will be the production deploy once `deploy-api.yml` exists (milestone 4).

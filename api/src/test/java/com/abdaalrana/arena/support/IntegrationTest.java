@@ -42,7 +42,9 @@ import com.abdaalrana.arena.users.UserRole;
         // Every test signs in from 127.0.0.1; the per-IP limit has its own unit test.
         "arena.rate-limits.login-attempts-per-ip=100000",
         // Tests call TournamentService.autoStartDue themselves, so the clock they move stays theirs.
-        "arena.tournaments.auto-start=false"})
+        "arena.tournaments.auto-start=false",
+        // Pushes are recorded (RecordingPushSender) and sent on the test's own thread.
+        "arena.push.async=false"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
 public abstract class IntegrationTest {
@@ -72,6 +74,9 @@ public abstract class IntegrationTest {
 
     @Autowired
     protected ScriptedRandom random;
+
+    @Autowired
+    protected RecordingPushSender pushes;
 
     @Autowired
     protected SeedService seed;

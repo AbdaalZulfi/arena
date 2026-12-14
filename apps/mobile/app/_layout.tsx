@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
 import { LeagueProvider } from '@/src/core/league/LeagueProvider';
+import { usePush } from '@/src/core/push/usePush';
 import { queryClient, queryPersister } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
 import { LaunchSplash } from '@/src/core/shell/LaunchSplash';
@@ -87,6 +88,7 @@ function Shell() {
   const segments = useSegments();
   useAppUpdates();
   useFollowSystemTheme();
+  usePush();
 
   if (!ready) return null;
   const onPasswordScreen = segments[0] === 'change-password';

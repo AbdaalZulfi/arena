@@ -276,6 +276,18 @@ Head to head: Rauf 11–3 Abdaal; Arsalan 9–8 Abdaal; Rauf 10–5 Arsalan. Mos
 - Permissions: guests read; players join or leave (their own entry, before it starts, in leagues they're a member of); the admin announces, starts, finishes and cancels (`@PreAuthorize`). Every write records an event (`tournament.*`).
 - Core only (PLAN.md 1.1): tournaments, entries, titles and holds know no game. Hero hands and roles per round belong to the MLBB module and come with the format.
 
+### 3.10 Push notifications (user decision 2026-12-14: OneSignal, free plan)
+- **What sends one** (one heading, one short line, in the league's voice; a tap opens the tournament):
+  - Announced: everyone but the admin ("New title up for grabs: X", who defends it, when entries close).
+  - Last call, within an hour of entries closing: everyone not in yet, once per tournament (`tournaments.reminder_sent_at`).
+  - Live (by the admin or by itself): its players. Cancelled: its players (auto: "Fewer than two joined").
+  - First pick in a match: the opponent ("Rauf has picked. Your turn."), or "Heroes are in" once both have. Never which hero; a changed pick says nothing.
+  - A later match gets both players (a rung, the final, a decider): "You're up".
+  - Champion: the champion ("♛ You took X"), the one they took it from ("Dethroned. Everyone saw it."), and everyone else.
+- **Who:** users with a login only; a player without one has no app to get it. Users are OneSignal's external id = their Arena user id; the apps log in on sign-in and out on sign-out.
+- **How:** core `notifications` package. `Notifier` queues a message inside the write; it goes out only after the commit, on a virtual thread (`PushDispatcher`), through OneSignal's REST API (`POST https://api.onesignal.com/notifications`, `include_aliases.external_id`, `target_channel: push`, `data.path`, `web_url`). App ID and REST API key come from the server .env (`ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`); empty = push off. The key is never logged or shipped in the app.
+- **Apps:** Android uses `react-native-onesignal` + `onesignal-expo-plugin` (native code: **a new APK** is needed, and with the fingerprint runtime the over-the-air updates for it only reach that new APK). The web app (iPhones) uses the OneSignal Web SDK v16 with `/OneSignalSDKWorker.js` at the site root; iPhones only get web push from the Home Screen app (iOS 16.4+). The public App ID sits in `app.json` `extra.oneSignalAppId`. Settings has one switch, Push notifications (turning it on asks the phone or browser); Android also asks once after sign-in.
+
 ## 4. Architecture
 
 ```
@@ -1015,7 +1027,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
       - **Bans:** on the new-tournament page the admin can ban any number of heroes (user decision 2026-12-14). Banned heroes are never in a hand and can't be played in that tournament's matches. Bans can change until the tournament starts.
       - **Blind pick from a hand of three (user decision 2026-12-14, replacing dealt heroes):** each player gets a private hand of 3 per series: the series' role (primary or second role), never banned, never one this player has played earlier in the tournament (refilled from the role, then from any hero, if it runs short). Only that player sees their hand (the admin too, but only for a player without a login, who can't sign in to pick). They pick one, blind, and can change it until both have picked; then the heroes are set. Everyone sees who has picked, never what: "Rauf picked · Abdaal not yet" on the Rounds row, the Up next card and the Play card, with a **Pick** button for a player who hasn't (the admin gets **Open**). Opening the match before both have picked shows the Pick your hero page; once both have, the smoke clears on hero vs hero and the match screen opens with both filled in and fixed. A best-of-3 plays the same two heroes every game. The server only accepts the picked heroes. (Earlier versions: a hand of 3 whose both hands reached Face-off, so the other player's options showed; then one dealt hero with no choice. Both replaced.)
       - Face-off shows the tournament and the stage under the match number. Play shows a card for your next tournament match (any playable one for the admin) that opens Face-off.
-    - **Slice 3:** titles worn under the name, the Hall of Fame, Stats as legacy (power ranking, record book), push notifications.
+    - **Slice 3:** titles worn under the name, the Hall of Fame, Stats as legacy (power ranking, record book), push notifications (built 2026-12-14, section 3.10; the Hall of Fame too).
 
 ### Acceptance checklist
 Run 2026-12-12 against production (read-only) and a local copy (anything that writes). All 13 pass (live updates were missing in the app and were added the same day).

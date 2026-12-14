@@ -27,4 +27,10 @@ public class TestcontainersConfig {
     ScriptedRandom testRandom() {
         return new ScriptedRandom();
     }
+
+    @Bean
+    @Primary
+    RecordingPushSender testPush() {
+        return new RecordingPushSender();
+    }
 }

@@ -55,7 +55,13 @@
         }
       ],
       "expo-secure-store",
-      "expo-image"
+      "expo-image",
+      [
+        "onesignal-expo-plugin",
+        {
+          "mode": "production"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -72,7 +78,8 @@
       },
       "eas": {
         "projectId": "e795e5ac-8af5-4e8d-9740-3a2533220403"
-      }
+      },
+      "oneSignalAppId": "e17390aa-3ec6-4cc1-b7d1-9af3117d4941"
     },
     "owner": "abdaalrana",
     "updates": {
