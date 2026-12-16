@@ -43,6 +43,7 @@ import com.abdaalrana.arena.users.UserRole;
         "arena.rate-limits.login-attempts-per-ip=100000",
         // Tests call TournamentService.autoStartDue themselves, so the clock they move stays theirs.
         "arena.tournaments.auto-start=false",
+        "arena.reminders.enabled=false",
         // Pushes are recorded (RecordingPushSender) and sent on the test's own thread.
         "arena.push.async=false"})
 @AutoConfigureMockMvc

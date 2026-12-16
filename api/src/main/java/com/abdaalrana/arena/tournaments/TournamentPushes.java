@@ -63,6 +63,23 @@ public class TournamentPushes {
                 a + " vs " + b + " for " + title(t) + ". Pick your hero.", path(t));
     }
 
+    /**
+     * A match is decided: the league, but not its two players or anyone already told they're up (not).
+     * stage: where it was and how it stands. next: the match it settled, if any.
+     */
+    void result(Tournament t, Collection<Long> not, Long winnerId, Long loserId, String stage, TournamentSeries next, String nextStage) {
+        String body = next == null ? stage
+                : stage + " Next: " + name(next.getPlayer1Id()) + " vs " + name(next.getPlayer2Id()) + ", " + nextStage + ".";
+        notifier.toLeague(t.getLeagueId(), not, "♛ " + name(winnerId) + " beat " + name(loserId), body, path(t));
+    }
+
+    /** Someone else is one win from the title: its holder, once per challenger. */
+    void danger(Tournament t, Long holder, List<Long> challengers) {
+        String who = String.join(" and ", challengers.stream().map(this::name).toList());
+        notifier.toUsers(List.of(holder), who + (challengers.size() == 1 ? " is" : " are") + " one win from your title",
+                title(t) + " is on the line.", path(t));
+    }
+
     /** The champion, the one they took it from, and everyone else, each told their own way. */
     void champion(Tournament t, Long championId, Long previousHolder) {
         String champ = name(championId);

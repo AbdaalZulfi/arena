@@ -141,11 +141,13 @@ public class TournamentEngine {
 
     /**
      * Brings the bracket up to date after a result changed: ladder players, the decider, and, when the
-     * deciding series is won, the champion (who takes the title). actorId is who caused it.
+     * deciding series is won, the champion (who takes the title). actorId is who caused it. Returns
+     * who was told that their next match is on.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void progress(Tournament t, List<Long> entrants, Long actorId) {
-        if (!Tournament.LIVE.equals(t.getStatus())) return;
+    public Set<Long> progress(Tournament t, List<Long> entrants, Long actorId) {
+        Set<Long> told = new HashSet<>();
+        if (!Tournament.LIVE.equals(t.getStatus())) return told;
         List<TournamentSeries> all = seriesRepo.findByTournamentIdOrderByRoundAscSlotAsc(t.getId());
         Set<Long> readyBefore = new HashSet<>();
         for (TournamentSeries s : all) if (s.getPlayer1Id() != null && s.getPlayer2Id() != null) readyBefore.add(s.getId());
@@ -155,18 +157,26 @@ public class TournamentEngine {
                 : progressClimb(all, played, entrants);
         if (champion != null) {
             award(t, champion, actorId);
-            return;
+            return told;
         }
         // A later match just got both its players (a rung, the final, a decider): they're up.
         List<TournamentSeries> now = seriesRepo.findByTournamentIdOrderByRoundAscSlotAsc(t.getId());
-        List<TournamentSeries> rungs = now.stream().filter(x -> TournamentSeries.CLIMB.equals(x.getStage())).toList();
         for (TournamentSeries s : now) {
             if (s.getPlayer1Id() == null || s.getPlayer2Id() == null || readyBefore.contains(s.getId())) continue;
             if (!played.getOrDefault(s.getId(), List.of()).isEmpty()) continue;
-            String stage = TournamentSeries.DECIDER.equals(s.getStage()) ? "the decider"
-                    : rungs.indexOf(s) == rungs.size() - 1 ? "the final" : "Rung " + (rungs.indexOf(s) + 1);
-            pushes.ready(t, s, stage);
+            pushes.ready(t, s, stageName(s, now));
+            told.add(s.getPlayer1Id());
+            told.add(s.getPlayer2Id());
         }
+        return told;
+    }
+
+    /** What a later match is called: "Rung 1", "the final", "the decider". all: the tournament's series in order. */
+    static String stageName(TournamentSeries s, List<TournamentSeries> all) {
+        if (TournamentSeries.DECIDER.equals(s.getStage())) return "the decider";
+        List<Long> rungs = all.stream().filter(x -> TournamentSeries.CLIMB.equals(x.getStage())).map(TournamentSeries::getId).toList();
+        int i = rungs.indexOf(s.getId());
+        return i == rungs.size() - 1 ? "the final" : "Rung " + (i + 1);
     }
 
     private Long progressRoundRobin(Tournament t, List<TournamentSeries> all, Map<Long, List<long[]>> played, List<Long> entrants) {

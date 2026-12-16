@@ -1,5 +1,12 @@
 package com.abdaalrana.arena.games.mlbb;
 
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.abdaalrana.arena.common.ApiException;
@@ -23,8 +30,10 @@ public class MlbbModule implements GameModule {
     private final GameRegistry games;
     private final LeagueRoleRepository roles;
     private final LeagueRepository leagues;
+    private final JdbcClient jdbc;
 
-    public MlbbModule(GameRegistry games, LeagueRoleRepository roles, LeagueRepository leagues) {
+    public MlbbModule(GameRegistry games, LeagueRoleRepository roles, LeagueRepository leagues, JdbcClient jdbc) {
+        this.jdbc = jdbc;
         this.games = games;
         this.roles = roles;
         this.leagues = leagues;
@@ -43,6 +52,20 @@ public class MlbbModule implements GameModule {
             GameDefinition.RoleDefault r = game.defaultRoles().get(i);
             roles.save(new LeagueRole(league.getId(), r.name(), i, r.color(), r.icon()));
         }
+    }
+
+    /** Who has picked their hero, and when (never which). */
+    @Override
+    public Optional<Map<Long, Map<Long, Instant>>> readyForSeries(Collection<Long> seriesIds) {
+        Map<Long, Map<Long, Instant>> out = new HashMap<>();
+        if (!seriesIds.isEmpty()) {
+            jdbc.sql("select series_id, user_id, locked_at from mlbb_hand_picks where series_id in (:ids)")
+                    .param("ids", seriesIds)
+                    .query(rs -> {
+                        out.computeIfAbsent(rs.getLong(1), k -> new HashMap<>()).put(rs.getLong(2), rs.getTimestamp(3).toInstant());
+                    });
+        }
+        return Optional.of(out);
     }
 
     public GameDefinition definition() {

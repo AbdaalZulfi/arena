@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.tournaments;
 
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -26,9 +27,11 @@ public class TournamentPlay {
     private final TournamentService service;
     private final EventLog events;
     private final JdbcClient jdbc;
+    private final TournamentNews news;
 
     public TournamentPlay(TournamentRepository tournaments, TournamentSeriesRepository seriesRepo, TournamentEngine engine,
-            TournamentService service, EventLog events, JdbcClient jdbc) {
+            TournamentService service, EventLog events, JdbcClient jdbc, TournamentNews news) {
+        this.news = news;
         this.tournaments = tournaments;
         this.seriesRepo = seriesRepo;
         this.engine = engine;
@@ -64,7 +67,9 @@ public class TournamentPlay {
         TournamentSeries s = seriesRepo.findById(seriesId).orElseThrow();
         jdbc.sql("insert into tournament_series_matches (series_id, match_id) values (:s, :m)")
                 .param("s", seriesId).param("m", matchId).update();
-        refresh(s.getTournamentId(), actorId);
+        Set<Long> told = refresh(s.getTournamentId(), actorId);
+        Tournament t = tournaments.findById(s.getTournamentId()).orElseThrow();
+        news.afterMatch(t, seriesId, service.entrantsOf(t.getId()), told);
     }
 
     /** The series a match was played in, or null. */
@@ -116,14 +121,15 @@ public class TournamentPlay {
         return later.getRound() > earlier.getRound();
     }
 
-    /** After a tournament match changed: bring its bracket up to date. */
+    /** After a tournament match changed: bring its bracket up to date. Returns who was told they're up. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void refresh(Long tournamentId, Long actorId) {
+    public Set<Long> refresh(Long tournamentId, Long actorId) {
         Tournament t = tournaments.findById(tournamentId).orElseThrow();
         Tournament locked = tournaments.lock(t.getId(), t.getLeagueId()).orElseThrow();
-        engine.progress(locked, service.entrantsOf(locked.getId()), actorId);
+        Set<Long> told = engine.progress(locked, service.entrantsOf(locked.getId()), actorId);
         if (Tournament.LIVE.equals(locked.getStatus())) {
             events.record(locked.getLeagueId(), actorId, "tournament.updated", new TournamentChanged(locked.getId(), locked.getStatus()));
         }
+        return told;
     }
 }
