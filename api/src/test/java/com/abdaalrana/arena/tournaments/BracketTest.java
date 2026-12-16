@@ -34,7 +34,7 @@ class BracketTest {
     }
 
     @Test
-    void mostWinsFirstThenHeadToHeadThenWhoJoinedFirst() {
+    void mostWinsFirstThenHeadToHead() {
         // 3 beats 1, 1 beats 2, 3 beats 2: 3 has 2 wins, 1 has 1, 2 has none.
         List<Standing> t = Bracket.standings(List.of(1L, 2L, 3L), List.of(new Result(1, 3, 3), new Result(1, 2, 1), new Result(2, 3, 3)));
         assertThat(t.stream().map(Standing::player)).containsExactly(3L, 1L, 2L);
@@ -44,6 +44,20 @@ class BracketTest {
                 List.of(new Result(1, 2, 2), new Result(1, 3, 1), new Result(1, 3, 1), new Result(2, 3, 2), new Result(2, 3, 3)));
         assertThat(h2h.stream().map(Standing::player)).containsExactly(2L, 1L, 3L);
         assertThat(Bracket.topTwoTied(h2h)).isFalse();
+    }
+
+    @Test
+    void levelPlayersAreSplitByKillsBetweenThem() {
+        // 1 and 2 beat each other once; 2 scored more over the two (3-5, 9-4). 3 lost to both.
+        List<Standing> t = Bracket.standings(List.of(1L, 2L, 3L), List.of(new Result(1, 2, 1, 5, 4), new Result(2, 1, 2, 9, 3),
+                new Result(1, 3, 1, 20, 0), new Result(2, 3, 2, 1, 0)));
+        assertThat(t.stream().map(Standing::player)).containsExactly(2L, 1L, 3L);
+        assertThat(Bracket.topTwoTied(t)).isTrue(); // a round robin still plays its decider
+
+        // Level on those too: the whole stage counts.
+        List<Standing> all = Bracket.standings(List.of(1L, 2L, 3L), List.of(new Result(1, 2, 1, 5, 3), new Result(2, 1, 2, 5, 3),
+                new Result(1, 3, 1, 2, 1), new Result(2, 3, 2, 8, 1)));
+        assertThat(all.stream().map(Standing::player)).containsExactly(2L, 1L, 3L);
     }
 
     @Test

@@ -6,6 +6,7 @@ import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
+import { useLiveMatches } from '@/src/games/mlbb/live';
 import { useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -20,12 +21,16 @@ export function PlayTournamentCard({ leagueId, boot }: { leagueId: number; boot:
   const list = useTournaments(leagueId);
   const live = list.data?.find((t) => t.status === 'live');
   const picks = useSeriesPicks(leagueId, live?.id ?? null);
+  const playing = useLiveMatches(boot).map((l) => l.match);
   if (!live || !me || !picks) return null;
+  // You're in a match: Playing now has it, and the next one can wait.
+  if (playing.some((m) => m.player1Id === me.id || m.player2Id === me.id)) return null;
   // Only a match that's ready (user decision 2026-12-14): both heroes in, so a tap goes straight to
   // the match. Yours first, in round order; the admin also sees anyone else's ready match.
   const ready = live.series
     .filter((s) => s.winnerId == null && s.role != null && s.player1Id != null && s.player2Id != null)
     .filter((s) => picks[s.id]?.[0] && picks[s.id]?.[1])
+    .filter((s) => !playing.some((m) => m.seriesId === s.id))
     .sort((x, y) => x.round - y.round || x.slot - y.slot);
   const isMine = (s: (typeof ready)[number]) => s.player1Id === me.id || s.player2Id === me.id;
   const next = ready.find(isMine) ?? (me.role === 'ADMIN' ? ready[0] : undefined);
@@ -64,7 +69,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    marginHorizontal: space.edge,
     marginTop: space.sm,
     padding: space.md,
     borderRadius: radius.surface,

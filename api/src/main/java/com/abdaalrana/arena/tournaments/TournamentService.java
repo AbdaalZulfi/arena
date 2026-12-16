@@ -343,7 +343,7 @@ public class TournamentService {
             TournamentSeries s = v.series();
             return new SeriesDto(s.getId(), s.getStage(), s.getRound(), s.getSlot(), s.getRole(), s.getPlayer1Id(),
                     s.getPlayer2Id(), s.getWinsNeeded(), s.getHeadStart1(), s.getHeadStart2(), v.wins1(), v.wins2(),
-                    v.winnerId(), v.matchIds());
+                    v.score1(), v.score2(), v.winnerId(), v.matchIds());
         }).toList();
         return new TournamentDto(t.getId(), t.getLeagueId(), t.getSeasonId(), t.getTitleId(), title,
                 t.getDefenderUserId(), t.getFormat(), t.getStatus(), t.getJoinBy(), t.getStartsAt(),

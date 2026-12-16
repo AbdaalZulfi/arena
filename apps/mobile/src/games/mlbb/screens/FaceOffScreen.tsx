@@ -15,6 +15,7 @@ import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes } from '@/src/games/mlbb/tournaments/api';
 import { MatchPoster, RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/MatchPoster';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
+import { useAnnounceMatch } from '@/src/games/mlbb/live';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
 import type { FaceOffProps } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -66,14 +67,24 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const { width, height } = useWindowDimensions();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { session } = useSession();
+  const { session, me } = useSession();
   const picker = useRef<BottomSheetModal>(null);
   const key = useRef<string>(newKey()); // one Idempotency-Key per match: retries never duplicate
-  const [heroes, setHeroes] = useState<Record<Side, Hero | null>>({ left: null, right: null });
+  // Back into a match this person started (Playing now on Play, or the page reloaded): it's still on.
+  const [resumed] = useState(() => {
+    const on = (boot.live ?? []).find((m) => m.startedById === me?.id && m.role === roleName && (m.seriesId ?? null) === seriesId);
+    if (!on) return null;
+    const heroOf = (id: number) => boot.heroes.find((h) => h.id === id) ?? null;
+    if (on.player1Id === leftId && on.player2Id === rightId) return { left: heroOf(on.character1Id), right: heroOf(on.character2Id) };
+    if (on.player1Id === rightId && on.player2Id === leftId) return { left: heroOf(on.character2Id), right: heroOf(on.character1Id) };
+    return null;
+  });
+  const announce = useAnnounceMatch(leagueId, resumed !== null);
+  const [heroes, setHeroes] = useState<Record<Side, Hero | null>>(resumed ?? { left: null, right: null });
   const [kills, setKills] = useState<Record<Side, number>>({ left: 0, right: 0 });
   const [winner, setWinner] = useState<Side | null>(null);
   // Heroes are locked with Start (every screen size); then a tap on a hero's card counts a kill.
-  const [started, setStarted] = useState<boolean>(false);
+  const [started, setStarted] = useState<boolean>(resumed !== null);
   const [picking, setPicking] = useState<Side>('left');
   const reopenFor = useRef<Side | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -84,7 +95,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const tournaments = useTournaments(seriesId !== null ? leagueId : null);
   const tournament = seriesId !== null ? tournaments.data?.find((t) => t.series.some((x) => x.id === seriesId)) : undefined;
   const series = tournament?.series.find((x) => x.id === seriesId);
-  // Picked blind in the tournament's Rounds; this screen opens only once both are in (2026-12-16).
+  // Picked blind on the tournament's page; this screen opens only once both are in (2026-12-16).
   const revealed = tournamentHeroes.data?.hero1 != null && tournamentHeroes.data?.hero2 != null;
   useEffect(() => {
     const d = tournamentHeroes.data;
@@ -119,6 +130,16 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
     else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
   };
 
+  /** Start, or a hero changed after it: everyone's Play tab shows this match. */
+  const goLive = (h: Record<Side, Hero | null>) => {
+    if (!h.left || !h.right) return;
+    announce.start({ role: roleName, player1Id: leftId, character1Id: h.left.id, player2Id: rightId, character2Id: h.right.id, seriesId });
+  };
+  const start = () => {
+    setStarted(true);
+    goLive(heroes);
+  };
+
   const openPicker = (side: Side) => {
     if (seriesId !== null) return; // a tournament match plays the dealt heroes
     setPicking(side);
@@ -128,6 +149,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const onPick = (hero: Hero) => {
     const next = { ...heroes, [picking]: hero };
     setHeroes(next);
+    if (started) goLive(next);
     const other: Side = picking === 'left' ? 'right' : 'left';
     // PLAN.md 8.3: reopen for the other player once this sheet has closed.
     reopenFor.current = next[other] ? null : other;
@@ -157,6 +179,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
 
     if (outcome.kind === 'saved' && match) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      announce.saved();
       addMatchToCache(queryClient, leagueId, match);
       queryClient.invalidateQueries({ queryKey: ['mlbb', 'bootstrap', leagueId] });
       if (seriesId !== null) queryClient.invalidateQueries({ queryKey: ['tournaments', leagueId] });
@@ -203,8 +226,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         ? 'Tap a hero per kill, a name to win.'
         : 'Ready to save.';
 
-  // Opened too early (an old link): picking is done in the tournament's Rounds.
-  if (seriesId !== null && !revealed && tournamentHeroes.data && tournament) return <Redirect href={`/tournaments/${tournament.id}?tab=rounds`} />;
+  // Opened too early (an old link): picking is done on the tournament's page.
+  if (seriesId !== null && !revealed && tournamentHeroes.data && tournament) return <Redirect href={`/tournaments/${tournament.id}`} />;
   if (seriesId !== null && !revealed) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
@@ -250,7 +273,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
             accessibilityLabel={started ? 'Save match' : 'Start: lock in both heroes'}
             accessibilityState={{ disabled: started && (!ready || saving) }}
             disabled={started && (!ready || saving)}
-            onPress={() => (started ? void save() : setStarted(true))}
+            onPress={() => (started ? void save() : start())}
             style={({ pressed }) => [
               styles.headerAction,
               !started || (ready && !saving) ? styles.headerActionOn : styles.headerActionOff,
@@ -374,7 +397,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
       {!compact && (
         <Button
           title={started ? 'Save match' : 'Start'}
-          onPress={() => (started ? void save() : setStarted(true))}
+          onPress={() => (started ? void save() : start())}
           disabled={started ? !ready : !heroes.left || !heroes.right}
           busy={saving}
         />

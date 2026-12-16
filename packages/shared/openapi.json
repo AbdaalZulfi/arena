@@ -173,6 +173,12 @@
             },
             "type" : "array"
           },
+          "live" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LiveMatchDto"
+            },
+            "type" : "array"
+          },
           "matches" : {
             "items" : {
               "$ref" : "#/components/schemas/MatchDto"
@@ -186,7 +192,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "avatars", "core", "heroes", "matches", "roles" ],
+        "required" : [ "avatars", "core", "heroes", "live", "matches", "roles" ],
         "type" : "object"
       },
       "CloseSeasonRequest" : {
@@ -569,6 +575,43 @@
           }
         },
         "required" : [ "gameId", "id", "name" ],
+        "type" : "object"
+      },
+      "LiveMatchDto" : {
+        "properties" : {
+          "character1Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "character2Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "player1Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "player2Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "seriesId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "startedById" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "character1Id", "character2Id", "player1Id", "player2Id", "role", "startedAt", "startedById" ],
         "type" : "object"
       },
       "LockRequest" : {
@@ -996,6 +1039,14 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "score1" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "score2" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "slot" : {
             "format" : "int32",
             "type" : "integer"
@@ -1020,7 +1071,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "headStart1", "headStart2", "id", "matchIds", "round", "slot", "stage", "wins1", "wins2", "winsNeeded" ],
+        "required" : [ "headStart1", "headStart2", "id", "matchIds", "round", "score1", "score2", "slot", "stage", "wins1", "wins2", "winsNeeded" ],
         "type" : "object"
       },
       "SeriesPicksDto" : {
@@ -1047,6 +1098,37 @@
           }
         },
         "required" : [ "timeout" ],
+        "type" : "object"
+      },
+      "StartMatchRequest" : {
+        "properties" : {
+          "character1Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "character2Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "player1Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "player2Id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "role" : {
+            "maxLength" : 24,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "seriesId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "character1Id", "character2Id", "player1Id", "player2Id", "role" ],
         "type" : "object"
       },
       "TemporaryPassword" : {
@@ -2106,7 +2188,7 @@
     },
     "/v1/leagues/{leagueId}/tournaments/{id}/start" : {
       "post" : {
-        "operationId" : "start",
+        "operationId" : "start_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "leagueId",
@@ -2420,6 +2502,61 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/MatchDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "match-write-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/matches/live" : {
+      "delete" : {
+        "operationId" : "stop",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "match-write-controller" ]
+      },
+      "put" : {
+        "operationId" : "start",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StartMatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LiveMatchDto"
                 }
               }
             },

@@ -29,6 +29,16 @@ public final class MatchDtos {
             @ApiNullable Long seriesId) {
     }
 
+    /** A match both players are starting now (Start on Face-off); it isn't saved yet. */
+    public record StartMatchRequest(
+            @NotBlank @Size(max = 24) String role,
+            @NotNull Long player1Id,
+            @NotNull Long character1Id,
+            @NotNull Long player2Id,
+            @NotNull Long character2Id,
+            @ApiNullable Long seriesId) {
+    }
+
     /** Admin fix from History. Only the fields given change; a field can't be cleared this way. */
     public record UpdateMatchRequest(
             @ApiNullable @Size(max = 24) String role,

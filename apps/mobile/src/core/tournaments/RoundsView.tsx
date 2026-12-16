@@ -3,7 +3,7 @@ import { useState, type ComponentType, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
-import { seriesLabel, table, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { placeholders, seriesLabel, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
 import { readinessLine, seriesAction, useReadiness, type Readiness } from '@/src/core/tournaments/readiness';
@@ -39,14 +39,13 @@ interface Stage {
   summary: string;
 }
 
-const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
-
 /**
- * Rounds (user decisions 2026-12-14, from the mockups): the current stage in one line; Your turn as a
+ * The tournament's Overview once it has rounds (it was the Rounds tab until 2026-12-16; user decisions
+ * 2026-12-14, from the mockups): the current stage in one line; Your turn as a
  * swiper of fight cards, one per match on you, playable in any order (Rauf busy, Arsalan here: play
  * Arsalan); the other players' open matches folded into one line; then Played, the round history.
  */
-export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAdmin, gameId }: Props) {
+export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdmin, gameId }: Props) {
   const openMatch = useOpenMatch(gameId ? gameModules[gameId]?.MatchReveal : undefined);
   const { width } = useWindowDimensions();
   const stages = buildStages(t, nameOf);
@@ -55,6 +54,8 @@ export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAd
   const module = gameId ? gameModules[gameId] : undefined;
   const [readyFor, setReadyFor] = useState<Series | null>(null);
   const ReadyFor = module?.tournamentSeries?.ReadyFor;
+  const Details = module?.tournamentSeries?.Details;
+  const [detailsOf, setDetailsOf] = useState<Series | null>(null);
   const [othersOpen, setOthersOpen] = useState<boolean>(false);
   const [page, setPage] = useState<number>(0);
 
@@ -80,12 +81,7 @@ export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAd
   return (
     <View style={styles.root}>
       {/* Just the current stage (user decision 2026-12-14). */}
-      {t.championUserId ? (
-        <View style={styles.now}>
-          <Text fixed style={[styles.nowName, styles.amber]} numberOfLines={1}>{`♛ ${nameOf(t.championUserId)}`}</Text>
-          <Text variant="small" muted>{`Took ${t.title}`}</Text>
-        </View>
-      ) : current ? (
+      {current && !t.championUserId ? (
         <View style={styles.now}>
           <View style={styles.nowRow}>
             <Text fixed style={styles.nowName} numberOfLines={1}>{current.name}</Text>
@@ -154,9 +150,10 @@ export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAd
             const bestOf = s.winsNeeded > 1;
             const Heroes = module?.tournamentSeries?.Heroes;
             return (
-              <View key={s.id} style={styles.played} accessible
-                accessibilityLabel={`${nameOf(s.winnerId)} beat ${nameOf(loser)}, ${seriesLabel(t, s)}`}>
-                {Heroes && <Heroes leagueId={leagueId} series={s} />}
+              <Pressable key={s.id} accessibilityRole="button" disabled={!Details} onPress={() => setDetailsOf(s)}
+                accessibilityLabel={`${nameOf(s.winnerId)} beat ${nameOf(loser)}, ${seriesLabel(t, s)}. See the match`}
+                style={({ pressed }) => [styles.played, pressed && styles.rowPressed]}>
+                {Heroes && <Heroes leagueId={leagueId} tournament={t} series={s} />}
                 <View style={styles.flex}>
                   <Text numberOfLines={1}>
                     <Text style={styles.amberBold}>{nameOf(s.winnerId)}</Text>
@@ -166,12 +163,11 @@ export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAd
                     {[seriesLabel(t, s), s.role, bestOf ? `${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : null].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
-                <View style={styles.doneDot}>
-                  <Check size={14} strokeWidth={3} color={colors.text} />
-                </View>
-              </View>
+                {Details && <ChevronRight size={18} strokeWidth={iconStroke} color={colors.textMuted} />}
+              </Pressable>
             );
           })}
+          {Details && detailsOf && <Details leagueId={leagueId} tournament={t} series={detailsOf} onClose={() => setDetailsOf(null)} />}
         </View>
       )}
     </View>
@@ -280,19 +276,6 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
     });
   }
   return out;
-}
-
-/** Who plays in each slot, or who will: "3rd place", "Rung 1 winner" (matches TournamentEngine.progress). */
-function placeholders(t: Tournament, s: Series, nameOf: (id: number | null | undefined) => string): { a: string; b: string } {
-  const named = (id: number | null | undefined, fallback: string) => (id != null ? nameOf(id) : fallback);
-  if (s.stage !== 'climb') return { a: named(s.player1Id, 'To come'), b: named(s.player2Id, 'To come') };
-  const rungs = t.series.filter((x) => x.stage === 'climb');
-  const j = rungs.findIndex((x) => x.id === s.id);
-  const k = rungs.length + 1; // seeds on the ladder
-  return {
-    a: named(s.player1Id, j === 0 ? `${ordinal(k)} place` : `Rung ${j} winner`),
-    b: named(s.player2Id, `${ordinal(k - 1 - j)} place`),
-  };
 }
 
 interface ItemProps {

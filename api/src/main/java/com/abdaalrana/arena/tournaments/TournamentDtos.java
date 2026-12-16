@@ -22,7 +22,8 @@ public final class TournamentDtos {
 
     /**
      * One series: first to winsNeeded between two players. stage: round_robin, qualifier, climb or
-     * decider. Players are null until known (a ladder rung). wins include head starts.
+     * decider. Players are null until known (a ladder rung). wins include head starts; score1
+     * and score2 are each player's total over its matches (MLBB: kills).
      */
     public record SeriesDto(
             Long id,
@@ -37,6 +38,8 @@ public final class TournamentDtos {
             int headStart2,
             int wins1,
             int wins2,
+            int score1,
+            int score2,
             @ApiNullable Long winnerId,
             List<Long> matchIds) {
     }

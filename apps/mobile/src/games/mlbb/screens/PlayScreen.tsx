@@ -11,6 +11,7 @@ import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { useFlushPendingSaves } from '@/src/games/mlbb/saves';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { PlayTournamentCard } from '@/src/games/mlbb/tournaments/PlayTournamentCard';
+import { PlayingNow } from '@/src/games/mlbb/live';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
 import { SmokePreload } from '@/src/games/mlbb/tournaments/SmokeReveal';
@@ -142,6 +143,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
 
   return (
     <View style={[styles.root, compact && styles.rootCompact]}>
+      <PlayingNow leagueId={leagueId} boot={boot} />
       <PlayTournamentCard leagueId={leagueId} boot={boot} />
       <SmokePreload />
 

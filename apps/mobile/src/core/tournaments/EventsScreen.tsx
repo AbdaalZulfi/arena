@@ -94,7 +94,7 @@ export function EventsScreen() {
           isAdmin={admin}
           gameId={current?.gameId}
           onOpen={() => router.push(`/tournaments/${open.id}`)}
-          onRounds={() => router.push(`/tournaments/${open.id}?tab=rounds`)}
+          onRounds={() => router.push(`/tournaments/${open.id}`)}
         />
       ) : champion ? (
         <ChampionCard

@@ -5,29 +5,40 @@ import { colors, fonts, space } from '@/src/theme/tokens';
 import { Row } from '@/src/ui/List';
 import { Text } from '@/src/ui/Text';
 
-const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+export const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
 /**
- * The standings as a small chart, inside a Group (user decisions 2026-12-14: no plain score table,
- * and on Overview only). One row per player in table order: place, name, one dot per match in playing
- * order (filled won, ring lost, faint still to play) and the record. Text colours only; amber and ♛
- * are the champion's.
+ * A stage's table, inside a card (user decisions 2026-12-14/16: on the Bracket tab, with the kills that
+ * settle a tie). One row per player in table order: place, name, one dot per match in playing order
+ * (filled won, ring lost, faint still to play), the record, and kills for and against. Text colours
+ * only; amber and ♛ are the champion's.
  */
-export function StandingsRows({ t, rows, nameOf }: { t: Tournament; rows: TableRow[]; nameOf: (id: number | null | undefined) => string }) {
-  const games = t.series.filter((s) => s.player1Id != null && s.player2Id != null);
+export function StandingsRows({ t, rows, games, nameOf, scoreLabel }: {
+  t: Tournament;
+  rows: TableRow[];
+  /** The stage's matches. */
+  games: Series[];
+  nameOf: (id: number | null | undefined) => string;
+  scoreLabel: string;
+}) {
   return (
     <>
+      <View style={styles.head} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={styles.flex} />
+        <Text variant="small" muted style={styles.record}>W–L</Text>
+        <Text variant="small" muted style={styles.score}>{scoreLabel}</Text>
+      </View>
       {rows.map((r, i) => {
-        const mine: Series[] = games.filter((g) => g.player1Id === r.userId || g.player2Id === r.userId);
+        const mine = games.filter((g) => g.player1Id === r.userId || g.player2Id === r.userId);
         const left = mine.filter((g) => g.winnerId == null).length;
         const champ = t.championUserId === r.userId;
         return (
           <Row key={r.userId} divider={i > 0}
-            label={`${ordinal(i + 1)}, ${nameOf(r.userId)}${champ ? ', champion' : ''}, ${r.wins} won, ${r.losses} lost${left ? `, ${left} to play` : ''}`}>
+            label={`${ordinal(i + 1)}, ${nameOf(r.userId)}${champ ? ', champion' : ''}, ${r.wins} won, ${r.losses} lost, ${r.scored} ${scoreLabel} to ${r.conceded}${left ? `, ${left} to play` : ''}`}>
             <Text fixed style={styles.pos}>
               {i + 1}
             </Text>
-            <Text style={[styles.name, champ && styles.champ]} numberOfLines={1}>
+            <Text style={[styles.flex, champ && styles.champ]} numberOfLines={1}>
               {champ ? `♛ ${nameOf(r.userId)}` : nameOf(r.userId)}
             </Text>
             <View style={styles.track}>
@@ -35,7 +46,8 @@ export function StandingsRows({ t, rows, nameOf }: { t: Tournament; rows: TableR
                 <View key={g.id} style={[styles.pip, g.winnerId == null ? styles.left : g.winnerId === r.userId ? styles.won : styles.lost]} />
               ))}
             </View>
-            <Text numeric muted style={styles.record}>{`${r.wins}–${r.losses}`}</Text>
+            <Text numeric style={styles.record}>{`${r.wins}–${r.losses}`}</Text>
+            <Text numeric muted style={styles.score}>{`${r.scored}–${r.conceded}`}</Text>
           </Row>
         );
       })}
@@ -44,13 +56,15 @@ export function StandingsRows({ t, rows, nameOf }: { t: Tournament; rows: TableR
 }
 
 const styles = StyleSheet.create({
-  pos: { width: 16, fontFamily: fonts.display, fontSize: 22, color: colors.textMuted },
-  name: { flex: 1 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm },
+  flex: { flex: 1, minWidth: 0 },
+  pos: { width: 14, fontFamily: fonts.display, fontSize: 22, color: colors.textMuted },
   champ: { color: colors.winner, fontFamily: fonts.bold },
-  track: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: 150 },
-  pip: { width: 12, height: 12, borderRadius: 6 },
+  track: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: 90 },
+  pip: { width: 10, height: 10, borderRadius: 5 },
   won: { backgroundColor: colors.text },
   lost: { borderWidth: 2, borderColor: colors.textMuted },
-  left: { width: 6, height: 6, borderRadius: 3, marginHorizontal: 3, backgroundColor: colors.border },
-  record: { minWidth: 32, textAlign: 'right', marginLeft: space.sm },
+  left: { width: 6, height: 6, borderRadius: 3, marginHorizontal: 2, backgroundColor: colors.border },
+  record: { width: 34, textAlign: 'right' },
+  score: { width: 46, textAlign: 'right' },
 });

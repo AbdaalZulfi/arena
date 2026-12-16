@@ -201,6 +201,61 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void levelSeedsAreSplitByKillsAndStaySetOnceTheLadderIsPlayed() {
+        League league = newLeague();
+        JsonNode t = startWithThree(league, "climb");
+        long id = t.get("id").asLong();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        // Every pair goes 1-1, so all are level on wins and head-to-head. The kills each wins by: c 9, b 5, a 2.
+        Map<Long, Integer> by = Map.of(a, 2, b, 5, c, 9);
+        Map<String, Integer> met = new HashMap<>();
+        long aWin = 0;
+        for (JsonNode s : series(t, "qualifier")) {
+            long p1 = s.get("player1Id").asLong();
+            long p2 = s.get("player2Id").asLong();
+            boolean firstMeeting = met.merge(Math.min(p1, p2) + "-" + Math.max(p1, p2), 1, Integer::sum) == 1;
+            long winner = firstMeeting ? Math.min(p1, p2) : Math.max(p1, p2);
+            Map<String, Object> m = body(league, s, winner);
+            m.put("score1", winner == p1 ? by.get(winner) : 0);
+            m.put("score2", winner == p2 ? by.get(winner) : 0);
+            MvcTestResult saved = saveMatch(league, m, league.adminToken(), UUID.randomUUID());
+            assertThat(saved).hasStatus(201);
+            if (winner == a) aWin = read(saved).get("id").asLong();
+        }
+        JsonNode seeded = tournament(league, id);
+        assertThat(series(seeded, "qualifier").get(0).get("score1").asInt() + series(seeded, "qualifier").get(0).get("score2").asInt()).isPositive();
+        List<JsonNode> rungs = series(seeded, "climb");
+        assertThat(rungs.get(0).get("player1Id").asLong()).isEqualTo(a);
+        assertThat(rungs.get(0).get("player2Id").asLong()).isEqualTo(b);
+        assertThat(rungs.get(1).get("player2Id").asLong()).isEqualTo(c);
+
+        // A fixed kill count moves the seeds while the ladder hasn't started: a is now first.
+        fixKills(league, aWin, a, 40);
+        assertThat(series(tournament(league, id), "climb").get(1).get("player2Id").asLong()).isEqualTo(a);
+        fixKills(league, aWin, a, 2);
+        rungs = series(tournament(league, id), "climb");
+        assertThat(rungs.get(1).get("player2Id").asLong()).isEqualTo(c);
+
+        // Once it has, they stay.
+        playOk(league, rungs.get(0), b);
+        fixKills(league, aWin, a, 40);
+        JsonNode after = tournament(league, id);
+        assertThat(series(after, "climb").get(0).get("player1Id").asLong()).isEqualTo(a);
+        assertThat(series(after, "climb").get(1).get("player2Id").asLong()).isEqualTo(c);
+        playOk(league, series(after, "climb").get(0), b);
+        assertThat(series(tournament(league, id), "climb").get(1).get("player1Id").asLong()).isEqualTo(b);
+    }
+
+    private void fixKills(League league, long matchId, long player, int kills) {
+        JsonNode match = null;
+        for (JsonNode m : bootstrap(league.id()).get("matches")) if (m.get("id").asLong() == matchId) match = m;
+        String field = match.get("player1Id").asLong() == player ? "score1" : "score2";
+        assertThat(patchJson("/v1/mlbb/leagues/" + league.id() + "/matches/" + matchId, Map.of(field, kills), league.adminToken())).hasStatusOk();
+    }
+
+    @Test
     void aTournamentMatchMustBeItsPlayersInItsRole() {
         League league = newLeague();
         JsonNode t = startWithThree(league, "round_robin");

@@ -25,6 +25,8 @@ interface Props {
   portraitId?: number | null;
   /** A round avatar (History rows): no corner role icon, which a circle would clip. */
   round?: boolean;
+  /** No corner role icon: the colour behind already says the role (tournament cards). */
+  bare?: boolean;
 }
 
 /**
@@ -32,7 +34,7 @@ interface Props {
  * on the role fill. The initials are always drawn first, so a slow or failed portrait still leaves
  * a complete tile. The role icon sits in the corner either way.
  */
-export function HeroTile({ name, fill, icon, size, selected, portraitId, round }: Props) {
+export function HeroTile({ name, fill, icon, size, selected, portraitId, round, bare }: Props) {
   const Icon = roleIcon(icon);
   const source = usePortrait(portraitId);
   const [failed, setFailed] = useState<boolean>(false);
@@ -54,7 +56,7 @@ export function HeroTile({ name, fill, icon, size, selected, portraitId, round }
           onError={() => setFailed(true)}
         />
       )}
-      {!round && (
+      {!round && !bare && (
       <View style={[styles.corner, showPortrait && { backgroundColor: fill }]}>
         <Icon size={Math.max(12, Math.round(size * 0.2))} strokeWidth={2} color={showPortrait ? '#FFFFFF' : roleLine(fill)} />
       </View>

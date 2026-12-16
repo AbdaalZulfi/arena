@@ -10,7 +10,7 @@ import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { useHand, usePickHero } from '@/src/games/mlbb/tournaments/api';
 import { HeroChoices } from '@/src/games/mlbb/tournaments/HeroChoices';
-import { colors, fonts, radius, space } from '@/src/theme/tokens';
+import { colors, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Sheet } from '@/src/ui/Sheet';
@@ -21,7 +21,7 @@ type Hero = MlbbBootstrap['heroes'][number];
 function tile(boot: MlbbBootstrap, hero: Hero, size: number, extra?: { selected?: boolean }) {
   const look = boot.roles.find((r) => r.name === hero.primaryRole);
   return (
-    <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, look?.color)} icon={look?.icon} size={size}
+    <HeroTile bare name={hero.name} fill={roleFill(hero.primaryRole, look?.color)} size={size}
       portraitId={hero.hasPortrait ? hero.id : null} selected={extra?.selected} />
   );
 }
@@ -145,33 +145,6 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
   );
 }
 
-/** A played match's two heroes (Played history): the winner's with ♛, the loser's greyed. */
-export function PlayedHeroes({ leagueId, series }: { leagueId: number; series: Series }) {
-  const boot = useMlbbBootstrap(leagueId);
-  if (!boot.data) return null;
-  const b = boot.data;
-  const last = [...series.matchIds].reverse().map((id) => b.matches.find((m) => m.id === id)).find((m) => !!m);
-  if (!last) return null;
-  const heroOf = (playerId: number | null | undefined) => {
-    const cid = last.player1Id === playerId ? last.character1Id : last.character2Id;
-    return b.heroes.find((h) => h.id === cid) ?? null;
-  };
-  const loserId = series.winnerId === series.player1Id ? series.player2Id : series.player1Id;
-  const winner = heroOf(series.winnerId);
-  const loser = heroOf(loserId);
-  return (
-    <View style={styles.pair}>
-      {winner && (
-        <View>
-          <Text fixed style={styles.crown}>♛</Text>
-          {tile(b, winner, 40)}
-        </View>
-      )}
-      {loser && <View style={styles.lost}>{tile(b, loser, 32)}</View>}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   panel: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, padding: space.md, borderRadius: radius.control, backgroundColor: 'rgba(17,24,39,0.72)' },
   flex: { flex: 1 },
@@ -179,7 +152,4 @@ const styles = StyleSheet.create({
   quiet: { height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.8 },
   center: { textAlign: 'center' },
-  pair: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
-  crown: { color: colors.winner, fontFamily: fonts.bold, fontSize: 14, lineHeight: 16, textAlign: 'center', marginBottom: -2 },
-  lost: { opacity: 0.4 },
 });

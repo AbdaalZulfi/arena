@@ -15,7 +15,8 @@ import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
 import { PickForSheet } from '@/src/games/mlbb/tournaments/PickForSheet';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
-import { PlayedHeroes, SeriesPanel } from '@/src/games/mlbb/tournaments/SeriesPanel';
+import { PlayedHeroes, PlayedMatchSheet } from '@/src/games/mlbb/tournaments/PlayedMatch';
+import { SeriesPanel } from '@/src/games/mlbb/tournaments/SeriesPanel';
 
 export interface ModuleScreenProps {
   leagueId: number;
@@ -63,10 +64,12 @@ export interface GameModuleScreens {
   /**
    * The module's parts of the Rounds tab (MLBB: the blind pick). Panel: the bottom of a Your turn card
    * (pick your hero, your hero once locked in, or Play). Heroes: a played match's two heroes.
+   * Details: the sheet a played match opens (MLBB: who played what, the kills, win rates).
    */
   tournamentSeries?: {
     Panel: ComponentType<{ leagueId: number; series: Series; myId: number; opponentName: string; onPlay: () => void }>;
-    Heroes: ComponentType<{ leagueId: number; series: Series }>;
+    Heroes: ComponentType<{ leagueId: number; tournament: Tournament; series: Series }>;
+    Details?: ComponentType<{ leagueId: number; tournament: Tournament; series: Series; onClose: () => void }>;
     /** The admin's sheet for someone else's match that isn't ready: do the step for a player without a login. */
     ReadyFor?: ComponentType<{ leagueId: number; series: Series; onClose: () => void }>;
   };
@@ -84,6 +87,6 @@ export const gameModules: Record<string, GameModuleScreens> = {
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,
     tournamentReadiness: { useReady: useSeriesPicks, verb: 'Pick', done: 'picked' },
-    tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes, ReadyFor: PickForSheet },
+    tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes, Details: PlayedMatchSheet, ReadyFor: PickForSheet },
   },
 };
