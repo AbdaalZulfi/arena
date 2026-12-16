@@ -1,10 +1,10 @@
-import { useRouter } from 'expo-router';
 import { Check, ChevronDown, ChevronRight, ChevronUp, Lock, Play, Users } from 'lucide-react-native';
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
 import { seriesLabel, table, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
 import { readinessLine, seriesAction, useReadiness, type Readiness } from '@/src/core/tournaments/readiness';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -47,27 +47,35 @@ const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 
  * Arsalan); the other players' open matches folded into one line; then Played, the round history.
  */
 export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAdmin, gameId }: Props) {
-  const router = useRouter();
+  const openMatch = useOpenMatch(gameId ? gameModules[gameId]?.MatchReveal : undefined);
   const { width } = useWindowDimensions();
   const stages = buildStages(t, nameOf);
   const { ready, step } = useReadiness(gameId, leagueId, t.status === 'live' ? t.id : null);
-  const p = { t, leagueId, nameOf, roles, myId, isAdmin, ready, verb: step?.verb ?? null, done: step?.done ?? null };
+  const p = { reveal: gameId ? gameModules[gameId]?.MatchReveal : undefined, t, leagueId, nameOf, roles, myId, isAdmin, ready, verb: step?.verb ?? null, done: step?.done ?? null };
   const module = gameId ? gameModules[gameId] : undefined;
+  const [readyFor, setReadyFor] = useState<Series | null>(null);
+  const ReadyFor = module?.tournamentSeries?.ReadyFor;
   const [othersOpen, setOthersOpen] = useState<boolean>(false);
   const [page, setPage] = useState<number>(0);
 
   const live = t.status === 'live';
   const open = t.series.filter((s) => s.winnerId == null && s.player1Id != null && s.player2Id != null && s.role != null);
-  const mine = live && myId !== null ? open.filter((s) => s.player1Id === myId || s.player2Id === myId) : [];
+  // Your matches, ready ones first (user decision 2026-12-14): both heroes in, so you can start right
+  // away; then the ones waiting on your pick; then the ones waiting on theirs. Round order within each.
+  const readiness = (x: Series): number => {
+    const r = ready?.[x.id] ?? [false, false];
+    const mineSide = x.player1Id === myId ? 0 : 1;
+    return r[0] && r[1] ? 0 : !r[mineSide] ? 1 : 2;
+  };
+  const mine = live && myId !== null
+    ? open.filter((s) => s.player1Id === myId || s.player2Id === myId).sort((x, y) => readiness(x) - readiness(y) || x.round - y.round || x.slot - y.slot)
+    : [];
   const others = live ? open.filter((s) => !mine.includes(s)) : [];
   const played = t.series.filter((s) => s.winnerId != null).sort((x, y) => y.round - x.round || y.slot - x.slot);
   const current = stages.find((st) => st.series.some((x) => x.winnerId == null));
   const cardWidth = mine.length > 1 ? width - space.edge * 2 - 28 : width - space.edge * 2;
   const play = (s: Series) =>
-    router.push({
-      pathname: '/face-off',
-      params: { leagueId: String(leagueId), role: s.role ?? '', left: String(s.player1Id), right: String(s.player2Id), series: String(s.id) },
-    });
+    openMatch({ leagueId, role: s.role ?? '', left: s.player1Id!, right: s.player2Id!, series: s.id }, !!ready?.[s.id]?.[0] && !!ready?.[s.id]?.[1]);
 
   return (
     <View style={styles.root}>
@@ -130,10 +138,11 @@ export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAd
           {othersOpen && (
             <View style={styles.card}>
               {others.map((s, j) => (
-                <SeriesRow key={s.id} series={s} divider={j > 0} placeholder={placeholders(t, s, nameOf)} {...p} />
+                <SeriesRow key={s.id} series={s} divider={j > 0} placeholder={placeholders(t, s, nameOf)} {...p} onReadyFor={ReadyFor ? () => setReadyFor(s) : undefined} />
               ))}
             </View>
           )}
+          {ReadyFor && readyFor && <ReadyFor leagueId={leagueId} series={readyFor} onClose={() => setReadyFor(null)} />}
         </View>
       )}
 
@@ -287,6 +296,7 @@ function placeholders(t: Tournament, s: Series, nameOf: (id: number | null | und
 }
 
 interface ItemProps {
+  reveal?: ComponentType<MatchRevealProps>;
   t: Tournament;
   leagueId: number;
   nameOf: (id: number | null | undefined) => string;
@@ -313,10 +323,10 @@ function RoleDot({ role, roles }: { role: string | null | undefined; roles: Role
 /** One series: role, "A vs B", then Play, the score, or ♛ the winner. */
 /**
  * One series (user decision 2026-12-14: the whole row is the button). Role, "A vs B" and one status
- * line; a row you can act on opens the pick page or the match, with › (pick) or ▶ (play) at the end.
+ * line; a row you can act on opens the match (▶), or for the admin the sheet to pick for someone (›).
  */
-function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { series: Series; divider: boolean; placeholder: { a: string; b: string } }) {
-  const router = useRouter();
+function SeriesRow({ series: s, divider, placeholder, onReadyFor, ...p }: ItemProps & { series: Series; divider: boolean; placeholder: { a: string; b: string }; onReadyFor?: () => void }) {
+  const openMatch = useOpenMatch(p.reveal);
   const bestOf = s.winsNeeded > 1;
   const started = s.wins1 + s.wins2 > s.headStart1 + s.headStart2;
   const name = (id: number | null | undefined, label: string) => (
@@ -325,18 +335,15 @@ function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { seri
     </Text>
   );
   const open = () =>
-    router.push({
-      pathname: '/face-off',
-      params: { leagueId: String(p.leagueId), role: s.role ?? '', left: String(s.player1Id), right: String(s.player2Id), series: String(s.id) },
-    });
+    openMatch({ leagueId: p.leagueId, role: s.role ?? '', left: s.player1Id!, right: s.player2Id!, series: s.id }, !!p.ready?.[s.id]?.[0] && !!p.ready?.[s.id]?.[1]);
   const action = seriesAction(p.t, s, p.myId, p.isAdmin, p.verb !== null, p.ready);
-  const openMatch = p.t.status === 'live' && s.winnerId == null && s.role != null;
+  const canOpen = p.t.status === 'live' && s.winnerId == null && s.role != null;
   // Everyone sees who has picked in every open match; your own turn stands out.
   const yourTurn = action === 'ready';
   const done = s.winnerId != null;
   // A finished match: who won (and the series score), and a check at the end (user decision 2026-12-14).
   const result = done ? `${p.nameOf(s.winnerId)} won${bestOf ? ` ${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : ''}` : null;
-  const line = result ?? (!openMatch || !p.done ? null : yourTurn ? 'Your turn to pick' : action === 'play' ? 'Both picked. Tap to play.' : readinessLine(s, p.ready, p.done, p.nameOf));
+  const line = result ?? (!canOpen || !p.done ? null : yourTurn ? 'Your turn to pick' : action === 'play' ? 'Both picked. Tap to play.' : readinessLine(s, p.ready, p.done, p.nameOf));
   const tappable = action !== null;
   const body = (
     <>
@@ -374,7 +381,7 @@ function SeriesRow({ series: s, divider, placeholder, ...p }: ItemProps & { seri
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${placeholder.a} vs ${placeholder.b}${line ? `, ${line}` : ''}. ${action === 'play' ? 'Play it' : 'Open'}`}
-      onPress={open}
+      onPress={action === 'open' && onReadyFor ? onReadyFor : open}
       style={({ pressed }) => [styles.row, divider && styles.divider, pressed && styles.rowPressed]}>
       {body}
     </Pressable>

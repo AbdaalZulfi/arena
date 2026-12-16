@@ -1,13 +1,15 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
-import { Check, ChevronRight, Play } from 'lucide-react-native';
+import { ChevronRight, Play } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useSession } from '@/src/core/session/SessionProvider';
 import type { Series } from '@/src/core/tournaments/api';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { useHand, usePickHero } from '@/src/games/mlbb/tournaments/api';
+import { HeroChoices } from '@/src/games/mlbb/tournaments/HeroChoices';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { roleFill } from '@/src/ui/roleIcons';
@@ -38,7 +40,13 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
 }) {
   const boot = useMlbbBootstrap(leagueId);
   const hand = useHand(leagueId, series.id, myId, true);
+  const { me } = useSession();
+  // The admin plays someone without a login: their hand stays hidden, and Arena picks one of it for them.
+  const opponentId = series.player1Id === myId ? series.player2Id : series.player1Id;
+  const askOpponent = me?.role === 'ADMIN' && hand.data?.hand?.opponentPicked === false;
+  const opponentHand = useHand(leagueId, series.id, opponentId ?? null, askOpponent);
   const pick = usePickHero(leagueId);
+  const [blindBusy, setBlindBusy] = useState<boolean>(false);
   const sheet = useRef<BottomSheetModal>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -66,18 +74,28 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
     sheet.current?.dismiss();
   };
 
+  const pickBlind = async () => {
+    if (opponentId == null) return;
+    setBlindBusy(true);
+    setError(await pick(series.id, null, opponentId));
+    setBlindBusy(false);
+  };
+  const blind = !!mine && askOpponent && opponentHand.data?.code === 'OPPONENT_HAND';
+
   return (
     <>
       <View style={styles.panel}>
         {mine ? (
           <>
-            {tile(b, mine, 40)}
+            <Pressable accessibilityRole="button" accessibilityLabel={`${mine.name}. ${both ? 'Locked in' : 'Change your hero'}`} disabled={both} onPress={open}>
+              {tile(b, mine, 40)}
+            </Pressable>
             <View style={styles.flex}>
               <Text variant="label" numberOfLines={1}>
                 {mine.name}
               </Text>
               <Text variant="small" muted numberOfLines={1}>
-                {both ? 'Both in. Ready to play.' : `Waiting for ${opponentName}`}
+                {both ? 'Both in. Ready to play.' : blind ? 'No login' : `Waiting for ${opponentName}`}
               </Text>
             </View>
             {both ? (
@@ -85,6 +103,11 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
                 style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
                 <Play size={14} strokeWidth={2.5} color={colors.onAccent} fill={colors.onAccent} />
                 <Text variant="label" color={colors.onAccent}>Play</Text>
+              </Pressable>
+            ) : blind ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Let Arena pick for ${opponentName}`} accessibilityState={{ busy: blindBusy }} disabled={blindBusy}
+                onPress={() => void pickBlind()} style={({ pressed }) => [styles.primary, (pressed || blindBusy) && styles.pressed]}>
+                <Text variant="label" color={colors.onAccent}>Pick for them</Text>
               </Pressable>
             ) : (
               <Pressable accessibilityRole="button" accessibilityLabel="Change your hero" onPress={open}
@@ -111,29 +134,7 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
         <Text variant="small" muted>
           {`${series.role ?? 'This'} round · only you see these three`}
         </Text>
-        <View style={styles.cards}>
-          {heroes.map((h) => {
-            const on = h.id === choice?.id;
-            return (
-              <Pressable key={h.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={h.name}
-                onPress={() => {
-                  setChosen(h.id);
-                  Haptics.selectionAsync().catch(() => undefined);
-                }}
-                style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && styles.pressed]}>
-                {tile(b, h, 92)}
-                <Text variant="label" numberOfLines={1} style={styles.center}>
-                  {h.name}
-                </Text>
-                {on && (
-                  <View style={styles.tick}>
-                    <Check size={13} strokeWidth={3} color={colors.onAccent} />
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
+        <HeroChoices boot={b} heroes={heroes} chosenId={choice?.id ?? null} onChoose={setChosen} />
         <Text variant="small" muted style={styles.center}>
           You can change it until both of you are in.
         </Text>
@@ -177,10 +178,6 @@ const styles = StyleSheet.create({
   primary: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, backgroundColor: colors.accent },
   quiet: { height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.8 },
-  cards: { flexDirection: 'row', gap: space.sm },
-  card: { flex: 1, alignItems: 'center', gap: space.sm, padding: space.sm, borderRadius: radius.control, backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: 'transparent' },
-  cardOn: { borderColor: colors.text },
-  tick: { position: 'absolute', top: space.xs, right: space.xs, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
   pair: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   crown: { color: colors.winner, fontFamily: fonts.bold, fontSize: 14, lineHeight: 16, textAlign: 'center', marginBottom: -2 },

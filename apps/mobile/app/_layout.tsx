@@ -14,6 +14,7 @@ import { usePush } from '@/src/core/push/usePush';
 import { queryClient, queryPersister } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
 import { LaunchSplash } from '@/src/core/shell/LaunchSplash';
+import { StageProvider } from '@/src/core/shell/Stage';
 import { useAppUpdates } from '@/src/core/shell/useAppUpdates';
 import { useFollowSystemTheme } from '@/src/core/shell/useFollowSystemTheme';
 import { colors, fonts, themeName } from '@/src/theme/tokens';
@@ -64,7 +65,9 @@ export default function RootLayout() {
               <ToastProvider>
                 <BottomSheetModalProvider>
                   <StatusBar style={themeName === 'light' ? 'dark' : 'light'} />
-                  <Shell />
+                  <StageProvider>
+                    <Shell />
+                  </StageProvider>
                   <Launch />
                 </BottomSheetModalProvider>
               </ToastProvider>
@@ -99,7 +102,8 @@ function Shell() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="sign-in" options={{ presentation: 'modal' }} />
       <Stack.Screen name="change-password" options={{ gestureEnabled: false }} />
-      <Stack.Screen name="face-off" />
+      {/* A fade, not a slide: it opens under the reveal's smoke (Stage). */}
+      <Stack.Screen name="face-off" options={{ animation: 'fade' }} />
       <Stack.Screen name="tournaments/new" />
       <Stack.Screen name="tournaments/past" />
       <Stack.Screen name="tournaments/[id]" />

@@ -2,6 +2,7 @@ import type { ArenaClient } from '@arena/shared';
 import type { ComponentType } from 'react';
 
 import type { Series, Tournament } from '@/src/core/tournaments/api';
+import type { MatchRevealProps } from '@/src/core/tournaments/openMatch';
 
 import { FaceOffScreen } from '@/src/games/mlbb/screens/FaceOffScreen';
 import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
@@ -11,6 +12,8 @@ import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
 import { MlbbSettings } from '@/src/games/mlbb/settings/MlbbSettings';
 import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
 import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
+import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
+import { PickForSheet } from '@/src/games/mlbb/tournaments/PickForSheet';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
 import { PlayedHeroes, SeriesPanel } from '@/src/games/mlbb/tournaments/SeriesPanel';
 
@@ -35,6 +38,8 @@ export interface GameModuleScreens {
   History: ComponentType<ModuleScreenProps>;
   /** Where a drawn match is played and saved (MLBB: Face-off). */
   FaceOff: ComponentType<FaceOffProps>;
+  /** The way into a match, played over the app while the match screen opens under it (MLBB: the smoke). */
+  MatchReveal?: ComponentType<MatchRevealProps>;
   /** The module's admin settings, shown in a sheet from a row on Settings (MLBB: hero sync). */
   Settings?: ComponentType<ModuleSettingsProps>;
   /** That row: its title and one line under it. */
@@ -53,7 +58,7 @@ export interface GameModuleScreens {
   /**
    * A step each player takes before a tournament match can be played (MLBB: the blind hero pick).
    * useReady: per series, whether each side has done it (booleans only). verb: the button ("Pick").
-   * done: the word for a side that has ("picked"). Both opened through FaceOff, which runs the step.
+   * done: the word for a side that has ("picked"). Done in the tournament's Rounds (tournamentSeries).
    */
   /**
    * The module's parts of the Rounds tab (MLBB: the blind pick). Panel: the bottom of a Your turn card
@@ -62,6 +67,8 @@ export interface GameModuleScreens {
   tournamentSeries?: {
     Panel: ComponentType<{ leagueId: number; series: Series; myId: number; opponentName: string; onPlay: () => void }>;
     Heroes: ComponentType<{ leagueId: number; series: Series }>;
+    /** The admin's sheet for someone else's match that isn't ready: do the step for a player without a login. */
+    ReadyFor?: ComponentType<{ leagueId: number; series: Series; onClose: () => void }>;
   };
   tournamentReadiness?: {
     useReady: (leagueId: number, tournamentId: number | null) => Record<number, [boolean, boolean]> | undefined;
@@ -71,12 +78,12 @@ export interface GameModuleScreens {
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, Settings: MlbbSettings, settingsRow: { title: 'Mobile Legends', summary: 'Heroes and portraits' },
+  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, Settings: MlbbSettings, settingsRow: { title: 'Mobile Legends', summary: 'Heroes and portraits' },
     ProfileAvatar,
     ProfileHero,
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,
     tournamentReadiness: { useReady: useSeriesPicks, verb: 'Pick', done: 'picked' },
-    tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes },
+    tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes, ReadyFor: PickForSheet },
   },
 };
