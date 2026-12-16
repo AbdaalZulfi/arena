@@ -187,6 +187,8 @@ export function levelPlayers(t: Tournament, stage: string, rows: TableRow[]): Ta
 /** One side of a ladder match as things stand. */
 export interface Place {
   label: string;
+  /** The player, or the two who could still get here. */
+  ids: number[];
   /** Where they come in from: "1st", or "1st now" while the qualifier is still on. */
   tag: string | null;
   /** It's settled that this player is in this match. */
@@ -206,18 +208,18 @@ export function ladderPlaces(t: Tournament, s: Series, nameOf: (id: number | nul
   const standing = qualifier ? table(t, ['qualifier']) : [];
   const started = t.series.some((x) => x.stage === 'qualifier' && x.winnerId != null);
   const seat = (n: number, id: number | null | undefined): Place => {
-    if (id != null) return { label: nameOf(id), tag: qualifier ? ordinal(n) : null, firm: true };
+    if (id != null) return { label: nameOf(id), ids: [id], tag: qualifier ? ordinal(n) : null, firm: true };
     const holder = started ? standing[n - 1] : undefined;
-    return holder ? { label: nameOf(holder.userId), tag: `${ordinal(n)} now`, firm: false } : { label: `${ordinal(n)} place`, tag: null, firm: false };
+    return holder ? { label: nameOf(holder.userId), ids: [holder.userId], tag: `${ordinal(n)} now`, firm: false } : { label: `${ordinal(n)} place`, ids: [], tag: null, firm: false };
   };
   const upper = seat(seats - 1 - j, s.player2Id);
   if (j <= 0) return [seat(seats, s.player1Id), upper];
-  if (s.player1Id != null) return [{ label: nameOf(s.player1Id), tag: null, firm: true }, upper];
+  if (s.player1Id != null) return [{ label: nameOf(s.player1Id), ids: [s.player1Id], tag: null, firm: true }, upper];
   // The rung below decides who climbs. From the second rung up, that's too many names for one line.
   const below = rungs[j - 1]!;
   const pair = j === 1 || below.player1Id != null ? ladderPlaces(t, below, nameOf) : null;
   const named = pair && (pair[0].firm || pair[0].tag !== null);
-  return [{ label: named ? `${pair[0].label} or ${pair[1].label}` : `Rung ${j} winner`, tag: null, firm: false }, upper];
+  return [{ label: named ? `${pair[0].label} or ${pair[1].label}` : `Rung ${j} winner`, ids: named ? [...pair[0].ids, ...pair[1].ids] : [], tag: null, firm: false }, upper];
 }
 
 const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
