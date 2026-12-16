@@ -2,15 +2,15 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useTournaments } from '@/src/core/tournaments/api';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
-import type { MlbbBootstrap } from '@/src/games/mlbb/api';
+import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
-import { colors, fonts, iconSize, iconStroke, space } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { PulseDot } from '@/src/ui/PulseDot';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
@@ -23,16 +23,22 @@ const MAX_AGE_MIN = 60;
 const minutes = (m: LiveMatch, now: number) => Math.max(0, Math.floor((now - new Date(m.startedAt).getTime()) / 60_000));
 
 /** Matches being played right now, with how long for; it ticks, so a forgotten one goes away by itself. */
-export function useLiveMatches(boot: MlbbBootstrap): { match: LiveMatch; minutes: number }[] {
-  const live = boot.live ?? []; // a league cached by an older version has none
+export function useLiveMatches(boot: MlbbBootstrap | undefined): { match: LiveMatch; minutes: number }[] {
+  const live = boot?.live ?? []; // a league cached by an older version has none
   const [now, setNow] = useState<number>(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
     if (live.length === 0) return;
     const timer = setInterval(() => setNow(Date.now()), 20_000);
     return () => clearInterval(timer);
-  }, [boot.live, live.length]);
+  }, [boot?.live, live.length]);
   return live.map((match) => ({ match, minutes: minutes(match, now) })).filter((l) => l.minutes < MAX_AGE_MIN);
+}
+
+/** The tournament series being played right now. */
+export function useLiveSeries(leagueId: number): number[] {
+  const boot = useMlbbBootstrap(leagueId).data;
+  return useLiveMatches(boot).flatMap((l) => (l.match.seriesId != null ? [l.match.seriesId] : []));
 }
 
 function setLive(queryClient: QueryClient, leagueId: number, update: (live: LiveMatch[]) => LiveMatch[]) {
@@ -130,7 +136,7 @@ function LiveCard({ leagueId, boot, match: m, minutes: mins }: { leagueId: numbe
       style={({ pressed }) => [styles.card, { borderColor: fill }, pressed && styles.pressed]}>
       <RoleSlice fill={fill} width={box.width} height={box.height} opacity={0.32} />
       <View style={styles.head}>
-        <Pulse />
+        <PulseDot />
         <Text variant="small" style={styles.now}>Playing now</Text>
         <Text variant="small" muted numberOfLines={1} style={styles.flex}>{`· ${title ?? `${m.role} round`}`}</Text>
         <Text variant="small" muted numeric>{time}</Text>
@@ -145,23 +151,11 @@ function LiveCard({ leagueId, boot, match: m, minutes: mins }: { leagueId: numbe
   );
 }
 
-/** The "on air" dot. Still with reduced motion. */
-function Pulse() {
-  const still = useReducedMotion();
-  const o = useSharedValue<number>(1);
-  useEffect(() => {
-    if (!still) o.value = withRepeat(withTiming(0.3, { duration: 900 }), -1, true);
-  }, [still, o]);
-  const style = useAnimatedStyle(() => ({ opacity: o.value }));
-  return <Animated.View style={[styles.dot, style]} />;
-}
-
 const styles = StyleSheet.create({
   list: { gap: space.sm, marginTop: space.sm },
-  card: { gap: space.sm, padding: space.md, borderRadius: 12, borderWidth: 1, backgroundColor: colors.surface, overflow: 'hidden' },
+  card: { gap: space.sm, padding: space.md, borderRadius: radius.card, borderWidth: 1, backgroundColor: colors.surface, overflow: 'hidden' },
   pressed: { opacity: 0.85 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.ok, marginRight: 2 },
   now: { fontFamily: fonts.bold },
   flex: { flex: 1, minWidth: 0 },
   duel: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

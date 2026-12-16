@@ -7,6 +7,7 @@ import type { MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { FaceOffScreen } from '@/src/games/mlbb/screens/FaceOffScreen';
 import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
 import { PlayScreen } from '@/src/games/mlbb/screens/PlayScreen';
+import { useLiveSeries } from '@/src/games/mlbb/live';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
 import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
 import { MlbbSettings } from '@/src/games/mlbb/settings/MlbbSettings';
@@ -70,6 +71,8 @@ export interface GameModuleScreens {
     Panel: ComponentType<{ leagueId: number; series: Series; myId: number; opponentName: string; onPlay: () => void }>;
     Heroes: ComponentType<{ leagueId: number; tournament: Tournament; series: Series }>;
     Details?: ComponentType<{ leagueId: number; tournament: Tournament; series: Series; onClose: () => void }>;
+    /** The series being played right now (a hook), to mark them on the bracket. */
+    useLive?: (leagueId: number) => number[];
     /** The admin's sheet for someone else's match that isn't ready: do the step for a player without a login. */
     ReadyFor?: ComponentType<{ leagueId: number; series: Series; onClose: () => void }>;
   };
@@ -87,6 +90,6 @@ export const gameModules: Record<string, GameModuleScreens> = {
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,
     tournamentReadiness: { useReady: useSeriesPicks, verb: 'Pick', done: 'picked' },
-    tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes, Details: PlayedMatchSheet, ReadyFor: PickForSheet },
+    tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes, Details: PlayedMatchSheet, useLive: useLiveSeries, ReadyFor: PickForSheet },
   },
 };

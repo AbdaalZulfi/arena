@@ -94,6 +94,8 @@ export const type = {
 export const radius = {
   control: 4,
   surface: 6,
+  /** The tournament's fight cards (user decision 2026-12-16: less round than 14). */
+  card: 8,
   full: 999,
 } as const;
 

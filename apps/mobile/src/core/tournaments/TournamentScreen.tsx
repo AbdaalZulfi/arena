@@ -3,8 +3,10 @@ import { useRouter } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
 import { useLeague } from '@/src/core/league/LeagueProvider';
@@ -23,6 +25,8 @@ import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
 
+const FADE_H = 56;
+
 const STATUS: Record<string, string> = { announced: 'Entries open', live: 'Live', finished: 'Finished', cancelled: 'Cancelled' };
 
 /**
@@ -39,6 +43,29 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const core = useLeagueCore(leagueId);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
   const [tab, setTab] = useState<'overview' | 'bracket'>(startOn);
+
+  // The big title shrinks into the top bar as you scroll (user decision 2026-12-16), and the tabs stick
+  // under it, so the bracket gets the screen. heroH: the title block's height.
+  const scroller = useAnimatedRef<Animated.ScrollView>();
+  const y = useSharedValue<number>(0);
+  const heroH = useSharedValue<number>(160);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    y.value = e.contentOffset.y;
+  });
+  const heroStyle = useAnimatedStyle(() => {
+    const p = interpolate(y.value, [0, heroH.value], [0, 1], Extrapolation.CLAMP);
+    return { opacity: interpolate(p, [0.45, 0.85], [1, 0], Extrapolation.CLAMP), transform: [{ translateX: 30 * p }, { scale: 1 - 0.45 * p }] };
+  });
+  const barStyle = useAnimatedStyle(() => {
+    const p = interpolate(y.value, [heroH.value * 0.6, heroH.value * 0.95], [0, 1], Extrapolation.CLAMP);
+    return { opacity: p, transform: [{ translateY: 16 * (1 - p) }] };
+  });
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [heroH.value * 0.7, heroH.value + 10], [0, 1], Extrapolation.CLAMP) }));
+  const switchTab = (k: 'overview' | 'bracket') => {
+    setTab(k);
+    // Start the other tab at its top, with the header as it is.
+    if (y.value > heroH.value) scroller.current?.scrollTo({ y: heroH.value, animated: false });
+  };
 
   const t = list.data?.find((x) => x.id === id);
   const cancelSheet = useRef<BottomSheetModal>(null);
@@ -98,7 +125,9 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const top = (
     <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
       <IconButton icon={ChevronLeft} label="Back" onPress={back} />
-      <View style={styles.flex} />
+      <Animated.View style={[styles.flex, barStyle]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {t && <Text fixed style={styles.barTitle} numberOfLines={1}>{t.title}</Text>}
+      </Animated.View>
       {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
     </View>
   );
@@ -113,8 +142,9 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   return (
     <View style={styles.root}>
       {top}
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.section }]}>
-        <View style={styles.hero}>
+      <Animated.ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={16} stickyHeaderIndices={hasRounds ? [1] : undefined}
+        contentContainerStyle={{ paddingBottom: insets.bottom + space.section }}>
+        <Animated.View style={[styles.hero, heroStyle]} onLayout={(e) => (heroH.value = e.nativeEvent.layout.height)}>
           <Text variant="small" muted>
             {`${FORMAT_NAMES[t.format] ?? t.format} · ${STATUS[t.status] ?? t.status}`}
           </Text>
@@ -127,23 +157,40 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               <Text muted={!t.defenderUserId}>{t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title'}</Text>
             </View>
           )}
-        </View>
+        </Animated.View>
 
         {hasRounds && (
+          <View style={styles.tabsBar}>
           <View style={styles.tabs} accessibilityRole="tablist">
             {(['overview', 'bracket'] as const).map((k) => (
-              <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
+              <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => switchTab(k)}
                 style={[styles.tab, tab === k && styles.tabOn]}>
                 <Text variant="label" color={tab === k ? colors.text : colors.textMuted}>
-                  {k === 'overview' ? 'Overview' : t.series.some((s) => s.stage === 'climb') ? 'Bracket' : 'Table'}
+                  {k === 'overview' ? 'Overview' : t.series.some((s) => s.stage === 'climb') ? 'Bracket' : 'Standings'}
                 </Text>
               </Pressable>
             ))}
           </View>
+          {/* What scrolls under the tabs melts away instead of being cut. */}
+          <Animated.View style={[styles.fade, fadeStyle]} pointerEvents="none">
+            <Svg width="100%" height={FADE_H}>
+              <Defs>
+                <LinearGradient id="underTabs" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={colors.bg} stopOpacity={1} />
+                  <Stop offset="0.35" stopColor={colors.bg} stopOpacity={0.75} />
+                  <Stop offset="1" stopColor={colors.bg} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height={FADE_H} fill="url(#underTabs)" />
+            </Svg>
+          </Animated.View>
+          </View>
         )}
 
+        <View style={styles.content}>
         {showBracket ? (
-          <Bracket tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} scoreLabel={core.data?.game.definition.score.label ?? 'points'} />
+          <Bracket tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} scoreLabel={core.data?.game.definition.score.label ?? 'points'}
+            roles={core.data?.game.definition.defaultRoles ?? []} myId={me?.id ?? null} />
         ) : (
           <>
             {t.status === 'finished' && (
@@ -203,7 +250,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               isMember={!!me && !!core.data?.members.some((m) => m.userId === me.id && m.active)} />
           </>
         )}
-      </ScrollView>
+        </View>
+      </Animated.ScrollView>
 
       <Sheet ref={menuSheet} title={t.title} onDismiss={() => setMenuError(null)}>
         <View style={styles.menu}>
@@ -393,8 +441,11 @@ function Actions({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm, minHeight: space.touch },
-  content: { paddingHorizontal: space.edge, gap: space.section },
-  hero: { gap: space.xs },
+  barTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30, letterSpacing: 0.4, color: colors.text },
+  content: { paddingHorizontal: space.edge, paddingTop: space.md, gap: space.section },
+  hero: { gap: space.xs, paddingHorizontal: space.edge, paddingBottom: space.md, transformOrigin: 'left bottom' },
+  fade: { position: 'absolute', left: 0, right: 0, top: '100%', height: FADE_H },
+  tabsBar: { paddingHorizontal: space.edge, paddingVertical: space.sm, backgroundColor: colors.bg },
   title: { fontFamily: fonts.display, fontSize: 52, lineHeight: 54, color: colors.text, letterSpacing: 0.5 },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   champion: { gap: space.xs, padding: space.lg, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },

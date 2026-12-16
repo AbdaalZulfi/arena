@@ -128,7 +128,8 @@ function ladderSeeds(t: Tournament): number[] | null {
 /**
  * A stage's table in the server's order (Bracket.standings, PLAN.md 3.9): most wins, then wins against
  * the others on the same wins, then kills: the margin in the games between those still level, then over
- * the stage; who joined first is the last resort. Once the ladder is drawn, its seeds are the order.
+ * the stage, then all kills, then who beat one of them last, which always separates two players. Once the
+ * ladder is drawn, its seeds are the order.
  */
 export function table(t: Tournament, stages: string[]): TableRow[] {
   const rows = new Map<number, TableRow>(t.entries.map((e) => [e.userId, { userId: e.userId, wins: 0, losses: 0, scored: 0, conceded: 0 }]));
@@ -144,49 +145,87 @@ export function table(t: Tournament, stages: string[]): TableRow[] {
     two.scored += score2;
     two.conceded += score1;
   }
-  const h2h = headToHeads(t, decided, rows);
-  const level = (a: number, b: number) => rows.get(a)!.wins === rows.get(b)!.wins && h2h.get(a) === h2h.get(b);
-  const tiedMargin = (id: number) =>
-    decided.filter((s) => (s.player1Id === id || s.player2Id === id) && level(id, other(s, id))).reduce((sum, s) => sum + marginOf(s, id), 0);
+  const measure = measures(t, decided, rows);
   const order = new Map(t.entries.map((e, i) => [e.userId, i]));
   const seeds = stages.includes('qualifier') ? ladderSeeds(t) : null;
   // Seeds first, in their order; whoever missed the ladder after them.
   const seedOf = (id: number) => (!seeds ? 0 : seeds.includes(id) ? seeds.indexOf(id) : seeds.length);
-  return [...rows.values()].sort(
-    (a, b) =>
+  return [...rows.values()].sort((a, b) => {
+    const [x, y] = [measure(a.userId), measure(b.userId)];
+    return (
       seedOf(a.userId) - seedOf(b.userId) ||
-      b.wins - a.wins ||
-      h2h.get(b.userId)! - h2h.get(a.userId)! ||
-      tiedMargin(b.userId) - tiedMargin(a.userId) ||
-      b.scored - b.conceded - (a.scored - a.conceded) ||
-      order.get(a.userId)! - order.get(b.userId)!,
-  );
+      y.wins - x.wins || y.h2h - x.h2h || y.tied - x.tied || y.margin - x.margin || y.scored - x.scored || y.last - x.last ||
+      order.get(a.userId)! - order.get(b.userId)!
+    );
+  });
 }
 
-/** Each player's wins against the others on the same number of wins. */
-function headToHeads(t: Tournament, decided: Series[], rows: Map<number, TableRow>): Map<number, number> {
-  return new Map(
-    t.entries.map(({ userId: id }) => [
-      id,
-      decided.filter((s) => s.winnerId === id && rows.get(other(s, id))?.wins === rows.get(id)!.wins).length,
-    ]),
+/** What the order is decided on, per player, most important first (Bracket.Standing on the server). */
+function measures(t: Tournament, decided: Series[], rows: Map<number, TableRow>) {
+  const wins = (id: number) => rows.get(id)?.wins ?? 0;
+  const h2h = new Map(
+    t.entries.map(({ userId: id }) => [id, decided.filter((s) => s.winnerId === id && wins(other(s, id)) === wins(id)).length]),
   );
+  const isLevel = (a: number, b: number) => wins(a) === wins(b) && h2h.get(a) === h2h.get(b);
+  return (id: number) => {
+    const among = decided.filter((s) => (s.player1Id === id || s.player2Id === id) && isLevel(id, other(s, id)));
+    const row = rows.get(id)!;
+    return {
+      wins: row.wins,
+      h2h: h2h.get(id)!,
+      tied: among.reduce((sum, s) => sum + marginOf(s, id), 0),
+      margin: row.scored - row.conceded,
+      scored: row.scored,
+      last: Math.max(0, ...among.filter((s) => s.winnerId === id).map((s) => s.matchIds[s.matchIds.length - 1] ?? 0)),
+    };
+  };
 }
 
-/** The first players in the table who are level on wins and head to head, once all of them have played. */
-export function levelPlayers(t: Tournament, stage: string, rows: TableRow[]): TableRow[] | null {
-  const decided = decidedIn(t, [stage]);
-  const h2h = headToHeads(t, decided, new Map(rows.map((r) => [r.userId, r])));
-  for (const r of rows) {
-    const group = rows.filter((x) => x.wins === r.wins && h2h.get(x.userId) === h2h.get(r.userId));
-    if (group.length > 1 && group.every((x) => x.wins + x.losses > 0)) return group;
+/** "+3", "0", "−2". */
+export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+/**
+ * What puts one player ahead of the next in the table (user decision 2026-12-16: you can always see why):
+ * wins, else the first thing that separates them. level: they're on the same wins. Null before they've played.
+ */
+export function separation(t: Tournament, stage: string, rows: TableRow[], i: number, nameOf: (id: number) => string, scoreLabel: string): { text: string; level: boolean } | null {
+  const [a, b] = [rows[i], rows[i + 1]];
+  if (!a || !b || a.wins + a.losses === 0 || b.wins + b.losses === 0) return null;
+  if (a.wins !== b.wins) {
+    const gap = a.wins - b.wins;
+    return gap > 0 ? { text: `${gap} ${gap === 1 ? 'win' : 'wins'} behind`, level: false } : null;
   }
-  return null;
+  const decided = decidedIn(t, [stage]);
+  const measure = measures(t, decided, new Map(rows.map((r) => [r.userId, r])));
+  const [x, y] = [measure(a.userId), measure(b.userId)];
+  const met = decided.filter((s) => [s.player1Id, s.player2Id].includes(a.userId) && [s.player1Id, s.player2Id].includes(b.userId));
+  const won = (id: number) => met.filter((s) => s.winnerId === id).length;
+  const kills = (id: number) => met.reduce((sum, s) => sum + ((s.player1Id === id ? s.score1 : s.score2) ?? 0), 0);
+  // With just these two level, their own meetings say it best; with more, each one's total among them.
+  const two = rows.filter((r) => r.wins === a.wins).length === 2;
+  const each = met.length > 0 ? `${won(a.userId)}–${won(b.userId)} against each other` : null;
+  const because =
+    x.h2h !== y.h2h ? (x.h2h > y.h2h ? (two ? each : `${x.h2h}–${y.h2h} in wins among them`) : null)
+    : x.tied !== y.tied ? (x.tied > y.tied ? (two ? `${each}, ${scoreLabel} ${kills(a.userId)}–${kills(b.userId)}` : `${scoreLabel} ${signed(x.tied)} to ${signed(y.tied)} among them`) : null)
+    : x.margin !== y.margin ? (x.margin > y.margin ? `${scoreLabel} ${signed(x.margin)} to ${signed(y.margin)} overall` : null)
+    : x.scored !== y.scored ? (x.scored > y.scored ? `${x.scored} ${scoreLabel} to ${y.scored}` : null)
+    : x.last > y.last ? `all square, ${nameOf(a.userId)} won last` : null;
+  return because ? { text: because, level: true } : null;
+}
+
+/** Whether a table's first two are level on wins and head to head: a round robin then plays a decider. */
+export function topLevel(t: Tournament, stage: string, rows: TableRow[]): boolean {
+  if (rows.length < 2 || rows[0]!.wins === 0) return false;
+  const measure = measures(t, decidedIn(t, [stage]), new Map(rows.map((r) => [r.userId, r])));
+  const [x, y] = [measure(rows[0]!.userId), measure(rows[1]!.userId)];
+  return x.wins === y.wins && x.h2h === y.h2h;
 }
 
 /** One side of a ladder match as things stand. */
 export interface Place {
   label: string;
+  /** The player, or the two who could still get here. */
+  ids: number[];
   /** Where they come in from: "1st", or "1st now" while the qualifier is still on. */
   tag: string | null;
   /** It's settled that this player is in this match. */
@@ -206,18 +245,18 @@ export function ladderPlaces(t: Tournament, s: Series, nameOf: (id: number | nul
   const standing = qualifier ? table(t, ['qualifier']) : [];
   const started = t.series.some((x) => x.stage === 'qualifier' && x.winnerId != null);
   const seat = (n: number, id: number | null | undefined): Place => {
-    if (id != null) return { label: nameOf(id), tag: qualifier ? ordinal(n) : null, firm: true };
+    if (id != null) return { label: nameOf(id), ids: [id], tag: qualifier ? ordinal(n) : null, firm: true };
     const holder = started ? standing[n - 1] : undefined;
-    return holder ? { label: nameOf(holder.userId), tag: `${ordinal(n)} now`, firm: false } : { label: `${ordinal(n)} place`, tag: null, firm: false };
+    return holder ? { label: nameOf(holder.userId), ids: [holder.userId], tag: `${ordinal(n)} now`, firm: false } : { label: `${ordinal(n)} place`, ids: [], tag: null, firm: false };
   };
   const upper = seat(seats - 1 - j, s.player2Id);
   if (j <= 0) return [seat(seats, s.player1Id), upper];
-  if (s.player1Id != null) return [{ label: nameOf(s.player1Id), tag: null, firm: true }, upper];
+  if (s.player1Id != null) return [{ label: nameOf(s.player1Id), ids: [s.player1Id], tag: null, firm: true }, upper];
   // The rung below decides who climbs. From the second rung up, that's too many names for one line.
   const below = rungs[j - 1]!;
   const pair = j === 1 || below.player1Id != null ? ladderPlaces(t, below, nameOf) : null;
   const named = pair && (pair[0].firm || pair[0].tag !== null);
-  return [{ label: named ? `${pair[0].label} or ${pair[1].label}` : `Rung ${j} winner`, tag: null, firm: false }, upper];
+  return [{ label: named ? `${pair[0].label} or ${pair[1].label}` : `Rung ${j} winner`, ids: named ? [...pair[0].ids, ...pair[1].ids] : [], tag: null, firm: false }, upper];
 }
 
 const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;

@@ -22,15 +22,19 @@ public final class Bracket {
     private Bracket() {
     }
 
-    /** One decided game in a stage: who played, who won, and each side's score (MLBB: kills). */
-    public record Result(long player1, long player2, long winner, int score1, int score2) {
+    /** One decided game in a stage: who played, who won, each side's score (MLBB: kills), and when (later is higher). */
+    public record Result(long player1, long player2, long winner, int score1, int score2, long when) {
 
         public Result(long player1, long player2, long winner) {
-            this(player1, player2, winner, 0, 0);
+            this(player1, player2, winner, 0, 0, 0);
         }
 
         boolean has(long player) {
             return player1 == player || player2 == player;
+        }
+
+        int score(long player) {
+            return player1 == player ? score1 : score2;
         }
 
         /** This player's score minus the other's. */
@@ -71,15 +75,18 @@ public final class Bracket {
 
     /**
      * A player's place in a table: wins, then head-to-head wins against the others on the same wins,
-     * then the score margin in their games against those still level, then over the whole stage.
+     * then the score margin in their games against those still level, then over the whole stage, then
+     * everything they scored, then who beat one of those still level last.
      */
-    record Standing(long player, int wins, int headToHead, int tiedMargin, int margin, int entryIndex) {
+    record Standing(long player, int wins, int headToHead, int tiedMargin, int margin, int scored, long lastWin, int entryIndex) {
     }
 
     /**
      * The table for a stage: most wins first; players on the same wins are ordered by their wins
      * against each other, then by kills: the margin in the games between those still level (1-1 over two
-     * games is settled like a two-leg tie), then over the stage. Who joined first is the last resort.
+     * games is settled like a two-leg tie), then the margin over the stage, then all kills scored. If even
+     * that is level, the last of them to beat another goes first: everyone in a stage has met, and a game
+     * has one winner, so this always separates them (user decision 2026-12-16: never by who joined first).
      */
     static List<Standing> standings(List<Long> players, List<Result> results) {
         Map<Long, Integer> wins = new HashMap<>();
@@ -102,18 +109,25 @@ public final class Bracket {
             long p = players.get(i);
             int tiedMargin = 0;
             int margin = 0;
+            int scored = 0;
+            long lastWin = 0;
             for (Result r : results) {
                 if (!r.has(p)) continue;
                 long other = r.player1() == p ? r.player2() : r.player1();
                 margin += r.margin(p);
-                if (wins.get(p).equals(wins.get(other)) && headToHead.get(p).equals(headToHead.get(other))) tiedMargin += r.margin(p);
+                scored += r.score(p);
+                if (!wins.get(p).equals(wins.get(other)) || !headToHead.get(p).equals(headToHead.get(other))) continue;
+                tiedMargin += r.margin(p);
+                if (r.winner() == p) lastWin = Math.max(lastWin, r.when());
             }
-            table.add(new Standing(p, wins.get(p), headToHead.get(p), tiedMargin, margin, i));
+            table.add(new Standing(p, wins.get(p), headToHead.get(p), tiedMargin, margin, scored, lastWin, i));
         }
         table.sort(Comparator.comparingInt(Standing::wins).reversed()
                 .thenComparing(Comparator.comparingInt(Standing::headToHead).reversed())
                 .thenComparing(Comparator.comparingInt(Standing::tiedMargin).reversed())
                 .thenComparing(Comparator.comparingInt(Standing::margin).reversed())
+                .thenComparing(Comparator.comparingInt(Standing::scored).reversed())
+                .thenComparing(Comparator.comparingLong(Standing::lastWin).reversed())
                 .thenComparingInt(Standing::entryIndex));
         return table;
     }

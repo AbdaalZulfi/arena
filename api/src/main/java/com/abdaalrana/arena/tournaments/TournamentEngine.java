@@ -244,7 +244,8 @@ public class TournamentEngine {
     private static List<Result> results(List<SeriesView> decided) {
         List<Result> out = new ArrayList<>();
         for (SeriesView v : decided) {
-            if (v.decided()) out.add(new Result(v.series().getPlayer1Id(), v.series().getPlayer2Id(), v.winnerId(), v.score1(), v.score2()));
+            if (v.decided()) out.add(new Result(v.series().getPlayer1Id(), v.series().getPlayer2Id(), v.winnerId(), v.score1(), v.score2(),
+                    v.matchIds().isEmpty() ? 0 : v.matchIds().get(v.matchIds().size() - 1)));
         }
         return out;
     }

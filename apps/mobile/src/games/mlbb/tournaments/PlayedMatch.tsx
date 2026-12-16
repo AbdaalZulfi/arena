@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   smallCrown: { color: colors.winner, fontFamily: fonts.bold, fontSize: 14, lineHeight: 16, textAlign: 'center', marginBottom: -2 },
   lost: { opacity: 0.4 },
-  duel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm, paddingTop: space.sm, paddingBottom: space.lg, borderRadius: 12, borderWidth: 1, backgroundColor: colors.bg, overflow: 'hidden' },
+  duel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm, paddingTop: space.sm, paddingBottom: space.lg, borderRadius: radius.card, borderWidth: 1, backgroundColor: colors.bg, overflow: 'hidden' },
   crown: { color: colors.winner, fontFamily: fonts.bold, fontSize: 20, lineHeight: 24 },
   hidden: { opacity: 0 },
   frame: { borderWidth: 2, borderColor: colors.border, borderRadius: radius.surface },
