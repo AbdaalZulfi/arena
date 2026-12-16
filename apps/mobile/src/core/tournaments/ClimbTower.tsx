@@ -1,21 +1,14 @@
-import { ChevronRight, Crown } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { ChevronRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
-import Svg, { Defs, Ellipse, LinearGradient, Path, Polygon, RadialGradient, Stop } from 'react-native-svg';
+import { Path } from 'react-native-svg';
 
-import type { Series, TableRow, Tournament } from '@/src/core/tournaments/api';
+import { signed, type Series, type TableRow, type Tournament } from '@/src/core/tournaments/api';
 import { FACE_AT, Poster, POSTER_H, type FaceOf } from '@/src/core/tournaments/Poster';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
-import { colors, fonts, iconStroke, radius, space, themeName } from '@/src/theme/tokens';
+import { DASH, Flowing, GAP, Sky, Throne, THRONE_H, useFlow, WonLine } from '@/src/core/tournaments/Throne';
+import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-const THRONE_H = 186;
-const GAP = 52;
-/** Every line: small dashes (user decision 2026-12-16). */
-const DASH = [3, 5] as const;
 const CAMP_H = 158;
 /** Room on the right of a rung for the line of each player who enters higher up. */
 const RAIL = 26;
@@ -44,11 +37,7 @@ export function ClimbTower({ tournament: t, rungs, rows, leagueId, nameOf, score
   onTable: () => void;
 }) {
   const { width } = useWindowDimensions();
-  const still = useReducedMotion();
-  const flow = useSharedValue<number>(0);
-  useEffect(() => {
-    if (!still) flow.value = withRepeat(withTiming(-2 * (DASH[0] + DASH[1]), { duration: 1300, easing: Easing.linear }), -1);
-  }, [still, flow]);
+  const { flow, still } = useFlow();
 
   const W = width - space.edge * 2;
   const n = rungs.length;
@@ -96,23 +85,9 @@ export function ClimbTower({ tournament: t, rungs, rows, leagueId, nameOf, score
   lines.sort((a, b) => rank(a) - rank(b));
 
   const champion = t.championUserId;
-  const light = champion ? colors.winner : '#FFFFFF';
   return (
     <View style={{ height }}>
-      <Svg style={StyleSheet.absoluteFill} width={W} height={height} pointerEvents="none">
-        <Defs>
-          <RadialGradient id="throne" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={light} stopOpacity={champion ? 0.5 : themeName === 'light' ? 1 : 0.2} />
-            <Stop offset="1" stopColor={light} stopOpacity={0} />
-          </RadialGradient>
-          <LinearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={light} stopOpacity={champion ? 0.22 : themeName === 'light' ? 0.9 : 0.09} />
-            <Stop offset="1" stopColor={light} stopOpacity={0} />
-          </LinearGradient>
-        </Defs>
-        {/* Light falling from the throne down the climb. */}
-        <Polygon points={`${W / 2 - 26},60 ${W / 2 + 26},60 ${W},${height * 0.8} 0,${height * 0.8}`} fill="url(#beam)" />
-        <Ellipse cx={W / 2} cy={92} rx={W * 0.48} ry={92} fill="url(#throne)" />
+      <Sky width={W} height={height} won={!!champion}>
         {lines.map((l) =>
           l.kind === 'open'
             ? <Flowing key={l.key} d={l.d} flow={flow} color={l.mine ? colors.text : colors.textMuted} width={l.mine ? 2.5 : 2} />
@@ -120,22 +95,9 @@ export function ClimbTower({ tournament: t, rungs, rows, leagueId, nameOf, score
               ? <WonLine key={l.key} d={l.d} flow={flow} delay={still ? null : 200 + l.step * 350} />
               : <Path key={l.key} d={l.d} fill="none" stroke={l.mine ? colors.text : colors.textMuted} strokeWidth={l.mine ? 2.5 : 2} strokeDasharray={[...DASH]} />,
         )}
-      </Svg>
+      </Sky>
 
-      <View style={styles.throne} accessible accessibilityLabel={champion ? `${nameOf(champion)} is the champion` : `The winner takes ${t.title}`}>
-        {champion ? (
-          <>
-            <Text fixed style={styles.crown}>♛</Text>
-            {Face && <View style={styles.throneFace}><Face leagueId={leagueId} userId={champion} name={nameOf(champion)} size={88} /></View>}
-            <Text fixed style={styles.champion} numberOfLines={1}>{nameOf(champion)}</Text>
-          </>
-        ) : (
-          <>
-            <Crown size={72} strokeWidth={1} color={colors.text} />
-            <Text fixed style={styles.waiting}>Who takes it?</Text>
-          </>
-        )}
-      </View>
+      <Throne t={t} leagueId={leagueId} nameOf={nameOf} face={Face} />
 
       {rungs.map((s, i) => (
         <View key={s.id} style={[styles.at, { top: top(i) }]}>
@@ -155,7 +117,7 @@ export function ClimbTower({ tournament: t, rungs, rows, leagueId, nameOf, score
                   {started && <View style={styles.place}><Text fixed style={styles.placeNo}>{c.place}</Text></View>}
                 </View>
                 <Text fixed style={styles.camperName} numberOfLines={1}>{nameOf(c.userId)}</Text>
-                <Text variant="small" muted numeric>{`${c.wins}–${c.losses}`}</Text>
+                <Text variant="small" muted numeric>{`${c.wins}–${c.losses}${started ? ` · ${signed(c.scored - c.conceded)}` : ''}`}</Text>
               </View>
             ))}
           </View>
@@ -171,34 +133,7 @@ export function ClimbTower({ tournament: t, rungs, rows, leagueId, nameOf, score
   );
 }
 
-/** Small dashes running up the line. */
-function Flowing({ d, flow, color, width }: { d: string; flow: SharedValue<number>; color: string; width: number }) {
-  const props = useAnimatedProps(() => ({ strokeDashoffset: flow.value }));
-  return <AnimatedPath d={d} fill="none" stroke={color} strokeWidth={width} strokeDasharray={[...DASH]} animatedProps={props} />;
-}
-
-/** A winner's way up: amber dashes over a faint glow, lit rung after rung when the tower opens (delay null: at once). */
-function WonLine({ d, flow, delay }: { d: string; flow: SharedValue<number>; delay: number | null }) {
-  const lit = useSharedValue<number>(delay === null ? 1 : 0);
-  useEffect(() => {
-    lit.value = delay === null ? 1 : withDelay(delay, withTiming(1, { duration: 350 }));
-  }, [delay, lit]);
-  const dashes = useAnimatedProps(() => ({ strokeDashoffset: flow.value, strokeOpacity: lit.value }));
-  const glow = useAnimatedProps(() => ({ strokeOpacity: lit.value * 0.16 }));
-  return (
-    <>
-      <AnimatedPath d={d} fill="none" stroke={colors.winner} strokeWidth={8} strokeLinecap="round" animatedProps={glow} />
-      <AnimatedPath d={d} fill="none" stroke={colors.winner} strokeWidth={2.5} strokeDasharray={[...DASH]} animatedProps={dashes} />
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
-  throne: { height: THRONE_H, alignItems: 'center', justifyContent: 'center' },
-  crown: { color: colors.winner, fontFamily: fonts.bold, fontSize: 34, lineHeight: 34, marginBottom: -4 },
-  throneFace: { borderRadius: 50, borderWidth: 4, borderColor: colors.winner, backgroundColor: colors.bg },
-  champion: { fontFamily: fonts.display, fontSize: 46, lineHeight: 48, letterSpacing: 0.6, color: colors.winner },
-  waiting: { fontFamily: fonts.display, fontSize: 30, lineHeight: 34, letterSpacing: 0.6, color: colors.text },
   at: { position: 'absolute', left: 0 },
   camp: { position: 'absolute', left: 0, height: CAMP_H, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   campNow: { borderColor: colors.text },

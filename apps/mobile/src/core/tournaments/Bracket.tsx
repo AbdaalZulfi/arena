@@ -1,13 +1,12 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { levelPlayers, table, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { separation, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { ClimbTower } from '@/src/core/tournaments/ClimbTower';
-import { Poster } from '@/src/core/tournaments/Poster';
+import { RobinTower } from '@/src/core/tournaments/RobinTower';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
 import { StandingsRows } from '@/src/core/tournaments/Standings';
-import { TitleRace } from '@/src/core/tournaments/TitleRace';
 import { gameModules } from '@/src/games/registry';
 import { colors, radius, space } from '@/src/theme/tokens';
 import { Sheet } from '@/src/ui/Sheet';
@@ -29,11 +28,10 @@ const useNoLive = (_leagueId: number): number[] => [];
 
 /**
  * The Bracket tab (user decisions 2026-12-16): the tournament's shape, full height, one picture per format:
- * The Climb as a climb to the throne, a round robin as a race to the crown. The numbers behind it (the
+ * The Climb as a climb to the throne, a round robin as its table climbing to the same throne. The numbers behind it (the
  * table, a match's details) open in bottom sheets. Everything follows the results.
  */
 export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, roles, myId }: Props) {
-  const { width } = useWindowDimensions();
   const [detailsOf, setDetailsOf] = useState<Series | null>(null);
   const tableSheet = useRef<BottomSheetModal>(null);
   const module = gameId ? gameModules[gameId] : undefined;
@@ -45,13 +43,11 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
   const stage = group[0]?.stage;
   const rows = stage ? table(t, [stage]) : [];
 
-  const level = stage ? levelPlayers(t, stage, rows) : null;
-  const names = level?.map((x) => nameOf(x.userId)) ?? [];
-  const rule =
-    stage === 'round_robin' && level?.[0] === rows[0]
-      ? decider ? 'One game decides the title.' : 'If it ends that way, one game decides the title.'
-      : `${scoreLabel.charAt(0).toUpperCase()}${scoreLabel.slice(1)} decide the order.`;
-  const tie = level ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are level. ${rule}` : null;
+  // Why each player is ahead of the next one on the same wins.
+  const reasons = rows.flatMap((x, i) => {
+    const why = stage ? separation(t, stage, rows, i, nameOf, scoreLabel) : null;
+    return why?.level ? [`${nameOf(x.userId)} over ${nameOf(rows[i + 1]!.userId)}: ${why.text}`] : [];
+  });
 
   const openTable = () => tableSheet.current?.present();
   const openMatch = Details ? setDetailsOf : undefined;
@@ -61,21 +57,23 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
         <ClimbTower tournament={t} rungs={rungs} rows={rows} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
           face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} />
       ) : (
-        <>
-          <TitleRace tournament={t} games={group} rows={rows} leagueId={leagueId} nameOf={nameOf} face={module?.ProfileAvatar} onTable={openTable} />
-          {decider && (
-            <Poster t={t} series={decider} width={width - space.edge * 2} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
-              face={module?.ProfileAvatar} live={live.includes(decider.id)} onPress={openMatch && decider.winnerId != null ? () => openMatch(decider) : undefined} />
-          )}
-        </>
+        <RobinTower tournament={t} games={group} rows={rows} decider={decider} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
+          face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} />
       )}
-      {tie && <Text variant="small" muted style={styles.center}>{tie}</Text>}
+      {/* The round robin has them on its lines. */}
+      {stage === 'qualifier' && reasons.length > 0 && (
+        <View style={styles.reasons}>
+          <Text variant="small" muted>Level on wins</Text>
+          {reasons.map((x) => <Text key={x} variant="label" style={styles.center}>{x}</Text>)}
+        </View>
+      )}
 
       <Sheet ref={tableSheet} title={stage === 'qualifier' ? 'Qualifier' : 'Round robin'}>
         <View style={styles.card}>
           <StandingsRows t={t} rows={rows} games={group} nameOf={nameOf} scoreLabel={scoreLabel} />
         </View>
-        {tie && <Text variant="small" muted>{tie}</Text>}
+        {reasons.map((x) => <Text key={x} variant="small" muted>{x}</Text>)}
+        <Text variant="small" muted>{`Level on wins? Their own matches decide, then ${scoreLabel}, then who won last.`}</Text>
       </Sheet>
       {Details && detailsOf && <Details leagueId={leagueId} tournament={t} series={detailsOf} onClose={() => setDetailsOf(null)} />}
     </View>
@@ -85,5 +83,6 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
 const styles = StyleSheet.create({
   root: { gap: space.section },
   center: { textAlign: 'center' },
+  reasons: { alignItems: 'center', gap: 2 },
   card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
 });

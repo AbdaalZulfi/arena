@@ -135,9 +135,9 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         assertThat(now.get("status").asString()).isEqualTo("live");
         List<JsonNode> decider = series(now, "decider");
         assertThat(decider).hasSize(1);
-        // Top two by who joined first: a and b.
+        // Level on wins and on kills: the last two to win, b (who beat c last) then c.
         assertThat(List.of(decider.get(0).get("player1Id").asLong(), decider.get(0).get("player2Id").asLong()))
-                .containsExactly(league.a().userId(), league.b().userId());
+                .containsExactly(league.b().userId(), league.c().userId());
         playOk(league, decider.get(0), league.b().userId());
         JsonNode done = tournament(league, id);
         assertThat(done.get("championUserId").asLong()).isEqualTo(league.b().userId());
