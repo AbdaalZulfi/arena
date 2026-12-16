@@ -72,6 +72,10 @@ arena:
     onesignal-rest-api-key: ${ONESIGNAL_REST_API_KEY:}
     web-url: ${PUBLIC_URL:http://localhost:8081}
     async: true
+  # Reminders by push (PLAN.md 3.10): checked every minute. zone: whose 8 PM it is.
+  reminders:
+    enabled: true
+    zone: ${REMINDERS_ZONE:Asia/Riyadh}
   rate-limits:
     login-failures-per-user: 5
     login-attempts-per-ip: 20

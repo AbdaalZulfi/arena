@@ -10,6 +10,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
 /**
  * Sends through OneSignal's REST API (POST /notifications), targeting users by their external id
  * (the Arena user id the apps log in with). Off when the app id or key is missing.
@@ -27,10 +30,34 @@ public class OneSignalPushSender implements PushSender {
         return "arena-" + userId;
     }
 
+    /** What OneSignal did with a push it answered 200 to. reached: at least one device. */
+    record Outcome(boolean reached, String problem) {
+    }
+
+    /**
+     * OneSignal answers 200 even when nobody could get the push: then the id is empty and errors says
+     * why. With an id, errors lists the users it couldn't reach (no device with push on).
+     */
+    static Outcome read(JsonMapper json, String answer) {
+        JsonNode body = json.readTree(answer == null || answer.isBlank() ? "{}" : answer);
+        JsonNode errors = body.get("errors");
+        String problem = errors == null || errors.isNull() || errors.isEmpty() ? null : errors.toString();
+        return new Outcome(!body.path("id").asString("").isBlank(), problem);
+    }
+
+    private void report(String answer, int users) {
+        Outcome o = read(json, answer);
+        if (!o.reached()) log.warn("A push for {} user(s) reached nobody: {}", users, o.problem());
+        else if (o.problem() != null) log.warn("Push sent to {} user(s), but not to all: {}", users, o.problem());
+        else log.info("Push sent to {} user(s)", users);
+    }
+
+    private final JsonMapper json;
     private final PushProperties props;
     private final RestClient http = RestClient.builder().baseUrl("https://api.onesignal.com").build();
 
-    public OneSignalPushSender(PushProperties props) {
+    public OneSignalPushSender(PushProperties props, JsonMapper json) {
+        this.json = json;
         this.props = props;
     }
 
@@ -53,13 +80,13 @@ public class OneSignalPushSender implements PushSender {
             if (props.webUrl() != null && !props.webUrl().isBlank()) body.put("web_url", props.webUrl() + m.path());
         }
         try {
-            http.post().uri("/notifications")
+            String answer = http.post().uri("/notifications")
                     .header("Authorization", "Key " + props.onesignalRestApiKey())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
-                    .toBodilessEntity();
-            log.info("Push sent to {} user(s)", m.userIds().size());
+                    .body(String.class);
+            report(answer, m.userIds().size());
         } catch (RestClientResponseException e) {
             log.warn("OneSignal refused a push: HTTP {}", e.getStatusCode().value());
         } catch (RuntimeException e) {
