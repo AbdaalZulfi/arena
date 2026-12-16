@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
   ring: { position: 'absolute', width: 110, height: 110, borderRadius: 55, borderWidth: 4 },
   caption: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   on: { fontFamily: fonts.display, fontSize: 26, color: colors.textMuted, letterSpacing: 1 },
-  puff: { position: 'absolute', willChange: 'transform, opacity' },
+  puff: { position: 'absolute' },
   preload: { position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' },
   preloadImage: { width: 1, height: 1 },
 });
