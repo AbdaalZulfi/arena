@@ -104,7 +104,7 @@ export function Poster({ t, series: s, width: w, leagueId, nameOf, scoreLabel, r
   );
 }
 
-const SIDE_W = 116;
+const SIDE_W = 124;
 
 const styles = StyleSheet.create({
   box: { height: POSTER_H, borderRadius: radius.card, borderWidth: 1, backgroundColor: colors.surface, overflow: 'hidden' },
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   overlap: { marginLeft: -14 },
   empty: { width: 64, height: 64, borderStyle: 'dashed' },
   name: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, letterSpacing: 0.4, textAlign: 'center' },
-  nameSmall: { fontSize: 18, lineHeight: 28 },
+  nameSmall: { fontSize: 16, lineHeight: 28, letterSpacing: 0 },
   middle: { position: 'absolute', left: 0, right: 0, top: 62, alignItems: 'center' },
   vs: { fontFamily: fonts.display, fontSize: 46, lineHeight: 48, color: colors.text, transform: [{ skewX: '-8deg' }] },
   points: { flexDirection: 'row', alignItems: 'center', gap: 5 },
