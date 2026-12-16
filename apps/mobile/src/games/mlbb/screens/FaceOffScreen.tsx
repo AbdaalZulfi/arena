@@ -7,13 +7,13 @@ import { ChevronLeft, Dices, Play, Plus, Save } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Polygon } from 'react-native-svg';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes } from '@/src/games/mlbb/tournaments/api';
+import { MatchPoster, RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
 import { PickScreen } from '@/src/games/mlbb/tournaments/PickScreen';
 import { SmokeReveal } from '@/src/games/mlbb/tournaments/SmokeReveal';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
@@ -121,6 +121,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const role = boot.roles.find((r) => r.name === roleName);
   const RoleIcon = roleIcon(role?.icon);
   const roleFillColor = roleFill(roleName, role?.color);
+  const posterStage = tournament && series ? `${seriesLabel(tournament, series)} · ${roleName}` : null;
   const roleColor = roleLine(roleFillColor);
   const ready = !!heroes.left && !!heroes.right && !!winner;
 
@@ -258,15 +259,13 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   return (
     <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
       {/* The round's role colour on the diagonal, as on the Rounds cards (user decision 2026-12-14). */}
-      <Svg style={StyleSheet.absoluteFill} width={width} height={height} pointerEvents="none">
-        <Polygon points={`0,0 ${width * 0.64},0 ${width * 0.22},${height} 0,${height}`} fill={roleFillColor} fillOpacity={0.16} />
-      </Svg>
+      <RoleSlice fill={roleFillColor} width={width} height={height} />
       <View style={styles.top}>
         <IconButton icon={ChevronLeft} label="Back to the draw" onPress={leave} />
         <View style={styles.flex}>
-          <View style={styles.titleRow} accessible accessibilityLabel={`Match ${nextNo}, ${roleName} round`}>
-            <Text variant="heading" numberOfLines={1} style={styles.noShrink}>
-              Match {nextNo}
+          <View style={styles.titleRow} accessible accessibilityLabel={tournament ? `${tournament.title}, ${roleName} round` : `${roleName} round`}>
+            <Text variant="heading" numberOfLines={1} style={styles.shrink}>
+              {tournament ? tournament.title : `${roleName} round`}
             </Text>
           </View>
           {/* The next step, changing as you go (errors in red). */}
@@ -306,21 +305,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
       <View style={styles.arena}>
       {/* The match as a poster: the role, and the tournament when it's one (user decision 2026-12-14). */}
       {!compact && (
-        <View style={styles.poster} accessible accessibilityLabel={tournament && series ? `${tournament.title}, ${seriesLabel(tournament, series)}, ${roleName}` : `${roleName} round`}>
-          <View style={[styles.badgeRing, { backgroundColor: roleFillColor + '40' }]}>
-            <View style={[styles.badge, { backgroundColor: roleFillColor }]}>
-              <RoleIcon size={26} strokeWidth={2.25} color="#FFFFFF" />
-            </View>
-          </View>
-          <Text fixed style={styles.posterTitle} numberOfLines={2}>
-            {tournament ? tournament.title : `${roleName} round`}
-          </Text>
-          {tournament && series && (
-            <Text variant="small" muted numberOfLines={1}>
-              {`${seriesLabel(tournament, series)} · ${roleName}`}
-            </Text>
-          )}
-        </View>
+        <MatchPoster role={roleName} look={role} matchNo={nextNo} stage={posterStage} />
       )}
       <View style={styles.plates}>
         {(['left', 'right'] as const).map((side, i) => {
@@ -447,7 +432,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
       {/* The smoke: both picked heroes for a tournament match; the two players for one off the wheel. */}
       {intro && (seriesId !== null ? revealedHeroes : true) && (
         <SmokeReveal boot={boot} left={revealedHeroes?.left} right={revealedHeroes?.right} leftName={nameOf(leftId)} rightName={nameOf(rightId)}
-          leftId={leftId} rightId={rightId} leagueId={leagueId} roleName={roleName} onDone={endIntro} />
+          leftId={leftId} rightId={rightId} leagueId={leagueId} roleName={roleName} matchNo={nextNo} stage={posterStage}
+          barHeight={insets.top + space.xs + 44} bottomHeight={insets.bottom + space.lg + (compact ? 0 : 48)} compact={compact} onDone={endIntro} />
       )}
     </View>
   );
@@ -457,15 +443,10 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: space.edge },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: -space.sm },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  noShrink: { flexShrink: 0 },
   headerAction: { width: space.touch, height: space.touch, borderRadius: space.touch / 2, alignItems: 'center', justifyContent: 'center' },
   headerActionOn: { backgroundColor: colors.accent },
   headerActionOff: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   arena: { flex: 1, justifyContent: 'center', gap: space.section * 1.5 },
-  poster: { alignItems: 'center', gap: space.xs },
-  badgeRing: { padding: 6, borderRadius: 40, marginBottom: space.sm },
-  badge: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  posterTitle: { fontFamily: fonts.display, fontSize: 40, lineHeight: 40, color: colors.text, letterSpacing: 0.5, textAlign: 'center' },
   plates: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   plate: {
     alignItems: 'center',
