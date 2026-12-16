@@ -10,10 +10,9 @@ import { apiMessage } from '@/src/core/apiError';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
-import { entriesOpen, FORMAT_NAMES, nextSeries, seriesLabel, table, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
-import { BracketView } from '@/src/core/tournaments/BracketView';
-import { StandingsRows } from '@/src/core/tournaments/Standings';
-import { readinessLine, useReadiness } from '@/src/core/tournaments/readiness';
+import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
+import { Bracket } from '@/src/core/tournaments/Bracket';
+import { RoundsView } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -30,7 +29,7 @@ const STATUS: Record<string, string> = { announced: 'Entries open', live: 'Live'
  * One tournament, as a page (PLAN.md 8.7): its title, who defends it, who's in, and the next step.
  * Players join or leave while entries are open; the admin starts it, crowns the champion or cancels.
  */
-export function TournamentScreen({ id, startOn = 'overview' }: { id: number; startOn?: 'overview' | 'rounds' }) {
+export function TournamentScreen({ id, startOn = 'overview' }: { id: number; startOn?: 'overview' | 'bracket' }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { me } = useSession();
@@ -39,7 +38,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const list = useTournaments(leagueId);
   const core = useLeagueCore(leagueId);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
-  const [tab, setTab] = useState<'overview' | 'rounds'>(startOn);
+  const [tab, setTab] = useState<'overview' | 'bracket'>(startOn);
 
   const t = list.data?.find((x) => x.id === id);
   const cancelSheet = useRef<BottomSheetModal>(null);
@@ -54,7 +53,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const toast = useToast();
   const [cancelBusy, setCancelBusy] = useState<boolean>(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
-  const { ready, step } = useReadiness(current?.gameId, leagueId ?? 0, t?.status === 'live' ? t.id : null);
   const canCancel = !!t && me?.role === 'ADMIN' && (t.status === 'announced' || t.status === 'live');
   const cancel = async () => {
     if (!t) return;
@@ -109,12 +107,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
 
   const nameOf = (uid: number | null | undefined) => core.data?.members.find((m) => m.userId === uid)?.name ?? 'A player';
   const hasRounds = t.series.length > 0;
-  const showRounds = hasRounds && tab === 'rounds';
+  const showBracket = hasRounds && tab === 'bracket';
   const Panel = current ? gameModules[current.gameId]?.TournamentPanel : undefined;
-  const played = t.series.filter((x) => x.winnerId != null).length;
-  const next = nextSeries(t, me?.id ?? null);
-  const nextLine = next && step ? readinessLine(next, ready, step.done, nameOf) : null;
-  const records = table(t, ['round_robin', 'qualifier', 'climb', 'decider']);
 
   return (
     <View style={styles.root}>
@@ -137,20 +131,19 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
 
         {hasRounds && (
           <View style={styles.tabs} accessibilityRole="tablist">
-            {(['overview', 'rounds'] as const).map((k) => (
+            {(['overview', 'bracket'] as const).map((k) => (
               <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
                 style={[styles.tab, tab === k && styles.tabOn]}>
                 <Text variant="label" color={tab === k ? colors.text : colors.textMuted}>
-                  {k === 'overview' ? 'Overview' : `Rounds · ${played}/${t.series.length}`}
+                  {k === 'overview' ? 'Overview' : t.series.some((s) => s.stage === 'climb') ? 'Bracket' : 'Table'}
                 </Text>
               </Pressable>
             ))}
           </View>
         )}
 
-        {showRounds ? (
-          <BracketView tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} roles={core.data?.game.definition.defaultRoles ?? []}
-            myId={me?.id ?? null} isAdmin={me?.role === 'ADMIN'} />
+        {showBracket ? (
+          <Bracket tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} scoreLabel={core.data?.game.definition.score.label ?? 'points'} />
         ) : (
           <>
             {t.status === 'finished' && (
@@ -169,35 +162,22 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               </View>
             )}
 
-            {t.status === 'live' && next && (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Next: ${nameOf(next.player1Id)} vs ${nameOf(next.player2Id)}. See the rounds`}
-                onPress={() => setTab('rounds')} style={({ pressed }) => [styles.nextCard, pressed && styles.pressed]}>
-                <View style={styles.flex}>
-                  <Text variant="small" muted>{`Up next · ${seriesLabel(t, next)}${next.role ? ` · ${next.role}` : ''}`}</Text>
-                  <Text variant="subheading">{`${nameOf(next.player1Id)} vs ${nameOf(next.player2Id)}`}</Text>
-                  {nextLine && (
-                    <Text variant="small" muted numberOfLines={1}>
-                      {nextLine}
-                    </Text>
-                  )}
-                </View>
-                <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-              </Pressable>
+            {hasRounds && (
+              <RoundsView tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} roles={core.data?.game.definition.defaultRoles ?? []}
+                myId={me?.id ?? null} isAdmin={me?.role === 'ADMIN'} />
             )}
 
             {Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />}
 
             <HowItWorks format={t.format} players={t.entries.length} />
 
-            <Group title={`Players · ${t.entries.length}`}>
+            {/* With rounds, everyone is in the Bracket tab's table. */}
+            {!hasRounds && <Group title={`Players · ${t.entries.length}`}>
               {t.entries.length === 0 ? (
                 <Row>
                   <Text muted>Nobody yet.</Text>
                 </Row>
               ) : (
-                hasRounds ? (
-                  <StandingsRows t={t} rows={records} nameOf={nameOf} />
-                ) : (
                 t.entries.map((e) => e.userId).map((uid, i) => {
                   return (
                     <Row key={uid} divider={i > 0} label={nameOf(uid)}>
@@ -207,9 +187,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
                     </Row>
                   );
                 })
-                )
               )}
-            </Group>
+            </Group>}
 
             {t.status === 'announced' && (
               <Group>

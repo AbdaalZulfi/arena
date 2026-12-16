@@ -52,12 +52,17 @@ public final class MlbbDtos {
         }
     }
 
+    /** A match being played right now: started on someone's phone, not saved or left yet. */
+    public record LiveMatchDto(String role, Long player1Id, Long character1Id, Long player2Id, Long character2Id,
+            @ApiNullable Long seriesId, Long startedById, Instant startedAt) {
+    }
+
     /**
      * Everything an MLBB league's screens need in one call: the core view plus roles, heroes, matches,
-     * and the faces members picked (no entry: automatic).
+     * the faces members picked (no entry: automatic), and the matches being played now.
      */
     public record BootstrapDto(LeagueCoreDto core, List<RoleDto> roles, List<HeroDto> heroes, List<MatchDto> matches,
-            List<AvatarDto> avatars) {
+            List<AvatarDto> avatars, List<LiveMatchDto> live) {
     }
 
     /** A player's chosen face: the hero shown as their avatar everywhere. */

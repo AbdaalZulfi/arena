@@ -3,6 +3,7 @@ package com.abdaalrana.arena.games.mlbb.matches;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -17,6 +18,7 @@ import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
 import com.abdaalrana.arena.tournaments.TournamentPlay;
 import com.abdaalrana.arena.games.GameDefinition;
+import com.abdaalrana.arena.games.mlbb.MlbbDtos.LiveMatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.MatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbModule;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterEntity;
@@ -30,6 +32,7 @@ import com.abdaalrana.arena.leagues.Season;
 import com.abdaalrana.arena.leagues.SeasonRepository;
 import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.CreateMatchRequest;
 import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.MatchRemoved;
+import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.StartMatchRequest;
 import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.UpdateMatchRequest;
 import com.abdaalrana.arena.users.UserRepository;
 
@@ -50,11 +53,13 @@ public class MatchWriteService {
     private final EventLog events;
     private final TournamentPlay play;
     private final TournamentHeroes tournamentHeroes;
+    private final LiveMatches live;
     private final Clock clock;
 
     public MatchWriteService(LeagueAccess access, SeasonRepository seasons, MatchRepository matches,
             LeagueMemberRepository members, LeagueRoleRepository roles, CharacterRepository characters,
-            UserRepository users, MlbbModule module, EventLog events, TournamentPlay play, TournamentHeroes tournamentHeroes, Clock clock) {
+            UserRepository users, MlbbModule module, EventLog events, TournamentPlay play, TournamentHeroes tournamentHeroes,
+            LiveMatches live, Clock clock) {
         this.access = access;
         this.seasons = seasons;
         this.matches = matches;
@@ -66,6 +71,7 @@ public class MatchWriteService {
         this.events = events;
         this.play = play;
         this.tournamentHeroes = tournamentHeroes;
+        this.live = live;
         this.clock = clock;
     }
 
@@ -87,20 +93,10 @@ public class MatchWriteService {
         existing = matches.findByIdempotencyKey(idempotencyKey).orElse(null);
         if (existing != null) return replay(existing, leagueId);
 
-        if (req.player1Id().equals(req.player2Id())) {
-            throw ApiException.badRequest("SAME_PLAYER", "A player can't play against themselves.");
-        }
-        requireActiveMember(leagueId, req.player1Id());
-        requireActiveMember(leagueId, req.player2Id());
+        String role = requireFixture(league, new StartMatchRequest(req.role(), req.player1Id(), req.character1Id(),
+                req.player2Id(), req.character2Id(), req.seriesId()));
         requireWinner(req.winnerId(), req.player1Id(), req.player2Id());
-        requireCharacter(league, req.character1Id());
-        requireCharacter(league, req.character2Id());
-        String role = requireRole(leagueId, req.role(), true);
         String ref = checkExternalRef(league, req.externalRef(), null);
-        if (req.seriesId() != null) {
-            play.requirePlayable(leagueId, req.seriesId(), req.player1Id(), req.player2Id(), role);
-            tournamentHeroes.requireHeroes(req.seriesId(), req.player1Id(), req.character1Id(), req.player2Id(), req.character2Id());
-        }
 
         Match m = new Match();
         m.setLeagueId(leagueId);
@@ -120,11 +116,32 @@ public class MatchWriteService {
         m.setCreatedByUserId(user.id());
         m.setCreatedAt(clock.instant());
         matches.saveAndFlush(m);
+        live.finished(leagueId, m.getPlayer1Id(), m.getPlayer2Id());
 
         MatchDto dto = MatchDto.of(m);
         events.record(leagueId, user.id(), "match.created", dto);
         if (req.seriesId() != null) play.link(req.seriesId(), m.getId(), user.id());
         return new Saved(dto, true);
+    }
+
+    /** Start on Face-off: the match is being played, for everyone to see. Same checks as saving it. */
+    @Transactional
+    public LiveMatchDto start(Long leagueId, StartMatchRequest req, AuthUser user) {
+        module.requireLeague(leagueId);
+        League league = access.requireWriter(leagueId, user);
+        seasons.lockCurrent(leagueId)
+                .orElseThrow(() -> ApiException.conflict("NO_CURRENT_SEASON", "This league has no current season."));
+        LiveMatchDto started = live.start(leagueId, req, requireFixture(league, req), user.id());
+        events.record(leagueId, user.id(), "match.started", started);
+        return started;
+    }
+
+    /** Left without saving. Nothing up (saved already, or taken over by another phone) is fine. */
+    @Transactional
+    public void stop(Long leagueId, AuthUser user) {
+        module.requireLeague(leagueId);
+        access.requireWriter(leagueId, user);
+        if (live.stop(leagueId, user.id())) events.record(leagueId, user.id(), "match.stopped", Map.of("startedById", user.id()));
     }
 
     /** Looks up a save that already happened under this key (used after a unique-key race). */
@@ -172,6 +189,9 @@ public class MatchWriteService {
         boolean playersOrRole = (req.player1Id() != null && !req.player1Id().equals(m.getPlayer1Id()))
                 || (req.player2Id() != null && !req.player2Id().equals(m.getPlayer2Id()))
                 || (req.role() != null && !req.role().equalsIgnoreCase(m.getRole() == null ? "" : m.getRole()));
+        // Kills break ties in a tournament's table, so a fixed count can move the seeds.
+        boolean killsChange = (req.score1() != null && req.score1() != m.getScore1())
+                || (req.score2() != null && req.score2() != m.getScore2());
         play.requireChangeAllowed(m.getId(), resultChanges, playersOrRole);
         Long seriesId = play.seriesOfMatch(m.getId());
         if (seriesId != null && (req.character1Id() != null || req.character2Id() != null)) {
@@ -196,7 +216,7 @@ public class MatchWriteService {
         matches.saveAndFlush(m);
         MatchDto dto = MatchDto.of(m);
         events.record(leagueId, user.id(), "match.updated", dto);
-        if (resultChanges) {
+        if (resultChanges || killsChange) {
             Long tournamentId = play.tournamentOfMatch(m.getId());
             if (tournamentId != null) play.refresh(tournamentId, user.id());
         }
@@ -222,6 +242,23 @@ public class MatchWriteService {
             throw ApiException.conflict("IDEMPOTENCY_KEY_REUSED", "That Idempotency-Key was already used.");
         }
         return new Saved(MatchDto.of(existing), false);
+    }
+
+    /** Two active players, real heroes, a role on the wheel and, in a tournament, the series as drawn. The role. */
+    private String requireFixture(League league, StartMatchRequest req) {
+        if (req.player1Id().equals(req.player2Id())) {
+            throw ApiException.badRequest("SAME_PLAYER", "A player can't play against themselves.");
+        }
+        requireActiveMember(league.getId(), req.player1Id());
+        requireActiveMember(league.getId(), req.player2Id());
+        requireCharacter(league, req.character1Id());
+        requireCharacter(league, req.character2Id());
+        String role = requireRole(league.getId(), req.role(), true);
+        if (req.seriesId() != null) {
+            play.requirePlayable(league.getId(), req.seriesId(), req.player1Id(), req.player2Id(), role);
+            tournamentHeroes.requireHeroes(req.seriesId(), req.player1Id(), req.character1Id(), req.player2Id(), req.character2Id());
+        }
+        return role;
     }
 
     private void requireActiveMember(Long leagueId, Long userId) {

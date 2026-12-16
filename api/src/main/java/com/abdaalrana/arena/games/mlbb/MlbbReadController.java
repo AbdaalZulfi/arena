@@ -17,6 +17,7 @@ import com.abdaalrana.arena.games.mlbb.MlbbDtos.MatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.RoleDto;
 import com.abdaalrana.arena.games.mlbb.avatars.AvatarRepository;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
+import com.abdaalrana.arena.games.mlbb.matches.LiveMatches;
 import com.abdaalrana.arena.games.mlbb.matches.MatchRepository;
 import com.abdaalrana.arena.games.mlbb.roles.LeagueRoleRepository;
 import com.abdaalrana.arena.leagues.LeagueReadService;
@@ -34,15 +35,17 @@ public class MlbbReadController {
     private final CharacterRepository characters;
     private final MatchRepository matches;
     private final AvatarRepository avatars;
+    private final LiveMatches live;
 
     public MlbbReadController(MlbbModule module, LeagueReadService core, LeagueRoleRepository roles,
-            CharacterRepository characters, MatchRepository matches, AvatarRepository avatars) {
+            CharacterRepository characters, MatchRepository matches, AvatarRepository avatars, LiveMatches live) {
         this.module = module;
         this.core = core;
         this.roles = roles;
         this.characters = characters;
         this.matches = matches;
         this.avatars = avatars;
+        this.live = live;
     }
 
     /** Everything an MLBB league's screens need. With ?since=&lt;version&gt; equal to the current version: 304. */
@@ -53,21 +56,21 @@ public class MlbbReadController {
         LeagueCoreDto view = core.coreView(leagueId);
         List<RoleDto> roleDtos = roles.findByLeagueIdOrderBySortOrderAsc(leagueId).stream().map(RoleDto::of).toList();
         List<HeroDto> heroes = characters.findByGameIdOrderByNameAsc(MlbbModule.GAME_ID).stream().map(HeroDto::of).toList();
-        List<MatchDto> matchDtos = view.season() == null ? List.of() : live(view.season().id());
+        List<MatchDto> matchDtos = view.season() == null ? List.of() : saved(view.season().id());
         List<Long> memberIds = view.members().stream().map(m -> m.userId()).toList();
         List<AvatarDto> faces = avatars.findByUserIdIn(memberIds).stream()
                 .map(a -> new AvatarDto(a.getUserId(), a.getCharacterId())).toList();
-        return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos, faces));
+        return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos, faces, live.of(leagueId)));
     }
 
     @GetMapping("/v1/mlbb/leagues/{leagueId}/seasons/{seasonId}/matches")
     public List<MatchDto> seasonMatches(@PathVariable Long leagueId, @PathVariable Long seasonId) {
         module.requireLeague(leagueId);
         Season season = core.requireSeason(leagueId, seasonId);
-        return live(season.getId());
+        return saved(season.getId());
     }
 
-    private List<MatchDto> live(Long seasonId) {
+    private List<MatchDto> saved(Long seasonId) {
         return matches.findBySeasonIdAndDeletedAtIsNullOrderByMatchNoAsc(seasonId).stream().map(MatchDto::of).toList();
     }
 }

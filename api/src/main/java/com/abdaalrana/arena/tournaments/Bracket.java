@@ -22,8 +22,21 @@ public final class Bracket {
     private Bracket() {
     }
 
-    /** One decided game in a stage: who played and who won. */
-    public record Result(long player1, long player2, long winner) {
+    /** One decided game in a stage: who played, who won, and each side's score (MLBB: kills). */
+    public record Result(long player1, long player2, long winner, int score1, int score2) {
+
+        public Result(long player1, long player2, long winner) {
+            this(player1, player2, winner, 0, 0);
+        }
+
+        boolean has(long player) {
+            return player1 == player || player2 == player;
+        }
+
+        /** This player's score minus the other's. */
+        int margin(long player) {
+            return player1 == player ? score1 - score2 : score2 - score1;
+        }
     }
 
     /** Times through for a round-robin tournament: 3 with 3 players, twice with 4, once with 5+. */
@@ -56,19 +69,23 @@ public final class Bracket {
         return out;
     }
 
-    /** A player's place in a table: wins, then head-to-head wins against the others on the same wins. */
-    record Standing(long player, int wins, int headToHead, int entryIndex) {
+    /**
+     * A player's place in a table: wins, then head-to-head wins against the others on the same wins,
+     * then the score margin in their games against those still level, then over the whole stage.
+     */
+    record Standing(long player, int wins, int headToHead, int tiedMargin, int margin, int entryIndex) {
     }
 
     /**
      * The table for a stage: most wins first; players on the same wins are ordered by their wins
-     * against each other, then by who joined first.
+     * against each other, then by kills: the margin in the games between those still level (1-1 over two
+     * games is settled like a two-leg tie), then over the stage. Who joined first is the last resort.
      */
     static List<Standing> standings(List<Long> players, List<Result> results) {
         Map<Long, Integer> wins = new HashMap<>();
         for (Long p : players) wins.put(p, 0);
         for (Result r : results) wins.merge(r.winner(), 1, Integer::sum);
-        List<Standing> table = new ArrayList<>();
+        Map<Long, Integer> headToHead = new HashMap<>();
         for (int i = 0; i < players.size(); i++) {
             long p = players.get(i);
             int w = wins.getOrDefault(p, 0);
@@ -78,15 +95,30 @@ public final class Bracket {
                 long other = r.player1() == p ? r.player2() : r.player1();
                 if (wins.getOrDefault(other, -1) == w) h2h++;
             }
-            table.add(new Standing(p, w, h2h, i));
+            headToHead.put(p, h2h);
+        }
+        List<Standing> table = new ArrayList<>();
+        for (int i = 0; i < players.size(); i++) {
+            long p = players.get(i);
+            int tiedMargin = 0;
+            int margin = 0;
+            for (Result r : results) {
+                if (!r.has(p)) continue;
+                long other = r.player1() == p ? r.player2() : r.player1();
+                margin += r.margin(p);
+                if (wins.get(p).equals(wins.get(other)) && headToHead.get(p).equals(headToHead.get(other))) tiedMargin += r.margin(p);
+            }
+            table.add(new Standing(p, wins.get(p), headToHead.get(p), tiedMargin, margin, i));
         }
         table.sort(Comparator.comparingInt(Standing::wins).reversed()
                 .thenComparing(Comparator.comparingInt(Standing::headToHead).reversed())
+                .thenComparing(Comparator.comparingInt(Standing::tiedMargin).reversed())
+                .thenComparing(Comparator.comparingInt(Standing::margin).reversed())
                 .thenComparingInt(Standing::entryIndex));
         return table;
     }
 
-    /** Whether the top two of a table are level on wins and head-to-head (a decider is needed). */
+    /** Whether the top two of a table are level on wins and head-to-head (a decider is needed, whatever the kills say). */
     static boolean topTwoTied(List<Standing> table) {
         if (table.size() < 2) return false;
         Standing a = table.get(0);

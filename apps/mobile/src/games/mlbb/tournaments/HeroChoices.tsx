@@ -27,7 +27,7 @@ export function HeroChoices({ boot, heroes, chosenId, onChoose }: {
               Haptics.selectionAsync().catch(() => undefined);
             }}
             style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && styles.pressed]}>
-            <HeroTile name={h.name} fill={roleFill(h.primaryRole, look?.color)} icon={look?.icon} size={92} portraitId={h.hasPortrait ? h.id : null} />
+            <HeroTile bare name={h.name} fill={roleFill(h.primaryRole, look?.color)} size={92} portraitId={h.hasPortrait ? h.id : null} />
             <Text variant="label" numberOfLines={1} style={styles.center}>
               {h.name}
             </Text>

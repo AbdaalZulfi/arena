@@ -31,8 +31,8 @@ import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
 @Service
 public class TournamentEngine {
 
-    /** A series with what its matches say: wins include head starts; winner is null while it's on. */
-    public record SeriesView(TournamentSeries series, int wins1, int wins2, Long winnerId, List<Long> matchIds) {
+    /** A series with what its matches say: wins include head starts, scores (MLBB: kills) don't; winner is null while it's on. */
+    public record SeriesView(TournamentSeries series, int wins1, int wins2, int score1, int score2, Long winnerId, List<Long> matchIds) {
 
         public boolean decided() {
             return winnerId != null;
@@ -217,7 +217,14 @@ public class TournamentEngine {
             else if (TournamentSeries.CLIMB.equals(s.getStage())) rungs.add(s);
         }
         if (rungs.isEmpty()) return null;
-        if (!qualifier.isEmpty()) {
+        // The seeds are set once the ladder is played on: a kill fixed later never swaps who's in it.
+        boolean climbing = rungs.stream().anyMatch(r -> !played.getOrDefault(r.getId(), List.of()).isEmpty());
+        if (climbing) {
+            for (int j = 1; j < rungs.size(); j++) {
+                TournamentSeries before = rungs.get(j - 1);
+                rungs.get(j).setPlayer1Id(score(before, played.getOrDefault(before.getId(), List.of())).winnerId());
+            }
+        } else if (!qualifier.isEmpty()) {
             boolean seeded = qualifier.stream().allMatch(SeriesView::decided);
             List<Standing> seeds = seeded ? Bracket.standings(entrants, results(qualifier)) : List.of();
             int k = rungs.size() + 1;
@@ -237,7 +244,7 @@ public class TournamentEngine {
     private static List<Result> results(List<SeriesView> decided) {
         List<Result> out = new ArrayList<>();
         for (SeriesView v : decided) {
-            if (v.decided()) out.add(new Result(v.series().getPlayer1Id(), v.series().getPlayer2Id(), v.winnerId()));
+            if (v.decided()) out.add(new Result(v.series().getPlayer1Id(), v.series().getPlayer2Id(), v.winnerId(), v.score1(), v.score2()));
         }
         return out;
     }
@@ -249,9 +256,13 @@ public class TournamentEngine {
         List<Long> ids = new ArrayList<>();
         int w1 = s.getHeadStart1();
         int w2 = s.getHeadStart2();
+        int s1 = 0;
+        int s2 = 0;
         for (long[] m : matches) {
             ids.add(m[0]);
             if (p1 == null || p2 == null) continue;
+            s1 += (int) (m[2] == p1 ? m[3] : m[4]);
+            s2 += (int) (m[2] == p1 ? m[4] : m[3]);
             if (m[1] == p1) w1++;
             else if (m[1] == p2) w2++;
         }
@@ -260,21 +271,22 @@ public class TournamentEngine {
             if (w1 >= s.getWinsNeeded()) winner = p1;
             else if (w2 >= s.getWinsNeeded()) winner = p2;
         }
-        return new SeriesView(s, w1, w2, winner, ids);
+        return new SeriesView(s, w1, w2, s1, s2, winner, ids);
     }
 
-    /** Series id -> [match id, winner id] of its live matches, oldest first. */
+    /** Series id -> [match id, winner id, player 1 id, score 1, score 2] of its live matches, oldest first. */
     private Map<Long, List<long[]>> playedBySeries(Long tournamentId) {
         Map<Long, List<long[]>> out = new HashMap<>();
         jdbc.sql("""
-                select sm.series_id, m.id, m.winner_id from tournament_series_matches sm
+                select sm.series_id, m.id, m.winner_id, m.player1_id, m.score1, m.score2 from tournament_series_matches sm
                 join tournament_series s on s.id = sm.series_id
                 join matches m on m.id = sm.match_id
                 where s.tournament_id = :t and m.deleted_at is null
                 order by m.created_at, m.id""")
                 .param("t", tournamentId)
                 .query(rs -> {
-                    out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(new long[] {rs.getLong(2), rs.getLong(3)});
+                    out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(new long[] {rs.getLong(2), rs.getLong(3), rs.getLong(4),
+                            rs.getLong(5), rs.getLong(6)});
                 });
         return out;
     }
