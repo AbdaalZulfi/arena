@@ -2,9 +2,9 @@ import { formatWinPct, headToHead, playerLine, type StatsMatch } from '@arena/sh
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { ChevronLeft, Dices, Play, Plus, Save } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,17 +13,14 @@ import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes } from '@/src/games/mlbb/tournaments/api';
-import { MatchPoster, RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
-import { PickScreen } from '@/src/games/mlbb/tournaments/PickScreen';
-import { SmokeReveal } from '@/src/games/mlbb/tournaments/SmokeReveal';
+import { MatchPoster, RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/MatchPoster';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
 import type { FaceOffProps } from '@/src/games/registry';
-import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
-import { useUiScale } from '@/src/theme/scale';
+import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
-import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { roleFill } from '@/src/ui/roleIcons';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
@@ -67,7 +64,6 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const uiScale = useUiScale();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { session } = useSession();
@@ -88,20 +84,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const tournaments = useTournaments(seriesId !== null ? leagueId : null);
   const tournament = seriesId !== null ? tournaments.data?.find((t) => t.series.some((x) => x.id === seriesId)) : undefined;
   const series = tournament?.series.find((x) => x.id === seriesId);
-  const tournamentLabel = tournament && series ? `${tournament.title} · ${seriesLabel(tournament, series)}` : null;
-  // A tournament match (user decision 2026-12-14): both pick blind first (PickScreen); once both have,
-  // the smoke clears on the two heroes and the match screen opens with them filled in.
+  // Picked blind in the tournament's Rounds; this screen opens only once both are in (2026-12-16).
   const revealed = tournamentHeroes.data?.hero1 != null && tournamentHeroes.data?.hero2 != null;
-  const [intro, setIntro] = useState<boolean>(true);
-  const revealedHeroes = useMemo(() => {
-    const d = tournamentHeroes.data;
-    if (!d || d.hero1 == null || d.hero2 == null) return null;
-    const byPlayer = (pid: number) => boot.heroes.find((h) => h.id === (pid === d.player1Id ? d.hero1 : d.hero2));
-    const l = byPlayer(leftId);
-    const r = byPlayer(rightId);
-    return l && r ? { left: l, right: r } : null;
-  }, [tournamentHeroes.data, boot.heroes, leftId, rightId]);
-  const endIntro = useCallback(() => setIntro(false), []);
   useEffect(() => {
     const d = tournamentHeroes.data;
     if (!d || d.hero1 == null || d.hero2 == null) return;
@@ -119,18 +103,14 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const h2h = headToHead(matches, leftId, rightId);
   const nextNo = Math.max(0, ...boot.matches.map((m) => m.matchNo)) + 1;
   const role = boot.roles.find((r) => r.name === roleName);
-  const RoleIcon = roleIcon(role?.icon);
   const roleFillColor = roleFill(roleName, role?.color);
   const posterStage = tournament && series ? `${seriesLabel(tournament, series)} · ${roleName}` : null;
-  const roleColor = roleLine(roleFillColor);
   const ready = !!heroes.left && !!heroes.right && !!winner;
 
-  // Plates share the width with the "vs" column.
-  const plateWidth = Math.floor((width - space.edge * 2 - 44 - space.sm * 2) / 2);
   // One way everywhere (user decision 2026-12-12): pick heroes, Start, tap a card for a kill (hold to
   // take one back), tap a name to crown the winner, save from the middle. Small windows (narrow plates,
   // or a short pop-up / split screen) only drop the record line and shrink the portrait.
-  const compact = plateWidth < 130 || uiScale < 0.9;
+  const { plateWidth, compact } = useMatchLayout();
   // The portrait also shrinks with a short window, so the plates never climb over the header.
   const slot = Math.max(64, Math.min(128, plateWidth - space.lg * 2, height - insets.top - insets.bottom - 200));
   const addKill = (side: Side, delta: 1 | -1) => {
@@ -223,23 +203,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         ? 'Tap a hero per kill, a name to win.'
         : 'Ready to save.';
 
-  if (seriesId !== null && !revealed && tournamentHeroes.data) {
-    const d = tournamentHeroes.data;
-    return (
-      <PickScreen
-        leagueId={leagueId}
-        boot={boot}
-        seriesId={seriesId}
-        roleName={roleName}
-        label={tournamentLabel}
-        player1Id={d.player1Id}
-        player2Id={d.player2Id}
-        picked1={d.picked1}
-        picked2={d.picked2}
-        onBack={leave}
-      />
-    );
-  }
+  // Opened too early (an old link): picking is done in the tournament's Rounds.
+  if (seriesId !== null && !revealed && tournamentHeroes.data && tournament) return <Redirect href={`/tournaments/${tournament.id}?tab=rounds`} />;
   if (seriesId !== null && !revealed) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
@@ -247,7 +212,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
           <IconButton icon={ChevronLeft} label="Back" onPress={leave} />
         </View>
         <StateView
-          loading={tournamentHeroes.isPending}
+          loading={!tournamentHeroes.isError}
           title={tournamentHeroes.isError ? "Couldn't load the heroes" : undefined}
           message={tournamentHeroes.isError ? (tournamentHeroes.error as Error).message : undefined}
           action={tournamentHeroes.isError ? { label: 'Try again', onPress: () => void tournamentHeroes.refetch() } : undefined}
@@ -263,9 +228,9 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
       <View style={styles.top}>
         <IconButton icon={ChevronLeft} label="Back to the draw" onPress={leave} />
         <View style={styles.flex}>
-          <View style={styles.titleRow} accessible accessibilityLabel={tournament ? `${tournament.title}, ${roleName} round` : `${roleName} round`}>
+          <View style={styles.titleRow} accessible accessibilityLabel={tournament ? `${tournament.title}, Match ${nextNo}, ${roleName} round` : `${roleName} round`}>
             <Text variant="heading" numberOfLines={1} style={styles.shrink}>
-              {tournament ? tournament.title : `${roleName} round`}
+              {tournament ? (compact ? tournament.title : `Match ${nextNo}`) : `${roleName} round`}
             </Text>
           </View>
           {/* The next step, changing as you go (errors in red). */}
@@ -305,7 +270,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
       <View style={styles.arena}>
       {/* The match as a poster: the role, and the tournament when it's one (user decision 2026-12-14). */}
       {!compact && (
-        <MatchPoster role={roleName} look={role} matchNo={nextNo} stage={posterStage} />
+        <MatchPoster role={roleName} look={role} matchNo={nextNo} title={tournament?.title} stage={posterStage} />
       )}
       <View style={styles.plates}>
         {(['left', 'right'] as const).map((side, i) => {
@@ -429,12 +394,6 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
           if (side) setTimeout(() => openPicker(side), 250);
         }}
       />
-      {/* The smoke: both picked heroes for a tournament match; the two players for one off the wheel. */}
-      {intro && (seriesId !== null ? revealedHeroes : true) && (
-        <SmokeReveal boot={boot} left={revealedHeroes?.left} right={revealedHeroes?.right} leftName={nameOf(leftId)} rightName={nameOf(rightId)}
-          leftId={leftId} rightId={rightId} leagueId={leagueId} roleName={roleName} matchNo={nextNo} stage={posterStage}
-          barHeight={insets.top + space.xs + 44} bottomHeight={insets.bottom + space.lg + (compact ? 0 : 48)} compact={compact} onDone={endIntro} />
-      )}
     </View>
   );
 }

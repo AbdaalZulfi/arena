@@ -30,7 +30,7 @@ const STATUS: Record<string, string> = { announced: 'Entries open', live: 'Live'
  * One tournament, as a page (PLAN.md 8.7): its title, who defends it, who's in, and the next step.
  * Players join or leave while entries are open; the admin starts it, crowns the champion or cancels.
  */
-export function TournamentScreen({ id }: { id: number }) {
+export function TournamentScreen({ id, startOn = 'overview' }: { id: number; startOn?: 'overview' | 'rounds' }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { me } = useSession();
@@ -39,7 +39,7 @@ export function TournamentScreen({ id }: { id: number }) {
   const list = useTournaments(leagueId);
   const core = useLeagueCore(leagueId);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
-  const [tab, setTab] = useState<'overview' | 'rounds'>('overview');
+  const [tab, setTab] = useState<'overview' | 'rounds'>(startOn);
 
   const t = list.data?.find((x) => x.id === id);
   const cancelSheet = useRef<BottomSheetModal>(null);

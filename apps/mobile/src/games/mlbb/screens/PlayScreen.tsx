@@ -11,18 +11,20 @@ import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { useFlushPendingSaves } from '@/src/games/mlbb/saves';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { PlayTournamentCard } from '@/src/games/mlbb/tournaments/PlayTournamentCard';
+import { useOpenMatch } from '@/src/core/tournaments/openMatch';
+import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
+import { SmokePreload } from '@/src/games/mlbb/tournaments/SmokeReveal';
 import { SpinSetupSheet } from '@/src/games/mlbb/wheel/SpinSetupSheet';
 import { useTonight } from '@/src/games/mlbb/wheel/useTonight';
 import { Wheel, type WheelHandle } from '@/src/games/mlbb/wheel/Wheel';
 import type { ModuleScreenProps } from '@/src/games/registry';
 import { useUiScale } from '@/src/theme/scale';
-import { colors, iconSize, iconStroke, roleLine, space } from '@/src/theme/tokens';
+import { colors, iconSize, roleLine, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
-import { Text } from '@/src/ui/Text';
 
 type Role = MlbbBootstrap['roles'][number];
 type Member = MlbbBootstrap['core']['members'][number];
@@ -97,19 +99,17 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
       setResult(landed);
       setPhase('done');
       // Straight into Face-off (user decision 2026-12-14): a beat to see where it landed, then the
-      // smoke clears on who plays whom and the role. Back returns here to spin again. Guests stay
+      // smoke starts over the wheel and clears on the match. Back returns here to spin again. Guests stay
       // (Face-off needs a sign-in), and so does anyone who left this tab while it was spinning.
       setTimeout(() => {
         if (me && focused.current) goFaceOff(landed);
-      }, 550);
+      }, 300);
     });
   };
 
+  const openMatch = useOpenMatch(MatchReveal);
   const goFaceOff = (draw: { role: { name: string }; left: { userId: number }; right: { userId: number } }) =>
-    router.push({
-      pathname: '/face-off',
-      params: { leagueId: String(leagueId), role: draw.role.name, left: String(draw.left.userId), right: String(draw.right.userId) },
-    });
+    openMatch({ leagueId, role: draw.role.name, left: draw.left.userId, right: draw.right.userId }, true);
 
   const faceOff = () => {
     if (!result) return;
@@ -143,6 +143,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   return (
     <View style={[styles.root, compact && styles.rootCompact]}>
       <PlayTournamentCard leagueId={leagueId} boot={boot} />
+      <SmokePreload />
 
       <View style={styles.area} onLayout={(e) => setAreaHeight(e.nativeEvent.layout.height)}>
         {areaHeight > 0 && canSpin && (

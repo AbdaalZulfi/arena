@@ -19,6 +19,7 @@ import {
   type Tournament,
 } from '@/src/core/tournaments/api';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
+import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -93,6 +94,7 @@ export function EventsScreen() {
           isAdmin={admin}
           gameId={current?.gameId}
           onOpen={() => router.push(`/tournaments/${open.id}`)}
+          onRounds={() => router.push(`/tournaments/${open.id}?tab=rounds`)}
         />
       ) : champion ? (
         <ChampionCard
@@ -211,6 +213,7 @@ function OpenCard({
   myId,
   isAdmin,
   onOpen,
+  onRounds,
 }: {
   tournament: Tournament;
   leagueId: number;
@@ -220,9 +223,11 @@ function OpenCard({
   myId: number | null;
   isAdmin: boolean;
   onOpen: () => void;
+  /** The tournament on its Rounds tab, where heroes are picked. */
+  onRounds: () => void;
 }) {
   const act = useTournamentAction(leagueId);
-  const router = useRouter();
+  const openMatch = useOpenMatch(gameId ? gameModules[gameId]?.MatchReveal : undefined);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const joined = myId !== null && t.entries.some((e) => e.userId === myId);
@@ -244,10 +249,7 @@ function OpenCard({
   };
   const play = () =>
     next &&
-    router.push({
-      pathname: '/face-off',
-      params: { leagueId: String(leagueId), role: next.role ?? '', left: String(next.player1Id), right: String(next.player2Id), series: String(next.id) },
-    });
+    openMatch({ leagueId, role: next.role ?? '', left: next.player1Id!, right: next.player2Id!, series: next.id }, !!ready?.[next.id]?.[0] && !!ready?.[next.id]?.[1]);
 
   return (
     <View style={styles.card}>
@@ -284,7 +286,7 @@ function OpenCard({
           </Text>
         </Pressable>
         {pill ? (
-          <Pill label={pill} onPress={play} primary={action !== 'open'} />
+          <Pill label={pill} onPress={action === 'play' ? play : onRounds} primary={action !== 'open'} />
         ) : action === 'wait' ? (
           <Text variant="small" muted>Waiting</Text>
         ) : canJoin && open && myId !== null && myId === t.defenderUserId ? (

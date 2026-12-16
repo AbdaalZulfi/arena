@@ -1,10 +1,11 @@
-import { useRouter } from 'expo-router';
 import { Play, Trophy } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
+import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
+import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
 import { useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -14,7 +15,7 @@ import { Text } from '@/src/ui/Text';
  * heroes in (user decision 2026-12-14). One tap into Face-off with its players, role and heroes.
  */
 export function PlayTournamentCard({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
-  const router = useRouter();
+  const openMatch = useOpenMatch(MatchReveal);
   const { me } = useSession();
   const list = useTournaments(leagueId);
   const live = list.data?.find((t) => t.status === 'live');
@@ -39,10 +40,7 @@ export function PlayTournamentCard({ leagueId, boot }: { leagueId: number; boot:
       accessibilityRole="button"
       accessibilityLabel={`${mine ? 'Your tournament match' : 'Tournament match'}, ${live.title}: ${line}. Go to Face-off`}
       onPress={() =>
-        router.push({
-          pathname: '/face-off',
-          params: { leagueId: String(leagueId), role: next.role ?? '', left: String(next.player1Id), right: String(next.player2Id), series: String(next.id) },
-        })
+        openMatch({ leagueId, role: next.role ?? '', left: next.player1Id!, right: next.player2Id!, series: next.id }, true)
       }
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <Trophy size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
