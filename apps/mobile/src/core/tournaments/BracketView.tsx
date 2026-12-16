@@ -58,7 +58,16 @@ export function BracketView({ tournament: t, leagueId, nameOf, roles, myId, isAd
 
   const live = t.status === 'live';
   const open = t.series.filter((s) => s.winnerId == null && s.player1Id != null && s.player2Id != null && s.role != null);
-  const mine = live && myId !== null ? open.filter((s) => s.player1Id === myId || s.player2Id === myId) : [];
+  // Your matches, ready ones first (user decision 2026-12-14): both heroes in, so you can start right
+  // away; then the ones waiting on your pick; then the ones waiting on theirs. Round order within each.
+  const readiness = (x: Series): number => {
+    const r = ready?.[x.id] ?? [false, false];
+    const mineSide = x.player1Id === myId ? 0 : 1;
+    return r[0] && r[1] ? 0 : !r[mineSide] ? 1 : 2;
+  };
+  const mine = live && myId !== null
+    ? open.filter((s) => s.player1Id === myId || s.player2Id === myId).sort((x, y) => readiness(x) - readiness(y) || x.round - y.round || x.slot - y.slot)
+    : [];
   const others = live ? open.filter((s) => !mine.includes(s)) : [];
   const played = t.series.filter((s) => s.winnerId != null).sort((x, y) => y.round - x.round || y.slot - x.slot);
   const current = stages.find((st) => st.series.some((x) => x.winnerId == null));

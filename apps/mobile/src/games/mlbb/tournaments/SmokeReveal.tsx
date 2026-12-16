@@ -6,17 +6,24 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { colors, fonts, space } from '@/src/theme/tokens';
-import { roleFill } from '@/src/ui/roleIcons';
+import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { ProfileAvatar } from '@/src/games/mlbb/faces';
 import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
 
 interface Props {
   boot: MlbbBootstrap;
-  left: Hero;
-  right: Hero;
+  /** Both heroes when they're picked (a tournament match); without them, the two players (a spin). */
+  left?: Hero | null;
+  right?: Hero | null;
   leftName: string;
   rightName: string;
+  leftId: number;
+  rightId: number;
+  leagueId: number;
+  /** The round's role, shown as a badge over VS. */
+  roleName: string;
   onDone: () => void;
 }
 
@@ -36,7 +43,7 @@ const PUFFS = [
  * The moment both heroes are in (user decision 2026-12-14): smoke covers the arena, clears outwards,
  * and the two heroes stand there with VS slamming in; then the match screen. Reduced motion: skipped.
  */
-export function SmokeReveal({ boot, left, right, leftName, rightName, onDone }: Props) {
+export function SmokeReveal({ boot, left, right, leftName, rightName, leftId, rightId, leagueId, roleName, onDone }: Props) {
   const { width, height } = useWindowDimensions();
   const reduce = useReducedMotion();
   const smoke = useSharedValue(0); // 0 covered, 1 cleared
@@ -72,27 +79,41 @@ export function SmokeReveal({ boot, left, right, leftName, rightName, onDone }: 
   if (reduce) return null;
   const size = Math.min(150, Math.floor((width - space.edge * 2) / 2.6));
   const look = (h: Hero) => boot.roles.find((r) => r.name === h.primaryRole);
+  const role = boot.roles.find((r) => r.name === roleName);
+  const fill = roleFill(roleName, role?.color);
+  const RoleIcon = roleIcon(role?.icon);
+  const heroesIn = !!left && !!right;
+  const fighter = (hero: Hero | null | undefined, name: string, id: number) =>
+    hero ? (
+      <>
+        <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, look(hero)?.color)} icon={look(hero)?.icon} size={size} portraitId={hero.hasPortrait ? hero.id : null} />
+        <Text fixed style={styles.hero} numberOfLines={1}>{hero.name}</Text>
+        <Text variant="label" muted numberOfLines={1}>{name}</Text>
+      </>
+    ) : (
+      <>
+        <View style={styles.faceRing}>
+          <ProfileAvatar leagueId={leagueId} userId={id} name={name} size={Math.min(120, size)} />
+        </View>
+        <Text fixed style={styles.hero} numberOfLines={1}>{name}</Text>
+      </>
+    );
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, root]} accessible accessibilityLiveRegion="polite"
-      accessibilityLabel={`${leftName} plays ${left.name}, ${rightName} plays ${right.name}. The match is on.`}>
+      accessibilityLabel={heroesIn ? `${leftName} plays ${left!.name}, ${rightName} plays ${right!.name}. The match is on.` : `${leftName} versus ${rightName}, ${roleName} round.`}>
       <View style={styles.stage}>
-        <Animated.View style={[styles.fighter, leftStyle]}>
-          <HeroTile name={left.name} fill={roleFill(left.primaryRole, look(left)?.color)} icon={look(left)?.icon} size={size} portraitId={left.hasPortrait ? left.id : null} />
-          <Text fixed style={styles.hero} numberOfLines={1}>{left.name}</Text>
-          <Text variant="label" muted numberOfLines={1}>{leftName}</Text>
-        </Animated.View>
-        <Animated.View style={vsStyle}>
+        <Animated.View style={[styles.fighter, leftStyle]}>{fighter(left, leftName, leftId)}</Animated.View>
+        <Animated.View style={[styles.mid, vsStyle]}>
+          <View style={[styles.role, { backgroundColor: fill }]}>
+            <RoleIcon size={22} strokeWidth={2.25} color="#FFFFFF" />
+          </View>
           <Text fixed style={styles.vs}>VS</Text>
         </Animated.View>
-        <Animated.View style={[styles.fighter, rightStyle]}>
-          <HeroTile name={right.name} fill={roleFill(right.primaryRole, look(right)?.color)} icon={look(right)?.icon} size={size} portraitId={right.hasPortrait ? right.id : null} />
-          <Text fixed style={styles.hero} numberOfLines={1}>{right.name}</Text>
-          <Text variant="label" muted numberOfLines={1}>{rightName}</Text>
-        </Animated.View>
+        <Animated.View style={[styles.fighter, rightStyle]}>{fighter(right, rightName, rightId)}</Animated.View>
       </View>
       <Animated.View style={[styles.caption, captionStyle]}>
-        <Text fixed style={styles.on}>Heroes locked. Match on.</Text>
+        <Text fixed style={styles.on}>{heroesIn ? 'Heroes locked. Match on.' : `${roleName} round. Fight.`}</Text>
       </Animated.View>
       {PUFFS.map((p, i) => (
         <Puff key={i} puff={p} progress={smoke} width={width} height={height} />
@@ -132,6 +153,9 @@ const styles = StyleSheet.create({
   stage: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md, paddingHorizontal: space.edge },
   fighter: { alignItems: 'center', gap: space.xs, flex: 1 },
   hero: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, textAlign: 'center' },
+  mid: { alignItems: 'center', gap: space.xs },
+  role: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  faceRing: { padding: 4, borderRadius: 80, borderWidth: 3, borderColor: colors.border },
   vs: { fontFamily: fonts.display, fontSize: 56, lineHeight: 58, color: colors.text },
   caption: { marginTop: space.section * 1.5 },
   on: { fontFamily: fonts.display, fontSize: 26, color: colors.textMuted, letterSpacing: 1 },
