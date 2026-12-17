@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.abdaalrana.arena.auth.AuthUser;
-import com.abdaalrana.arena.leagues.LeagueAdminDtos.CloseSeasonRequest;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.CreateLeagueRequest;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.MemberInput;
-import com.abdaalrana.arena.leagues.LeagueAdminDtos.SeasonClosed;
+import com.abdaalrana.arena.leagues.LeagueAdminDtos.SeasonEndRequest;
+import com.abdaalrana.arena.leagues.ReadDtos.SeasonDto;
 import com.abdaalrana.arena.leagues.ReadDtos.LeagueDto;
 import com.abdaalrana.arena.leagues.ReadDtos.MemberDto;
 
@@ -46,9 +46,10 @@ public class LeagueAdminController {
         return service.createLeague(body, user);
     }
 
-    @PostMapping("/v1/leagues/{leagueId}/seasons/close")
-    public SeasonClosed closeSeason(@PathVariable Long leagueId, @Valid @RequestBody CloseSeasonRequest body,
+    /** Corrects when the current season ends; nobody closes one by hand (PLAN.md 3.6). */
+    @PutMapping("/v1/leagues/{leagueId}/seasons/current/end")
+    public SeasonDto setSeasonEnd(@PathVariable Long leagueId, @Valid @RequestBody SeasonEndRequest body,
             @AuthenticationPrincipal AuthUser user) {
-        return service.closeSeason(leagueId, body, user);
+        return service.setSeasonEnd(leagueId, body, user);
     }
 }

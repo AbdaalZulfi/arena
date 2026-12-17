@@ -1,10 +1,12 @@
 package com.abdaalrana.arena.games.mlbb.heroes;
 
+import org.jobrunr.jobs.annotations.Job;
+import org.jobrunr.jobs.annotations.Recurring;
+import org.jobrunr.scheduling.JobScheduler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -13,7 +15,7 @@ import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroSyncResult;
 
 /**
  * One hero refresh (PLAN.md 10): the hero list from Moonton into our database, then the portraits
- * that are new or changed. Monthly on the 1st at 04:00 UTC and on demand from Settings. The app
+ * that are new or changed. Every Monday at 04:00 UTC, by itself (user decision 2026-12-16). The app
  * never calls Moonton; it reads heroes and portraits from our API.
  */
 @Service
@@ -26,49 +28,42 @@ public class HeroRefresh {
     private final EventLog events;
     private final TransactionTemplate tx;
     private final PortraitRepository stored;
+    private final JobScheduler jobs;
 
     public HeroRefresh(HeroSync sync, HeroPortraits portraits, EventLog events, TransactionTemplate tx,
-            PortraitRepository stored) {
+            PortraitRepository stored, JobScheduler jobs) {
         this.sync = sync;
         this.portraits = portraits;
         this.events = events;
         this.tx = tx;
         this.stored = stored;
+        this.jobs = jobs;
     }
 
-    public HeroSyncResult run(Long actorUserId) {
-        HeroSyncResult list = sync.sync(actorUserId);
+    private HeroSyncResult run() {
+        HeroSyncResult list = sync.sync(null);
         int stored = portraits.refresh();
         HeroSyncResult result = new HeroSyncResult(list.added(), list.updated(), stored, list.syncedAt());
-        if (stored > 0) tx.executeWithoutResult(s -> events.record(null, actorUserId, "characters.updated", result));
+        if (stored > 0) tx.executeWithoutResult(s -> events.record(null, null, "characters.updated", result));
         return result;
     }
 
     /**
      * A server with the sync configured but no portraits yet (a fresh deploy) fills itself once, in the
-     * background, so nobody has to press "sync now" first. Afterwards: monthly, or from Settings.
+     * background. Afterwards: weekly.
      */
     @EventListener(ApplicationReadyEvent.class)
     public void firstRun() {
         if (!sync.available() || stored.count() > 0) return;
-        Thread.ofVirtual().name("hero-sync-first-run").start(() -> {
-            try {
-                HeroSyncResult r = run(null);
-                log.info("First hero sync: {} added, {} updated, {} portraits.", r.added(), r.updated(), r.portraits());
-            } catch (RuntimeException e) {
-                log.warn("First hero sync failed: {}", e.getMessage());
-            }
-        });
+        jobs.<HeroRefresh>enqueue(h -> h.refresh());
     }
 
-    @Scheduled(cron = "0 0 4 1 * *", zone = "UTC")
-    public void monthly() {
+    /** A failure is thrown, so the job is retried and shows as failed. */
+    @Recurring(id = "hero-refresh", cron = "0 4 * * 1", zoneId = "UTC")
+    @Job(name = "Heroes and portraits from Moonton", retries = 5)
+    public void refresh() {
         if (!sync.available()) return;
-        try {
-            HeroSyncResult r = run(null);
-            log.info("Monthly hero sync: {} added, {} updated, {} portraits.", r.added(), r.updated(), r.portraits());
-        } catch (RuntimeException e) {
-            log.warn("Monthly hero sync failed: {}", e.getMessage());
-        }
+        HeroSyncResult r = run();
+        log.info("Hero refresh: {} added, {} updated, {} portraits.", r.added(), r.updated(), r.portraits());
     }
 }

@@ -1,5 +1,6 @@
 import type { ArenaClient } from '@arena/shared';
 import type { ComponentType } from 'react';
+import type { StyleProp, ViewStyle } from 'react-native';
 
 import type { Series, Tournament } from '@/src/core/tournaments/api';
 import type { MatchRevealProps } from '@/src/core/tournaments/openMatch';
@@ -9,8 +10,10 @@ import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
 import { PlayScreen } from '@/src/games/mlbb/screens/PlayScreen';
 import { useLiveSeries } from '@/src/games/mlbb/live';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
+import { FacePrint } from '@/src/games/mlbb/FacePrint';
 import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
-import { MlbbSettings } from '@/src/games/mlbb/settings/MlbbSettings';
+import { SeasonPoster } from '@/src/games/mlbb/season/SeasonPoster';
+import { SeasonRecap } from '@/src/games/mlbb/season/SeasonRecap';
 import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
 import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
@@ -28,11 +31,6 @@ export interface FaceOffProps extends ModuleScreenProps {
   params: Record<string, string | undefined>;
 }
 
-/** A game module's groups on the core Settings screen (its admin groups and its data export). */
-export interface ModuleSettingsProps extends ModuleScreenProps {
-  isAdmin: boolean;
-}
-
 /** A game module's screens (PLAN.md 1.1). The core shell picks them by the league's gameId. */
 export interface GameModuleScreens {
   Play: ComponentType<ModuleScreenProps>;
@@ -42,12 +40,14 @@ export interface GameModuleScreens {
   FaceOff: ComponentType<FaceOffProps>;
   /** The way into a match, played over the app while the match screen opens under it (MLBB: the smoke). */
   MatchReveal?: ComponentType<MatchRevealProps>;
-  /** The module's admin settings, shown in a sheet from a row on Settings (MLBB: hero sync). */
-  Settings?: ComponentType<ModuleSettingsProps>;
-  /** That row: its title and one line under it. */
-  settingsRow?: { title: string; summary: string };
+  /** A player's season once it's over, page by page; shown once when they next open the app (core/season). */
+  SeasonRecap?: ComponentType<{ leagueId: number; seasonId: number; userId: number; onClose: () => void }>;
+  /** A player's season as a poster to share: this one, or the last while this one has hardly begun. */
+  SeasonPoster?: ComponentType<{ leagueId: number; userId: number; onClose: () => void }>;
   /** A player's avatar on the profile card and sheet (MLBB: their hero face). */
   ProfileAvatar?: ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
+  /** A player's face printed in ink on the page, size × size (MLBB: their hero in halftone). */
+  FacePrint?: ComponentType<{ leagueId: number; userId: number; size: number; ink: string; style?: StyleProp<ViewStyle> }>;
   /** The top of the profile sheet: the big face (MLBB: tap to pick any hero), name, the season at a glance. */
   ProfileHero?: ComponentType<{ leagueId: number; userId: number; name: string; subtitle: string }>;
   /** Extra choices on the new-tournament page (MLBB: banned heroes), saved after it's announced. */
@@ -84,9 +84,10 @@ export interface GameModuleScreens {
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, Settings: MlbbSettings, settingsRow: { title: 'Mobile Legends', summary: 'Heroes and portraits' },
+  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, SeasonPoster,
     ProfileAvatar,
     ProfileHero,
+    FacePrint,
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,
     tournamentReadiness: { useReady: useSeriesPicks, verb: 'Pick', done: 'picked' },

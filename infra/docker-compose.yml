@@ -9,6 +9,8 @@ services:
     # Loopback only: the reverse proxy reaches it, the internet doesn't.
     ports:
       - "127.0.0.1:8081:8080"
+      # The job dashboard (PLAN.md 3.11), only through an SSH tunnel; nothing listens unless JOBS_DASHBOARD=true.
+      - "127.0.0.1:${JOBS_DASHBOARD_PORT:-8082}:8000"
     volumes:
       - arena_uploads:/data/uploads
     networks:

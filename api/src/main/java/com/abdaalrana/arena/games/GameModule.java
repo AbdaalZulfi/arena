@@ -24,6 +24,11 @@ public interface GameModule {
         return Optional.empty();
     }
 
+    /** Who finished a season first, asked once as it closes; empty: nobody played, or the game has no such thing. */
+    default Optional<Long> seasonChampion(Long seasonId) {
+        return Optional.empty();
+    }
+
     /** Called in the same transaction when the admin creates a league for this game. */
     default void onLeagueCreated(League league) {
     }

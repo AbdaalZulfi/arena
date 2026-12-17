@@ -18,28 +18,20 @@ import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.CreateHeroRequest;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroDto;
-import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroSyncResult;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.UpdateHeroRequest;
 import com.abdaalrana.arena.games.mlbb.MlbbModule;
 
-/** Admin hero management: sync from Moonton now, or add / fix one by hand (PLAN.md 3.4). */
+/** Admin hero management: add or fix one by hand (PLAN.md 3.4). The list itself syncs weekly (HeroRefresh). */
 @RestController
 @PreAuthorize("hasRole('ADMIN')")
 public class HeroAdminController {
 
     private final CharacterRepository characters;
-    private final HeroRefresh refresh;
     private final EventLog events;
 
-    public HeroAdminController(CharacterRepository characters, HeroRefresh refresh, EventLog events) {
+    public HeroAdminController(CharacterRepository characters, EventLog events) {
         this.characters = characters;
-        this.refresh = refresh;
         this.events = events;
-    }
-
-    @PostMapping("/v1/mlbb/heroes/sync")
-    public HeroSyncResult syncNow(@AuthenticationPrincipal AuthUser user) {
-        return refresh.run(user.id());
     }
 
     @PostMapping("/v1/mlbb/heroes")

@@ -62,7 +62,10 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
       .filter((m) => m.active)
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((m) => m.userId);
-    const rows = standings(matches, ids);
+    // An ended season's champion is stored; they lead even when two finished level.
+    const champion = data.core.seasons.find((s) => s.id === selectedSeason)?.championUserId ?? null;
+    const table = standings(matches, ids);
+    const rows = [...table.filter((r) => r.userId === champion), ...table.filter((r) => r.userId !== champion)];
     return {
       matches,
       ids,
@@ -71,7 +74,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
       heroNames: new Map(data.heroes.map((h) => [h.id, h.name])),
       heroRoles: new Map(data.heroes.map((h) => [h.id, h.secondaryRole ? [h.primaryRole, h.secondaryRole] : [h.primaryRole]])),
     };
-  }, [boot.data, season.matches]);
+  }, [boot.data, season.matches, selectedSeason]);
 
   const raceData = useMemo(() => (stats ? race(stats.matches, stats.ids) : null), [stats]);
   useHeaderSlot(
@@ -87,6 +90,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const data = boot.data;
   const nameOf = (id: number) => data.core.members.find((m) => m.userId === id)?.name ?? '?';
   const seasonName = data.core.seasons.find((s) => s.id === selectedSeason)?.name ?? 'this season';
+  const champion = data.core.seasons.find((s) => s.id === selectedSeason)?.championUserId;
   const open = (v: StatsSheetView) => {
     setView(v);
     sheet.current?.present();
@@ -112,7 +116,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
           <EmptyState fill actionLargeOnly icon={Trophy} title={`No matches in ${seasonName} yet`} body="Play a match to start the standings." action={{ label: 'Go to the wheel', onPress: () => router.navigate('/') }} />
         ) : (
           <>
-            <Card title="Standings">
+            <Card title={champion ? `♛ ${nameOf(champion)}, ${seasonName} champion` : 'Standings'}>
               <Podium
                 rows={stats.rows.slice(0, 3)}
                 matches={stats.matches}

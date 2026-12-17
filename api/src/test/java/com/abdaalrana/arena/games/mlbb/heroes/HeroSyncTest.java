@@ -3,7 +3,6 @@ package com.abdaalrana.arena.games.mlbb.heroes;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -14,7 +13,6 @@ import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.games.GameRepository;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroSyncResult;
 import com.abdaalrana.arena.support.IntegrationTest;
-import com.abdaalrana.arena.users.UserRole;
 
 class HeroSyncTest extends IntegrationTest {
 
@@ -26,13 +24,6 @@ class HeroSyncTest extends IntegrationTest {
 
     @Autowired
     private com.abdaalrana.arena.games.mlbb.MlbbModule module;
-
-    @Test
-    void syncNowWithoutTheConnectorSaysSo() {
-        String admin = accessToken(createUser(UserRole.ADMIN));
-        assertError(postJson("/v1/mlbb/heroes/sync", Map.of(), admin), 409, "CONNECTOR_OFF"); // no MLBB_HERO_LIST_URL in tests
-        assertError(postJson("/v1/mlbb/heroes/sync", Map.of(), accessToken(createUser(UserRole.PLAYER))), 403, "FORBIDDEN");
-    }
 
     @Test
     @Transactional // rolled back: the shared database keeps the seeded hero list

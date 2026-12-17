@@ -1,9 +1,10 @@
 package com.abdaalrana.arena.reminders;
 
+import org.jobrunr.jobs.annotations.Job;
+import org.jobrunr.jobs.annotations.Recurring;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** Looks for due reminders every minute. Each is sent once, so a restart neither repeats nor skips one. */
@@ -19,7 +20,9 @@ public class ReminderJob {
         this.reminders = reminders;
     }
 
-    @Scheduled(fixedDelay = 60_000, initialDelay = 45_000)
+    /** No retry: the next minute looks again. */
+    @Recurring(id = "reminders", cron = "* * * * *", zoneId = "UTC")
+    @Job(name = "Reminders that are due", retries = 0)
     public void run() {
         int sent = reminders.sendDue();
         if (sent > 0) log.info("Sent {} reminder(s)", sent);

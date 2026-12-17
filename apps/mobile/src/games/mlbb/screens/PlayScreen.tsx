@@ -1,4 +1,4 @@
-import { drawSpin, unorderedPairs } from '@arena/shared';
+import { drawSpin, headToHead, unorderedPairs } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
+import { asStats } from '@/src/games/mlbb/faces';
 import { useFlushPendingSaves } from '@/src/games/mlbb/saves';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { PlayTournamentCard } from '@/src/games/mlbb/tournaments/PlayTournamentCard';
@@ -92,7 +93,8 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
 
   const spin = () => {
     if (!canSpin || phase === 'spinning') return;
-    const draw = drawSpin(roles, players);
+    const met = (a: Member, b: Member) => headToHead(asStats(boot), a.userId, b.userId).played;
+    const draw = drawSpin(roles, players, Math.random, tonight.fair ? met : undefined);
     setPhase('spinning');
     setResult(null);
     wheel.current?.spinTo(draw.roleIndex, draw.pairIndex, () => {

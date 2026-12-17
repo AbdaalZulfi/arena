@@ -1,7 +1,7 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { Check, ChevronRight, CircleUserRound } from 'lucide-react-native';
+import { useRouter, type Href } from 'expo-router';
+import { Check, ChevronRight, CircleUserRound, Share2 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { apiMessage } from '@/src/core/apiError';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { AppearancePicker } from '@/src/core/settings/AppearancePicker';
+import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Sheet } from '@/src/ui/Sheet';
@@ -82,7 +83,12 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
   const router = useRouter();
   const queryClient = useQueryClient();
   const { current } = useLeague();
-  const Hero = current ? gameModules[current.gameId]?.ProfileHero : undefined;
+  const module = current ? gameModules[current.gameId] : undefined;
+  const Hero = module?.ProfileHero;
+  const core = useLeagueCore(current?.id ?? null);
+  const member = !!me && !!core.data?.members.some((m) => m.userId === me.id);
+  // The seasons that are over, newest first (the API's order).
+  const ended = (core.data?.seasons ?? []).filter((s) => s.endedAt);
 
   const saveName = async (name: string): Promise<string | null> => {
     const { data, error } = await session.client.PUT('/v1/me/name', { body: { name } });
@@ -91,7 +97,7 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
     await queryClient.invalidateQueries();
     return null;
   };
-  const go = (path: '/change-password' | '/sign-in') => {
+  const go = (path: Href) => {
     sheetRef.current?.dismiss();
     router.push(path);
   };
@@ -125,6 +131,36 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
             <Text muted style={styles.center}>
               Sign in (at the bottom of Settings) to record matches. Everything else works without an account.
             </Text>
+          </View>
+        )}
+
+        {me && member && module?.SeasonPoster && (
+          <View style={styles.section}>
+            <Text variant="label" muted>
+              Show off
+            </Text>
+            <View style={styles.card}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Your poster, to share"
+                onPress={() => go('/poster')}
+                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+                <Text style={styles.flex}>Your poster</Text>
+                <Share2 size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+              </Pressable>
+              {module.SeasonRecap &&
+                ended.slice(0, 3).map((s) => (
+                  <Pressable
+                    key={s.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${s.name} recap`}
+                    onPress={() => go({ pathname: '/recap/[seasonId]', params: { seasonId: String(s.id) } })}
+                    style={({ pressed }) => [styles.row, styles.divider, pressed && styles.rowPressed]}>
+                    <Text style={styles.flex}>{s.name} recap</Text>
+                    <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+                  </Pressable>
+                ))}
+            </View>
           </View>
         )}
 

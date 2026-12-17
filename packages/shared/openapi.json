@@ -195,21 +195,6 @@
         "required" : [ "avatars", "core", "heroes", "live", "matches", "roles" ],
         "type" : "object"
       },
-      "CloseSeasonRequest" : {
-        "properties" : {
-          "confirm" : {
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "newName" : {
-            "maxLength" : 40,
-            "minLength" : 0,
-            "type" : "string"
-          }
-        },
-        "required" : [ "confirm", "newName" ],
-        "type" : "object"
-      },
       "CreateHeroRequest" : {
         "properties" : {
           "name" : {
@@ -407,6 +392,13 @@
           "score" : {
             "$ref" : "#/components/schemas/Score"
           },
+          "seasonCycle" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/SeasonCycle"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "seedCharacters" : {
             "type" : "string"
           },
@@ -504,26 +496,17 @@
         "required" : [ "active", "hasPortrait", "id", "name", "primaryRole" ],
         "type" : "object"
       },
-      "HeroSyncResult" : {
+      "HeroPrintDto" : {
         "properties" : {
-          "added" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "portraits" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "syncedAt" : {
-            "format" : "date-time",
+          "ink" : {
             "type" : "string"
           },
-          "updated" : {
+          "size" : {
             "format" : "int32",
             "type" : "integer"
           }
         },
-        "required" : [ "added", "portraits", "syncedAt", "updated" ],
+        "required" : [ "ink", "size" ],
         "type" : "object"
       },
       "LeagueCoreDto" : {
@@ -966,25 +949,38 @@
         "required" : [ "label", "max", "min" ],
         "type" : "object"
       },
-      "SeasonClosed" : {
+      "SeasonCycle" : {
         "properties" : {
-          "closedSeasonId" : {
-            "format" : "int64",
+          "days" : {
+            "format" : "int32",
             "type" : "integer"
           },
-          "season" : {
-            "$ref" : "#/components/schemas/SeasonDto"
+          "parts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
           }
         },
-        "required" : [ "closedSeasonId", "season" ],
+        "required" : [ "days", "parts", "start" ],
         "type" : "object"
       },
       "SeasonDto" : {
         "properties" : {
+          "championUserId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "current" : {
             "type" : "boolean"
           },
           "endedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "endsAt" : {
             "format" : "date-time",
             "type" : [ "string", "null" ]
           },
@@ -1001,6 +997,16 @@
           }
         },
         "required" : [ "current", "id", "name", "startedAt" ],
+        "type" : "object"
+      },
+      "SeasonEndRequest" : {
+        "properties" : {
+          "endsAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "endsAt" ],
         "type" : "object"
       },
       "SeriesDto" : {
@@ -1869,9 +1875,9 @@
         "tags" : [ "league-read-controller" ]
       }
     },
-    "/v1/leagues/{leagueId}/seasons/close" : {
-      "post" : {
-        "operationId" : "closeSeason",
+    "/v1/leagues/{leagueId}/seasons/current/end" : {
+      "put" : {
+        "operationId" : "setSeasonEnd",
         "parameters" : [ {
           "in" : "path",
           "name" : "leagueId",
@@ -1885,7 +1891,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/CloseSeasonRequest"
+                "$ref" : "#/components/schemas/SeasonEndRequest"
               }
             }
           },
@@ -1896,7 +1902,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/SeasonClosed"
+                  "$ref" : "#/components/schemas/SeasonDto"
                 }
               }
             },
@@ -2336,24 +2342,6 @@
               }
             },
             "description" : "Created"
-          }
-        },
-        "tags" : [ "hero-admin-controller" ]
-      }
-    },
-    "/v1/mlbb/heroes/sync" : {
-      "post" : {
-        "operationId" : "syncNow",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/HeroSyncResult"
-                }
-              }
-            },
-            "description" : "OK"
           }
         },
         "tags" : [ "hero-admin-controller" ]
@@ -3044,6 +3032,33 @@
                 "schema" : {
                   "format" : "byte",
                   "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
+      }
+    },
+    "/v1/mlbb/portraits/{heroId}/print" : {
+      "get" : {
+        "operationId" : "print",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "heroId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeroPrintDto"
                 }
               }
             },

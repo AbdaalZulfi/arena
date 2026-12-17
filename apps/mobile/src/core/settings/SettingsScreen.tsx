@@ -1,6 +1,6 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import Constants from 'expo-constants';
-import { CalendarRange, ChevronRight, Gamepad2, Info, Trophy, Users, type LucideIcon } from 'lucide-react-native';
+import { CalendarRange, ChevronRight, Info, Trophy, Users, type LucideIcon } from 'lucide-react-native';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
@@ -15,7 +15,6 @@ import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
 import { VersionSheet } from '@/src/core/settings/VersionSheet';
 import { ProfileCard } from '@/src/core/shell/Profile';
 import { appVersionInfo } from '@/src/core/shell/useAppUpdates';
-import { gameModules } from '@/src/games/registry';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Group, Row } from '@/src/ui/List';
@@ -24,8 +23,8 @@ import { Text } from '@/src/ui/Text';
 
 /**
  * Settings (PLAN.md 8.6; reshaped 2026-12-12 by the user): the profile card first (name, password,
- * appearance), then for admins a Manage list whose rows open sheets (players, the game's own
- * settings, leagues, season), then About (one Version row), and last Sign out (or Sign in). Game accounts arrive with
+ * appearance), then for admins a Manage list whose rows open sheets (players, leagues,
+ * season), then About (one Version row), and last Sign out (or Sign in). Game accounts arrive with
  * the connector (milestone 11).
  */
 export function SettingsScreen() {
@@ -34,13 +33,10 @@ export function SettingsScreen() {
   const { current, leagues } = useLeague();
   const isAdmin = me?.role === 'ADMIN';
   const players = useRef<BottomSheetModal>(null);
-  const game = useRef<BottomSheetModal>(null);
   const leaguesSheet = useRef<BottomSheetModal>(null);
   const season = useRef<BottomSheetModal>(null);
   const versionSheet = useRef<BottomSheetModal>(null);
   const version = appVersionInfo(Constants.expoConfig?.version ?? '–');
-  const module = current ? gameModules[current.gameId] : undefined;
-  const ModuleSettings = module?.Settings;
 
   return (
     <ScrollView contentContainerStyle={styles.root} keyboardShouldPersistTaps="handled">
@@ -53,15 +49,6 @@ export function SettingsScreen() {
           {current && (
             <NavRow icon={Users} title="Players" summary="Add, rename, give logins" onPress={() => players.current?.present()} />
           )}
-          {current && ModuleSettings && module?.settingsRow && (
-            <NavRow
-              divider
-              icon={Gamepad2}
-              title={module.settingsRow.title}
-              summary={module.settingsRow.summary}
-              onPress={() => game.current?.present()}
-            />
-          )}
           <NavRow
             divider={!!current}
             icon={Trophy}
@@ -70,7 +57,7 @@ export function SettingsScreen() {
             onPress={() => leaguesSheet.current?.present()}
           />
           {current && (
-            <NavRow divider icon={CalendarRange} title="Season" summary="Close it and start the next" onPress={() => season.current?.present()} />
+            <NavRow divider icon={CalendarRange} title="Season" summary="When it ends" onPress={() => season.current?.present()} />
           )}
         </Group>
       )}
@@ -97,11 +84,6 @@ export function SettingsScreen() {
           <SectionSheet sheetRef={players} title="Players">
             <PlayersGroup key={`p${current.id}`} leagueId={current.id} />
           </SectionSheet>
-          {ModuleSettings && module?.settingsRow && (
-            <SectionSheet sheetRef={game} title={module.settingsRow.title}>
-              <ModuleSettings key={`m${current.id}`} leagueId={current.id} isAdmin={isAdmin} />
-            </SectionSheet>
-          )}
           <SectionSheet sheetRef={season} title="Season">
             <SeasonGroup key={`s${current.id}`} leagueId={current.id} />
           </SectionSheet>

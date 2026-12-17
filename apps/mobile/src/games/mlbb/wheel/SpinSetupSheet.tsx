@@ -4,7 +4,7 @@ import {
   BottomSheetScrollView,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet';
-import { X } from 'lucide-react-native';
+import { Scale, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState, type Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -79,6 +79,19 @@ export function SpinSetupSheet({ ref, players, roles, tonight, onDone }: Props) 
         <IconButton icon={X} label="Close" onPress={close} />
       </View>
       <BottomSheetScrollView contentContainerStyle={styles.body}>
+        <View style={styles.group}>
+          <View style={styles.row}>
+            <Scale size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
+            <View style={styles.flex}>
+              <Text>Fair draw</Text>
+              <Text variant="small" muted>
+                Favours pairs who've met less.
+              </Text>
+            </View>
+            <Toggle accessibilityLabel="Fair draw" value={draft.fair} onValueChange={(fair) => setDraft((d) => ({ ...d, fair }))} />
+          </View>
+        </View>
+
         <Text variant="label" muted>
           Players tonight
         </Text>

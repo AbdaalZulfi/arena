@@ -33,6 +33,7 @@
       "label": "Zone ID"
     }
   ],
+  "seasonCycle": { "start": "2026-12-16T08:00:00Z", "days": 91, "parts": 2 },
   "seedCharacters": "seed/mlbb/heroes.csv",
   "seedTitles": "seed/mlbb/titles.csv",
   "connector": "mlbb"

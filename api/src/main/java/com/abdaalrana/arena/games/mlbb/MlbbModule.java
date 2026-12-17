@@ -13,6 +13,7 @@ import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.games.GameDefinition;
 import com.abdaalrana.arena.games.GameModule;
 import com.abdaalrana.arena.games.GameRegistry;
+import com.abdaalrana.arena.games.mlbb.matches.SeasonChampion;
 import com.abdaalrana.arena.games.mlbb.roles.LeagueRole;
 import com.abdaalrana.arena.games.mlbb.roles.LeagueRoleRepository;
 import com.abdaalrana.arena.leagues.League;
@@ -66,6 +67,16 @@ public class MlbbModule implements GameModule {
                     });
         }
         return Optional.of(out);
+    }
+
+    @Override
+    public Optional<Long> seasonChampion(Long seasonId) {
+        return SeasonChampion.of(jdbc.sql("""
+                select player1_id, player2_id, winner_id, score1, score2 from matches
+                where season_id = :s and deleted_at is null order by match_no""")
+                .param("s", seasonId)
+                .query((rs, n) -> new SeasonChampion.Played(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getInt(4), rs.getInt(5)))
+                .list());
     }
 
     public GameDefinition definition() {

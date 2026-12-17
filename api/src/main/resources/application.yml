@@ -39,6 +39,28 @@ management:
     health:
       show-details: never
 
+# Background jobs (PLAN.md 3.11): JobRunr keeps them in our Postgres (jobrunr_* tables), runs them,
+# and retries the ones that fail. The dashboard listens on its own port, which Docker publishes on the
+# VPS's loopback only (an SSH tunnel reaches it); it stays off until it has a password.
+jobrunr:
+  background-job-server:
+    enabled: true
+    worker-count: 4
+    thread-type: VirtualThreads
+    poll-interval-in-seconds: 10
+  jobs:
+    default-number-of-retries: 5
+    # The every-minute checks would otherwise pile up in the dashboard.
+    delete-succeeded-jobs-after: 6h
+    permanently-delete-deleted-jobs-after: 12h
+  dashboard:
+    enabled: ${JOBS_DASHBOARD:false}
+    port: 8000
+    username: ${JOBS_DASHBOARD_USERNAME:arena}
+    password: ${JOBS_DASHBOARD_PASSWORD:}
+  miscellaneous:
+    allow-anonymous-data-usage: false
+
 springdoc:
   api-docs:
     path: /v3/api-docs
@@ -72,6 +94,9 @@ arena:
     onesignal-rest-api-key: ${ONESIGNAL_REST_API_KEY:}
     web-url: ${PUBLIC_URL:http://localhost:8081}
     async: true
+  # Seasons that end by themselves (PLAN.md 3.6): checked every minute.
+  seasons:
+    auto-close: true
   # Reminders by push (PLAN.md 3.10): checked every minute. zone: whose 8 PM it is.
   reminders:
     enabled: true

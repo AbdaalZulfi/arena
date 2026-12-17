@@ -163,7 +163,7 @@ A `ConnectorRegistry` maps game id → bean. A connector is only registered when
    - Stats are **visual, not tables**: podium, rings, race chart, rivalry bars, role heat grid, hero bars, with animation.
    - Role icons: Fighter = sword, Tank = shield, Assassin = dagger, Mage = wand, Marksman = crosshair, Support = heart with a plus.
    - Players and roles are managed in the app, so a new season or a new player needs no code changes.
-   - **Close season** archives the season and starts a fresh one.
+   - A season that ends is archived and a fresh one starts, by itself.
    - It opens fast: show cached data instantly, refresh in the background.
 
 ---
@@ -191,7 +191,7 @@ A `ConnectorRegistry` maps game id → bean. A connector is only registered when
 | Link / unlink **own** game account | | ✓ | ✓ |
 | Link / unlink **someone else's** game account | | | ✓ |
 | See cached official hero portraits | | ✓ | ✓ |
-| Players, roles, heroes (sync now), leagues, close season | | | ✓ |
+| Players, roles, heroes, leagues, when the season ends | | | ✓ |
 | Give / reset / disable logins, revoke sessions | | | ✓ |
 
 ### 3.2 Players
@@ -206,7 +206,7 @@ A `ConnectorRegistry` maps game id → bean. A connector is only registered when
 - The **match role is the round's role** drawn by the wheel. It often differs from a hero's own primary role: Julian (Fighter) has been played in Mage and Assassin rounds, Lesley (Marksman) in an Assassin round, Edith (Tank) and Yi Sun-shin (Assassin) in Marksman rounds. Store both `match.role` and `character.primary_role`; never validate one against the other.
 
 ### 3.4 Heroes
-- 133 heroes with a primary role (`seed/mlbb/heroes.csv`). Seeded on first run. New heroes arrive through the connector's monthly sync (or "sync now" in Settings); the admin can also add one by hand.
+- 133 heroes with a primary role (`seed/mlbb/heroes.csv`). Seeded on first run. New heroes arrive by themselves every week (3.11); the admin can also add one by hand (API only).
 - A hero may be picked by both players in the same match (mirror matches: Brody vs Brody, Hanabi vs Hanabi, Selena vs Selena). No bans, no uniqueness rule.
 
 ### 3.5 Matches
@@ -225,12 +225,14 @@ Rules learned from the real data:
 
 ### 3.6 Seasons
 - Exactly one **current** season per league, with a name (e.g. "Season 1").
-- **Close season** (admin): a confirmation sheet, nothing to type (user decision 2026-12-11). The next name comes from the current one with its number raised ("Season 1" → "Season 2"; "Season N+1" when there is no number). The app still sends `confirm: "CLOSE"` and the name, and the API still requires a name different from the current one. It sets the current season's `ended_at`, creates the new season as current, and keeps players, roles, heroes and pictures. Old seasons stay viewable in Stats and History through a season picker. Nothing is deleted.
+- **Seasons end by themselves (user decision 2026-12-16; nobody closes one by hand, the admin included).** `seasons.ends_at` (V15) says when. It follows the game's own ranked seasons: `games/mlbb.json` `seasonCycle` (Season 43 from 2026-12-16 08:00 UTC, 13 weeks each; the last ones ran 83 to 98 days), **two of ours to one of theirs** (`parts`: about 6½ weeks, user decision 2026-12-16), so every other one changes with the game's. Season 1 belongs to the game's Season 42 and ends once Maniac Monarch has its champion. Moonton has no public schedule and announces the real date late, so the admin can move the date in Settings › Season (from tomorrow up to a year ahead).
+- At `ends_at` the `season-ends` job closes the season and starts the next in one transaction: the name's number goes up ("Season 1" → "Season 2"; "Season N+1" when there is none), players, roles and heroes carry over, nothing is deleted. The **season champion** is stored with it (`seasons.champion_user_id`, asked of the game module): most wins, then win rate, then wins against each other, kill difference, kills, the last win. It stays theirs for good and shows in Stats when that season is picked (not in the Hall of Fame: a season isn't an event); **titles don't reset**, they only change hands when somebody wins one (user decision 2026-12-16). Two days before, the league gets a push; when it closes, another. A **live tournament holds the season open** until it has its champion, a tournament announced earlier counts for the season it's played in, and a season nobody played in runs on to the next end. Old seasons stay viewable in Stats and History.
 - Season names: letters, digits, spaces and `.'&-` only, 1–40 chars.
 
 ### 3.7 The draw (wheel)
 - Inputs: the active roles and every unordered pair among tonight's players (3 players → 3 pairs).
 - Each spin draws one role uniformly at random and one pair uniformly at random, independently, then randomises which player is on the left.
+- **Fair draw (user decision 2026-12-16):** a switch in Spin setup, off by default, kept on this phone. The pair that has met least this season weighs 1 and every extra match makes a pair less likely (1/4, 1/9, 1/16…), never impossible. Roles stay uniform.
 - The animation must land on the drawn result (compute the result first, then animate to it). See section 8.1.
 - The draw runs on the phone; it needs no server call and works for guests.
 
@@ -297,8 +299,17 @@ Head to head: Rauf 11–3 Abdaal; Arsalan 9–8 Abdaal; Rauf 10–5 Arsalan. Mos
 - **App first, never twice (user decision 2026-12-14):** each phone or browser has its own switch. The Android app reports whether its push is on (`PUT /v1/me/push/app`, at every start and when the switch changes; `users.push_app_at`, V11). While that's within 30 days, the user's pushes go to the Android app only (`isAndroid`), not to browsers they once switched on; otherwise to every device they switched on. A browser's Settings switch says "You get these in the Android app." (`GET /v1/me/push`). Only a change between on and off is recorded as an event.
 - **New Android apps announce themselves (user decision 2026-12-14):** `app_releases` (V12) records each APK by its runtime version (the fingerprint of the native code; build 6 is the starting point). The admin installs a new APK, then Settings › Version shows **Announce this app to everyone** (`POST /v1/admin/app/android`): it becomes current and every Android app gets "New Arena app" (`isAndroid`). Older apps ask `GET /v1/app/android?runtime=` and show a one-line banner under the header with **Install** (the download link). An app not on record (one being tried before the announcement) never sees the banner.
 - **Who:** users with a login only; a player without one has no app to get it. A user's OneSignal external id is `arena-<user id>` (OneSignal rejects "1" and other bare placeholder ids, found 2026-12-14 when the first user's pushes never arrived); the apps log in with it on sign-in and out on sign-out, and the server sends to it.
-- **How:** core `notifications` package. `Notifier` queues a message inside the write; it goes out only after the commit, on a virtual thread (`PushDispatcher`), through OneSignal's REST API (`POST https://api.onesignal.com/notifications`, `include_aliases.external_id`, `target_channel: push`, `data.path`, `web_url`). App ID and REST API key come from the server .env (`ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`); empty = push off. The key is never logged or shipped in the app. OneSignal answers 200 even when nobody could get the push (an empty `id`, with `errors`): the server logs that as a warning, and also names the users it could not reach when only some could.
+- **How:** core `notifications` package. `Notifier` queues a message inside the write; it goes out only after the commit, as a background job (`PushDispatcher`, `PushJob`, section 3.11), through OneSignal's REST API (`POST https://api.onesignal.com/notifications`, `include_aliases.external_id`, `target_channel: push`, `data.path`, `web_url`). App ID and REST API key come from the server .env (`ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`); empty = push off. The key is never logged or shipped in the app. OneSignal answers 200 even when nobody could get the push (an empty `id`, with `errors`): the server logs that as a warning, and also names the users it could not reach when only some could.
 - **Apps:** Android uses `react-native-onesignal` + `onesignal-expo-plugin` (native code: **a new APK** is needed, and with the fingerprint runtime the over-the-air updates for it only reach that new APK). The web app (iPhones) uses the OneSignal Web SDK v16 with `/OneSignalSDKWorker.js` at the site root; iPhones only get web push from the Home Screen app (iOS 16.4+). The public App ID sits in `app.json` `extra.oneSignalAppId`. Android notifications use Arena's own icons (`onesignal-expo-plugin` `smallIcons`: the white swords and star from the monochrome icon, 96×96; `largeIcons`: the app icon, 256×256; from APK build 6). Settings has one switch, Push notifications (turning it on asks the phone or browser); Android also asks once after sign-in.
+
+### 3.11 Background jobs (user decision 2026-12-16: a real job runner)
+- **JobRunr** (the Hangfire of Java, `jobrunr-spring-boot-4-starter`) runs inside the API and keeps its jobs in our Postgres (`jobrunr_*` tables, created by JobRunr itself, not Flyway). Its usage statistics are off.
+- **Recurring:** `reminders`, `tournament-entries` and `season-ends` every minute (they look at what's due, so a changed pick or date needs no rescheduling; no retry, the next minute looks again), `hero-refresh` every Monday at 04:00 UTC (5 retries; there is no sync button, user decision 2026-12-16).
+- **One-off:** every push. OneSignal unreachable, busy (429) or broken (5xx) is tried again up to 5 times over a few minutes, always with the same idempotency key, so it can't arrive twice. Any other refusal is only logged.
+- **Dashboard:** port 8000, off unless `JOBS_DASHBOARD=true`, with a password (`JOBS_DASHBOARD_PASSWORD`). Published on the VPS's loopback only; reach it through an SSH tunnel.
+- The SSE heartbeat stays a plain in-memory timer: it's about open connections, not work to keep.
+
+---
 
 ## 4. Architecture
 
@@ -633,7 +644,7 @@ Base URL `https://arena.abdaalrana.com/api/v1`. JSON everywhere. **Core** routes
 |---|---|---|
 | `PUT /leagues/:id/members` | A | `[{ userId?, name, sortOrder, active }]`. Replaces the league's player list (new names create players without a login; missing ones → `active=false`) |
 | `POST /leagues` | A | `{ gameId, name }` → the league with "Season 1"; the game's module adds its own setup (MLBB: the default wheel roles). `400 GAME_NOT_PLAYABLE` for a game without a module |
-| `POST /leagues/:id/seasons/close` | A | `{ confirm: "CLOSE", newName }`. One transaction; `409` if the name exists |
+| `PUT /leagues/:id/seasons/current/end` | A | `{ endsAt }`, from tomorrow up to a year ahead (`400 BAD_SEASON_END`). Seasons close by themselves; there is no close endpoint |
 
 **MLBB module:**
 | Method & path | Auth | Body / notes |
@@ -645,7 +656,7 @@ Base URL `https://arena.abdaalrana.com/api/v1`. JSON everywhere. **Core** routes
 | `PATCH /mlbb/leagues/:id/matches/:matchId` | A | Any match field (fix mistakes from History) |
 | `DELETE /mlbb/leagues/:id/matches/:matchId` | A | Soft delete |
 | `PUT /mlbb/leagues/:id/roles` | A | `[{ id?, name, sortOrder, active, color?, icon? }]`. Replaces the wheel roles; missing → inactive; a rename carries to past matches |
-| `POST /mlbb/heroes/sync` | A | Sync heroes from Moonton now (also monthly). `409 CONNECTOR_OFF` until the connector exists |
+| `GET /mlbb/portraits/:id/print` | P | The portrait as ink for the posters: `{ size: 74, ink: base64 }`, one byte a point. Signed-in only, like the portrait |
 | `POST /mlbb/heroes`, `PATCH /mlbb/heroes/:id` | A | `{ name, primaryRole }` / `{ name?, primaryRole?, active? }`: add or fix one by hand |
 
 ### 6.4 Admin (global, **A**)
@@ -716,6 +727,7 @@ Latest results are not on Play; they live in History.
 - Title "Spin setup", an `x` icon button to close, a "Done" button.
 - **Players:** a toggle per active league player ("playing tonight"). Everyone is on by default.
 - **Roles:** a toggle per active league role ("on the wheel tonight"). All on by default.
+- **Fair draw:** one switch on top (3.7). Off by default.
 - Both are kept **on this phone only** and never change the league (the admin edits the real lists in Settings). Done is disabled with fewer than 2 players or no role.
 
 ### 8.2 Face-off
@@ -775,9 +787,9 @@ A grouped list, in this order. Groups marked *admin* are only shown to the admin
 1. ~~**My game accounts**~~ dropped (user decision 2026-12-11): without match data from Moonton (section 11, step 1 result) a saved Role ID / Zone ID does nothing, so players don't enter one.
 2. *Admin* **Players** (merged with Users, user decision 2026-12-11): one row per person in the league, with their sign-in status ("No login yet", "Can sign in as @rauf", "admin", "sign-in turned off"). An `ellipsis` menu holds everything about that person, and each action applies at once: let them sign in (username and role; the temporary password is shown once, with a copy action), reset password, make admin / player, turn sign-in off / on, sign out everywhere, remove from the league (their matches stay; removed people are listed with a restore icon). A field with `plus` adds a person, which creates the user and puts them in the league. **No reordering**: chart colours follow the order people joined.
 3. ~~*Admin* **Roles**~~ removed: the roles are the game's own (Moonton's six), and the spin setup already chooses which ones a spin uses.
-4. *Admin* **Season**, the last admin group (after Leagues): the current season and a danger "Close season" that opens a sheet: "Close Season 1?", "Season 2 starts right away…", "This can't be undone.", a danger "Close and start Season 2" and "Keep playing".
+4. *Admin* **Season**, the last admin group (after Leagues): when the season ends, with a day earlier / a day later and Save. No close button (3.6).
 5. *Admin* **Leagues:** a `plus` to create a league (game, name).
-6. *Admin* **Mobile Legends:** one row "Heroes, 133 heroes. Synced 1 Dec" with a `refresh-ccw` icon button to sync now (for a hero released mid-month).
+6. ~~*Admin* **Mobile Legends:** sync heroes now~~ (removed, user decision 2026-12-16: it runs by itself every week).
 7. ~~**Data:** export season as CSV~~ (dropped for now, user decision 2026-12-11; the endpoint stays).
 8. **About:** app version and "Game data and assets © Moonton." (No third-party credit: Arena is written from scratch, user decision 2026-12-11.)
 9. **Signed in as Abdaal:** "Change password" and a `log-out` icon button. (Guests: "Sign in".)
@@ -796,6 +808,15 @@ There is no profile, no own-photo upload, no player-photo or hero-picture upload
 - **Face-off as a poster, and the smoke that carries you there (user decisions 2026-12-14/16):** the match page has the round's role colour on the diagonal and, above the fighters, a centred poster: the role badge and, in Bebas, the tournament's title with its stage under it ("Qualifier round 1 · Mage"), Match N in the top bar; a match off the wheel has "Match 47" in the poster and "Mage round" in the top bar. A long title shrinks to fit the width, then takes two lines. **The reveal starts on the screen you're on:** the role's slice sweeps over it and smoke rolls in (two real smoke textures in `assets/fx`, the role's colour running through), the page changes once it's covered (0.64 s), then the smoke parts on the two fighters, VS lands with a ring of light and a heavy haptic, and it clears on the match page with the poster in the same place (2.9 s in all). One clock drives it and the steps overlap, so nothing starts or stops dead. It plays on a layer above the navigator (`core/shell/Stage`), opened by `useOpenMatch` with the game module's `MatchReveal`; every way into a ready match uses it (wheel, Play card, Rounds, Events). Reduced motion just opens the page; if the animation stalls the match opens anyway. Back returns to where you were (guests stay on the wheel: Face-off needs a sign-in).
 - **No pick page (user decision 2026-12-16):** heroes are picked only in the tournament's Rounds (the sheet on your card), changeable until the opponent has picked; once both are in, the button is Play and goes straight into the smoke. The Play tab's tournament card shows only a ready match. Opening an unready match (an old link, Pick on Events) lands on Rounds. The admin picks for a player without a login from that match's row in Rounds ("Pick for Arsalan"); in the admin's own match against one, the card's "Pick for them" has Arena pick, blind.
 - **Tournament header and Overview (user decisions 2026-12-14):** the admin's options sit behind ⋮ at the top right, in a sheet: Start it now (announced; needs two players; otherwise it starts by itself), Crown the champion (live; opens Who won?), Cancel the tournament (red; confirms in its own sheet). They're no longer buttons on Overview, which keeps only the player's I'm in / Leave. How it works is a panel: closed it's one row with the format's gist, a tap opens the four steps.
+
+**Hall of Fame (redesigned 2026-12-16; the cards were "messy"):** a wall, everyone once. **The King**, no box: their hero printed in gold ink with their name across the page; most titles won, then most held now, then the last one to win. Under it one line only you see: how many more titles and the throne is yours. **Titles:** each with who holds it, in gold; tap one for everyone who ever held it. **Empty-handed:** a grey name and one line of roast; holding any title takes you off it. No seasons (a season isn't an event) and no list of tournaments (the history icon has them).
+
+### 8.8 Season recap and posters (user pick 2026-12-16)
+- **Look:** a boxing poster. Lines of Bebas Neue set as wide as the sheet (bars invert them) and the hero in ink dots: Moonton's portraits are only 100 to 150 px, and as halftone they stay sharp at any size. Always on the dark sheet, also in the light theme: it's a print. Gold only for the season champion, wins and titles; red only for the hero to let go of.
+- **Recap** (`/recap/:seasonId`, MLBB module `SeasonRecap`): opens by itself, once per device, the next time a player of the league has the app open on a tab after a season ended (within 30 days); later from the profile. Pages, tapped through like a story: how it ended, your record (every match in order as a bar) with the longest run, your most played hero, the hero to let go of, your most one-sided rival (tally marks), the titles you took (crowned if still yours), your poster. A page with nothing to say is left out. **The recap roasts, the poster only brags.** Numbers: `seasonStory` in packages/shared.
+- **Poster** (`/poster`, 1080 × 1920): your name, the two best true things about your season, the titles you hold. Under three matches into a new season it's still last season's. No logo or league name at the foot. Opened from the profile ("Your poster") and the recap's last page, not from the Hall of Fame (user decision 2026-12-16).
+- **Sharing:** Android opens the phone's share sheet with a PNG (`expo-sharing`, so a **new APK**); iPhones and other browsers that can share files use theirs; the rest download it.
+- Everything is drawn as shapes (`src/ui/press`: the letters are paths, the dots are round line ends), so the screen and the shared picture are the same drawing.
 
 ## 9. Design system: "Scorecard"
 
@@ -816,7 +837,7 @@ A quiet, flat dark board: the wheel carries the colour, and amber only ever mean
 | `winner` | `#FBBF24` | winner text, ♛, form wins, the pointer |
 | `winnerTint` | `rgba(251,191,36,.12)` | winner plate and cell tints |
 | `winnerEdge` | `#F59E0B` | winner plate edge, win bars |
-| `danger` | `#F87171` | errors, Close season |
+| `danger` | `#F87171` | errors |
 | `ok` | `#34D399` | success toasts only |
 | `scrim` | `rgba(0,0,0,.6)` | behind bottom sheets |
 
@@ -1091,7 +1112,7 @@ Run 2026-12-12 against production (read-only) and a local copy (anything that wr
 ---
 
 ## 17. Ideas parked for later
-- Fair draw (weight the least-played pairs this season).
+- **Tablet and desktop layout** (user, 2026-12-16: "very bad", later): a side panel instead of the bottom tabs, and screens that use the width. Today every screen is the phone layout stretched.
 - Rematch button after saving.
 - Night recap card (tonight's results, player of the night, streaks), shareable as an image.
 - Streak flame badge at 3+ wins in a row.

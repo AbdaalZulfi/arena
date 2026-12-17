@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router';
 import { ChartColumn, Dices, History, Settings, Trophy, type LucideIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useRecapOnce } from '@/src/core/season/useRecapOnce';
 import { Header } from '@/src/core/shell/Header';
 import { HeaderSlotProvider } from '@/src/core/shell/HeaderSlot';
 import { UpdateBanner } from '@/src/core/shell/UpdateBanner';
@@ -15,6 +16,7 @@ const icon =
 /** Bottom tabs Play, Events, Stats, History, Settings (PLAN.md 8, 8.7). */
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  useRecapOnce();
   const scale = useUiScale();
   // Small windows (split screen, pop-ups, small phones): icons only; the titles stay as accessibility labels.
   const compact = scale < 0.9;

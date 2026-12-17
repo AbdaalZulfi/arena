@@ -37,7 +37,7 @@ export function faceOf(boot: MlbbBootstrap, matches: StatsMatch[], userId: numbe
   return pick ? (boot.heroes.find((h) => h.id === pick.characterId) ?? null) : null;
 }
 
-const asStats = (boot: MlbbBootstrap): StatsMatch[] =>
+export const asStats = (boot: MlbbBootstrap): StatsMatch[] =>
   boot.matches.map((m) => ({ ...m, role: m.role ?? null, character1Id: m.character1Id ?? null, character2Id: m.character2Id ?? null }));
 
 /** The glow is a wide, flat ellipse centred on the face, so it never runs off the top of the sheet. */

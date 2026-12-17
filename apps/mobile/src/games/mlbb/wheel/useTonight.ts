@@ -9,6 +9,8 @@ import { kv } from '@/src/core/storage/kv';
 export interface Tonight {
   offPlayers: number[];
   offRoles: number[];
+  /** The fair draw: pairs who have met less this season come up more. Off by default. */
+  fair: boolean;
 }
 
 const key = (leagueId: number) => `arena.tonight.${leagueId}`;
@@ -18,12 +20,12 @@ function load(leagueId: number): Tonight {
     const raw = kv.getString(key(leagueId));
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<Tonight>;
-      return { offPlayers: parsed.offPlayers ?? [], offRoles: parsed.offRoles ?? [] };
+      return { offPlayers: parsed.offPlayers ?? [], offRoles: parsed.offRoles ?? [], fair: parsed.fair ?? false };
     }
   } catch {
     // A corrupt value just resets tonight to "everyone".
   }
-  return { offPlayers: [], offRoles: [] };
+  return { offPlayers: [], offRoles: [], fair: false };
 }
 
 export function useTonight(leagueId: number) {
