@@ -31,6 +31,8 @@ interface Props {
   roles: RoleLook[];
   /** The tournament that's on, or the champion's for a few days after (as on phones). */
   open: Tournament | null;
+  /** While no tournament is on: "Next up: a title fight" or "…a new title". */
+  nextUp: string | null;
   champion: Tournament | null;
   myId: number | null;
   isAdmin: boolean;
@@ -57,16 +59,23 @@ export function EventsWide(p: Props) {
   const past = p.tournaments.filter((t) => !isOpen(t));
   const shown = p.open ?? p.champion;
 
+  const nextUp = p.nextUp && <Text variant="small" muted style={styles.nextUp}>{p.nextUp}</Text>;
   const card = shown ? (
+    <View>
     <EventCard {...p} tournament={shown} finished={!p.open} height={desktop ? 430 : 400} titleSize={!desktop ? 84 : slim ? 72 : 92}
       onOpen={() => router.push(`/tournaments/${shown.id}`)} onNew={() => router.push('/tournaments/new')} />
+    {nextUp}
+    </View>
   ) : (
+    <View>
     <EmptyState
       icon={Trophy}
       title="No tournament on"
       body={p.isAdmin ? 'Announce one and the app draws the title you all play for.' : 'When one is announced, the title you play for shows up here.'}
       action={p.isAdmin ? { label: 'New tournament', onPress: () => router.push('/tournaments/new') } : undefined}
     />
+    {nextUp}
+    </View>
   );
   const list = past.length > 0 && <PastRows leagueId={p.leagueId} gameId={p.gameId} tournaments={past} nameOf={p.nameOf} />;
   const hall = (width: number, split: boolean) => (
@@ -259,6 +268,7 @@ export function PastRows({ leagueId, gameId, tournaments, nameOf, heading = true
 }
 
 const styles = StyleSheet.create({
+  nextUp: { textAlign: 'center', marginTop: space.md },
   root: { flex: 1, backgroundColor: colors.bg },
   content: { paddingTop: space.md, paddingBottom: 48 },
   columns: { flexDirection: 'row', alignItems: 'flex-start' },

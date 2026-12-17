@@ -33,6 +33,10 @@ public class Title {
     @Column(name = "created_at")
     private Instant createdAt;
 
+    /** Retired: never drawn again, still shown in history (PLAN.md 3.9). */
+    @Column(name = "retired_at")
+    private Instant retiredAt;
+
     public Title(String gameId, String name, Instant createdAt) {
         this.gameId = gameId;
         this.name = name;

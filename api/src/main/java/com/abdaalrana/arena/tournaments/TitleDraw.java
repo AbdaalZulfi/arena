@@ -14,8 +14,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class TitleDraw {
 
-    static final double COMEBACK_CHANCE = 1.0 / 3;
-
     private final RandomGenerator random;
 
     public TitleDraw(RandomGenerator random) {
@@ -23,20 +21,21 @@ public class TitleDraw {
     }
 
     /**
-     * @param pool      every title of the league's game, in a stable order
-     * @param held      titles held now by active members of the league
+     * New titles and title fights take turns (user decision 2026-12-17, PLAN.md 3.9).
+     *
+     * @param pool      every title of the league's game that can be drawn (not retired), in a stable order
+     * @param held      titles held now by active members, the one longest without being on the line first
      * @param playedFor titles of the league's tournaments so far (cancelled ones excluded)
+     * @param fightTurn the last tournament was for a new title (or there was none): a held title comes back
      * @return the title id, or null when the pool is empty
      */
-    public Long draw(List<Long> pool, List<Long> held, Set<Long> playedFor) {
-        return choose(pool, held, playedFor, random);
+    public Long draw(List<Long> pool, List<Long> held, Set<Long> playedFor, boolean fightTurn) {
+        return choose(pool, held, playedFor, fightTurn, random);
     }
 
-    static Long choose(List<Long> pool, List<Long> held, Set<Long> playedFor, RandomGenerator random) {
+    static Long choose(List<Long> pool, List<Long> held, Set<Long> playedFor, boolean fightTurn, RandomGenerator random) {
         if (pool.isEmpty()) return null;
-        if (!held.isEmpty() && random.nextDouble() < COMEBACK_CHANCE) {
-            return held.get(random.nextInt(held.size()));
-        }
+        if (fightTurn && !held.isEmpty()) return held.get(0);
         List<Long> fresh = pool.stream().filter(id -> !playedFor.contains(id)).toList();
         if (!fresh.isEmpty()) return fresh.get(random.nextInt(fresh.size()));
         List<Long> free = pool.stream().filter(id -> !held.contains(id)).toList();

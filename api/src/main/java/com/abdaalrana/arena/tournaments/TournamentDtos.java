@@ -59,6 +59,10 @@ public final class TournamentDtos {
      * A tournament. format: round_robin or climb. status: announced, live, finished or cancelled. defenderUserId: who held the
      * title when it was announced (they defend it); null for a title nobody held.
      */
+    /** The next tournament's kind: "fight" (a held title comes back) or "new" (a new title). */
+    public record NextTournamentDto(String kind) {
+    }
+
     public record TournamentDto(
             Long id,
             Long leagueId,

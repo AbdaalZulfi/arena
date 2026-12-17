@@ -17,53 +17,42 @@ class TitleDrawTest {
 
     @Test
     void anEmptyPoolDrawsNothing() {
-        assertThat(TitleDraw.choose(List.of(), List.of(), Set.of(), new ScriptedRandom())).isNull();
+        assertThat(TitleDraw.choose(List.of(), List.of(), Set.of(), true, new ScriptedRandom())).isNull();
     }
 
     @Test
-    void aHeldTitleComesBackWhenTheDrawSaysSo() {
-        ScriptedRandom r = new ScriptedRandom();
-        r.nextDoubles(0.1); // under one in three
-        r.nextInts(1);
-        assertThat(TitleDraw.choose(POOL, List.of(2L, 4L), Set.of(2L, 4L), r)).isEqualTo(4L);
+    void aFightTurnBringsBackTheTitleThatWaitedLongest() {
+        // Held titles come longest-waiting first.
+        assertThat(TitleDraw.choose(POOL, List.of(3L, 2L), Set.of(2L, 3L), true, new ScriptedRandom())).isEqualTo(3L);
     }
 
     @Test
-    void otherwiseATitleNeverPlayedFor() {
-        ScriptedRandom r = new ScriptedRandom();
+    void aNewTurnPicksATitleNeverPlayedFor() {
         for (int i = 0; i < 20; i++) {
-            r.nextDoubles(0.9);
-            Long id = TitleDraw.choose(POOL, List.of(2L), Set.of(1L, 2L, 3L), r);
-            assertThat(id).isIn(4L, 5L);
+            Long id = TitleDraw.choose(POOL, List.of(3L), Set.of(1L, 3L), false, new SplittableRandom(i));
+            assertThat(id).isIn(2L, 4L, 5L);
+        }
+    }
+
+    @Test
+    void noHolderMeansANewTitleEvenOnAFightTurn() {
+        for (int i = 0; i < 20; i++) {
+            Long id = TitleDraw.choose(POOL, List.of(), Set.of(1L, 2L), true, new SplittableRandom(i));
+            assertThat(id).isIn(3L, 4L, 5L);
         }
     }
 
     @Test
     void onceAllHaveBeenPlayedForAnyTitleNobodyHolds() {
         for (int i = 0; i < 20; i++) {
-            ScriptedRandom r = new ScriptedRandom();
-            r.nextDoubles(0.9);
-            Long id = TitleDraw.choose(POOL, List.of(1L, 2L), new HashSet<>(POOL), r);
+            Long id = TitleDraw.choose(POOL, List.of(1L, 2L), new HashSet<>(POOL), false, new SplittableRandom(i));
             assertThat(id).isIn(3L, 4L, 5L);
         }
     }
 
     @Test
     void whenEveryTitleIsHeldOneOfThemIsDrawn() {
-        ScriptedRandom r = new ScriptedRandom();
-        r.nextDoubles(0.9);
-        assertThat(TitleDraw.choose(List.of(1L, 2L), List.of(1L, 2L), Set.of(1L, 2L), r)).isIn(1L, 2L);
-    }
-
-    @Test
-    void roughlyOneInThreeBringsAHeldTitleBack() {
-        SplittableRandom seeded = new SplittableRandom(7);
-        int comebacks = 0;
-        int runs = 3000;
-        for (int i = 0; i < runs; i++) {
-            Long id = TitleDraw.choose(POOL, List.of(1L), Set.of(1L), seeded);
-            if (id == 1L) comebacks++;
-        }
-        assertThat(comebacks).isBetween(runs / 3 - 150, runs / 3 + 150);
+        assertThat(TitleDraw.choose(List.of(1L, 2L), List.of(1L, 2L), Set.of(1L, 2L), false, new SplittableRandom(1)))
+                .isIn(1L, 2L);
     }
 }
