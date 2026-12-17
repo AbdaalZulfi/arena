@@ -442,6 +442,43 @@ public class TournamentEngine {
         return view(t.getId()).stream().filter(x -> x.series().getId().equals(seriesId)).findFirst().orElseThrow();
     }
 
+    // ------------------------------------------------------------------ for power cards (PLAN.md 3.9)
+
+    /** The league's active roles, in their order (Call the role offers these). */
+    public List<String> activeRoles(Long leagueId) {
+        return jdbc.sql("select name from roles where league_id = :league and active order by sort_order, id")
+                .param("league", leagueId).query(String.class).list();
+    }
+
+    /** A role drawn again, never one in avoid while others are left (Veto). */
+    public String drawRole(Long leagueId, Set<String> avoid) {
+        List<String> left = new ArrayList<>(activeRoles(leagueId));
+        left.removeAll(avoid);
+        if (left.isEmpty()) return drawRoles(leagueId, 1, Set.of()).get(0);
+        return left.get(random.nextInt(left.size()));
+    }
+
+    /** Sets a game's role: game 1's is the series', later ones are in tournament_series_games. */
+    public void setRole(Long seriesId, int game, String role) {
+        if (game == 1) {
+            jdbc.sql("update tournament_series set role = :r where id = :s").param("r", role).param("s", seriesId).update();
+        } else {
+            jdbc.sql("""
+                    insert into tournament_series_games (series_id, game, role) values (:s, :g, :r)
+                    on conflict (series_id, game) do update set role = excluded.role""")
+                    .param("s", seriesId).param("g", game).param("r", role).update();
+        }
+    }
+
+    /** A final: the match that decides the champion (the Climb's last rung, a grand final, a decider). */
+    public boolean isFinal(TournamentSeries s) {
+        if (TournamentSeries.GRAND.equals(s.getStage()) || "decider".equals(s.getStage())) return true;
+        if (!"climb".equals(s.getStage())) return false;
+        Integer top = jdbc.sql("select max(round) from tournament_series where tournament_id = :t and stage = 'climb'")
+                .param("t", s.getTournamentId()).query(Integer.class).single();
+        return top != null && top == s.getRound();
+    }
+
     /** Series id -> [match id, winner id, player 1 id, score 1, score 2] of its live matches, oldest first. */
     private Map<Long, List<long[]>> playedBySeries(Long tournamentId) {
         return playedBySeries(List.of(tournamentId));

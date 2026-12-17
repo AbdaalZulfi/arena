@@ -1,0 +1,394 @@
+package com.abdaalrana.arena.games.mlbb.tournaments;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import tools.jackson.databind.JsonNode;
+
+import com.abdaalrana.arena.support.IntegrationTest;
+
+/** Playing power cards in tournament games (PLAN.md 3.9; user decisions 2026-12-17). */
+class CardPlaysIntegrationTest extends IntegrationTest {
+
+    /** A live round robin of a, b and c, and its first series with its two players. */
+    private record Game(League league, long tournamentId, JsonNode series, List<JsonNode> all, Player p1, Player p2) {
+
+        long id() {
+            return series.get("id").asLong();
+        }
+    }
+
+    private Game live() {
+        League league = newLeague();
+        long t = announceTournament(league, "round_robin");
+        for (Player p : List.of(league.a(), league.b(), league.c())) {
+            assertThat(postJson("/v1/leagues/" + league.id() + "/tournaments/" + t + "/join", Map.of(), p.token())).hasStatusOk();
+        }
+        MvcTestResult started = postJson("/v1/leagues/" + league.id() + "/tournaments/" + t + "/start", Map.of(), league.adminToken());
+        assertThat(started).hasStatusOk();
+        List<JsonNode> all = new ArrayList<>();
+        read(started).get("series").forEach(all::add);
+        JsonNode s = all.get(0);
+        return new Game(league, t, s, all, player(league, s.get("player1Id").asLong()), player(league, s.get("player2Id").asLong()));
+    }
+
+    private static Player player(League league, long id) {
+        for (Player p : List.of(league.a(), league.b(), league.c())) if (p.userId() == id) return p;
+        throw new IllegalArgumentException();
+    }
+
+    private void give(Game g, Player p, String key) {
+        sql.sql("""
+                insert into card_holds (league_id, card_id, user_id, since)
+                select :l, id, :u, :at from cards where key = :k""")
+                .param("l", g.league().id()).param("u", p.userId()).param("k", key).param("at", Timestamp.from(clock.instant())).update();
+    }
+
+    private String seriesPath(Game g, long seriesId) {
+        return "/v1/me/leagues/" + g.league().id() + "/series/" + seriesId + "/cards";
+    }
+
+    private JsonNode cards(Game g, Player p) {
+        MvcTestResult r = get(seriesPath(g, g.id()), p.token());
+        assertThat(r).hasStatusOk();
+        return read(r);
+    }
+
+    private MvcTestResult play(Game g, long seriesId, Player p, String key, Map<String, Object> body) {
+        return postJson(seriesPath(g, seriesId) + "/" + key + "/play", body, p.token());
+    }
+
+    private JsonNode played(Game g, Player p, String key) {
+        MvcTestResult r = play(g, g.id(), p, key, Map.of());
+        assertThat(r).hasStatusOk();
+        return read(r);
+    }
+
+    private JsonNode hand(Game g, long seriesId, Player p) {
+        MvcTestResult r = get("/v1/mlbb/leagues/" + g.league().id() + "/series/" + seriesId + "/hand", p.token());
+        assertThat(r).hasStatusOk();
+        return read(r);
+    }
+
+    private List<Long> heroes(Game g, Player p) {
+        return ids(hand(g, g.id(), p).get("heroIds"));
+    }
+
+    private static List<Long> ids(JsonNode array) {
+        List<Long> out = new ArrayList<>();
+        array.forEach(n -> out.add(n.asLong()));
+        return out;
+    }
+
+    /** Gives p2 three heroes none of which p1 holds (two hands can share a hero). */
+    private void apart(Game g) {
+        List<Long> mine = heroes(g, g.p1());
+        List<Long> others = characters.findByGameIdOrderByNameAsc("mlbb").stream().filter(c -> c.isActive() && !mine.contains(c.getId()))
+                .map(c -> c.getId()).limit(3).toList();
+        sql.sql("delete from mlbb_hands where series_id = :s and user_id = :u").param("s", g.id()).param("u", g.p2().userId()).update();
+        for (int i = 0; i < others.size(); i++) {
+            sql.sql("insert into mlbb_hands (series_id, user_id, game, position, character_id) values (:s, :u, 1, :p, :c)")
+                    .param("s", g.id()).param("u", g.p2().userId()).param("p", i + 1).param("c", others.get(i)).update();
+        }
+    }
+
+    private MvcTestResult pick(Game g, Player p, long hero) {
+        return postJson("/v1/mlbb/leagues/" + g.league().id() + "/series/" + g.id() + "/hand/pick", Map.of("heroId", hero), p.token());
+    }
+
+    private JsonNode state(Game g, Player p, String key) {
+        for (JsonNode c : cards(g, p).get("mine")) if (c.get("key").asString().equals(key)) return c;
+        throw new IllegalStateException("no " + key);
+    }
+
+    /** Both pick their first hero and the game is saved, won by winner. */
+    private void playGame(Game g, Player winner) {
+        long h1 = heroes(g, g.p1()).get(0);
+        long h2 = heroes(g, g.p2()).get(0);
+        assertThat(pick(g, g.p1(), h1)).hasStatusOk();
+        assertThat(pick(g, g.p2(), h2)).hasStatusOk();
+        Map<String, Object> body = new HashMap<>();
+        body.put("role", hand(g, g.id(), g.p1()).get("role").asString());
+        body.put("player1Id", g.p1().userId());
+        body.put("player2Id", g.p2().userId());
+        body.put("character1Id", h1);
+        body.put("character2Id", h2);
+        body.put("winnerId", winner.userId());
+        body.put("score1", 3);
+        body.put("score2", 1);
+        body.put("seriesId", g.id());
+        assertThat(saveMatch(g.league(), body, g.league().adminToken(), UUID.randomUUID())).hasStatus(201);
+    }
+
+    // ------------------------------------------------------------------ the rules
+
+    @Test
+    void onlyYourOwnCardsAndOnlyInYourMatch() {
+        Game g = live();
+        give(g, g.p1(), "reroll");
+        assertThat(get(seriesPath(g, g.id()), null)).hasStatus(401);
+        Player outsider = List.of(g.league().a(), g.league().b(), g.league().c()).stream()
+                .filter(p -> p != g.p1() && p != g.p2()).findFirst().orElseThrow();
+        assertError(get(seriesPath(g, g.id()), outsider.token()), 403, "NOT_YOUR_MATCH");
+        assertThat(cards(g, g.p2()).get("mine")).isEmpty();
+        assertThat(state(g, g.p1(), "reroll").get("ready").asBoolean()).isTrue();
+        assertError(play(g, g.id(), g.p2(), "reroll", Map.of()), 409, "NOT_YOUR_CARD");
+    }
+
+    @Test
+    void oneCardAGameBeforeYouPickAndOnceATournament() {
+        Game g = live();
+        give(g, g.p1(), "reroll");
+        give(g, g.p1(), "fourth");
+        List<Long> before = heroes(g, g.p1());
+        assertThat(played(g, g.p1(), "reroll").get("state").asString()).isEqualTo("applied");
+        List<Long> after = heroes(g, g.p1());
+        assertThat(after).hasSize(3).doesNotContainAnyElementsOf(before);
+        assertError(play(g, g.id(), g.p1(), "fourth", Map.of()), 409, "CANT_PLAY");
+        assertThat(state(g, g.p1(), "fourth").get("reason").asString()).isEqualTo("One card a game.");
+
+        // Picked: no more cards. Another match of the tournament: Reroll is used, Fourth card isn't.
+        give(g, g.p2(), "peek");
+        assertThat(pick(g, g.p2(), heroes(g, g.p2()).get(0))).hasStatusOk();
+        assertThat(state(g, g.p2(), "peek").get("reason").asString()).isEqualTo("You've picked your hero for this game.");
+        JsonNode other = g.all().stream().filter(x -> x != g.series()
+                && (x.get("player1Id").asLong() == g.p1().userId() || x.get("player2Id").asLong() == g.p1().userId())).findFirst().orElseThrow();
+        assertError(play(g, other.get("id").asLong(), g.p1(), "reroll", Map.of()), 409, "CANT_PLAY");
+        assertThat(play(g, other.get("id").asLong(), g.p1(), "fourth", Map.of())).hasStatusOk();
+    }
+
+    // ------------------------------------------------------------------ your own hand
+
+    @Test
+    void fourthCardRampageAndSecondWindGrowYourHand() {
+        Game g = live();
+        give(g, g.p1(), "fourth");
+        give(g, g.p2(), "rampage");
+        played(g, g.p1(), "fourth");
+        played(g, g.p2(), "rampage");
+        assertThat(heroes(g, g.p1())).hasSize(4).doesNotHaveDuplicates();
+        assertThat(heroes(g, g.p2())).hasSize(5).doesNotHaveDuplicates();
+
+        // Second wind: the hero p1 played in this match comes back in their next one.
+        long playedHero = heroes(g, g.p1()).get(0);
+        playGame(g, g.p1());
+        JsonNode next = g.all().stream().filter(x -> x != g.series()
+                && (x.get("player1Id").asLong() == g.p1().userId() || x.get("player2Id").asLong() == g.p1().userId())).findFirst().orElseThrow();
+        give(g, g.p1(), "secondwind");
+        assertThat(ids(hand(g, next.get("id").asLong(), g.p1()).get("heroIds"))).doesNotContain(playedHero);
+        assertThat(play(g, next.get("id").asLong(), g.p1(), "secondwind", Map.of())).hasStatusOk();
+        assertThat(ids(hand(g, next.get("id").asLong(), g.p1()).get("heroIds"))).hasSize(4).contains(playedHero);
+    }
+
+    @Test
+    void clutchIsOnlyForAFinal() {
+        Game g = live();
+        give(g, g.p1(), "clutch");
+        assertThat(state(g, g.p1(), "clutch").get("reason").asString()).isEqualTo("Only in a final.");
+    }
+
+    // ------------------------------------------------------------------ on the opponent
+
+    @Test
+    void stealTakesAnUnpickedHeroIntoYourHandAndNeverTheirPick() {
+        Game g = live();
+        give(g, g.p1(), "steal");
+        apart(g);
+        List<Long> theirs = heroes(g, g.p2());
+        long theirPick = theirs.get(0);
+        assertThat(pick(g, g.p2(), theirPick)).hasStatusOk();
+        assertThat(cards(g, g.p1()).get("opponentUnpicked").asInt()).isEqualTo(2);
+        JsonNode r = played(g, g.p1(), "steal");
+        assertThat(r.get("summary").asString()).doesNotContain(String.valueOf(theirPick));
+        List<Long> left = heroes(g, g.p2());
+        assertThat(left).hasSize(2).contains(theirPick);
+        Long taken = theirs.stream().filter(h -> !left.contains(h)).findFirst().orElseThrow();
+        assertThat(heroes(g, g.p1())).hasSize(4).contains(taken);
+        assertThat(hand(g, g.id(), g.p2()).get("pickedHeroId").asLong()).isEqualTo(theirPick);
+    }
+
+    @Test
+    void copycatCopiesAndSabotageStrikes() {
+        Game g = live();
+        give(g, g.p1(), "copycat");
+        give(g, g.p2(), "sabotage");
+        apart(g);
+        List<Long> twos = heroes(g, g.p2());
+        assertThat(play(g, g.id(), g.p1(), "copycat", Map.of("position", 2))).hasStatusOk();
+        assertThat(heroes(g, g.p1())).hasSize(4).contains(twos.get(1));
+        assertThat(heroes(g, g.p2())).isEqualTo(twos);
+        played(g, g.p2(), "sabotage");
+        assertThat(heroes(g, g.p1())).hasSize(3);
+    }
+
+    @Test
+    void swapTradesHandsAndBothPickAgain() {
+        Game g = live();
+        give(g, g.p1(), "swap");
+        List<Long> mine = heroes(g, g.p1());
+        List<Long> theirs = heroes(g, g.p2());
+        assertThat(pick(g, g.p2(), theirs.get(0))).hasStatusOk();
+        played(g, g.p1(), "swap");
+        assertThat(heroes(g, g.p1())).isEqualTo(theirs);
+        assertThat(heroes(g, g.p2())).isEqualTo(mine);
+        assertThat(hand(g, g.id(), g.p2()).get("pickedHeroId").isNull()).isTrue();
+    }
+
+    @Test
+    void peekShowsTheirHandAndTauntMakesThemPickFirst() {
+        Game g = live();
+        give(g, g.p1(), "peek");
+        give(g, g.p2(), "taunt");
+        played(g, g.p1(), "peek");
+        assertThat(ids(hand(g, g.id(), g.p1()).get("opponentHeroIds"))).isEqualTo(heroes(g, g.p2()));
+        assertThat(hand(g, g.id(), g.p2()).get("opponentHeroIds")).isEmpty();
+
+        played(g, g.p2(), "taunt");
+        assertThat(hand(g, g.id(), g.p2()).get("waitForOpponent").asBoolean()).isTrue();
+        assertError(pick(g, g.p2(), heroes(g, g.p2()).get(0)), 409, "TAUNT_WAIT");
+        long p1Hero = heroes(g, g.p1()).get(1);
+        assertThat(pick(g, g.p1(), p1Hero)).hasStatusOk();
+        JsonNode h2 = hand(g, g.id(), g.p2());
+        assertThat(h2.get("opponentPickId").asLong()).isEqualTo(p1Hero);
+        assertThat(h2.get("waitForOpponent").asBoolean()).isFalse();
+        assertThat(pick(g, g.p2(), heroes(g, g.p2()).get(0))).hasStatusOk();
+        // Peek never shows which one they picked.
+        assertThat(hand(g, g.id(), g.p1()).get("opponentPickId").isNull()).isTrue();
+    }
+
+    @Test
+    void callTheRoleAndVetoChangeTheRoleAndDealAgain() {
+        Game g = live();
+        give(g, g.p1(), "call");
+        give(g, g.p2(), "veto");
+        String role = hand(g, g.id(), g.p1()).get("role").asString();
+        JsonNode roles = cards(g, g.p1()).get("roles");
+        String chosen = null;
+        for (JsonNode r : roles) if (!r.asString().equals(role)) chosen = r.asString();
+        assertThat(chosen).isNotNull();
+        assertError(play(g, g.id(), g.p1(), "call", Map.of("role", role)), 400, "VALIDATION");
+        assertThat(play(g, g.id(), g.p1(), "call", Map.of("role", chosen))).hasStatusOk();
+        assertThat(hand(g, g.id(), g.p1()).get("role").asString()).isEqualTo(chosen);
+        assertThat(hand(g, g.id(), g.p2()).get("role").asString()).isEqualTo(chosen);
+        played(g, g.p2(), "veto");
+        String vetoed = hand(g, g.id(), g.p2()).get("role").asString();
+        // Never the role it vetoes (the one before Call the role, no game played in it, may come back).
+        assertThat(vetoed).isNotEqualTo(chosen);
+    }
+
+    // ------------------------------------------------------------------ guards
+
+    @Test
+    void aWardStopsTheNextCardOnYou() {
+        Game g = live();
+        give(g, g.p2(), "ward");
+        give(g, g.p1(), "steal");
+        played(g, g.p2(), "ward");
+        List<Long> theirs = heroes(g, g.p2());
+        JsonNode r = played(g, g.p1(), "steal");
+        assertThat(r.get("state").asString()).isEqualTo("blocked");
+        assertThat(heroes(g, g.p2())).isEqualTo(theirs);
+        assertThat(heroes(g, g.p1())).hasSize(3);
+        assertThat(state(g, g.p1(), "steal").get("ready").asBoolean()).isFalse();
+    }
+
+    @Test
+    void freezeUndoesACardPlayedOnYou() {
+        Game g = live();
+        give(g, g.p1(), "steal");
+        give(g, g.p2(), "freeze");
+        apart(g);
+        assertError(play(g, g.id(), g.p2(), "freeze", Map.of()), 409, "ANSWER_ONLY");
+        List<Long> mine = heroes(g, g.p1());
+        List<Long> theirs = heroes(g, g.p2());
+        played(g, g.p1(), "steal");
+        long stolen = heroes(g, g.p1()).get(3);
+        assertThat(pick(g, g.p1(), stolen)).hasStatusOk();
+        JsonNode incoming = cards(g, g.p2()).get("incoming");
+        assertThat(incoming.get("key").asString()).isEqualTo("steal");
+        assertThat(incoming.get("answerable").get(0).asString()).isEqualTo("freeze");
+        String respond = "/v1/me/leagues/" + g.league().id() + "/card-plays/" + incoming.get("playId").asLong() + "/respond";
+        assertThat(postJson(respond, Map.of("key", "freeze"), g.p2().token())).hasStatusOk();
+        assertThat(heroes(g, g.p1())).isEqualTo(mine);
+        assertThat(heroes(g, g.p2())).isEqualTo(theirs);
+        assertThat(hand(g, g.id(), g.p1()).get("pickedHeroId").isNull()).isTrue();
+        assertThat(cards(g, g.p2()).get("incoming").isNull()).isTrue();
+        assertError(postJson(respond, Map.of("key", "freeze"), g.p2().token()), 409, "CANT_ANSWER");
+    }
+
+    @Test
+    void mirrorBouncesAStealBack() {
+        Game g = live();
+        give(g, g.p1(), "steal");
+        give(g, g.p2(), "mirror");
+        apart(g);
+        List<Long> mine = heroes(g, g.p1());
+        played(g, g.p1(), "steal");
+        long playId = cards(g, g.p2()).get("incoming").get("playId").asLong();
+        assertThat(postJson("/v1/me/leagues/" + g.league().id() + "/card-plays/" + playId + "/respond", Map.of("key", "mirror"),
+                g.p2().token())).hasStatusOk();
+        List<Long> after = heroes(g, g.p1());
+        assertThat(after).hasSize(2);
+        assertThat(mine).containsAll(after);
+        assertThat(heroes(g, g.p2())).hasSize(4);
+    }
+
+    @Test
+    void shieldStartsADefenceOneUpAndRedoReplaysALostGame() {
+        Game g = live();
+        sql.sql("update tournament_series set wins_needed = 3 where id = :s").param("s", g.id()).update();
+        sql.sql("update tournaments set defender_user_id = :u where id = :t").param("u", g.p1().userId()).param("t", g.tournamentId()).update();
+        give(g, g.p2(), "shield");
+        assertThat(state(g, g.p2(), "shield").get("reason").asString()).isEqualTo("Only at the start of a match where you defend your title.");
+        sql.sql("update card_holds set user_id = :u where league_id = :l").param("u", g.p1().userId()).param("l", g.league().id()).update();
+        played(g, g.p1(), "shield");
+        assertThat(sql.sql("select head_start1 + head_start2 from tournament_series where id = :s").param("s", g.id()).query(Integer.class).single())
+                .isEqualTo(1);
+
+        playGame(g, g.p2());
+        give(g, g.p2(), "redo");
+        assertThat(state(g, g.p2(), "redo").get("reason").asString()).isEqualTo("Only before a game that follows one you lost in this match.");
+        sql.sql("update card_holds set user_id = :u where league_id = :l").param("u", g.p1().userId()).param("l", g.league().id()).update();
+        assertThat(cards(g, g.p1()).get("game").asInt()).isEqualTo(2);
+        played(g, g.p1(), "redo");
+        assertThat(cards(g, g.p1()).get("game").asInt()).isEqualTo(1);
+        assertThat(heroes(g, g.p1())).hasSize(3);
+        assertThat(state(g, g.p1(), "redo").get("reason").asString()).isEqualTo("One card a game.");
+    }
+
+    @Test
+    void rechargeMakesAUsedCardReadyAgain() {
+        Game g = live();
+        give(g, g.p1(), "peek");
+        give(g, g.p1(), "recharge");
+        played(g, g.p1(), "peek");
+        JsonNode other = g.all().stream().filter(x -> x != g.series()
+                && (x.get("player1Id").asLong() == g.p1().userId() || x.get("player2Id").asLong() == g.p1().userId())).findFirst().orElseThrow();
+        assertError(play(g, other.get("id").asLong(), g.p1(), "peek", Map.of()), 409, "CANT_PLAY");
+        long peek = sql.sql("select id from cards where key = 'peek'").query(Long.class).single();
+        String recharge = "/v1/me/leagues/" + g.league().id() + "/cards/recharge";
+        assertThat(postJson(recharge, Map.of("cardId", peek), g.p1().token())).hasStatusOk();
+        assertThat(play(g, other.get("id").asLong(), g.p1(), "peek", Map.of())).hasStatusOk();
+        assertError(postJson(recharge, Map.of("cardId", peek), g.p1().token()), 409, "CANT_PLAY");
+    }
+
+    @Test
+    void theFeedIsPublicAndNeverNamesAHeroTaken() {
+        Game g = live();
+        give(g, g.p1(), "steal");
+        played(g, g.p1(), "steal");
+        JsonNode feed = read(get("/v1/leagues/" + g.league().id() + "/tournaments/" + g.tournamentId() + "/card-plays", null));
+        assertThat(feed).hasSize(1);
+        assertThat(feed.get(0).get("key").asString()).isEqualTo("steal");
+        assertThat(feed.get(0).get("summary").asString()).contains("took a hero from");
+    }
+}

@@ -30,8 +30,13 @@ public final class TournamentHeroDtos {
      * game is its own round, with its own role and hand), their pick, and whether the other side has
      * picked (never what). game: which game; role: its role.
      */
+    /**
+     * Power cards: opponentHeroIds, their hand once you've played Peek (never which they picked);
+     * opponentPickId, their hero once you've played Taunt and they've picked; waitForOpponent, Taunt played
+     * and they haven't picked yet.
+     */
     public record HandDto(Long seriesId, Long playerId, List<Long> heroIds, @ApiNullable Long pickedHeroId, boolean opponentPicked,
-            int game, @ApiNullable String role) {
+            int game, @ApiNullable String role, List<Long> opponentHeroIds, @ApiNullable Long opponentPickId, boolean waitForOpponent) {
     }
 
     /** Whether each side of a series has picked for the game being played: booleans only, shown to everyone. */
