@@ -1,6 +1,6 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import Constants from 'expo-constants';
-import { Bell, CalendarRange, ChevronRight, CircleUserRound, Info, Trophy, Users, type LucideIcon } from 'lucide-react-native';
+import { Bell, ChevronRight, CircleUserRound, Info, Trophy, Users, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -11,7 +11,6 @@ import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
 import { NotificationsGroup } from '@/src/core/settings/NotificationsGroup';
 import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
-import { SeasonGroup } from '@/src/core/settings/SeasonGroup';
 import { MoontonCredit, VersionDetails, VersionSheet } from '@/src/core/settings/VersionSheet';
 import { MyAvatar, ProfileCard, ProfilePane } from '@/src/core/shell/Profile';
 import { appVersionInfo } from '@/src/core/shell/useAppUpdates';
@@ -25,8 +24,8 @@ import type { PressState } from '@/src/ui/pressState';
 
 /**
  * Settings (PLAN.md 8.6; reshaped 2026-12-12 by the user): the profile card first (name, password,
- * appearance), then for admins a Manage list whose rows open sheets (players, leagues,
- * season), then About (one Version row), and last Sign out (or Sign in). Game accounts arrive with
+ * appearance), then for admins a Manage list whose rows open sheets (players, leagues;
+ * no Season row, user decision 2026-12-17), then About (one Version row), and last Sign out (or Sign in). Game accounts arrive with
  * the connector (milestone 11).
  */
 export function SettingsScreen() {
@@ -36,7 +35,6 @@ export function SettingsScreen() {
   const isAdmin = me?.role === 'ADMIN';
   const players = useRef<BottomSheetModal>(null);
   const leaguesSheet = useRef<BottomSheetModal>(null);
-  const season = useRef<BottomSheetModal>(null);
   const versionSheet = useRef<BottomSheetModal>(null);
   const version = appVersionInfo(Constants.expoConfig?.version ?? '–');
   const { wide } = useLayout();
@@ -60,9 +58,6 @@ export function SettingsScreen() {
             summary={leagues.length === 1 ? '1 league' : `${leagues.length} leagues`}
             onPress={() => leaguesSheet.current?.present()}
           />
-          {current && (
-            <NavRow divider icon={CalendarRange} title="Season" summary="When it ends" onPress={() => season.current?.present()} />
-          )}
         </Group>
       )}
 
@@ -88,9 +83,6 @@ export function SettingsScreen() {
           <SectionSheet sheetRef={players} title="Players">
             <PlayersGroup key={`p${current.id}`} leagueId={current.id} />
           </SectionSheet>
-          <SectionSheet sheetRef={season} title="Season">
-            <SeasonGroup key={`s${current.id}`} leagueId={current.id} />
-          </SectionSheet>
         </>
       )}
       {isAdmin && (
@@ -103,11 +95,11 @@ export function SettingsScreen() {
   );
 }
 
-type Section = 'you' | 'notifications' | 'players' | 'leagues' | 'season' | 'version';
+type Section = 'you' | 'notifications' | 'players' | 'leagues' | 'version';
 
 /**
  * Settings on tablets and desktops (PLAN.md 8, user decision 2026-12-17): a list on the left (You,
- * Notifications, the admin's Players, Leagues and Season, Version; Sign out at the bottom) and the
+ * Notifications, the admin's Players and Leagues, Version; Sign out at the bottom) and the
  * one picked open in a pane beside it instead of a sheet, with the sheets' own content. You is open
  * first. Guests have You (appearance and Sign in) and Version.
  */
@@ -125,7 +117,6 @@ function SettingsWide() {
     ...(me ? [{ key: 'notifications' as const, title: 'Notifications', icon: Bell }] : []),
     ...(isAdmin && current ? [{ key: 'players' as const, title: 'Players', icon: Users }] : []),
     ...(isAdmin ? [{ key: 'leagues' as const, title: 'Leagues', icon: Trophy }] : []),
-    ...(isAdmin && current ? [{ key: 'season' as const, title: 'Season', icon: CalendarRange }] : []),
     { key: 'version', title: 'Version', icon: Info },
   ];
   // Signing out (or a league switch) can take the picked one away: back to You.
@@ -142,8 +133,6 @@ function SettingsWide() {
         return current ? <PlayersGroup key={`p${current.id}`} leagueId={current.id} /> : null;
       case 'leagues':
         return <LeaguesGroup />;
-      case 'season':
-        return current ? <SeasonGroup key={`s${current.id}`} leagueId={current.id} /> : null;
       case 'version':
         return <VersionDetails info={version} />;
     }

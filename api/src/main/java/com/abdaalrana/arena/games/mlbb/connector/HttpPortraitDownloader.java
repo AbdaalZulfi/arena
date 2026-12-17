@@ -20,7 +20,9 @@ import com.abdaalrana.arena.games.mlbb.heroes.PortraitDownloader;
 /**
  * Downloads one hero portrait for our database (PLAN.md 10). Only https URLs on the configured
  * portrait hosts (MLBB_PORTRAIT_HOSTS), no redirects, and only PNG / JPEG / WebP up to 1 MB, so a
- * changed or hostile URL in Moonton's data can't make our server fetch anything else.
+ * changed or hostile URL in Moonton's data can't make our server fetch anything else. The type is read
+ * from the file's first bytes, not the Content-Type header: most 500 px paintings come with an empty one
+ * (found 2026-12-17), and a header can't pass off anything else as a picture.
  */
 @Component
 @ConditionalOnExpression("!'${arena.connectors.mlbb-heroes.portrait-hosts:}'.isBlank()")
@@ -28,7 +30,6 @@ class HttpPortraitDownloader implements PortraitDownloader {
 
     private static final Logger log = LoggerFactory.getLogger(HttpPortraitDownloader.class);
     static final int MAX_BYTES = 1024 * 1024;
-    static final Set<String> TYPES = Set.of("image/png", "image/jpeg", "image/webp");
 
     private final RestClient http = MlbbHttp.client();
     private final Set<String> hosts;
@@ -47,10 +48,9 @@ class HttpPortraitDownloader implements PortraitDownloader {
         try {
             ResponseEntity<byte[]> answer = http.get().uri(URI.create(url)).accept(MediaType.IMAGE_PNG, MediaType.IMAGE_JPEG,
                     MediaType.parseMediaType("image/webp")).retrieve().toEntity(byte[].class);
-            MediaType type = answer.getHeaders().getContentType();
             byte[] bytes = answer.getBody();
-            String kind = type == null ? null : (type.getType() + "/" + type.getSubtype()).toLowerCase(Locale.ROOT);
-            if (bytes == null || bytes.length == 0 || bytes.length > MAX_BYTES || kind == null || !TYPES.contains(kind)) {
+            String kind = bytes == null || bytes.length > MAX_BYTES ? null : sniff(bytes);
+            if (kind == null) {
                 log.info("Portrait at {} isn't a small PNG/JPEG/WebP, skipped.", url);
                 return Optional.empty();
             }
@@ -59,6 +59,16 @@ class HttpPortraitDownloader implements PortraitDownloader {
             log.info("Portrait download failed for {}: {}", url, e.getMessage());
             return Optional.empty();
         }
+    }
+
+    /** The picture type from the file's first bytes, or null for anything that isn't a PNG, JPEG or WebP. */
+    static String sniff(byte[] b) {
+        if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G'
+                && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) return "image/png";
+        if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) return "image/jpeg";
+        if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return "image/webp";
+        return null;
     }
 
     static boolean allowed(String url, Set<String> hosts) {
