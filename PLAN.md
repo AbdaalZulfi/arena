@@ -1046,6 +1046,7 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 - Secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_COMPOSE_DIR` (`~/opt/projects/arena`).
 - Branching like the portfolio: work on `dev`, and merging to `main` is the deploy.
 - **Mobile:** EAS Build profiles `development`, `preview` (internal distribution: TestFlight internal / Android APK) and EAS Update for OTA JS updates. The API URL is set per profile at build time.
+- **The version goes up with every deploy (user decision 2026-12-17):** `app.json` holds MAJOR.MINOR (2.0), raised by hand for a big release. The website and app-update workflows run `infra/ci/stamp-version.sh`, which sets the last number to the merges into `main` since that change, in the CI checkout only: the merge that brings 2.0 is 2.0.0, the next 2.0.1. An API-only merge isn't deployed to the app, so the app skips that number. The version is outside the runtime fingerprint, so it never cuts installed APKs off from updates.
 
 ---
 

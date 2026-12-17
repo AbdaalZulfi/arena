@@ -11,6 +11,7 @@ on:
       - "packages/shared/**"
       - "pnpm-lock.yaml"
       - ".github/workflows/deploy-web.yml"
+      - "infra/ci/stamp-version.sh"
   workflow_dispatch:
 
 concurrency:
@@ -24,12 +25,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version counts merges since app.json last changed it
       - uses: pnpm/action-setup@v4 # version comes from package.json "packageManager"
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+
+      # Every deploy raises the version: MAJOR.MINOR from app.json, then the merges since (stamp-version.sh).
+      - name: Stamp the version
+        run: bash infra/ci/stamp-version.sh
 
       # Never ship a red build.
       - run: pnpm -r typecheck
