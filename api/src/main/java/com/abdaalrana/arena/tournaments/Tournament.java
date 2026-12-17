@@ -42,6 +42,10 @@ public class Tournament {
     @Column(name = "defender_user_id")
     private Long defenderUserId;
 
+    /** The power card on the line (PLAN.md 3.9), drawn when announced; null: none this time. */
+    @Column(name = "card_on_line")
+    private Long cardOnLine;
+
     private String status = ANNOUNCED;
 
     /** round_robin or climb (Bracket.FORMATS). */

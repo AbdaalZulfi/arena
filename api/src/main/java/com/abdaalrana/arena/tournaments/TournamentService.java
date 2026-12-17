@@ -1,5 +1,7 @@
 package com.abdaalrana.arena.tournaments;
 
+import com.abdaalrana.arena.cards.CardDtos.CardRefDto;
+import com.abdaalrana.arena.cards.CardService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -46,6 +48,7 @@ public class TournamentService {
     private final LeagueMemberRepository members;
     private final LeagueAccess access;
     private final TitleDraw draw;
+    private final CardService cards;
     private final TournamentEngine engine;
     private final RandomGenerator random;
     private final EventLog events;
@@ -55,8 +58,9 @@ public class TournamentService {
 
     public TournamentService(TournamentRepository tournaments, TitleRepository titles, SeasonRepository seasons,
             LeagueMemberRepository members, LeagueAccess access, TitleDraw draw, TournamentEngine engine,
-            RandomGenerator random, EventLog events, JdbcClient jdbc, Clock clock, TournamentPushes pushes) {
+            RandomGenerator random, EventLog events, JdbcClient jdbc, Clock clock, TournamentPushes pushes, CardService cards) {
         this.pushes = pushes;
+        this.cards = cards;
         this.tournaments = tournaments;
         this.titles = titles;
         this.seasons = seasons;
@@ -169,6 +173,8 @@ public class TournamentService {
         t.setSeasonId(season.getId());
         t.setTitleId(titleId);
         t.setDefenderUserId(holders.get(titleId));
+        // Its power card (PLAN.md 3.9): always on the line when someone holds it, else by its rarity.
+        t.setCardOnLine(cards.drawOnLine(leagueId, titleId, random));
         t.setFormat(format);
         t.setCreatedBy(actorId);
         t.setCreatedAt(now);
@@ -366,6 +372,7 @@ public class TournamentService {
     private List<TournamentDto> dtos(List<Tournament> list) {
         if (list.isEmpty()) return List.of();
         List<Long> ids = list.stream().map(Tournament::getId).toList();
+        Map<Long, CardRefDto> cardRefs = cards.refs();
         Map<Long, String> titleNames = new HashMap<>();
         titles.findAllById(list.stream().map(Tournament::getTitleId).distinct().toList())
                 .forEach(title -> titleNames.put(title.getId(), title.getName()));
@@ -388,7 +395,8 @@ public class TournamentService {
             return new TournamentDto(t.getId(), t.getLeagueId(), t.getSeasonId(), t.getTitleId(),
                     titleNames.getOrDefault(t.getTitleId(), ""), t.getDefenderUserId(), t.getFormat(), t.getStatus(),
                     t.getJoinBy(), t.getStartsAt(), t.getChampionUserId(), entries.getOrDefault(t.getId(), List.of()),
-                    t.getCreatedAt(), t.getStartedAt(), t.getEndedAt(), series);
+                    t.getCreatedAt(), t.getStartedAt(), t.getEndedAt(), series,
+                    t.getCardOnLine() == null ? null : cardRefs.get(t.getCardOnLine()));
         }).toList();
     }
 }

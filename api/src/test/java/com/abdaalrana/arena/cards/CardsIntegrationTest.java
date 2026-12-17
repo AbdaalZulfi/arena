@@ -1,0 +1,153 @@
+package com.abdaalrana.arena.cards;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.random.RandomGenerator;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import com.abdaalrana.arena.support.IntegrationTest;
+import com.abdaalrana.arena.users.UserAccount;
+
+import tools.jackson.databind.JsonNode;
+
+class CardsIntegrationTest extends IntegrationTest {
+
+    @Autowired
+    CardService cards;
+
+    @Autowired
+    CardPoolSync sync;
+
+    /** Always draws the same number: 0 puts an unheld card on the line, 1 doesn't. */
+    private static RandomGenerator always(int value) {
+        return new RandomGenerator() {
+            @Override
+            public long nextLong() {
+                return value;
+            }
+
+            @Override
+            public int nextInt(int bound) {
+                return value % bound;
+            }
+        };
+    }
+
+    private long cardId(String key) {
+        return sql.sql("select id from cards where key = :k").param("k", key).query(Long.class).single();
+    }
+
+    private long titleOf(String key) {
+        return sql.sql("select title_id from cards where key = :k").param("k", key).query(Long.class).single();
+    }
+
+    private List<Long> mine(League league, Player p) {
+        List<Long> out = new ArrayList<>();
+        for (JsonNode c : read(get("/v1/me/cards?leagueId=" + league.id(), p.token()))) out.add(c.get("cardId").asLong());
+        return out;
+    }
+
+    private void hold(League league, Player p, long card) {
+        sql.sql("insert into card_holds (league_id, card_id, user_id, since) values (:l, :c, :u, :at)")
+                .param("l", league.id()).param("c", card).param("u", p.userId()).param("at", Timestamp.from(clock.instant())).update();
+    }
+
+    /** Announce with the given card on the line, enter b and c, start and crown; returns the tournament id. */
+    private long playFor(League league, long card, long champion, List<Long> extraEntrants) {
+        long t = announceTournament(league, null);
+        sql.sql("update tournaments set card_on_line = :c, title_id = (select title_id from cards where id = :c) where id = :t")
+                .param("c", card).param("t", t).update();
+        String base = "/v1/leagues/" + league.id() + "/tournaments/" + t;
+        for (Player p : new Player[] {league.b(), league.c()}) postJson(base + "/join", Map.of(), p.token());
+        for (Long u : extraEntrants) {
+            sql.sql("insert into tournament_entries (tournament_id, user_id, joined_at) values (:t, :u, :at) on conflict do nothing")
+                    .param("t", t).param("u", u).param("at", Timestamp.from(clock.instant())).update();
+        }
+        assertThat(postJson(base + "/start", Map.of(), league.adminToken())).hasStatusOk();
+        assertThat(postJson(base + "/crown", Map.of("championId", champion), league.adminToken())).hasStatusOk();
+        return t;
+    }
+
+    @Test
+    void theDeckIsListedButNeverWhoHoldsWhat() {
+        League league = newLeague();
+        JsonNode deck = read(get("/v1/leagues/" + league.id() + "/cards", null));
+        assertThat(deck.size()).isEqualTo(20);
+        for (JsonNode c : deck) {
+            assertThat(c.has("holderUserId")).isFalse();
+            if (c.get("key").asString().equals("rampage")) {
+                assertThat(c.get("title").asString()).isEqualTo("Maniac Monarch");
+                assertThat(c.get("rarity").asString()).isEqualTo("epic");
+            }
+        }
+        // Your own cards: signed in only.
+        assertThat(mine(league, league.b())).isEmpty();
+        assertThat(get("/v1/me/cards?leagueId=" + league.id(), null)).hasStatus(401);
+    }
+
+    @Test
+    void anUnheldCardComesUpByItsRarityAndAHeldOneAlways() {
+        League league = newLeague();
+        long rampage = cardId("rampage");
+        assertThat(cards.drawOnLine(league.id(), titleOf("rampage"), always(0))).isEqualTo(rampage);
+        assertThat(cards.drawOnLine(league.id(), titleOf("rampage"), always(1))).isNull();
+        hold(league, league.b(), rampage);
+        assertThat(cards.drawOnLine(league.id(), titleOf("rampage"), always(1))).isEqualTo(rampage);
+        // Its holder left the league: they lose it, and it's unheld again.
+        sql.sql("update league_members set active = false where league_id = :l and user_id = :u")
+                .param("l", league.id()).param("u", league.b().userId()).update();
+        assertThat(cards.drawOnLine(league.id(), titleOf("rampage"), always(1))).isNull();
+        assertThat(cards.holder(league.id(), rampage)).isEmpty();
+    }
+
+    @Test
+    void theChampionWinsTheCardAndTakesItFromItsHolder() {
+        League league = newLeague();
+        long steal = cardId("steal");
+        playFor(league, steal, league.b().userId(), List.of());
+        assertThat(mine(league, league.b())).containsExactly(steal);
+        playFor(league, steal, league.c().userId(), List.of());
+        assertThat(mine(league, league.b())).isEmpty();
+        assertThat(mine(league, league.c())).containsExactly(steal);
+        // Defended: nothing changes, no second hold.
+        playFor(league, steal, league.c().userId(), List.of());
+        assertThat(sql.sql("select count(*) from card_holds where league_id = :l").param("l", league.id()).query(Long.class).single())
+                .isEqualTo(2);
+    }
+
+    @Test
+    void aChampionWithoutALoginPassesTheCardToTheRunnerUp() {
+        League league = newLeague();
+        UserAccount noLogin = createPlayerWithoutLogin();
+        sql.sql("insert into league_members (league_id, user_id, sort_order, active) values (:l, :u, 9, true)")
+                .param("l", league.id()).param("u", noLogin.getId()).update();
+        long freeze = cardId("freeze");
+        playFor(league, freeze, noLogin.getId(), List.of(noLogin.getId()));
+        Long holder = cards.holder(league.id(), freeze).orElseThrow();
+        assertThat(holder).isIn(league.b().userId(), league.c().userId());
+    }
+
+    @Test
+    void theReleaseGrantGivesAHeldTitleItsCardOnlyOnce() {
+        League league = newLeague();
+        long rampage = cardId("rampage");
+        Instant before = sql.sql("select created_at from cards where id = :c").param("c", rampage).query(Instant.class).single().minusSeconds(60);
+        long won = announceTournament(league, null);
+        sql.sql("insert into title_holds (league_id, title_id, user_id, tournament_id, since) values (:l, :t, :u, :w, :at)")
+                .param("l", league.id()).param("t", titleOf("rampage")).param("u", league.b().userId()).param("w", won)
+                .param("at", Timestamp.from(before)).update();
+        sync.grantAtRelease("mlbb");
+        assertThat(mine(league, league.b())).containsExactly(rampage);
+        // A later sync gives nothing more, even once the card changed hands.
+        sql.sql("update card_holds set until = :now where league_id = :l").param("now", Timestamp.from(clock.instant())).param("l", league.id()).update();
+        sync.grantAtRelease("mlbb");
+        assertThat(mine(league, league.b())).isEmpty();
+    }
+}

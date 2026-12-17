@@ -1,5 +1,6 @@
 package com.abdaalrana.arena.tournaments;
 
+import com.abdaalrana.arena.cards.CardService;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -63,11 +64,13 @@ public class TournamentEngine {
     private final EventLog events;
     private final Clock clock;
     private final TournamentPushes pushes;
+    private final CardService cards;
     private final JobScheduler jobs;
 
     public TournamentEngine(TournamentSeriesRepository seriesRepo, JdbcClient jdbc, RandomGenerator random,
-            EventLog events, Clock clock, TournamentPushes pushes, JobScheduler jobs) {
+            EventLog events, Clock clock, TournamentPushes pushes, JobScheduler jobs, CardService cards) {
         this.pushes = pushes;
+        this.cards = cards;
         this.jobs = jobs;
         this.seriesRepo = seriesRepo;
         this.jdbc = jdbc;
@@ -497,6 +500,7 @@ public class TournamentEngine {
                     .param("league", t.getLeagueId()).param("title", t.getTitleId()).param("user", championId)
                     .param("tournament", t.getId()).param("now", at).update();
         }
+        cards.award(t.getLeagueId(), t.getId(), t.getCardOnLine(), championId);
         events.record(t.getLeagueId(), actorId, "tournament.finished", new TournamentChanged(t.getId(), t.getStatus()));
         pushes.champion(t, championId, holder);
         scheduleNext(t);

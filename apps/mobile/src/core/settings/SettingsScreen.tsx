@@ -1,6 +1,6 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import Constants from 'expo-constants';
-import { Bell, ChevronRight, CircleUserRound, Image as ImageIcon, Info, Trophy, Users, type LucideIcon } from 'lucide-react-native';
+import { Bell, ChevronRight, CircleUserRound, Image as ImageIcon, Info, Trophy, Users, type LucideIcon, Layers, LibraryBig } from 'lucide-react-native';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -48,6 +48,13 @@ export function SettingsScreen() {
       <ProfileCard />
 
       {me && <NotificationsGroup />}
+
+      {current && (
+        <Group small title="Power cards">
+          {me && <NavRow icon={Layers} title="My power cards" summary="Only you see them" onPress={() => router.push('/cards/mine')} />}
+          <NavRow divider={!!me} icon={LibraryBig} title="All cards" summary="Every card and how to win it" onPress={() => router.push('/cards/all')} />
+        </Group>
+      )}
 
       {isAdmin && (
         <Group small title="Manage">
@@ -97,7 +104,7 @@ export function SettingsScreen() {
   );
 }
 
-type Section = 'you' | 'notifications' | 'players' | 'leagues' | 'game' | 'version';
+type Section = 'you' | 'notifications' | 'cards' | 'players' | 'leagues' | 'game' | 'version';
 
 /**
  * Settings on tablets and desktops (PLAN.md 8, user decision 2026-12-17): a list on the left (You,
@@ -107,6 +114,7 @@ type Section = 'you' | 'notifications' | 'players' | 'leagues' | 'game' | 'versi
  */
 function SettingsWide() {
   const { me, session } = useSession();
+  const router = useRouter();
   const { current } = useLeague();
   const { desktop, gutter } = useLayout();
   const { width } = useWindowDimensions();
@@ -118,6 +126,7 @@ function SettingsWide() {
   const items: { key: Section; title: string; icon?: LucideIcon }[] = [
     { key: 'you', title: me ? 'You' : 'Guest' },
     ...(me ? [{ key: 'notifications' as const, title: 'Notifications', icon: Bell }] : []),
+    ...(current ? [{ key: 'cards' as const, title: 'Power cards', icon: Layers }] : []),
     ...(isAdmin && current ? [{ key: 'players' as const, title: 'Players', icon: Users }] : []),
     ...(isAdmin ? [{ key: 'leagues' as const, title: 'Leagues', icon: Trophy }] : []),
     ...(isAdmin && AdminRows ? [{ key: 'game' as const, title: 'Paintings', icon: ImageIcon }] : []),
@@ -133,6 +142,13 @@ function SettingsWide() {
         return <ProfilePane />;
       case 'notifications':
         return <NotificationsGroup bare />;
+      case 'cards':
+        return (
+          <Group small>
+            {me && <NavRow icon={Layers} title="My power cards" summary="Only you see them" onPress={() => router.push('/cards/mine')} />}
+            <NavRow divider={!!me} icon={LibraryBig} title="All cards" summary="Every card and how to win it" onPress={() => router.push('/cards/all')} />
+          </Group>
+        );
       case 'players':
         return current ? <PlayersGroup key={`p${current.id}`} leagueId={current.id} /> : null;
       case 'leagues':

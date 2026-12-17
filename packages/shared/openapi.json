@@ -192,6 +192,60 @@
         "required" : [ "artStyle", "avatars", "core", "heroes", "live", "matches", "roles" ],
         "type" : "object"
       },
+      "CardDto" : {
+        "properties" : {
+          "cooldown" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "rarity" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "titleId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cooldown", "description", "id", "key", "kind", "name", "rarity", "title", "titleId" ],
+        "type" : "object"
+      },
+      "CardRefDto" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "key", "kind", "name" ],
+        "type" : "object"
+      },
       "CreateHeroRequest" : {
         "properties" : {
           "name" : {
@@ -403,6 +457,9 @@
           },
           "score" : {
             "$ref" : "#/components/schemas/Score"
+          },
+          "seedCards" : {
+            "type" : [ "string", "null" ]
           },
           "seedCharacters" : {
             "type" : "string"
@@ -810,6 +867,27 @@
           }
         },
         "required" : [ "active", "name", "sortOrder" ],
+        "type" : "object"
+      },
+      "MyCardDto" : {
+        "properties" : {
+          "cardId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "since" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "wonIn" : {
+            "type" : [ "string", "null" ]
+          },
+          "wonInTournamentId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "cardId", "since" ],
         "type" : "object"
       },
       "NameRequest" : {
@@ -1272,6 +1350,13 @@
       },
       "TournamentDto" : {
         "properties" : {
+          "cardOnLine" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/CardRefDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "championUserId" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
@@ -1486,7 +1571,7 @@
     },
     "/v1/admin/users" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "responses" : {
           "200" : {
             "content" : {
@@ -1829,7 +1914,7 @@
     },
     "/v1/games" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "responses" : {
           "200" : {
             "content" : {
@@ -1920,6 +2005,36 @@
           }
         },
         "tags" : [ "league-read-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/cards" : {
+      "get" : {
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CardDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-controller" ]
       }
     },
     "/v1/leagues/{leagueId}/events" : {
@@ -2451,6 +2566,36 @@
           }
         },
         "tags" : [ "auth-controller" ]
+      }
+    },
+    "/v1/me/cards" : {
+      "get" : {
+        "operationId" : "mine",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MyCardDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-controller" ]
       }
     },
     "/v1/me/name" : {

@@ -27,7 +27,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -203,7 +203,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -236,6 +236,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["league"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -476,6 +492,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mine"];
         put?: never;
         post?: never;
         delete?: never;
@@ -964,6 +996,26 @@ export interface components {
             matches: components["schemas"]["MatchDto"][];
             roles: components["schemas"]["RoleDto"][];
         };
+        CardDto: {
+            cooldown: string;
+            description: string;
+            /** Format: int64 */
+            id: number;
+            key: string;
+            kind: string;
+            name: string;
+            rarity: string;
+            title: string;
+            /** Format: int64 */
+            titleId: number;
+        };
+        CardRefDto: {
+            /** Format: int64 */
+            id: number;
+            key: string;
+            kind: string;
+            name: string;
+        };
         CreateHeroRequest: {
             name: string;
             primaryRole: string;
@@ -1037,6 +1089,7 @@ export interface components {
             matchRef?: components["schemas"]["MatchRef"] | null;
             name: string;
             score: components["schemas"]["Score"];
+            seedCards?: string | null;
             seedCharacters: string;
             seedTitles?: string | null;
             shortName: string;
@@ -1188,6 +1241,15 @@ export interface components {
             sortOrder: number;
             /** Format: int64 */
             userId?: number | null;
+        };
+        MyCardDto: {
+            /** Format: int64 */
+            cardId: number;
+            /** Format: date-time */
+            since: string;
+            wonIn?: string | null;
+            /** Format: int64 */
+            wonInTournamentId?: number | null;
         };
         NameRequest: {
             name: string;
@@ -1362,6 +1424,7 @@ export interface components {
             user: components["schemas"]["Me"];
         };
         TournamentDto: {
+            cardOnLine?: components["schemas"]["CardRefDto"] | null;
             /** Format: int64 */
             championUserId?: number | null;
             /** Format: date-time */
@@ -1458,7 +1521,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -1739,7 +1802,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1821,6 +1884,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["LeagueCoreDto"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CardDto"][];
                 };
             };
         };
@@ -2195,6 +2280,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    mine: {
+        parameters: {
+            query: {
+                leagueId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyCardDto"][];
                 };
             };
         };

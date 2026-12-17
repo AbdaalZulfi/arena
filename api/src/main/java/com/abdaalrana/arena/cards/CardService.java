@@ -1,0 +1,159 @@
+package com.abdaalrana.arena.cards;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.util.List;
+import java.util.Optional;
+import java.util.random.RandomGenerator;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.abdaalrana.arena.cards.CardDtos.CardDto;
+import com.abdaalrana.arena.cards.CardDtos.CardRefDto;
+import com.abdaalrana.arena.cards.CardDtos.MyCardDto;
+
+/**
+ * Who holds which power card, and how cards change hands (PLAN.md 3.9). A tournament's card is on the
+ * line when it's announced: always if someone holds it, else by its rarity. The champion wins it (a
+ * champion without a login can't play cards: the runner-up gets it instead).
+ */
+@Service
+public class CardService {
+
+    static final String[] RARITY_NAMES = {"", "common", "rare", "epic", "legendary"};
+
+    private final JdbcClient jdbc;
+    private final Clock clock;
+
+    public CardService(JdbcClient jdbc, Clock clock) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
+
+    /** A card of the deck, as the draw needs it. */
+    record Card(Long id, String key, int rarity) {
+    }
+
+    /** Every card of the league's game. Never who holds them. */
+    @Transactional(readOnly = true)
+    public List<CardDto> list(Long leagueId) {
+        return jdbc.sql("""
+                select c.id, c.key, c.name, c.kind, c.rarity, c.title_id, t.name, c.description, c.cooldown
+                from leagues l join cards c on c.game_id = l.game_id join titles t on t.id = c.title_id
+                where l.id = :l order by c.id""")
+                .param("l", leagueId)
+                .query((rs, n) -> new CardDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        RARITY_NAMES[rs.getInt(5)], rs.getLong(6), rs.getString(7), rs.getString(8), rs.getString(9)))
+                .list();
+    }
+
+    /** The cards a player holds in a league: only ever shown to that player. */
+    @Transactional(readOnly = true)
+    public List<MyCardDto> mine(Long leagueId, Long userId) {
+        return jdbc.sql("""
+                select h.card_id, h.since, h.tournament_id, ti.name
+                from card_holds h left join tournaments x on x.id = h.tournament_id left join titles ti on ti.id = x.title_id
+                where h.league_id = :l and h.user_id = :u and h.until is null order by h.since desc""")
+                .param("l", leagueId).param("u", userId)
+                .query((rs, n) -> new MyCardDto(rs.getLong(1), rs.getTimestamp(2).toInstant(), (Long) rs.getObject(3), rs.getString(4)))
+                .list();
+    }
+
+    /** Every card by id, as a tournament names it. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, CardRefDto> refs() {
+        java.util.Map<Long, CardRefDto> out = new java.util.HashMap<>();
+        jdbc.sql("select id, key, name, kind from cards")
+                .query((rs, n) -> out.put(rs.getLong(1), new CardRefDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)))).list();
+        return out;
+    }
+
+    /** The card on the line in a tournament, for its DTO. */
+    @Transactional(readOnly = true)
+    public Optional<CardRefDto> ref(Long cardId) {
+        if (cardId == null) return Optional.empty();
+        return jdbc.sql("select id, key, name, kind from cards where id = :c").param("c", cardId)
+                .query((rs, n) -> new CardRefDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4))).optional();
+    }
+
+    public Optional<Long> holder(Long leagueId, Long cardId) {
+        return jdbc.sql("select user_id from card_holds where league_id = :l and card_id = :c and until is null")
+                .param("l", leagueId).param("c", cardId).query(Long.class).optional();
+    }
+
+    /**
+     * Whether a title's card is on the line in a new tournament: always when an active member holds it;
+     * a holder who left the league loses it first. Unheld: Common 1 in 2, Rare 1 in 3, Epic 1 in 4,
+     * Legendary 1 in 6, Challenge 1 in 10. Returns the card's id, or null.
+     */
+    @Transactional
+    public Long drawOnLine(Long leagueId, Long titleId, RandomGenerator random) {
+        Card card = jdbc.sql("""
+                select c.id, c.key, c.rarity from cards c join leagues l on l.game_id = c.game_id
+                where l.id = :l and c.title_id = :t""")
+                .param("l", leagueId).param("t", titleId)
+                .query((rs, n) -> new Card(rs.getLong(1), rs.getString(2), rs.getInt(3))).optional().orElse(null);
+        if (card == null) return null;
+        Long holder = holder(leagueId, card.id()).orElse(null);
+        if (holder != null && !active(leagueId, holder)) {
+            end(leagueId, card.id());
+            holder = null;
+        }
+        if (holder != null) return card.id();
+        int oneIn = "challenge".equals(card.key()) ? 10 : switch (card.rarity()) {
+            case 1 -> 2;
+            case 2 -> 3;
+            case 3 -> 4;
+            default -> 6;
+        };
+        return random.nextInt(oneIn) == 0 ? card.id() : null;
+    }
+
+    /**
+     * The champion of a tournament with a card on the line takes it; a champion without a login can't
+     * play cards, so the runner-up does (the other entrant with a login who won the most games in it).
+     */
+    @Transactional
+    public void award(Long leagueId, Long tournamentId, Long cardId, Long championId) {
+        if (cardId == null || championId == null) return;
+        Long winner = hasLogin(championId) ? championId : runnerUp(tournamentId, championId);
+        if (winner == null) return;
+        Long current = holder(leagueId, cardId).orElse(null);
+        if (winner.equals(current)) return;
+        end(leagueId, cardId);
+        jdbc.sql("""
+                insert into card_holds (league_id, card_id, user_id, tournament_id, since)
+                values (:l, :c, :u, :t, :at)""")
+                .param("l", leagueId).param("c", cardId).param("u", winner).param("t", tournamentId)
+                .param("at", Timestamp.from(clock.instant())).update();
+    }
+
+    private Long runnerUp(Long tournamentId, Long championId) {
+        return jdbc.sql("""
+                select e.user_id from tournament_entries e join users u on u.id = e.user_id and u.username is not null
+                left join (
+                    select m.winner_id as user_id, count(*) as wins, max(m.created_at) as latest
+                    from tournament_series_matches sm join tournament_series ts on ts.id = sm.series_id
+                    join matches m on m.id = sm.match_id and m.deleted_at is null
+                    where ts.tournament_id = :t group by m.winner_id) w on w.user_id = e.user_id
+                where e.tournament_id = :t and e.user_id <> :champion
+                order by coalesce(w.wins, 0) desc, w.latest desc nulls last, e.user_id limit 1""")
+                .param("t", tournamentId).param("champion", championId).query(Long.class).optional().orElse(null);
+    }
+
+    private boolean hasLogin(Long userId) {
+        return jdbc.sql("select username is not null from users where id = :u").param("u", userId).query(Boolean.class).single();
+    }
+
+    private boolean active(Long leagueId, Long userId) {
+        return jdbc.sql("select coalesce(bool_or(active), false) from league_members where league_id = :l and user_id = :u")
+                .param("l", leagueId).param("u", userId).query(Boolean.class).single();
+    }
+
+    private void end(Long leagueId, Long cardId) {
+        jdbc.sql("update card_holds set until = :now where league_id = :l and card_id = :c and until is null")
+                .param("now", Timestamp.from(clock.instant())).param("l", leagueId).param("c", cardId).update();
+    }
+}
