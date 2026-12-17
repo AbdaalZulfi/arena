@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
+import Svg, { Polygon } from 'react-native-svg';
+
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
-import { ProfileAvatar } from '@/src/games/mlbb/faces';
-import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
-import { MatchPoster, RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
+import { HeroArt } from '@/src/games/mlbb/HeroArt';
+import { RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
@@ -21,18 +22,10 @@ interface Props {
   right?: Hero | null;
   leftName: string;
   rightName: string;
-  leftId: number;
-  rightId: number;
-  leagueId: number;
-  /** The round's role: its slice and the poster, there from the first frame. */
+  /** The round's role: its slice, there from the first frame. */
   roleName: string;
-  matchNo: number;
-  title?: string | null;
-  stage?: string | null;
-  /** The match screen's bar and bottom button, so the poster sits exactly where it does there. */
+  /** The match screen's top bar, so the names sit where they do there. */
   barHeight: number;
-  bottomHeight: number;
-  compact: boolean;
   /** The screen under the smoke is hidden: change the page now. */
   onCovered: () => void;
   onDone: () => void;
@@ -73,6 +66,8 @@ const LEAVES = { back: 950, role: 850, front: 700 } as const;
 /** The whole reveal, in milliseconds on one clock; by COVERED the screen under it can't be seen. */
 const END = 2900;
 const COVERED = 640;
+/** When the two halves meet on the diagonal. */
+const MEET = 1450;
 
 /** How far a step that runs from `a` to `b` has got: 0 before, 1 after. */
 function span(t: number, a: number, b: number): number {
@@ -101,13 +96,15 @@ export function SmokePreload() {
 }
 
 /**
- * The moment a match is on (user decisions 2026-12-14/16). It starts over the screen you're on: the
- * role's slice sweeps across it and smoke rolls in. The page changes once it's covered, then the smoke
- * parts on the two fighters, VS lands with a ring of light and a tap in the hand, and it clears on the
- * match screen, laid out the same. One clock drives all of it and the steps overlap, so something is
- * always moving and nothing starts or stops dead. With reduced motion it isn't opened at all.
+ * The moment a match is on (user decisions 2026-12-14/16, 2026-12-17). It starts over the screen you're
+ * on: the role's slice sweeps across it and smoke rolls in. The page changes once it's covered; then the
+ * match page's two halves, each with its hero's painting (or, off the wheel, its player's name), slide
+ * in from the sides inside the smoke and meet on the diagonal with a ring of light and a tap in the hand,
+ * and the smoke clears on the match screen. No cards over it (user decision 2026-12-17: "everything is
+ * there right in the screen"). One clock drives all of it and the steps overlap, so something is always
+ * moving and nothing starts or stops dead. With reduced motion it isn't opened at all.
  */
-export function SmokeReveal({ boot, left, right, leftName, rightName, leftId, rightId, leagueId, roleName, matchNo, title, stage, barHeight, bottomHeight, compact, onCovered, onDone }: Props) {
+export function SmokeReveal({ boot, left, right, leftName, rightName, roleName, barHeight, onCovered, onDone }: Props) {
   const { width, height } = useWindowDimensions();
   const clock = useSharedValue(0);
   const started = useRef<boolean>(false);
@@ -155,7 +152,7 @@ export function SmokeReveal({ boot, left, right, leftName, rightName, leftId, ri
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => undefined);
   }, []);
   useAnimatedReaction(
-    () => clock.value >= 1720,
+    () => clock.value >= MEET,
     (landed, before) => {
       if (landed && before === false) runOnJS(hit)();
     },
@@ -165,53 +162,47 @@ export function SmokeReveal({ boot, left, right, leftName, rightName, leftId, ri
   const coverStyle = useAnimatedStyle(() => ({ opacity: glide(span(clock.value, 60, COVERED - 20)) }));
   const sliceStyle = useAnimatedStyle(() => ({ transform: [{ translateX: (settle(span(clock.value, 0, 750)) - 1) * width * 0.7 }] }));
   const glowStyle = useAnimatedStyle(() => ({ opacity: 1 - glide(span(clock.value, 250, 1500)) }));
-  const posterStyle = useAnimatedStyle(() => {
-    const k = settle(span(clock.value, 380, 980));
-    return { opacity: k, transform: [{ translateY: (1 - k) * -18 }, { scale: 0.92 + 0.08 * k }] };
-  });
-  const leftStyle = useAnimatedStyle(() => {
-    const k = settle(span(clock.value, 950, 1850));
-    return { opacity: k, transform: [{ translateX: (k - 1) * 56 }, { scale: 0.9 + 0.1 * k }] };
-  });
-  const rightStyle = useAnimatedStyle(() => {
-    const k = settle(span(clock.value, 950, 1850));
-    return { opacity: k, transform: [{ translateX: (1 - k) * 56 }, { scale: 0.9 + 0.1 * k }] };
-  });
-  const vsStyle = useAnimatedStyle(() => ({
-    opacity: span(clock.value, 1420, 1560),
-    transform: [{ scale: 2.4 - 1.4 * settle(span(clock.value, 1420, 1860)) }],
-  }));
+  const leftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: (glide(span(clock.value, 700, MEET)) - 1) * width }] }));
+  const rightStyle = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - glide(span(clock.value, 700, MEET))) * width }] }));
   const burstStyle = useAnimatedStyle(() => {
-    const x = span(clock.value, 1640, 2450);
+    const x = span(clock.value, MEET - 40, MEET + 800);
     return { opacity: interpolate(x, [0, 0.12, 1], [0, 0.8, 0]), transform: [{ scale: 0.4 + 2.2 * settle(x) }] };
   });
-  const captionStyle = useAnimatedStyle(() => {
-    const k = settle(span(clock.value, 1650, 2250));
-    return { opacity: k, transform: [{ translateY: (1 - k) * 10 }] };
-  });
 
-  const size = Math.min(150, Math.floor((width - space.edge * 2) / 2.6));
-  const look = (h: Hero) => boot.roles.find((r) => r.name === h.primaryRole);
   const role = boot.roles.find((r) => r.name === roleName);
   const fill = roleFill(roleName, role?.color);
   const heroesIn = !!left && !!right;
-  const poster = <MatchPoster role={roleName} look={role} matchNo={matchNo} title={title} stage={stage} />;
-  const fighter = (hero: Hero | null | undefined, name: string, id: number) =>
-    hero ? (
-      <>
-        <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, look(hero)?.color)} icon={look(hero)?.icon} size={size} portraitId={hero.hasPortrait ? hero.id : null} />
-        <Text fixed style={styles.hero} numberOfLines={1}>{hero.name}</Text>
-        <Text variant="label" muted numberOfLines={1}>{name}</Text>
-      </>
-    ) : (
-      <>
-        <ProfileAvatar leagueId={leagueId} userId={id} name={name} size={Math.min(116, size)} />
-        <Text fixed style={styles.hero} numberOfLines={1}>{name}</Text>
-      </>
+  // The diagonal (RoleSlice): from 64% of the width at the top to 22% at the bottom.
+  const top = width * 0.64;
+  const bottom = width * 0.22;
+  const leftShape = `0,0 ${top},0 ${bottom},${height} 0,${height}`;
+  const rightShape = `${top},0 ${width},0 ${width},${height} ${bottom},${height}`;
+  // Each painting: a big square in the middle of its half, cut along the diagonal.
+  const art = Math.round(Math.min(height * 0.62, width * 0.95));
+  const artTop = Math.round((height - art) / 2);
+  const artLeft = (cx: number) => Math.round(cx - art / 2);
+  const local = (shape: string, x: number) =>
+    shape.split(' ').map((pt) => { const [px, py] = pt.split(',').map(Number); return `${Math.round(px! - x)},${Math.round(py! - artTop)}`; }).join(' ');
+  const half = (side: 'left' | 'right') => {
+    const hero = side === 'left' ? left : right;
+    const name = side === 'left' ? leftName : rightName;
+    const shape = side === 'left' ? leftShape : rightShape;
+    const x = artLeft(side === 'left' ? width * 0.27 : width * 0.73);
+    return (
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, side === 'left' ? leftStyle : rightStyle]}>
+        <Svg style={StyleSheet.absoluteFill} width={width} height={height}>
+          <Polygon points={shape} fill={colors.bg} />
+          {side === 'left' && <Polygon points={shape} fill={fill} fillOpacity={0.24} />}
+        </Svg>
+        {hero?.hasArt && (
+          <HeroArt heroId={hero.id} width={art} height={art} centerY={0.5} hold={0.35} clip={local(shape, x)} style={{ position: 'absolute', left: x, top: artTop }} />
+        )}
+        <Text fixed numberOfLines={1} style={[styles.name, { top: barHeight + space.md }, side === 'left' ? { left: space.edge } : { right: space.edge, textAlign: 'right' }]}>
+          {name}
+        </Text>
+      </Animated.View>
     );
-  // The fighters' middle: below the poster, between the bar and the button, as on the match screen.
-  const cy = barHeight + (height - barHeight - bottomHeight) / 2 + (compact ? 0 : 88);
-  const frame = { paddingTop: barHeight, paddingBottom: bottomHeight };
+  };
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, rootStyle]} accessible accessibilityLiveRegion="polite"
@@ -224,34 +215,17 @@ export function SmokeReveal({ boot, left, right, leftName, rightName, leftId, ri
         </Animated.View>
       </Animated.View>
 
-      <View style={[styles.arena, frame]}>
-        {/* Holds the poster's place; the real one is drawn last, above the smoke. */}
-        {!compact && <View style={styles.hidden}>{poster}</View>}
-        <View style={styles.stage}>
-          <Animated.View style={[styles.fighter, leftStyle]}>{fighter(left, leftName, leftId)}</Animated.View>
-          <View style={styles.mid}>
-            <Animated.View pointerEvents="none" style={[styles.ring, { borderColor: fill }, burstStyle]} />
-            <Animated.View style={vsStyle}>
-              <Text fixed style={styles.vs}>VS</Text>
-            </Animated.View>
-          </View>
-          <Animated.View style={[styles.fighter, rightStyle]}>{fighter(right, rightName, rightId)}</Animated.View>
-        </View>
-      </View>
-      <Animated.View style={[styles.caption, { bottom: bottomHeight + space.md }, captionStyle]}>
-        <Text fixed style={styles.on}>{heroesIn ? 'Heroes locked. Match on.' : `${roleName} round. Fight.`}</Text>
-      </Animated.View>
-
-      {CLOUDS.map((c, i) => (
-        <CloudPuff key={i} cloud={c} clock={clock} width={Math.min(width, 520)} cx={width / 2} cy={cy} tint={c.layer === 'role' ? fill : undefined} />
+      {CLOUDS.filter((c) => c.layer === 'back').map((c, i) => (
+        <CloudPuff key={`b${i}`} cloud={c} clock={clock} width={Math.min(width, 520)} cx={width / 2} cy={height / 2} />
       ))}
-
-      {!compact && (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.arena, frame]}>
-          <Animated.View style={posterStyle}>{poster}</Animated.View>
-          <View style={styles.stage} />
-        </View>
-      )}
+      {half('left')}
+      {half('right')}
+      <View pointerEvents="none" style={[styles.meet, { left: (top + bottom) / 2 - 55, top: height / 2 - 55 }]}>
+        <Animated.View style={[styles.ring, { borderColor: fill }, burstStyle]} />
+      </View>
+      {CLOUDS.filter((c) => c.layer !== 'back').map((c, i) => (
+        <CloudPuff key={`f${i}`} cloud={c} clock={clock} width={Math.min(width, 520)} cx={width / 2} cy={height / 2} tint={c.layer === 'role' ? fill : undefined} />
+      ))}
     </Animated.View>
   );
 }
@@ -293,17 +267,9 @@ function CloudPuff({ cloud: c, clock, width, cx, cy, tint }: {
 const styles = StyleSheet.create({
   root: { zIndex: 10, overflow: 'hidden' },
   cover: { backgroundColor: colors.bg },
-  arena: { flex: 1, justifyContent: 'center', gap: space.section * 1.5 },
-  hidden: { opacity: 0 },
-  // As tall as the match screen's fighter cards, so the poster sits in the same place there.
-  stage: { minHeight: 225, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingHorizontal: space.edge },
-  fighter: { alignItems: 'center', gap: space.xs, flex: 1 },
-  hero: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, textAlign: 'center' },
-  mid: { width: 64, alignItems: 'center', justifyContent: 'center' },
-  vs: { fontFamily: fonts.display, fontSize: 56, lineHeight: 58, color: colors.text },
+  name: { position: 'absolute', maxWidth: '46%', fontFamily: fonts.display, fontSize: 38, lineHeight: 40, color: colors.text },
+  meet: { position: 'absolute', width: 110, height: 110, alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', width: 110, height: 110, borderRadius: 55, borderWidth: 4 },
-  caption: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  on: { fontFamily: fonts.display, fontSize: 26, color: colors.textMuted, letterSpacing: 1 },
   puff: { position: 'absolute' },
   preload: { position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' },
   preloadImage: { width: 1, height: 1 },

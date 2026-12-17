@@ -103,6 +103,17 @@
         "required" : [ "on" ],
         "type" : "object"
       },
+      "ArtStyleRequest" : {
+        "properties" : {
+          "artStyle" : {
+            "minLength" : 1,
+            "pattern" : "ink|painting",
+            "type" : "string"
+          }
+        },
+        "required" : [ "artStyle" ],
+        "type" : "object"
+      },
       "AvatarDto" : {
         "properties" : {
           "heroId" : {
@@ -158,6 +169,9 @@
       },
       "BootstrapDto" : {
         "properties" : {
+          "artStyle" : {
+            "type" : "string"
+          },
           "avatars" : {
             "items" : {
               "$ref" : "#/components/schemas/AvatarDto"
@@ -192,7 +206,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "avatars", "core", "heroes", "live", "matches", "roles" ],
+        "required" : [ "artStyle", "avatars", "core", "heroes", "live", "matches", "roles" ],
         "type" : "object"
       },
       "CreateHeroRequest" : {
@@ -2865,6 +2879,43 @@
           }
         },
         "tags" : [ "tournament-heroes-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/settings/art-style" : {
+      "put" : {
+        "operationId" : "setArtStyle",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ArtStyleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ArtStyleRequest"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "league-settings-controller" ]
       }
     },
     "/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/bans" : {

@@ -85,7 +85,7 @@ export function HeroPickerPanel({ heroes, roles, roundRole, playerName, selected
                 accessibilityState={{ selected: h.id === selectedId }}
                 onPress={() => onPick(h)}
                 style={({ hovered, pressed }: PressState) => [styles.cell, { width: cell }, (hovered || pressed) && styles.hover]}>
-                <HeroTile name={h.name} fill={fill(role)} icon={icon(role)} size={cell} selected={h.id === selectedId} portraitId={h.hasPortrait ? h.id : null} />
+                <HeroTile name={h.name} fill={fill(role)} icon={icon(role)} size={cell} selected={h.id === selectedId} portraitId={h.hasPortrait ? h.id : null} bare={!query.trim()} />
                 <Text variant="small" muted numberOfLines={1} style={styles.name}>
                   {h.name}
                 </Text>

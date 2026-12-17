@@ -1,11 +1,12 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { leader, recordBook, rivalries, standings, type StatsMatch } from '@arena/shared';
+import { leader, recordBook, rivalries, standings, winsToMoveUp, type StatsMatch } from '@arena/shared';
 import { useRouter } from 'expo-router';
 import { Trophy } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
+import { SeasonBand } from '@/src/core/season/SeasonBand';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { useAllMatches, useMlbbBootstrap, useSeasonMatches, type MlbbMatch } from '@/src/games/mlbb/api';
 import { faceOf as heroFace } from '@/src/games/mlbb/faces';
@@ -82,6 +83,20 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const data = boot.data;
   const seasonName = data.core.seasons.find((s) => s.id === selectedSeason)?.name ?? 'this season';
   const champion = data.core.seasons.find((s) => s.id === selectedSeason)?.championUserId ?? null;
+  // When the current season ends, with a live countdown (user decision 2026-12-17); its last week adds
+  // what second place needs to take it.
+  const picked = data.core.seasons.find((s) => s.id === selectedSeason);
+  const [first1, second] = stats?.rows ?? [];
+  const need = first1 && second && stats ? winsToMoveUp(stats.matches, second.userId, first1.userId) : 0;
+  const band = picked?.current ? (
+    <SeasonBand
+      name={picked.name}
+      endsAt={picked.endsAt}
+      endedAt={picked.endedAt}
+      bleed={wide ? 0 : gutter}
+      race={need > 0 && second && first1 ? `${nameOf(second.userId)} needs ${need} ${need === 1 ? 'win' : 'wins'} over ${nameOf(first1.userId)} to take it.` : null}
+    />
+  ) : null;
   // A player's face: the hero they picked, else the one they've won with most this season.
   const faceOf = (userId: number) => (stats ? heroFace(data, stats.matches, userId) : null);
 
@@ -137,6 +152,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   return (
     <>
       <ScrollView contentContainerStyle={[styles.root, { paddingHorizontal: gutter }, wide && styles.rootWide]}>
+        {band}
         {!stats ? (
           <StateView loading />
         ) : stats.matches.length === 0 ? (

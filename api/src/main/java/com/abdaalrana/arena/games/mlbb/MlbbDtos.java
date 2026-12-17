@@ -64,8 +64,13 @@ public final class MlbbDtos {
      * Everything an MLBB league's screens need in one call: the core view plus roles, heroes, matches,
      * the faces members picked (no entry: automatic), and the matches being played now.
      */
+    /** artStyle: how the match page shows the heroes, "ink" or "painting" (LeagueSettingsController). */
     public record BootstrapDto(LeagueCoreDto core, List<RoleDto> roles, List<HeroDto> heroes, List<MatchDto> matches,
-            List<AvatarDto> avatars, List<LiveMatchDto> live) {
+            List<AvatarDto> avatars, List<LiveMatchDto> live, String artStyle) {
+    }
+
+    /** How the match page shows the heroes: "ink" (the painting under a light ink screen) or "painting" (alone). */
+    public record ArtStyleRequest(@NotBlank @Pattern(regexp = "ink|painting") String artStyle) {
     }
 
     /** A player's chosen face: the hero shown as their avatar everywhere. */

@@ -17,6 +17,7 @@ import { SeasonRecap } from '@/src/games/mlbb/season/SeasonRecap';
 import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
 import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
+import { ArtStyleRow } from '@/src/games/mlbb/settings/ArtStyleRow';
 import { PickForSheet } from '@/src/games/mlbb/tournaments/PickForSheet';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
 import { PlayedHeroes, PlayedMatchSheet } from '@/src/games/mlbb/tournaments/PlayedMatch';
@@ -39,6 +40,8 @@ export interface GameModuleScreens {
   History: ComponentType<ModuleScreenProps>;
   /** Where a drawn match is played and saved (MLBB: Face-off). */
   FaceOff: ComponentType<FaceOffProps>;
+  /** The module's own rows in Settings › Manage, admin only (MLBB: ink over the paintings). */
+  AdminRows?: ComponentType<{ leagueId: number; divider?: boolean }>;
   /** The way into a match, played over the app while the match screen opens under it (MLBB: the smoke). */
   MatchReveal?: ComponentType<MatchRevealProps>;
   /** A player's season once it's over, page by page; shown once when they next open the app (core/season). */
@@ -91,7 +94,7 @@ export interface GameModuleScreens {
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, SeasonPoster,
+  mlbb: { AdminRows: ArtStyleRow, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, SeasonPoster,
     PosterPreview: SeasonPosterPreview,
     ProfileAvatar,
     ProfileHero,
