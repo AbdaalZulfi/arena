@@ -29,9 +29,12 @@ export function isOpen(t: Tournament): boolean {
   return t.status === 'announced' || t.status === 'live';
 }
 
-/** Players can still join or leave: announced and before the join-by time. */
+/**
+ * Players can still join or leave: it's announced and hasn't started (user decision 2026-12-17: no entry
+ * deadline, the admin starts it). An older tournament with a join-by time closes at it.
+ */
 export function entriesOpen(t: Tournament, now: number = Date.now()): boolean {
-  return t.status === 'announced' && now <= new Date(t.joinBy).getTime();
+  return t.status === 'announced' && (t.joinBy == null || now <= new Date(t.joinBy).getTime());
 }
 
 /** A league's tournaments, newest first (PLAN.md 3.9). Live updates refresh it (the key holds the league id). */
@@ -86,7 +89,7 @@ export function useTournamentAction(leagueId: number) {
 
 export type Series = Tournament['series'][number];
 
-export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb' };
+export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb', double_elim: 'Double elimination' };
 
 /** A series that can be played now: the tournament is live, both players are known and it isn't won. */
 export function playable(t: Tournament, s: Series): boolean {
@@ -274,9 +277,18 @@ export function placeholders(t: Tournament, s: Series, nameOf: (id: number | nul
   };
 }
 
-/** Where a series sits: "Round 2", "Qualifier round 1", "Rung 1", "The final", "Decider". */
+/** Where a series sits: "Round 2", "Qualifier round 1", "Rung 1", "The final", "Decider", "Upper final", "Grand final". */
 export function seriesLabel(t: Tournament, s: Series): string {
   if (s.stage === 'decider') return 'Decider';
+  if (s.stage === 'grand') return 'Grand final';
+  if (s.stage === 'upper' || s.stage === 'lower') {
+    const side = t.series.filter((x) => x.stage === s.stage);
+    const last = Math.max(...side.map((x) => x.round));
+    if (s.round === last) return s.stage === 'upper' ? 'Upper final' : 'Lower final';
+    if (s.stage === 'lower') return 'Lower round 1';
+    const semis = side.filter((x) => x.round < last);
+    return semis.length > 1 ? `Upper semi ${semis.findIndex((x) => x.id === s.id) + 1}` : 'Upper semi';
+  }
   if (s.stage === 'climb') {
     const rungs = t.series.filter((x) => x.stage === 'climb');
     const n = rungs.findIndex((x) => x.id === s.id) + 1;
@@ -284,5 +296,15 @@ export function seriesLabel(t: Tournament, s: Series): string {
   }
   const rounds = [...new Set(t.series.filter((x) => x.stage === s.stage).map((x) => x.round))];
   const n = rounds.indexOf(s.round) + 1;
-  return s.stage === 'qualifier' ? `Qualifier round ${n}` : `Round ${n}`;
+  return s.stage === 'qualifier' ? `Qualifier round ${n}` : s.stage === 'group' ? 'Group stage' : `Round ${n}`;
+}
+
+/**
+ * Which game of a best-of series is on, and the score so far, for a match of more than one game (user
+ * decision 2026-12-17: every game is its own round). null for a single game.
+ */
+export function gameOn(s: Series): { game: number; score: string } | null {
+  if (s.winsNeeded <= 1) return null;
+  const played = s.matchIds.length;
+  return { game: s.headStart1 + s.headStart2 + played + 1, score: `${s.wins1}–${s.wins2}` };
 }
