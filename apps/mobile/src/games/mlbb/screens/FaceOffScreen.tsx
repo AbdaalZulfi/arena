@@ -241,7 +241,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   // Opened too early (an old link): picking is done on the tournament's page.
   if (seriesId !== null && !revealed && tournamentHeroes.data && tournament) return <Redirect href={`/tournaments/${tournament.id}`} />;
   // The tournament is gone (cancelled or deleted since the link was made): say so instead of waiting.
-  const gone = seriesId !== null && !revealed && !!tournamentHeroes.data && !!tournaments.data && !tournament;
+  const gone = seriesId !== null && !revealed && !!tournamentHeroes.data && !!tournaments.data && (!tournament || tournament.status === 'cancelled');
   if (gone) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>

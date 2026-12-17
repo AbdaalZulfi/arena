@@ -2,7 +2,6 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { API_URL } from '@/src/core/config';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { themeName } from '@/src/theme/tokens';
 
@@ -47,7 +46,6 @@ const INKED_VERSION = 2;
 
 const version = (hero: ArtHero) => (hero.artAt ? Date.parse(hero.artAt) : 0);
 const variant = (ink: ArtInk) => (ink ? `${ink}${INKED_VERSION}` : 'plain');
-const path = (hero: ArtHero, ink: ArtInk) => `/v1/mlbb/portraits/${hero.id}/art${ink ? `?ink=${ink}&v=${INKED_VERSION}` : ''}`;
 
 /** JPEG, PNG or WebP by their first bytes: a saved error page is never shown as a painting. */
 function isPicture(b: Uint8Array): boolean {
@@ -63,27 +61,25 @@ async function onPhone(hero: ArtHero, ink: ArtInk, session: Session): Promise<st
   const name = `${hero.id}-${version(hero)}-${variant(ink)}.img`;
   const file = new File(folder!, name);
   if (file.exists) return file.uri;
-  const token = await session.accessToken();
-  if (!token) return null;
+  // Through the signed-in client, so an expired sign-in is refreshed first, like every other request.
+  const { data, response } = await session.client.GET('/v1/mlbb/portraits/{heroId}/art', {
+    params: { path: { heroId: hero.id }, query: ink ? { ink, v: INKED_VERSION } : {} },
+    parseAs: 'arrayBuffer',
+  });
+  if (!response.ok || !data) return null;
+  const bytes = new Uint8Array(data as unknown as ArrayBuffer);
+  if (!isPicture(bytes.subarray(0, 12))) return null;
   folder!.create({ idempotent: true, intermediates: true });
-  try {
-    const saved = await File.downloadFileAsync(API_URL + path(hero, ink), file, { headers: { Authorization: `Bearer ${token}` }, idempotent: true });
-    if (!saved.exists || !isPicture((await saved.bytes()).subarray(0, 12))) {
-      if (saved.exists) saved.delete();
-      return null;
-    }
-    // Older files of this hero and ink: an older painting, or an older drawing of its ink.
-    const prefix = `${hero.id}-`;
-    const kind = ink ?? 'plain';
-    for (const old of folder!.list()) {
-      if (!(old instanceof File) || old.name === name || !old.name.startsWith(prefix)) continue;
-      const tail = old.name.slice(prefix.length).split('-')[1] ?? '';
-      if (tail.replace(/\d*\.img$/, '') === kind) old.delete();
-    }
-    return saved.uri;
-  } catch {
-    return null;
+  await file.write(bytes);
+  // Older files of this hero and ink: an older painting, or an older drawing of its ink.
+  const prefix = `${hero.id}-`;
+  const kind = ink ?? 'plain';
+  for (const old of folder!.list()) {
+    if (!(old instanceof File) || old.name === name || !old.name.startsWith(prefix)) continue;
+    const tail = old.name.slice(prefix.length).split('-')[1] ?? '';
+    if (tail.replace(/\d*\.img$/, '') === kind) old.delete();
   }
+  return file.uri;
 }
 
 /** The web keeps it in the browser's own cache (the API sends it with 30 days of caching). */
@@ -111,7 +107,9 @@ export function useArt(hero: ArtHero | null | undefined, ink: ArtInk = null): st
     let live = true;
     let pending = loaded.get(key);
     if (!pending) {
-      pending = (folder ? onPhone(hero, ink, session) : onWeb(hero, ink, session)).catch(() => null);
+      const load = (i: ArtInk) => (folder ? onPhone(hero, i, session) : onWeb(hero, i, session)).catch(() => null);
+      // A painting the server can't print ink on (a WebP one) still shows: as it is.
+      pending = load(ink).then((u) => (u === null && ink !== null ? load(null) : u));
       loaded.set(key, pending);
       // A failed fetch may succeed later (offline, signed out): don't keep the failure.
       void pending.then((u) => u === null && loaded.delete(key));

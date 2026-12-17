@@ -69,14 +69,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const was = useRef<Me | null>(null);
   useEffect(() => {
     if (was.current && !me) {
-      queryClient.clear();
+      // Reset, not clear: screens still showing the old data are told, drop it and fetch again as a guest.
+      void queryClient.resetQueries();
+      queryClient.removeQueries({ type: 'inactive' });
       void queryPersister.removeClient();
       for (const module of Object.values(gameModules)) module.forget?.();
     }
     was.current = me;
   }, [me]);
 
-  const value = useMemo<SessionContextValue>(() => ({ session, state, ready, me }), [state, ready, me]);
+  // A token refresh changes `state` but not its status or user: readers only use those, so they don't
+  // render again for it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stable = useMemo<SessionState>(() => state, [state.status, me]);
+  const value = useMemo<SessionContextValue>(() => ({ session, state: stable, ready, me }), [stable, ready, me]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
