@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
+import { OnTheLine } from '@/src/core/cards/OnTheLine';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
@@ -363,6 +364,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         ) : (
           <>
             {championBlock}
+            <OnTheLine leagueId={leagueId} cardId={t.cardOnLine?.id} />
             {panel}
             {how}
             {players}

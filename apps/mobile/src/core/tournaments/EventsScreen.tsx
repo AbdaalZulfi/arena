@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Crown, History, Plus, Trophy } from 'lucide-react-native';
+import { Crown, History, Layers, Plus, Trophy } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -298,6 +298,12 @@ function OpenCard({
         <View style={styles.defender}>
           <Crown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
           <Text variant="small" muted>{`${nameOf(t.defenderUserId)} defends it`}</Text>
+        </View>
+      )}
+      {t.cardOnLine && (
+        <View style={styles.defender}>
+          <Layers size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+          <Text variant="small" muted>{`On the line: ${t.cardOnLine.name}`}</Text>
         </View>
       )}
       </Pressable>
