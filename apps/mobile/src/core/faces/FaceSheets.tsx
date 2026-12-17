@@ -99,7 +99,7 @@ export function useFaceActions(leagueId: number | null): { open: () => void; she
 
   const sheets = (
     <>
-      <Sheet ref={actions} title="Your face">
+      <Sheet ref={actions} title="Your face" stack="push">
         <Group inSheet>
           <Row label="Change photo" onPress={() => void choose()}>
             <ImagePlus size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
@@ -120,7 +120,7 @@ export function useFaceActions(leagueId: number | null): { open: () => void; she
           )}
         </Group>
       </Sheet>
-      <Sheet ref={wearSheet} title="Wear a title">
+      <Sheet ref={wearSheet} title="Wear a title" stack="push">
         <Group inSheet>
           {option('auto', 'Automatic', null, false, () => void wear('auto'), false)}
           {champion && option('champion', champion, <TitleFrame ornament="laurel" colour="gold" size={40} />, shown === champion, () => void wear('champion'), true)}
