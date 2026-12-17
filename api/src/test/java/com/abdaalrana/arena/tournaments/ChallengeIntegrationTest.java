@@ -71,7 +71,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
     }
 
     private MvcTestResult challenge(League league, Player p, long title) {
-        return postJson(me(league) + "/challenges", Map.of("titleId", title), p.token());
+        return postJson(me(league) + "/cards/challenge/use", Map.of("choiceId", title), p.token());
     }
 
     private long challenged(League league, Player p, long title) {
@@ -80,8 +80,16 @@ class ChallengeIntegrationTest extends IntegrationTest {
         return read(r).get("tournamentId").asLong();
     }
 
+    /** Challenge's choices: the titles you can challenge for, or why not (only yours). */
     private JsonNode options(League league, Player p) {
-        MvcTestResult r = get(me(league) + "/challenges", p.token());
+        MvcTestResult r = get(me(league) + "/cards/challenge/choices", p.token());
+        assertThat(r).hasStatusOk();
+        return read(r);
+    }
+
+    /** Your rematches (only yours). */
+    private JsonNode rematches(League league, Player p) {
+        MvcTestResult r = get(me(league) + "/rematches", p.token());
         assertThat(r).hasStatusOk();
         return read(r);
     }
@@ -132,7 +140,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
     }
 
     private long rematchId(League league, Player p) {
-        JsonNode r = options(league, p).get("rematches");
+        JsonNode r = rematches(league, p).get("rematches");
         assertThat(r).hasSize(1);
         return r.get(0).get("id").asLong();
     }
@@ -151,7 +159,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
         long title = titled(league, league.a(), "reroll");
         give(league, league.b(), "challenge");
         assertThat(options(league, league.b()).get("reason").isNull()).isTrue();
-        assertThat(options(league, league.b()).get("targets")).extracting(n -> n.get("titleId").asLong()).contains(title);
+        assertThat(options(league, league.b()).get("choices")).extracting(n -> n.get("id").asLong()).contains(title);
         pushes.clear();
 
         long t = challenged(league, league.b(), title);
@@ -182,7 +190,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
         assertError(challenge(league, league.a(), unheld), 400, "NOT_HELD");
         give(league, league.b(), "challenge");
         announceTournament(league, null);
-        assertError(challenge(league, league.b(), title), 409, "TOURNAMENT_OPEN");
+        assertError(challenge(league, league.b(), title), 409, "CANT_PLAY");
     }
 
     @Test
@@ -199,7 +207,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
         playGame(league, again, league.a());
         assertThat(tournament(league, again).get("status").asString()).isEqualTo("finished");
         assertThat(titleHolder(league, title)).isEqualTo(league.a().userId());
-        assertThat(options(league, league.a()).get("rematches")).isEmpty(); // defended: nothing to win back
+        assertThat(rematches(league, league.a()).get("rematches")).isEmpty(); // defended: nothing to win back
         assertError(challenge(league, league.b(), title), 409, "CANT_PLAY");
         assertThat(options(league, league.b()).get("reason").asString()).isEqualTo("Used this season.");
     }
@@ -236,11 +244,11 @@ class ChallengeIntegrationTest extends IntegrationTest {
         long title = takenFromA(league);
         assertThat(titleHolder(league, title)).isEqualTo(league.b().userId());
         assertThat(cardHolder(league, "reroll")).isEqualTo(league.a().userId());
-        JsonNode r = options(league, league.a()).get("rematches");
+        JsonNode r = rematches(league, league.a()).get("rematches");
         assertThat(r).hasSize(1);
         assertThat(r.get(0).get("holderId").asLong()).isEqualTo(league.b().userId());
         assertThat(pushes.to(league.a().userId())).extracting("body").anyMatch(b -> b.toString().contains("rematch"));
-        assertThat(options(league, league.c()).get("rematches")).isEmpty();
+        assertThat(rematches(league, league.c()).get("rematches")).isEmpty();
     }
 
     @Test
@@ -251,13 +259,13 @@ class ChallengeIntegrationTest extends IntegrationTest {
         JsonNode dto = tournament(league, t);
         assertThat(dto.get("format").asString()).isEqualTo("challenge");
         assertThat(dto.get("defenderUserId").asLong()).isEqualTo(league.b().userId());
-        assertThat(options(league, league.a()).get("rematches")).isEmpty();
+        assertThat(rematches(league, league.a()).get("rematches")).isEmpty();
         playGame(league, t, league.a());
         playGame(league, t, league.b());
         playGame(league, t, league.a());
         assertThat(titleHolder(league, title)).isEqualTo(league.a().userId());
         assertThat(cardHolder(league, "reroll")).isEqualTo(league.a().userId());
-        assertThat(options(league, league.b()).get("rematches")).isEmpty(); // a rematch brings no rematch
+        assertThat(rematches(league, league.b()).get("rematches")).isEmpty(); // a rematch brings no rematch
     }
 
     @Test
@@ -281,7 +289,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
                 .param("at", Timestamp.from(clock.instant().minus(Duration.ofMinutes(1)))).param("l", league.id()).update();
         assertThat(ends.check(league.id())).isTrue();
         assertThat(cardHolder(league, "reroll")).isEqualTo(league.b().userId());
-        assertThat(options(league, league.a()).get("rematches")).isEmpty();
+        assertThat(rematches(league, league.a()).get("rematches")).isEmpty();
     }
 
     @Test
@@ -295,7 +303,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
         playGame(league, t, league.b());
         long rematch = rematch(league, league.a());
         assertThat(postJson(base(league) + "/tournaments/" + rematch + "/cancel", Map.of(), league.adminToken())).hasStatusOk();
-        assertThat(options(league, league.a()).get("rematches")).hasSize(1);
+        assertThat(rematches(league, league.a()).get("rematches")).hasSize(1);
 
         sql.sql("update seasons set ends_at = :at where league_id = :l and is_current")
                 .param("at", Timestamp.from(clock.instant().minus(Duration.ofMinutes(1)))).param("l", league.id()).update();

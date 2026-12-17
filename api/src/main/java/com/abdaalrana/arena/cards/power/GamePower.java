@@ -1,0 +1,60 @@
+package com.abdaalrana.arena.cards.power;
+
+/**
+ * A card played in a tournament game, before you pick your hero (even if your opponent has).
+ */
+public interface GamePower extends CardPower {
+
+    @Override
+    default Timing timing() {
+        return Timing.GAME;
+    }
+
+    /**
+     * OPPONENT: it's played on them. It lands on their screen with a push, a Ward of theirs stops it, and
+     * they can answer it before they pick. SELF: it's yours alone.
+     */
+    default Target target() {
+        return Target.SELF;
+    }
+
+    /** Mirror can bounce it back at whoever played it (cards that change the game for both can't be). */
+    default boolean mirrorable() {
+        return false;
+    }
+
+    /** What you choose when you play it. */
+    default Choose choose() {
+        return Choose.NOTHING;
+    }
+
+    /** It stops the next card your opponent plays on you this game (Ward). */
+    default boolean guards() {
+        return false;
+    }
+
+    /** Why it can't be played now, beyond the rules every card has; null when it can. */
+    default String whyNot(GameContext g) {
+        return null;
+    }
+
+    /**
+     * Does it. Returns one plain line for both players and the feed ("Abdaal took a hero from Rauf's
+     * hand."), never which hero a blind card took. Throws an ApiException when the choice is wrong.
+     */
+    String apply(GameContext g);
+
+    /** The game the play counts for (one card a game); Redo's is the game it wipes. */
+    default int countsFor(GameContext g) {
+        return g.game();
+    }
+
+    enum Target {
+        SELF, OPPONENT
+    }
+
+    /** NOTHING; THEIR_HERO: one of the opponent's face-down heroes (GameContext.position); ROLE: a role. */
+    enum Choose {
+        NOTHING, THEIR_HERO, ROLE
+    }
+}

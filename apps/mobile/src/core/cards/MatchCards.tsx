@@ -98,9 +98,9 @@ export function MatchCards({ leagueId, seriesId, opponentName }: { leagueId: num
   );
 }
 
-/** Which of the opponent's face-down heroes (Steal, Copycat) or which role (Call the role) the card needs. */
-function needs(key: string): 'hero' | 'role' | null {
-  return key === 'steal' || key === 'copycat' ? 'hero' : key === 'call' ? 'role' : null;
+/** What you choose when you play the card (its play.choose): one of the opponent's face-down heroes, or a role. */
+function needs(card: Card): 'hero' | 'role' | null {
+  return card.play.choose === 'their_hero' ? 'hero' : card.play.choose === 'role' ? 'role' : null;
 }
 
 /**
@@ -140,7 +140,7 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
   const cardW = Math.floor(Math.min(width - 120, (height - insets.top - insets.bottom - 330) / 1.46, 300));
   const step = cardW + space.lg;
   const current = cards[Math.min(index, cards.length - 1)];
-  const need = current && !answering && current.ready ? needs(current.card.key) : null;
+  const need = current && !answering && current.ready ? needs(current.card) : null;
 
   const go = async () => {
     if (!current) return;

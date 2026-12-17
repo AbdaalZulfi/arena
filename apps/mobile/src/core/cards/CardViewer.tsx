@@ -20,7 +20,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 
-import { type Card, oneIn } from '@/src/core/cards/api';
+import { type Card } from '@/src/core/cards/api';
 import { CARD_RATIO, CardBack, finishOf, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
@@ -30,7 +30,7 @@ import { Text } from '@/src/ui/Text';
 export function howToGetIt(card: Card): [string, string] {
   return [
     `Win a ${card.title} tournament with ${card.name} on the line.`,
-    `It's on the line about 1 time in ${oneIn(card)}, and every time once someone has it.`,
+    `It's on the line about 1 time in ${card.oneIn}, and every time once someone has it.`,
   ];
 }
 

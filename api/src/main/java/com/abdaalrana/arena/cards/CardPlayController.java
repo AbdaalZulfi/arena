@@ -13,31 +13,27 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.abdaalrana.arena.auth.AuthUser;
 import com.abdaalrana.arena.cards.CardPlayDtos.CardPlayDto;
-import com.abdaalrana.arena.cards.CardPlayDtos.ChallengeOptionsDto;
-import com.abdaalrana.arena.cards.CardPlayDtos.ChallengeRequest;
-import com.abdaalrana.arena.cards.CardPlayDtos.ChallengeResultDto;
-import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
-import com.abdaalrana.arena.tournaments.TournamentService;
+import com.abdaalrana.arena.cards.CardPlayDtos.ChoicesDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayResultDto;
-import com.abdaalrana.arena.cards.CardPlayDtos.RechargeRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.RespondRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.SeriesCardsDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.UseRequest;
+import com.abdaalrana.arena.cards.CardPlayDtos.UseResultDto;
 import com.abdaalrana.arena.leagues.LeagueAccess;
 
 /**
  * Playing power cards (PLAN.md 3.9): your cards in a tournament game (only yours), playing one, answering
- * one played on you, Recharge, and the cards played in a tournament (public).
+ * one played on you, using one outside a game, and the cards played in a tournament (public). Every card
+ * goes through the same endpoints; what it does is its power's.
  */
 @RestController
 public class CardPlayController {
 
     private final CardPlays plays;
     private final LeagueAccess access;
-    private final TournamentService tournaments;
 
-    public CardPlayController(CardPlays plays, LeagueAccess access, TournamentService tournaments) {
-        this.tournaments = tournaments;
+    public CardPlayController(CardPlays plays, LeagueAccess access) {
         this.plays = plays;
         this.access = access;
     }
@@ -62,31 +58,19 @@ public class CardPlayController {
         return plays.respond(leagueId, playId, body.key(), user.id());
     }
 
-    @PostMapping("/v1/me/leagues/{leagueId}/cards/recharge")
-    public PlayResultDto recharge(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @Valid @RequestBody RechargeRequest body) {
+    /** A card used outside a game: what it can be used on, or why not now (only yours). */
+    @GetMapping("/v1/me/leagues/{leagueId}/cards/{key}/choices")
+    public ChoicesDto choices(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @PathVariable String key) {
         access.requireLeague(leagueId);
-        return plays.recharge(leagueId, body.cardId(), user.id());
+        return plays.choices(leagueId, key, user.id());
     }
 
-    /** Who you could challenge and your rematches, or why not (only yours). */
-    @GetMapping("/v1/me/leagues/{leagueId}/challenges")
-    public ChallengeOptionsDto challengeOptions(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId) {
+    /** Uses a card outside a game on one of its choices (Recharge a card, Challenge a title). */
+    @PostMapping("/v1/me/leagues/{leagueId}/cards/{key}/use")
+    public UseResultDto use(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @PathVariable String key,
+            @Valid @RequestBody UseRequest body) {
         access.requireLeague(leagueId);
-        return plays.challengeOptions(leagueId, user.id());
-    }
-
-    /** Challenge (phase 5): a one-off best of 3 for a title held by someone else, live at once. */
-    @PostMapping("/v1/me/leagues/{leagueId}/challenges")
-    public ChallengeResultDto challenge(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId,
-            @Valid @RequestBody ChallengeRequest body) {
-        access.requireLeague(leagueId);
-        return plays.challenge(leagueId, body.titleId(), user.id());
-    }
-
-    /** Your one rematch for a title you lost to a Challenge. */
-    @PostMapping("/v1/me/leagues/{leagueId}/rematches/{rematchId}")
-    public TournamentDto rematch(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @PathVariable Long rematchId) {
-        return tournaments.rematch(leagueId, rematchId, user);
+        return plays.use(leagueId, key, body.choiceId(), user.id());
     }
 
     @GetMapping("/v1/leagues/{leagueId}/tournaments/{tournamentId}/card-plays")

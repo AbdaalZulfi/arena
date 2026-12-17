@@ -6,17 +6,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
-import { KIND_ORDER, useCardActions, useCards, useMyCards, type Card } from '@/src/core/cards/api';
-import { ChallengeSheet } from '@/src/core/cards/Challenge';
+import { KIND_ORDER, useCards, useMyCards, type Card } from '@/src/core/cards/api';
+import { UseCardSheet } from '@/src/core/cards/UseCardSheet';
 import { CardViewer, type StageAction } from '@/src/core/cards/CardViewer';
 import { KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
-import { Sheet } from '@/src/ui/Sheet';
 import { StateView } from '@/src/ui/StateView';
-import { useToast } from '@/src/ui/Toast';
 import { Text } from '@/src/ui/Text';
 
 /**
@@ -32,11 +30,8 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   const mine = useMyCards(leagueId);
   const { pageWidth, gutter, wide } = useLayout();
   const [open, setOpen] = useState<Card | null>(null);
-  const actions = useCardActions(leagueId);
-  const toast = useToast();
-  const rechargeSheet = useRef<BottomSheetModal>(null);
-  const challengeSheet = useRef<BottomSheetModal>(null);
-  const [recharging, setRecharging] = useState<number | null>(null);
+  const useSheet = useRef<BottomSheetModal>(null);
+  const [using, setUsing] = useState<Card | null>(null);
 
   const columns = wide ? Math.max(3, Math.floor((pageWidth - gutter * 2) / 200)) : 2;
   const content = Math.min(pageWidth - gutter * 2, wide ? 1100 : 9999);
@@ -47,28 +42,17 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   if (deck.isError || !deck.data) return <StateView message="Couldn't load the cards." action={{ label: 'Try again', onPress: () => void deck.refetch() }} />;
   const myIds = new Map((mine.data ?? []).map((m) => [m.cardId, m.wonIn ?? null]));
   const shown = mineOnly ? deck.data.filter((c) => myIds.has(c.id)) : deck.data;
-  /** Recharge (outside a game): one of your other cards is ready again. */
-  const recharge = async (c: Card) => {
-    setRecharging(c.id);
-    try {
-      const r = await actions.recharge(c.id);
-      rechargeSheet.current?.dismiss();
-      toast.show({ message: r.summary ?? `${c.name} is ready again.` });
-    } catch (e) {
-      toast.show({ message: (e as Error).message });
-    } finally {
-      setRecharging(null);
-    }
-  };
-
-  /** The viewer closes first: a sheet opened under its modal would stay hidden. */
-  const thenOpen = (sheet: typeof rechargeSheet) => {
+  /**
+   * A card of yours used outside a game (its play.timing): Use it opens its choices. The viewer closes
+   * first, since a sheet opened under its modal would stay hidden.
+   */
+  const openUse = (c: Card) => {
+    setUsing(c);
     setOpen(null);
-    setTimeout(() => sheet.current?.present(), 250);
+    setTimeout(() => useSheet.current?.present(), 250);
   };
-  const action: StageAction | undefined = !mineOnly || !open ? undefined
-    : open.key === 'recharge' && shown.length > 1 ? { label: 'Use Recharge', onPress: () => thenOpen(rechargeSheet) }
-    : open.key === 'challenge' ? { label: 'Use Challenge', onPress: () => thenOpen(challengeSheet) }
+  const action: StageAction | undefined = mineOnly && open && open.play.timing === 'outside'
+    ? { label: `Use ${open.name}`, onPress: () => openUse(open) }
     : undefined;
 
   const show = (c: Card) => {
@@ -118,16 +102,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
       </ScrollView>
       <CardViewer card={open} mine={mineOnly && open ? (myIds.get(open.id) ?? null) : undefined} onClose={() => setOpen(null)}
         action={action} />
-      <ChallengeSheet ref={challengeSheet} />
-      <Sheet ref={rechargeSheet} title="Recharge which card?">
-        {shown.filter((c) => c.key !== 'recharge').map((c) => (
-          <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Recharge ${c.name}`} disabled={recharging !== null}
-            onPress={() => void recharge(c)} style={({ pressed }) => [styles.pickRow, (pressed || recharging === c.id) && styles.pressed]}>
-            <PowerCard card={c} width={34} />
-            <Text variant="subheading" style={styles.flex}>{c.name}</Text>
-          </Pressable>
-        ))}
-      </Sheet>
+      <UseCardSheet ref={useSheet} card={using} />
     </View>
   );
 }
@@ -142,8 +117,6 @@ const styles = StyleSheet.create({
   kind: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: 0.5 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   pressed: { opacity: 0.85 },
-  pickRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56 },
-  flex: { flex: 1 },
   caption: { marginTop: space.xs, textAlign: 'center' },
   allLink: { alignSelf: 'center', marginTop: space.section, minHeight: space.touch, justifyContent: 'center' },
   link: { fontFamily: fonts.bold, textDecorationLine: 'underline' },

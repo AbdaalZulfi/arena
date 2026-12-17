@@ -10,7 +10,7 @@ import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
-import { Rematches } from '@/src/core/cards/Challenge';
+import { Rematches } from '@/src/core/tournaments/Rematches';
 import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';

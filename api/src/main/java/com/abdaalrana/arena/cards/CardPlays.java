@@ -7,20 +7,32 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.abdaalrana.arena.cards.CardEffects.PlayContext;
 import com.abdaalrana.arena.cards.CardPlayDtos.CardPlayDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.CardStateDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.ChoiceDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.ChoicesDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.IncomingDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayResultDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.SeriesCardsDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.UseResultDto;
+import com.abdaalrana.arena.cards.power.AnswerPower;
+import com.abdaalrana.arena.cards.power.AnswerPower.Answer;
+import com.abdaalrana.arena.cards.power.AnswerPower.Incoming;
+import com.abdaalrana.arena.cards.power.CardGameState;
+import com.abdaalrana.arena.cards.power.CardPower;
+import com.abdaalrana.arena.cards.power.CardPowers;
+import com.abdaalrana.arena.cards.power.GameContext;
+import com.abdaalrana.arena.cards.power.GamePower;
+import com.abdaalrana.arena.cards.power.OutsideContext;
+import com.abdaalrana.arena.cards.power.OutsidePower;
+import com.abdaalrana.arena.cards.power.OutsidePower.Used;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.notifications.Notifier;
@@ -31,57 +43,45 @@ import com.abdaalrana.arena.tournaments.TournamentEngine.SeriesView;
 import com.abdaalrana.arena.tournaments.TournamentRepository;
 import com.abdaalrana.arena.tournaments.TournamentSeries;
 import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
-import com.abdaalrana.arena.tournaments.TournamentService;
-import com.abdaalrana.arena.tournaments.TitleRematches;
-import com.abdaalrana.arena.cards.CardPlayDtos.ChallengeOptionsDto;
-import com.abdaalrana.arena.cards.CardPlayDtos.ChallengeResultDto;
-import com.abdaalrana.arena.cards.CardPlayDtos.ChallengeTargetDto;
-import com.abdaalrana.arena.cards.CardPlayDtos.RematchDto;
 
 /**
- * Playing power cards (PLAN.md 3.9; user decisions 2026-12-17). Core owns the rules: you hold the card;
- * its cooldown; one card a game; the moment (before you pick your hero); a Ward stops the next card on
- * you; Freeze and Mirror answer a card played on you. The game module does the card's effect.
+ * Playing power cards (PLAN.md 3.9; user decisions 2026-12-17). The rules every card shares: you hold
+ * it; its cooldown; one card a game, before you pick your hero; a card played on your opponent lands on
+ * them, a Ward of theirs stops it, and they can answer it; what it did is recorded, everyone's screens
+ * refresh and the player it hit hears about it. What a card does is its power's (cards.power): this
+ * class never names a card.
  */
 @Service
 public class CardPlays {
-
-    /** Cards played on the other player: they can be answered, and a Ward stops them. */
-    static final Set<String> TARGETED = Set.of("peek", "steal", "sabotage", "copycat", "swap", "taunt", "call", "veto");
-    /** What Mirror can bounce (not the role cards: those change the game for both). */
-    static final Set<String> MIRRORABLE = Set.of("peek", "steal", "sabotage", "copycat", "swap", "taunt");
-    static final Set<String> TAKES_A_HERO = Set.of("steal", "copycat", "sabotage");
 
     private final JdbcClient jdbc;
     private final Clock clock;
     private final TournamentRepository tournaments;
     private final TournamentSeriesRepository seriesRepo;
     private final TournamentEngine engine;
-    private final List<CardEffects> modules;
+    private final List<CardGameState> states;
+    private final CardPowers powers;
     private final EventLog events;
     private final Notifier notifier;
-    private final TournamentService tournamentService;
-    private final TitleRematches rematches;
 
     public CardPlays(JdbcClient jdbc, Clock clock, TournamentRepository tournaments, TournamentSeriesRepository seriesRepo,
-            TournamentEngine engine, List<CardEffects> modules, EventLog events, Notifier notifier, TournamentService tournamentService,
-            TitleRematches rematches) {
-        this.tournamentService = tournamentService;
-        this.rematches = rematches;
+            TournamentEngine engine, List<CardGameState> states, CardPowers powers, EventLog events, Notifier notifier) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.tournaments = tournaments;
         this.seriesRepo = seriesRepo;
         this.engine = engine;
-        this.modules = modules;
+        this.states = states;
+        this.powers = powers;
         this.events = events;
         this.notifier = notifier;
     }
 
-    record Card(Long id, String key, String name, String cooldown) {
+    /** A card of the deck and its power. */
+    record Card(Long id, String key, String name, String cooldown, CardPower power) {
     }
 
-    /** A game being played: its tournament, series, view and the two players from one side. */
+    /** A game being played: its tournament, series and view, the player and their opponent. */
     record Game(Tournament t, TournamentSeries s, SeriesView v, Long me, Long opponent) {
 
         int number() {
@@ -89,143 +89,98 @@ public class CardPlays {
         }
     }
 
-    // ------------------------------------------------------------------ playing
+    // ------------------------------------------------------------------ in a game
 
     @Transactional
     public PlayResultDto play(Long leagueId, Long seriesId, String key, PlayRequest req, Long userId) {
         Card card = card(leagueId, key);
-        if ("recharge".equals(key) || "challenge".equals(key)) {
-            throw ApiException.conflict("NOT_IN_A_GAME", "This one isn't played in a game.");
-        }
-        if ("freeze".equals(key) || "mirror".equals(key)) {
-            throw ApiException.conflict("ANSWER_ONLY", "Play it when a card lands on you.");
-        }
+        if (!(card.power() instanceof GamePower power)) throw notNow(card.power());
+        lockSeries(seriesId); // first: the game number read next can't change under it (a game saved, a Redo)
         Game g = game(leagueId, seriesId, userId);
-        lockSeries(seriesId);
         requireHolds(leagueId, card.id(), userId);
-        String why = whyNot(g, card, userId);
+        GameContext ctx = context(g, req);
+        String why = whyNot(g, card, ctx);
         if (why != null) throw ApiException.conflict("CANT_PLAY", why);
-        CardEffects fx = effects(leagueId);
-        int game = g.number();
-        boolean targeted = TARGETED.contains(key);
-        if (TAKES_A_HERO.contains(key) && fx.unpicked(seriesId, g.opponent(), game) == 0) {
-            throw ApiException.conflict("CANT_PLAY", "They have no hero left to take.");
-        }
-        if (targeted && wardUp(seriesId, game, g.opponent(), userId)) {
-            String summary = name(g.opponent()) + "'s Ward stopped " + name(userId) + "'s " + card.name() + ".";
-            Long id = insert(leagueId, card.id(), userId, g.opponent(), g, g.number(), key, "blocked", null, null, summary, null);
-            after(g, userId, g.opponent(), name(userId) + " played " + card.name(), summary);
+        boolean onThem = power.target() == GamePower.Target.OPPONENT;
+        Long target = onThem ? g.opponent() : null;
+        if (onThem && guardUp(g)) {
+            String summary = ctx.them() + "'s Ward stopped " + ctx.me() + "'s " + card.name() + ".";
+            Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, g.number(), key, "blocked", null, null, summary, null);
+            after(g, userId, target, ctx.me() + " played " + card.name(), summary);
             return new PlayResultDto(id, "blocked", summary);
         }
-        String snapshot = targeted ? fx.snapshot(seriesId, game) : null;
-        PlayContext ctx = new PlayContext(leagueId, g.t().getId(), seriesId, game, userId, g.opponent(),
-                req == null ? null : req.position(), req == null ? null : req.role(), req == null ? null : req.heroId());
-        String summary = fx.apply(key, ctx);
-        // A Redo takes the series back a game: it's that game's card.
-        int at = "redo".equals(key) ? game - 1 : game;
-        Long id = insert(leagueId, card.id(), userId, targeted ? g.opponent() : null, g, at, key, "applied", null, null, summary, snapshot);
-        after(g, userId, targeted ? g.opponent() : null, name(userId) + " played " + card.name(), summary);
+        String snapshot = onThem ? state(leagueId).snapshot(seriesId, g.number()) : null;
+        int countsFor = power.countsFor(ctx);
+        String summary = power.apply(ctx);
+        Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "applied", null, null, summary, snapshot);
+        after(g, userId, target, ctx.me() + " played " + card.name(), summary);
         return new PlayResultDto(id, "applied", summary);
     }
 
-    /** Freeze (undo it) or Mirror (undo it and play it back) a card just played on you. */
+    /** Answers a card just played on you, before you pick (Freeze, Mirror): it's undone, then the answer's power acts. */
     @Transactional
     public PlayResultDto respond(Long leagueId, Long playId, String key, Long userId) {
         Card card = card(leagueId, key);
-        if (!"freeze".equals(key) && !"mirror".equals(key)) throw ApiException.badRequest("VALIDATION", "Only Freeze or Mirror answer a card.");
+        if (!(card.power() instanceof AnswerPower power)) throw ApiException.badRequest("VALIDATION", card.name() + " doesn't answer a card.");
         Play p = playRow(leagueId, playId);
         if (!userId.equals(p.target()) || !"applied".equals(p.state())) {
             throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
         }
-        Game g = game(leagueId, p.seriesId(), userId);
         lockSeries(p.seriesId());
+        Game g = game(leagueId, p.seriesId(), userId);
         if (g.number() != p.game()) throw ApiException.conflict("CANT_ANSWER", "That game is over.");
-        if ("mirror".equals(key) && !MIRRORABLE.contains(p.effect())) {
-            throw ApiException.conflict("CANT_ANSWER", "Mirror can't answer " + cardName(p.cardId()) + ".");
+        Card played = cardById(p.cardId());
+        if (!(played.power() instanceof GamePower incoming) || !power.answers(incoming)) {
+            throw ApiException.conflict("CANT_ANSWER", card.name() + " can't answer " + played.name() + ".");
         }
         if (answered(playId)) throw ApiException.conflict("CANT_ANSWER", "It's been answered already.");
         requireHolds(leagueId, card.id(), userId);
-        String why = whyNot(g, card, userId);
+        GameContext ctx = context(g, null);
+        String why = whyNot(g, card, ctx);
         if (why != null) throw ApiException.conflict("CANT_PLAY", why);
-        CardEffects fx = effects(leagueId);
-        fx.restore(p.seriesId(), p.game(), p.snapshot());
+        state(leagueId).restore(p.seriesId(), p.game(), p.snapshot());
         jdbc.sql("update card_plays set state = 'cancelled' where id = :id").param("id", playId).update();
-        String summary;
-        String snapshot = null;
-        String effect = null;
-        if ("freeze".equals(key)) {
-            summary = name(userId) + " froze " + name(p.userId()) + "'s " + cardName(p.cardId()) + ".";
-        } else {
-            snapshot = fx.snapshot(p.seriesId(), p.game());
-            effect = p.effect();
-            fx.apply(effect, new PlayContext(leagueId, g.t().getId(), p.seriesId(), p.game(), userId, p.userId(), null, null, null));
-            summary = name(userId) + " bounced " + name(p.userId()) + "'s " + cardName(p.cardId()) + " back with Mirror.";
-        }
-        Long id = insert(leagueId, card.id(), userId, p.userId(), g, g.number(), effect, "applied", playId, null, summary, snapshot);
-        after(g, userId, p.userId(), name(userId) + " answered with " + card.name(), summary);
-        return new PlayResultDto(id, "applied", summary);
+        Answer answer = power.answer(ctx, new Incoming(incoming, played.name(), p.userId()));
+        Long id = insert(leagueId, card.id(), userId, p.userId(), g.t().getId(), p.seriesId(), g.number(), answer.effect(), "applied", playId,
+                null, answer.summary(), null);
+        after(g, userId, p.userId(), ctx.me() + " answered with " + card.name(), answer.summary());
+        return new PlayResultDto(id, "applied", answer.summary());
     }
 
-    /** Recharge: one of your cards is ready again, whatever its cooldown said. Outside a game. */
-    @Transactional
-    public PlayResultDto recharge(Long leagueId, Long targetCardId, Long userId) {
-        Card recharge = card(leagueId, "recharge");
-        requireHolds(leagueId, recharge.id(), userId);
-        Card target = jdbc.sql("""
-                select c.id, c.key, c.name, c.cooldown from cards c join leagues l on l.game_id = c.game_id
-                where l.id = :l and c.id = :c""")
-                .param("l", leagueId).param("c", targetCardId)
-                .query((rs, n) -> new Card(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4))).optional()
-                .orElseThrow(() -> ApiException.notFound("Card"));
-        if (target.key().equals("recharge")) throw ApiException.badRequest("VALIDATION", "Recharge can't recharge itself.");
-        requireHolds(leagueId, target.id(), userId);
-        String cool = cooldownReason(leagueId, recharge, userId, null, null);
-        if (cool != null) throw ApiException.conflict("CANT_PLAY", cool);
-        String summary = name(userId) + " recharged a card.";
-        Long id = jdbc.sql("""
-                insert into card_plays (league_id, card_id, user_id, state, target_card_id, summary, played_at)
-                values (:l, :c, :u, 'applied', :t, :s, :at) returning id""")
-                .param("l", leagueId).param("c", recharge.id()).param("u", userId).param("t", target.id())
-                .param("s", summary).param("at", Timestamp.from(clock.instant())).query(Long.class).single();
-        return new PlayResultDto(id, "applied", target.name() + " is ready again.");
-    }
+    // ------------------------------------------------------------------ outside a game
 
-    /**
-     * Challenge (phase 5): call out a title's holder to a one-off best of 3 for it, outside tournaments,
-     * once a season. Only the title is on the line (owner decision 2026-12-18).
-     */
-    @Transactional
-    public ChallengeResultDto challenge(Long leagueId, Long titleId, Long userId) {
-        Card card = card(leagueId, "challenge");
-        requireHolds(leagueId, card.id(), userId);
-        String cool = cooldownReason(leagueId, card, userId, null, null);
-        if (cool != null) throw ApiException.conflict("CANT_PLAY", cool);
-        Tournament t = tournamentService.challenge(leagueId, titleId, userId, false);
-        TournamentSeries s = seriesRepo.findByTournamentIdOrderByRoundAscSlotAsc(t.getId()).get(0);
-        Long holder = t.getDefenderUserId();
-        String title = jdbc.sql("select name from titles where id = :t").param("t", titleId).query(String.class).single();
-        String summary = name(userId) + " challenged " + name(holder) + " for " + title + ".";
-        jdbc.sql("""
-                insert into card_plays (league_id, card_id, user_id, target_user_id, tournament_id, series_id, effect, state, summary, played_at)
-                values (:l, :c, :u, :tu, :t, :s, 'challenge', 'applied', :sum, :at)""")
-                .param("l", leagueId).param("c", card.id()).param("u", userId).param("tu", holder).param("t", t.getId())
-                .param("s", s.getId()).param("sum", summary).param("at", Timestamp.from(clock.instant())).update();
-        return new ChallengeResultDto(t.getId(), summary);
-    }
-
-    /** Who you could challenge now and the rematches you can call, or why not. Only yours. */
+    /** What a card used outside a game can be used on, and why you can't use it now (null: you can). Only yours. */
     @Transactional(readOnly = true)
-    public ChallengeOptionsDto challengeOptions(Long leagueId, Long userId) {
-        String closed = tournamentService.whyNoChallenge(leagueId);
-        Card card = card(leagueId, "challenge");
-        boolean holds = jdbc.sql("select exists (select 1 from card_holds where league_id = :l and card_id = :c and user_id = :u and until is null)")
-                .param("l", leagueId).param("c", card.id()).param("u", userId).query(Boolean.class).single();
-        String why = !holds ? "You don't hold Challenge." : closed != null ? closed : cooldownReason(leagueId, card, userId, null, null);
-        List<ChallengeTargetDto> targets = tournamentService.challengeable(leagueId, userId).stream()
-                .map(h -> new ChallengeTargetDto(h.titleId(), h.title(), h.userId(), h.frame())).toList();
-        List<RematchDto> mine = rematches.open(leagueId, userId).stream()
-                .map(r -> new RematchDto(r.id(), r.titleId(), r.titleName(), r.holderId())).toList();
-        return new ChallengeOptionsDto(why, targets, closed, mine);
+    public ChoicesDto choices(Long leagueId, String key, Long userId) {
+        Card card = card(leagueId, key);
+        if (!(card.power() instanceof OutsidePower power)) throw notNow(card.power());
+        OutsideContext ctx = new OutsideContext(leagueId, userId, name(userId));
+        String why = !holds(leagueId, card.id(), userId) ? "You don't hold " + card.name() + "." : whyNot(card, power, ctx);
+        List<ChoiceDto> choices = power.choices(ctx).stream()
+                .map(c -> new ChoiceDto(c.id(), c.label(), c.action(), c.userId(), c.cardKey())).toList();
+        return new ChoicesDto(power.prompt(), why, choices);
+    }
+
+    /** Uses a card outside a game on one of its choices (Recharge a card, Challenge a title). */
+    @Transactional
+    public UseResultDto use(Long leagueId, String key, Long choiceId, Long userId) {
+        Card card = card(leagueId, key);
+        if (!(card.power() instanceof OutsidePower power)) throw notNow(card.power());
+        lockHold(leagueId, card.id(), userId); // two quick uses can't both pass its cooldown
+        OutsideContext ctx = new OutsideContext(leagueId, userId, name(userId));
+        String why = whyNot(card, power, ctx);
+        if (why != null) throw ApiException.conflict("CANT_PLAY", why);
+        Used used = power.use(ctx, choiceId);
+        insert(leagueId, card.id(), userId, used.targetUserId(), used.tournamentId(), used.seriesId(), null, key, "applied", null,
+                used.targetCardId(), used.summary(), null);
+        // Your other screens refresh; the event never says which card (nobody knows your cards).
+        events.record(leagueId, userId, "card.used", new CardUsed(used.tournamentId()));
+        return new UseResultDto(used.message(), used.tournamentId());
+    }
+
+    private String whyNot(Card card, OutsidePower power, OutsideContext ctx) {
+        String why = power.whyNot(ctx);
+        return why != null ? why : cooldownReason(ctx.leagueId(), card, ctx.userId(), null, null);
     }
 
     // ------------------------------------------------------------------ reading
@@ -235,12 +190,18 @@ public class CardPlays {
     public SeriesCardsDto state(Long leagueId, Long seriesId, Long userId) {
         Game g = game(leagueId, seriesId, userId);
         int game = g.number();
+        GameContext ctx = context(g, null);
         List<CardStateDto> mine = new ArrayList<>();
         List<Card> held = held(leagueId, userId);
         for (Card c : held) {
-            String why = "recharge".equals(c.key()) ? "Use it from your cards, outside a game."
-                    : "challenge".equals(c.key()) ? "Use it from your cards, outside a tournament."
-                    : "freeze".equals(c.key()) || "mirror".equals(c.key()) ? answerOnly(g, c, userId) : whyNot(g, c, userId);
+            String why = switch (c.power().timing()) {
+                case OUTSIDE -> "Use it from your cards, outside a game.";
+                case ANSWER -> {
+                    String no = whyNot(g, c, ctx);
+                    yield no != null ? no : "Play it when a card lands on you.";
+                }
+                case GAME -> whyNot(g, c, ctx);
+            };
             mine.add(new CardStateDto(c.id(), c.key(), why == null, why));
         }
         PlayResultDto myPlay = jdbc.sql("""
@@ -248,28 +209,29 @@ public class CardPlays {
                 order by id desc limit 1""")
                 .param("s", seriesId).param("g", game).param("u", userId)
                 .query((rs, n) -> new PlayResultDto(rs.getLong(1), rs.getString(2), rs.getString(3))).optional().orElse(null);
-        IncomingDto incoming = null;
-        CardEffects fx = effects(leagueId);
-        if (myPlay == null && !fx.lockedIn(seriesId, userId, game)) {
-            Play p = jdbc.sql("""
-                    select id, card_id, user_id, target_user_id, series_id, game, effect, state, snapshot, summary from card_plays
-                    where series_id = :s and game = :g and target_user_id = :u and state = 'applied' and response_to is null
-                      and not exists (select 1 from card_plays r where r.response_to = card_plays.id)
-                    order by id desc limit 1""")
-                    .param("s", seriesId).param("g", game).param("u", userId).query(CardPlays::play).optional().orElse(null);
-            if (p != null && TARGETED.contains(p.effect())) {
-                List<String> answerable = new ArrayList<>();
-                for (Card c : held) {
-                    boolean fits = c.key().equals("freeze") || (c.key().equals("mirror") && MIRRORABLE.contains(p.effect()));
-                    if (fits && whyNot(g, c, userId) == null) answerable.add(c.key());
-                }
-                Card pc = cardById(p.cardId());
-                incoming = new IncomingDto(p.id(), pc.id(), pc.key(), pc.name(), p.userId(), p.summary(), answerable);
-            }
-        }
+        CardGameState fx = state(leagueId);
+        IncomingDto incoming = myPlay != null || fx.lockedIn(seriesId, userId, game) ? null : incoming(g, held, ctx);
         List<String> roles = new ArrayList<>(engine.activeRoles(leagueId));
         roles.removeAll(g.v().roles().stream().filter(Objects::nonNull).toList());
         return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles);
+    }
+
+    /** The card just played on you this game that you can still answer, with your cards that can. */
+    private IncomingDto incoming(Game g, List<Card> held, GameContext ctx) {
+        Play p = jdbc.sql("""
+                select id, card_id, user_id, target_user_id, series_id, game, effect, state, snapshot, summary from card_plays
+                where series_id = :s and game = :g and target_user_id = :u and state = 'applied' and response_to is null
+                  and not exists (select 1 from card_plays r where r.response_to = card_plays.id)
+                order by id desc limit 1""")
+                .param("s", g.s().getId()).param("g", g.number()).param("u", g.me()).query(CardPlays::play).optional().orElse(null);
+        if (p == null) return null;
+        Card pc = cardById(p.cardId());
+        if (!(pc.power() instanceof GamePower incoming) || incoming.target() != GamePower.Target.OPPONENT) return null;
+        List<String> answerable = new ArrayList<>();
+        for (Card c : held) {
+            if (c.power() instanceof AnswerPower a && a.answers(incoming) && whyNot(g, c, ctx) == null) answerable.add(c.key());
+        }
+        return new IncomingDto(p.id(), pc.id(), pc.key(), pc.name(), p.userId(), p.summary(), answerable);
     }
 
     /** Every card played in a tournament (public). */
@@ -286,55 +248,23 @@ public class CardPlays {
                 .list();
     }
 
-    /** The cards in effect in a game (applied, with an effect), oldest first: the module's Peek and Taunt look here. */
-    @Transactional(readOnly = true)
-    public List<Effect> effects(Long seriesId, int game) {
-        return jdbc.sql("""
-                select effect, user_id, target_user_id from card_plays
-                where series_id = :s and game = :g and state = 'applied' and effect is not null order by id""")
-                .param("s", seriesId).param("g", game)
-                .query((rs, n) -> new Effect(rs.getString(1), rs.getLong(2), (Long) rs.getObject(3))).list();
-    }
-
-    public record Effect(String effect, Long userId, Long targetUserId) {
-    }
-
     // ------------------------------------------------------------------ rules
 
-    /** Freeze and Mirror are played only as an answer: their reason in your cards is that, or why they couldn't be. */
-    private String answerOnly(Game g, Card c, Long userId) {
-        String why = whyNot(g, c, userId);
-        return why != null ? why : "Play it when a card lands on you.";
-    }
-
-    /** Why you can't play this card in this game now, or null when you can. */
-    private String whyNot(Game g, Card c, Long userId) {
-        CardEffects fx = effects(g.t().getLeagueId());
+    /**
+     * Why you can't play this card in this game now, or null when you can: the match is on, you haven't
+     * picked, it's your one card this game, then the card's own rule, then its cooldown.
+     */
+    private String whyNot(Game g, Card c, GameContext ctx) {
         int game = g.number();
         if (g.v().decided()) return "This match is over.";
-        if (fx.lockedIn(g.s().getId(), userId, game)) return "You've picked your hero for this game.";
-        if (playedThisGame(g.s().getId(), game, userId)) return "One card a game.";
-        switch (c.key()) {
-            case "shield" -> {
-                if (g.s().getWinsNeeded() < 2 || !g.v().matchIds().isEmpty() || !userId.equals(g.t().getDefenderUserId())) {
-                    return "Only at the start of a match where you defend your title.";
-                }
-                int head = userId.equals(g.s().getPlayer1Id()) ? g.s().getHeadStart1() : g.s().getHeadStart2();
-                if (head + 1 >= g.s().getWinsNeeded()) return "It would win the match without a game.";
-            }
-            case "redo" -> {
-                List<Long> ids = g.v().matchIds();
-                if (g.s().getWinsNeeded() < 2 || ids.isEmpty() || userId.equals(winnerOf(ids.get(ids.size() - 1)))) {
-                    return "Only before a game that follows one you lost in this match.";
-                }
-            }
-            case "clutch" -> {
-                if (!engine.isFinal(g.s())) return "Only in a final.";
-            }
-            default -> {
-            }
-        }
-        return cooldownReason(g.t().getLeagueId(), c, userId, g.t(), g.s());
+        if (state(g.t().getLeagueId()).lockedIn(g.s().getId(), g.me(), game)) return "You've picked your hero for this game.";
+        if (playedThisGame(g.s().getId(), game, g.me())) return "One card a game.";
+        String own = switch (c.power()) {
+            case GamePower p -> p.whyNot(ctx);
+            case AnswerPower p -> p.whyNot(ctx);
+            default -> null;
+        };
+        return own != null ? own : cooldownReason(g.t().getLeagueId(), c, g.me(), g.t(), g.s());
     }
 
     /**
@@ -383,14 +313,17 @@ public class CardPlays {
         return used ? why : null;
     }
 
-    /** The opponent played Ward this game and no card of yours has met it yet. */
-    private boolean wardUp(Long seriesId, int game, Long opponent, Long me) {
-        return jdbc.sql("""
-                select exists (select 1 from card_plays w where w.series_id = :s and w.game = :g and w.user_id = :o
-                  and w.effect = 'ward' and w.state = 'applied'
+    /**
+     * The opponent has a guard up this game (a Ward) that no card of yours has met yet: a card of theirs
+     * this game whose power guards, with no card of yours blocked after it.
+     */
+    private boolean guardUp(Game g) {
+        List<Long> cards = jdbc.sql("""
+                select w.card_id from card_plays w where w.series_id = :s and w.game = :g and w.user_id = :o and w.state = 'applied'
                   and not exists (select 1 from card_plays b where b.series_id = :s and b.game = :g and b.user_id = :me
-                                  and b.state = 'blocked' and b.id > w.id))""")
-                .param("s", seriesId).param("g", game).param("o", opponent).param("me", me).query(Boolean.class).single();
+                                  and b.state = 'blocked' and b.id > w.id)""")
+                .param("s", g.s().getId()).param("g", g.number()).param("o", g.opponent()).param("me", g.me()).query(Long.class).list();
+        return cards.stream().anyMatch(id -> cardById(id).power() instanceof GamePower p && p.guards());
     }
 
     private boolean playedThisGame(Long seriesId, int game, Long userId) {
@@ -400,6 +333,15 @@ public class CardPlays {
 
     private boolean answered(Long playId) {
         return jdbc.sql("select exists (select 1 from card_plays where response_to = :p)").param("p", playId).query(Boolean.class).single();
+    }
+
+    /** The card isn't played this way: say when it is. */
+    private static ApiException notNow(CardPower power) {
+        return switch (power.timing()) {
+            case OUTSIDE -> ApiException.conflict("NOT_IN_A_GAME", "This one isn't played in a game.");
+            case ANSWER -> ApiException.conflict("ANSWER_ONLY", "Play it when a card lands on you.");
+            case GAME -> ApiException.conflict("IN_A_GAME_ONLY", "Play it in a game, before you pick your hero.");
+        };
     }
 
     // ------------------------------------------------------------------ helpers
@@ -417,63 +359,77 @@ public class CardPlays {
         return new Game(t, s, v, userId, opponent);
     }
 
+    private GameContext context(Game g, PlayRequest req) {
+        return new GameContext(g.t().getLeagueId(), g.t(), g.s(), g.v(), g.me(), g.opponent(), name(g.me()), name(g.opponent()),
+                req == null ? null : req.position(), req == null ? null : req.role(), req == null ? null : req.heroId());
+    }
+
     private void lockSeries(Long seriesId) {
-        jdbc.sql("select id from tournament_series where id = :s for update").param("s", seriesId).query(Long.class).single();
+        jdbc.sql("select id from tournament_series where id = :s for update").param("s", seriesId).query(Long.class).optional()
+                .orElseThrow(() -> ApiException.notFound("Tournament match"));
+    }
+
+    /** Your hold of the card, row-locked: you hold it, and uses of it run one at a time. */
+    private void lockHold(Long leagueId, Long cardId, Long userId) {
+        jdbc.sql("select id from card_holds where league_id = :l and card_id = :c and user_id = :u and until is null for update")
+                .param("l", leagueId).param("c", cardId).param("u", userId).query(Long.class).optional()
+                .orElseThrow(() -> ApiException.conflict("NOT_YOUR_CARD", "You don't hold that card any more."));
+    }
+
+    /** Payload of card.used: where it was played, if anywhere; never which card. */
+    record CardUsed(Long tournamentId) {
     }
 
     private Card card(Long leagueId, String key) {
         return jdbc.sql("""
-                select c.id, c.key, c.name, c.cooldown from cards c join leagues l on l.game_id = c.game_id where l.id = :l and c.key = :k""")
-                .param("l", leagueId).param("k", key)
-                .query((rs, n) -> new Card(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4))).optional()
+                select c.id, c.key, c.name, c.cooldown, c.game_id from cards c join leagues l on l.game_id = c.game_id
+                where l.id = :l and c.key = :k""")
+                .param("l", leagueId).param("k", key).query(this::card).optional()
                 .orElseThrow(() -> ApiException.notFound("Card"));
     }
 
     private Card cardById(Long id) {
-        return jdbc.sql("select id, key, name, cooldown from cards where id = :c").param("c", id)
-                .query((rs, n) -> new Card(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4))).single();
-    }
-
-    private String cardName(Long id) {
-        return cardById(id).name();
+        return jdbc.sql("select id, key, name, cooldown, game_id from cards where id = :c").param("c", id).query(this::card).single();
     }
 
     private List<Card> held(Long leagueId, Long userId) {
         return jdbc.sql("""
-                select c.id, c.key, c.name, c.cooldown from card_holds h join cards c on c.id = h.card_id
+                select c.id, c.key, c.name, c.cooldown, c.game_id from card_holds h join cards c on c.id = h.card_id
                 where h.league_id = :l and h.user_id = :u and h.until is null order by c.id""")
-                .param("l", leagueId).param("u", userId)
-                .query((rs, n) -> new Card(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4))).list();
+                .param("l", leagueId).param("u", userId).query(this::card).list();
+    }
+
+    private Card card(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+        return new Card(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), powers.of(rs.getString(5), rs.getString(2)));
+    }
+
+    private boolean holds(Long leagueId, Long cardId, Long userId) {
+        return jdbc.sql("select exists (select 1 from card_holds where league_id = :l and card_id = :c and user_id = :u and until is null)")
+                .param("l", leagueId).param("c", cardId).param("u", userId).query(Boolean.class).single();
     }
 
     private void requireHolds(Long leagueId, Long cardId, Long userId) {
-        boolean holds = jdbc.sql("select exists (select 1 from card_holds where league_id = :l and card_id = :c and user_id = :u and until is null)")
-                .param("l", leagueId).param("c", cardId).param("u", userId).query(Boolean.class).single();
-        if (!holds) throw ApiException.conflict("NOT_YOUR_CARD", "You don't hold that card any more.");
-    }
-
-    private Long winnerOf(Long matchId) {
-        return jdbc.sql("select winner_id from matches where id = :m").param("m", matchId).query(Long.class).single();
+        if (!holds(leagueId, cardId, userId)) throw ApiException.conflict("NOT_YOUR_CARD", "You don't hold that card any more.");
     }
 
     private String name(Long userId) {
         return jdbc.sql("select name from users where id = :u").param("u", userId).query(String.class).optional().orElse("Someone");
     }
 
-    private CardEffects effects(Long leagueId) {
+    private CardGameState state(Long leagueId) {
         String gameId = jdbc.sql("select game_id from leagues where id = :l").param("l", leagueId).query(String.class).single();
-        return modules.stream().filter(m -> m.gameId().equals(gameId)).findFirst()
+        return states.stream().filter(m -> m.gameId().equals(gameId)).findFirst()
                 .orElseThrow(() -> ApiException.conflict("NO_CARDS", "Cards aren't played in this game."));
     }
 
-    private Long insert(Long leagueId, Long cardId, Long userId, Long target, Game g, int game, String effect, String state, Long responseTo,
-            Long targetCard, String summary, String snapshot) {
+    private Long insert(Long leagueId, Long cardId, Long userId, Long target, Long tournamentId, Long seriesId, Integer game, String effect,
+            String state, Long responseTo, Long targetCard, String summary, String snapshot) {
         return jdbc.sql("""
                 insert into card_plays (league_id, card_id, user_id, target_user_id, tournament_id, series_id, game, effect, state,
                     response_to, target_card_id, summary, snapshot, played_at)
                 values (:l, :c, :u, :tu, :t, :s, :g, :e, :st, :r, :tc, :sum, :snap, :at) returning id""")
-                .param("l", leagueId).param("c", cardId).param("u", userId).param("tu", target).param("t", g.t().getId())
-                .param("s", g.s().getId()).param("g", game).param("e", effect).param("st", state).param("r", responseTo)
+                .param("l", leagueId).param("c", cardId).param("u", userId).param("tu", target).param("t", tournamentId)
+                .param("s", seriesId).param("g", game).param("e", effect).param("st", state).param("r", responseTo)
                 .param("tc", targetCard).param("sum", summary).param("snap", snapshot).param("at", Timestamp.from(clock.instant()))
                 .query(Long.class).single();
     }

@@ -23,7 +23,7 @@ import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
-import { Rematches } from '@/src/core/cards/Challenge';
+import { Rematches } from '@/src/core/tournaments/Rematches';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';

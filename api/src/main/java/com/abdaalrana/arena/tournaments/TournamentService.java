@@ -295,6 +295,14 @@ public class TournamentService {
         return t;
     }
 
+    /** Your rematches after a title lost to a Challenge (only yours), and why none can be called now. */
+    @Transactional(readOnly = true)
+    public TournamentDtos.RematchesDto rematches(Long leagueId, Long userId) {
+        access.requireLeague(leagueId);
+        return new TournamentDtos.RematchesDto(whyNoChallenge(leagueId), rematches.open(leagueId, userId).stream()
+                .map(r -> new TournamentDtos.RematchDto(r.id(), r.titleId(), r.titleName(), r.holderId())).toList());
+    }
+
     /** You lost a title to a Challenge: your one rematch for it this season. */
     @Transactional
     public TournamentDto rematch(Long leagueId, Long rematchId, AuthUser user) {

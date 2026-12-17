@@ -9,7 +9,7 @@ import { Text } from '@/src/ui/Text';
 
 /**
  * A power card (PLAN.md 3.9, the "Arena title powers" canvas). One design at every size: laid out at
- * 240 × 350 and scaled to `width`. The edge is the kind's colour and the same on every card; rarity is in
+ * 228 × 350 and scaled to `width`. The edge is the kind's colour and the same on every card; rarity is in
  * the light (user decisions 2026-12-17): common, a gleam; rare, etched silver foil in the art; epic, a
  * prismatic band and sparkles; legendary, rainbow holo all over the art and more sparkles. `light` (-1..1,
  * further for a sweep) moves the foil and the gleam; `twinkle` (0..1) the sparkles. Without them the card
@@ -93,10 +93,10 @@ const METAL: Record<string, (m: { light: string; mid: string }) => { grain: stri
 
 /**
  * A card's finish, the way trading cards show rarity: common plain, rare silver, epic the kind's colour,
- * legendary gold; Challenge, the rarest (1 in 10), a pale ghost finish.
+ * legendary gold, ghost (the rarest) pale. It is the rarity.
  */
-export function finishOf(card: Pick<CardFace, 'key' | 'rarity'>): string {
-  return card.key === 'challenge' ? 'ghost' : card.rarity;
+export function finishOf(card: Pick<CardFace, 'rarity'>): string {
+  return card.rarity;
 }
 
 /** The name's foil: [top, middle, bottom] colours of its gradient. */
@@ -160,7 +160,7 @@ function edgeXml(kind: string, uid: string): string {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="ed${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m.light}"/><stop offset="0.38" stop-color="${m.mid}"/><stop offset="1" stop-color="${m.dark}"/></linearGradient></defs><rect width="${W}" height="${H}" rx="11" fill="url(#ed${uid})"/></svg>`;
 }
 
-/** Scales a 240 × 350 layout to `width`, clipped to the card's rounded corners. */
+/** Scales a 228 × 350 layout to `width`, clipped to the card's rounded corners. */
 function Scaled({ width, children }: { width: number; children: React.ReactNode }) {
   const s = width / W;
   return (

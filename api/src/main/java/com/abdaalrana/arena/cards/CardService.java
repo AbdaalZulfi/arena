@@ -13,6 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.abdaalrana.arena.cards.CardDtos.CardDto;
 import com.abdaalrana.arena.cards.CardDtos.CardRefDto;
 import com.abdaalrana.arena.cards.CardDtos.MyCardDto;
+import com.abdaalrana.arena.cards.CardDtos.PlayDto;
+import com.abdaalrana.arena.cards.power.CardPowers;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * Who holds which power card, and how cards change hands (PLAN.md 3.9). A tournament's card is on the
@@ -22,14 +25,15 @@ import com.abdaalrana.arena.cards.CardDtos.MyCardDto;
 @Service
 public class CardService {
 
-    static final String[] RARITY_NAMES = {"", "common", "rare", "epic", "legendary"};
-
     private final JdbcClient jdbc;
     private final Clock clock;
+    /** Lazily: some powers use tournaments, which use this service. */
+    private final ObjectProvider<CardPowers> powers;
 
-    public CardService(JdbcClient jdbc, Clock clock) {
+    public CardService(JdbcClient jdbc, Clock clock, ObjectProvider<CardPowers> powers) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.powers = powers;
     }
 
     /** A card of the deck, as the draw needs it. */
@@ -40,12 +44,16 @@ public class CardService {
     @Transactional(readOnly = true)
     public List<CardDto> list(Long leagueId) {
         return jdbc.sql("""
-                select c.id, c.key, c.name, c.kind, c.rarity, c.title_id, t.name, c.description, c.cooldown
+                select c.id, c.key, c.name, c.kind, c.rarity, c.title_id, t.name, c.description, c.cooldown, c.game_id
                 from leagues l join cards c on c.game_id = l.game_id join titles t on t.id = c.title_id
                 where l.id = :l order by c.id""")
                 .param("l", leagueId)
-                .query((rs, n) -> new CardDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        RARITY_NAMES[rs.getInt(5)], rs.getLong(6), rs.getString(7), rs.getString(8), rs.getString(9)))
+                .query((rs, n) -> {
+                    Rarity rarity = Rarity.ofLevel(rs.getInt(5));
+                    return new CardDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rarity.id(), rs.getLong(6),
+                            rs.getString(7), rs.getString(8), rs.getString(9), rarity.oneIn(),
+                            PlayDto.of(powers.getObject().of(rs.getString(10), rs.getString(2))));
+                })
                 .list();
     }
 
@@ -85,8 +93,8 @@ public class CardService {
 
     /**
      * Whether a title's card is on the line in a new tournament: always when an active member holds it;
-     * a holder who left the league loses it first. Unheld: Common 1 in 2, Rare 1 in 3, Epic 1 in 4,
-     * Legendary 1 in 6, Challenge 1 in 10. Returns the card's id, or null.
+     * a holder who left the league loses it first. Unheld: by its rarity (Rarity.oneIn). Returns the
+     * card's id, or null.
      */
     @Transactional
     public Long drawOnLine(Long leagueId, Long titleId, RandomGenerator random) {
@@ -102,12 +110,7 @@ public class CardService {
             holder = null;
         }
         if (holder != null) return card.id();
-        int oneIn = "challenge".equals(card.key()) ? 10 : switch (card.rarity()) {
-            case 1 -> 2;
-            case 2 -> 3;
-            case 3 -> 4;
-            default -> 6;
-        };
+        int oneIn = Rarity.ofLevel(card.rarity()).oneIn();
         return random.nextInt(oneIn) == 0 ? card.id() : null;
     }
 

@@ -548,7 +548,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/me/leagues/{leagueId}/cards/recharge": {
+    "/v1/me/leagues/{leagueId}/cards/{key}/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["choices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/cards/{key}/use": {
         parameters: {
             query?: never;
             header?: never;
@@ -557,23 +573,23 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["recharge"];
+        post: operations["use"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/v1/me/leagues/{leagueId}/challenges": {
+    "/v1/me/leagues/{leagueId}/rematches": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["challengeOptions"];
+        get: operations["rematches"];
         put?: never;
-        post: operations["challenge"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1116,6 +1132,9 @@ export interface components {
             key: string;
             kind: string;
             name: string;
+            /** Format: int32 */
+            oneIn: number;
+            play: components["schemas"]["PlayDto"];
             rarity: string;
             title: string;
             /** Format: int64 */
@@ -1154,28 +1173,19 @@ export interface components {
             ready: boolean;
             reason?: string | null;
         };
-        ChallengeOptionsDto: {
+        ChoiceDto: {
+            action: string;
+            cardKey?: string | null;
+            /** Format: int64 */
+            id: number;
+            label: string;
+            /** Format: int64 */
+            userId?: number | null;
+        };
+        ChoicesDto: {
+            choices: components["schemas"]["ChoiceDto"][];
+            prompt: string;
             reason?: string | null;
-            rematchReason?: string | null;
-            rematches: components["schemas"]["RematchDto"][];
-            targets: components["schemas"]["ChallengeTargetDto"][];
-        };
-        ChallengeRequest: {
-            /** Format: int64 */
-            titleId: number;
-        };
-        ChallengeResultDto: {
-            summary: string;
-            /** Format: int64 */
-            tournamentId: number;
-        };
-        ChallengeTargetDto: {
-            frame?: components["schemas"]["FrameDto"] | null;
-            /** Format: int64 */
-            holderId: number;
-            title: string;
-            /** Format: int64 */
-            titleId: number;
         };
         CreateHeroRequest: {
             name: string;
@@ -1449,6 +1459,13 @@ export interface components {
             /** Format: int32 */
             version?: number | null;
         };
+        PlayDto: {
+            choose?: string | null;
+            mirrorable: boolean;
+            prompt?: string | null;
+            target?: string | null;
+            timing: string;
+        };
         PlayRequest: {
             /** Format: int64 */
             heroId?: number | null;
@@ -1472,10 +1489,6 @@ export interface components {
         PushStatusDto: {
             inApp: boolean;
         };
-        RechargeRequest: {
-            /** Format: int64 */
-            cardId: number;
-        };
         RefreshRequest: {
             refreshToken: string;
         };
@@ -1487,6 +1500,10 @@ export interface components {
             title: string;
             /** Format: int64 */
             titleId: number;
+        };
+        RematchesDto: {
+            reason?: string | null;
+            rematches: components["schemas"]["RematchDto"][];
         };
         RespondRequest: {
             key: string;
@@ -1698,6 +1715,15 @@ export interface components {
             name?: string | null;
             /** @enum {string|null} */
             role?: "ADMIN" | "PLAYER" | null;
+        };
+        UseRequest: {
+            /** Format: int64 */
+            choiceId: number;
+        };
+        UseResultDto: {
+            message: string;
+            /** Format: int64 */
+            tournamentId?: number | null;
         };
         WearRequest: {
             /** Format: int64 */
@@ -2572,18 +2598,42 @@ export interface operations {
             };
         };
     };
-    recharge: {
+    choices: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 leagueId: number;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChoicesDto"];
+                };
+            };
+        };
+    };
+    use: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                key: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RechargeRequest"];
+                "application/json": components["schemas"]["UseRequest"];
             };
         };
         responses: {
@@ -2593,12 +2643,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PlayResultDto"];
+                    "*/*": components["schemas"]["UseResultDto"];
                 };
             };
         };
     };
-    challengeOptions: {
+    rematches: {
         parameters: {
             query?: never;
             header?: never;
@@ -2615,33 +2665,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ChallengeOptionsDto"];
-                };
-            };
-        };
-    };
-    challenge: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                leagueId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChallengeRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ChallengeResultDto"];
+                    "*/*": components["schemas"]["RematchesDto"];
                 };
             };
         };

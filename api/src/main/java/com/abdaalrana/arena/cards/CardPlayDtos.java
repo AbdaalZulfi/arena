@@ -4,7 +4,6 @@ import java.time.Instant;
 import java.util.List;
 
 import com.abdaalrana.arena.common.ApiNullable;
-import com.abdaalrana.arena.leagues.ReadDtos.FrameDto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -22,9 +21,6 @@ public final class CardPlayDtos {
     }
 
     public record RespondRequest(@NotBlank String key) {
-    }
-
-    public record RechargeRequest(@NotNull Long cardId) {
     }
 
     /** What happened, in one plain line. */
@@ -52,27 +48,22 @@ public final class CardPlayDtos {
             @ApiNullable Long seriesId, @ApiNullable Integer game, String state, @ApiNullable String summary, Instant playedAt) {
     }
 
-    /** Challenge a title's holder (phase 5). */
-    public record ChallengeRequest(@NotNull Long titleId) {
+    /** Using a card outside a game: one of its choices. */
+    public record UseRequest(@NotNull Long choiceId) {
     }
 
-    /** The challenge that started: open it at tournamentId. */
-    public record ChallengeResultDto(Long tournamentId, String summary) {
-    }
-
-    /** A title you could challenge for, and who holds it. */
-    public record ChallengeTargetDto(Long titleId, String title, Long holderId, @ApiNullable FrameDto frame) {
-    }
-
-    /** Your rematch for a title you lost to a Challenge: one, this season, against its holder now. */
-    public record RematchDto(Long id, Long titleId, String title, Long holderId) {
+    /** What it did, for you; tournamentId: where it's played now, to open (a Challenge). */
+    public record UseResultDto(String message, @ApiNullable Long tournamentId) {
     }
 
     /**
-     * Only yours. reason: why you can't use Challenge now (null: you can); targets: the titles held by
-     * others; rematchReason: why no rematch can be called now (null: it can); rematches: yours.
+     * One thing a card used outside a game can be used on. label: what it is; action: the button that uses
+     * it; userId: whose face goes with it; cardKey: the card shown with it.
      */
-    public record ChallengeOptionsDto(@ApiNullable String reason, List<ChallengeTargetDto> targets, @ApiNullable String rematchReason,
-            List<RematchDto> rematches) {
+    public record ChoiceDto(Long id, String label, String action, @ApiNullable Long userId, @ApiNullable String cardKey) {
+    }
+
+    /** A card used outside a game (only yours): its question, why you can't use it now (null: you can), its choices. */
+    public record ChoicesDto(String prompt, @ApiNullable String reason, List<ChoiceDto> choices) {
     }
 }

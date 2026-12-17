@@ -10,7 +10,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
 import { CardFeed } from '@/src/core/cards/CardFeed';
-import { Rematches } from '@/src/core/cards/Challenge';
+import { Rematches } from '@/src/core/tournaments/Rematches';
 import { OnTheLine } from '@/src/core/cards/OnTheLine';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';

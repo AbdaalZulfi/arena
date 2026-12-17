@@ -27,6 +27,9 @@ function coreKeys(kind: string, leagueId: number): QueryKey[] {
       return tournaments;
     case 'tournament.reminded':
       return [];
+    // A card used outside a game (Recharge, Challenge): your cards and the tournaments.
+    case 'card.used':
+      return tournaments;
     default:
       return kind.startsWith('tournament.') ? tournaments : [];
   }

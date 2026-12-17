@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import { apiMessage } from '@/src/core/apiError';
-import { useApi } from '@/src/core/session/SessionProvider';
+import { useApi, useSession } from '@/src/core/session/SessionProvider';
 
 export type Tournament = components['schemas']['TournamentDto'];
 export type TitleHold = components['schemas']['TitleHoldDto'];
@@ -329,4 +329,38 @@ export function gameOn(s: Series): { game: number; score: string } | null {
   if (s.winsNeeded <= 1) return null;
   const played = s.matchIds.length;
   return { game: s.headStart1 + s.headStart2 + played + 1, score: `${s.wins1}–${s.wins2}` };
+}
+
+export type Rematches = components['schemas']['RematchesDto'];
+
+/**
+ * Your rematches after a title lost to a Challenge (owner decision 2026-12-18), and why none can be
+ * called now (only yours). Under ['tournaments', leagueId] so any tournament change refreshes it.
+ */
+export function useRematches(leagueId: number | null) {
+  const api = useApi();
+  const { me } = useSession();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'rematches', me?.id ?? null],
+    enabled: leagueId !== null && !!me,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/rematches', { params: { path: { leagueId: leagueId! } } });
+      if (error || !data) throw new Error('Could not load your rematches');
+      return data;
+    },
+  });
+}
+
+/** Calls one of your rematches: resolves to the tournament it starts, or throws its message. */
+export function useCallRematch(leagueId: number | null) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useCallback(async (rematchId: number): Promise<Tournament> => {
+    const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/rematches/{rematchId}', {
+      params: { path: { leagueId: leagueId!, rematchId } },
+    });
+    void client.invalidateQueries({ queryKey: ['tournaments', leagueId] });
+    if (error || !data) throw new Error(apiMessage(error, "Couldn't call the rematch."));
+    return data;
+  }, [api, client, leagueId]);
 }

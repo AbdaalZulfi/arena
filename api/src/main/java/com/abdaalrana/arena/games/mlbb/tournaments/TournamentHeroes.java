@@ -21,6 +21,7 @@ import com.abdaalrana.arena.auth.AuthUser;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.games.mlbb.MlbbModule;
+import com.abdaalrana.arena.games.mlbb.cards.HandRule;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterEntity;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.FaceOffHeroesDto;
@@ -44,7 +45,7 @@ import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
 public class TournamentHeroes {
 
     /** Three heroes to pick from, private to the player (user decision 2026-12-14). */
-    static final int HAND_SIZE = 3;
+    public static final int HAND_SIZE = 3;
 
     private final MlbbModule module;
     private final TournamentRepository tournaments;
@@ -56,10 +57,12 @@ public class TournamentHeroes {
     private final Clock clock;
     private final Notifier notifier;
     private final TournamentEngine engine;
+    private final java.util.Map<String, HandRule> handRules = new java.util.HashMap<>();
 
     public TournamentHeroes(MlbbModule module, TournamentRepository tournaments, TournamentSeriesRepository series,
             CharacterRepository characters, EventLog events, JdbcClient jdbc, RandomGenerator random, Clock clock, Notifier notifier,
-            TournamentEngine engine) {
+            TournamentEngine engine, List<HandRule> handRules) {
+        for (HandRule r : handRules) this.handRules.put(r.key(), r);
         this.notifier = notifier;
         this.engine = engine;
         this.module = module;
@@ -120,12 +123,11 @@ public class TournamentHeroes {
         int game = v.game();
         List<Long> mine = ensureHand(s, player, game, v.currentRole());
         Long opponentPick = pick(seriesId, opponent, game);
-        // Power cards (PLAN.md 3.9): Peek shows their hand (never which one they picked); Taunt makes them
-        // pick first, then shows their hero.
-        List<Long> theirs = played(seriesId, game, player, "peek") ? ensureHand(s, opponent, game, v.currentRole()) : List.of();
-        boolean taunted = played(seriesId, game, player, "taunt");
+        // Power cards that keep acting on this game (PLAN.md 3.9): what they let the player see.
+        HandRule.HandView view = handView(s, player, opponent, game, v.currentRole(), opponentPick);
+        for (HandRule r : rulesInPlay(seriesId, game, player)) r.reveal(view);
         return new HandDto(seriesId, player, mine, pick(seriesId, player, game), opponentPick != null, game, v.currentRole(),
-                theirs, taunted ? opponentPick : null, taunted && opponentPick == null);
+                view.opponentHeroIds(), view.shownPick(), view.waiting());
     }
 
     /**
@@ -151,14 +153,16 @@ public class TournamentHeroes {
         if (pick(seriesId, s.getPlayer1Id(), game) != null && pick(seriesId, s.getPlayer2Id(), game) != null) {
             throw ApiException.conflict("PICKS_SET", "Both heroes are in: they're set for this game.");
         }
-        if (played(seriesId, game, player, "taunt") && pick(seriesId, player.equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id(), game) == null) {
-            throw ApiException.conflict("TAUNT_WAIT", "You taunted them: they pick first.");
+        Long opponent = player.equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
+        HandRule.HandView view = handView(s, player, opponent, game, v.currentRole(), pick(seriesId, opponent, game));
+        for (HandRule r : rulesInPlay(seriesId, game, player)) {
+            String wait = r.whyWait(view);
+            if (wait != null) throw ApiException.conflict("WAIT_FOR_OPPONENT", wait);
         }
         if (!ensureHand(s, player, game, v.currentRole()).contains(heroId)) {
             throw ApiException.badRequest("NOT_IN_HAND", "That hero isn't in your hand.");
         }
         boolean firstPick = pick(seriesId, player, game) == null;
-        Long opponent = player.equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
         jdbc.sql("""
                 insert into mlbb_hand_picks (series_id, user_id, game, character_id, locked_at) values (:s, :u, :g, :c, :at)
                 on conflict (series_id, user_id, game) do update set character_id = excluded.character_id, locked_at = excluded.locked_at""")
@@ -240,10 +244,10 @@ public class TournamentHeroes {
     // ------------------------------------------------------------------ power cards (PLAN.md 3.9)
 
     /** A tournament game for a card: the series, its game and role, both hands dealt. */
-    record CardGame(TournamentSeries series, SeriesView view, int game, String role) {
+    public record CardGame(TournamentSeries series, SeriesView view, int game, String role) {
     }
 
-    CardGame cardGame(Long seriesId) {
+    public CardGame cardGame(Long seriesId) {
         TournamentSeries s = series.findById(seriesId).orElseThrow(() -> ApiException.notFound("Tournament match"));
         SeriesView v = now(s);
         ensureHand(s, s.getPlayer1Id(), v.game(), v.currentRole());
@@ -251,16 +255,16 @@ public class TournamentHeroes {
         return new CardGame(s, v, v.game(), v.currentRole());
     }
 
-    List<Long> handFor(Long seriesId, Long userId, int game) {
+    public List<Long> handFor(Long seriesId, Long userId, int game) {
         return handOf(seriesId, userId, game);
     }
 
-    Long pickFor(Long seriesId, Long userId, int game) {
+    public Long pickFor(Long seriesId, Long userId, int game) {
         return pick(seriesId, userId, game);
     }
 
     /** Replaces a player's hand for a game, in this order. */
-    void setHand(Long seriesId, Long userId, int game, List<Long> heroes) {
+    public void setHand(Long seriesId, Long userId, int game, List<Long> heroes) {
         jdbc.sql("delete from mlbb_hands where series_id = :s and user_id = :u and game = :g")
                 .param("s", seriesId).param("u", userId).param("g", game).update();
         for (int i = 0; i < heroes.size(); i++) {
@@ -269,19 +273,19 @@ public class TournamentHeroes {
         }
     }
 
-    void clearPick(Long seriesId, Long userId, int game) {
+    public void clearPick(Long seriesId, Long userId, int game) {
         jdbc.sql("delete from mlbb_hand_picks where series_id = :s and user_id = :u and game = :g")
                 .param("s", seriesId).param("u", userId).param("g", game).update();
     }
 
     /** Both hands and picks of a game and the games after it, to be dealt again. */
-    void clearFrom(Long seriesId, int game) {
+    public void clearFrom(Long seriesId, int game) {
         jdbc.sql("delete from mlbb_hands where series_id = :s and game >= :g").param("s", seriesId).param("g", game).update();
         jdbc.sql("delete from mlbb_hand_picks where series_id = :s and game >= :g").param("s", seriesId).param("g", game).update();
     }
 
     /** The heroes a player played in this tournament, the latest first. */
-    List<Long> playedInTournament(Long tournamentId, Long userId) {
+    public List<Long> playedInTournament(Long tournamentId, Long userId) {
         return jdbc.sql("""
                 select case when m.player1_id = :u then m.character1_id else m.character2_id end
                 from tournament_series_matches sm join tournament_series ts on ts.id = sm.series_id
@@ -295,11 +299,17 @@ public class TournamentHeroes {
         return characters.findById(heroId).map(CharacterEntity::getName).orElse("a hero");
     }
 
-    /** The player played this card (in effect, not undone) in this game. */
-    private boolean played(Long seriesId, int game, Long userId, String effect) {
+    /** The cards the player has in effect this game (played, not undone) that keep acting on the hands. */
+    private List<HandRule> rulesInPlay(Long seriesId, int game, Long userId) {
         return jdbc.sql("""
-                select exists (select 1 from card_plays where series_id = :s and game = :g and user_id = :u and effect = :e and state = 'applied')""")
-                .param("s", seriesId).param("g", game).param("u", userId).param("e", effect).query(Boolean.class).single();
+                select effect from card_plays where series_id = :s and game = :g and user_id = :u and state = 'applied' and effect is not null
+                order by id""")
+                .param("s", seriesId).param("g", game).param("u", userId).query(String.class).list()
+                .stream().map(handRules::get).filter(java.util.Objects::nonNull).toList();
+    }
+
+    private HandRule.HandView handView(TournamentSeries s, Long player, Long opponent, int game, String role, Long opponentPick) {
+        return new HandRule.HandView(() -> ensureHand(s, opponent, game, role), opponentPick);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -389,7 +399,7 @@ public class TournamentHeroes {
     }
 
     /** count heroes for a hand, as deal does, never one in exclude. */
-    List<Long> deal(TournamentSeries s, Long userId, int game, String role, int count, Collection<Long> exclude) {
+    public List<Long> deal(TournamentSeries s, Long userId, int game, String role, int count, Collection<Long> exclude) {
         Set<Long> banned = new HashSet<>(banned(s.getTournamentId()));
         Set<Long> used = new HashSet<>(jdbc.sql("""
                 select case when m.player1_id = :u then m.character1_id else m.character2_id end
