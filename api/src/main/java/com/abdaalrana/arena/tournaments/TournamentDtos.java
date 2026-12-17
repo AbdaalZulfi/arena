@@ -1,5 +1,6 @@
 package com.abdaalrana.arena.tournaments;
 
+import com.abdaalrana.arena.cards.CardDtos.CardRefDto;
 import com.abdaalrana.arena.leagues.ReadDtos.FrameDto;
 import java.time.Instant;
 import java.util.List;
@@ -80,7 +81,9 @@ public final class TournamentDtos {
             Instant createdAt,
             @ApiNullable Instant startedAt,
             @ApiNullable Instant endedAt,
-            List<SeriesDto> series) {
+            List<SeriesDto> series,
+            /** The power card on the line (PLAN.md 3.9); null: none this time. */
+            @ApiNullable CardRefDto cardOnLine) {
     }
 
     /** One hold of a title: current when until is null. */

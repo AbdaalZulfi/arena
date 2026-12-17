@@ -19,6 +19,8 @@ public record GameDefinition(
         String seedCharacters,
         /** The title pool tournaments are played for (PLAN.md 3.9), seed/<id>/titles.csv; none: no tournaments. */
         @ApiNullable String seedTitles,
+        /** The power cards of the game (PLAN.md 3.9), seed/<id>/cards.csv; none: no cards. */
+        @ApiNullable String seedCards,
         @ApiNullable String connector) {
 
     public record Noun(String one, String many) {

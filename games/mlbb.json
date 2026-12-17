@@ -35,5 +35,6 @@
   ],
   "seedCharacters": "seed/mlbb/heroes.csv",
   "seedTitles": "seed/mlbb/titles.csv",
+  "seedCards": "seed/mlbb/cards.csv",
   "connector": "mlbb"
 }

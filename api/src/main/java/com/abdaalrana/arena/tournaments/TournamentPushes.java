@@ -1,5 +1,6 @@
 package com.abdaalrana.arena.tournaments;
 
+import com.abdaalrana.arena.cards.CardService;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -19,12 +20,15 @@ import com.abdaalrana.arena.notifications.Notifier;
 @Component
 public class TournamentPushes {
 
+    private final CardService cards;
+
     private final Notifier notifier;
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    public TournamentPushes(Notifier notifier, JdbcClient jdbc, Clock clock) {
+    public TournamentPushes(Notifier notifier, JdbcClient jdbc, Clock clock, CardService cards) {
         this.notifier = notifier;
+        this.cards = cards;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -32,6 +36,8 @@ public class TournamentPushes {
     /** A new tournament: everyone but the admin who announced it. */
     void announced(Tournament t, Long actorId) {
         String body = t.getDefenderUserId() != null ? name(t.getDefenderUserId()) + " defends it. Join in." : "Nobody holds it yet. Join in.";
+        String card = cards.ref(t.getCardOnLine()).map(c -> " On the line: " + c.name() + ".").orElse("");
+        body = body + card;
         notifier.toLeague(t.getLeagueId(), actorId == null ? List.of() : List.of(actorId), "New title up for grabs: " + title(t), body, path(t));
     }
 
