@@ -7,7 +7,7 @@ export default function TournamentRoute() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   return (
     <WithNav tab="events">
-      <TournamentScreen id={Number(id)} startOn={tab === 'bracket' ? 'bracket' : 'overview'} />
+      <TournamentScreen id={Number(id)} startOn={tab === 'bracket' ? 'bracket' : tab === 'rounds' ? 'rounds' : 'overview'} />
     </WithNav>
   );
 }

@@ -12,7 +12,7 @@ import { apiMessage } from '@/src/core/apiError';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
-import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
+import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, type Tournament } from '@/src/core/tournaments/api';
 import { Bracket } from '@/src/core/tournaments/Bracket';
 import { RoundsView, type Part } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
@@ -41,7 +41,9 @@ const STATUS: Record<string, string> = { announced: 'Entries open', live: 'Live'
  * turn, the bracket, then the played matches in two columns. It's a stack page, outside the tabs' side
  * panel, so its content is as wide as a tab's page would be, centred.
  */
-export function TournamentScreen({ id, startOn = 'overview' }: { id: number; startOn?: 'overview' | 'bracket' }) {
+type Tab = 'overview' | 'rounds' | 'bracket';
+
+export function TournamentScreen({ id, startOn = 'overview' }: { id: number; startOn?: Tab }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { me } = useSession();
@@ -50,7 +52,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const list = useTournaments(leagueId);
   const core = useLeagueCore(leagueId);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
-  const [tab, setTab] = useState<'overview' | 'bracket'>(startOn);
+  const [tab, setTab] = useState<Tab>(startOn);
   const { wide, desktop, pageWidth, gutter } = useLayout();
   const { width: window } = useWindowDimensions();
   const pageW = pageWidth - gutter * 2;
@@ -72,7 +74,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
     return { opacity: p, transform: [{ translateY: 16 * (1 - p) }] };
   });
   const fadeStyle = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [heroH.value * 0.7, heroH.value + 10], [0, 1], Extrapolation.CLAMP) }));
-  const switchTab = (k: 'overview' | 'bracket') => {
+  const switchTab = (k: Tab) => {
     setTab(k);
     // Start the other tab at its top, with the header as it is.
     if (y.value > heroH.value) scroller.current?.scrollTo({ y: heroH.value, animated: false });
@@ -148,7 +150,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
 
   const nameOf = (uid: number | null | undefined) => core.data?.members.find((m) => m.userId === uid)?.name ?? 'A player';
   const hasRounds = t.series.length > 0;
-  const showBracket = hasRounds && tab === 'bracket';
+  // Phones: Overview · Rounds · Bracket (user request 2026-12-17: the Rounds tab back, with each match game by game).
+  const shownTab: Tab = hasRounds ? tab : 'overview';
   const isAdmin = me?.role === 'ADMIN';
   const roles = core.data?.game.definition.defaultRoles ?? [];
 
@@ -198,16 +201,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       )}
     </Group>
   );
-  const starts = t.status === 'announced' && (
-    <Group>
-      <Row label={`Starts ${when(t.joinBy)}`}>
-        <Text style={styles.flex}>Starts</Text>
-        <Text muted>{when(t.joinBy)}</Text>
-      </Row>
-    </Group>
-  );
   const actions = (
-    <Actions tournament={t} leagueId={leagueId} myId={me?.id ?? null}
+    <Actions tournament={t} leagueId={leagueId} myId={me?.id ?? null} isAdmin={isAdmin} onStart={() => void startNow()} starting={menuBusy === 'start'}
       isMember={!!me && !!core.data?.members.some((m) => m.userId === me.id && m.active)} />
   );
 
@@ -216,7 +211,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         <Sheet ref={menuSheet} title={t.title} onDismiss={() => setMenuError(null)}>
           <View style={styles.menu}>
             {t.status === 'announced' && (
-              <MenuRow icon={Play} title="Start it now" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Otherwise it starts by itself when entries close.'}
+              <MenuRow icon={Play} title="Start it now" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Everyone in plays; entries close.'}
                 disabled={t.entries.length < 2} busy={menuBusy === 'start'} onPress={() => void startNow()} />
             )}
             {t.status === 'live' && (
@@ -257,7 +252,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const wideBody = !wide ? null : desktop ? (
     <View style={[styles.columns, { gap }]}>
       <View style={[styles.stack, { width: mainW }]}>
-        {hasRounds ? bracket(Math.min(mainW, TOWER_MAX)) : <>{players}{starts}{actions}</>}
+        {hasRounds ? bracket(Math.min(mainW, TOWER_MAX)) : <>{players}{actions}</>}
       </View>
       <View style={[styles.stack, { width: sideW }]}>
         {rounds({ width: sideW, parts: ['stage', 'turn', 'others', 'played'] })}
@@ -274,7 +269,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       {panel}
       {how}
       {players}
-      {starts}
+      
       {actions}
     </View>
   );
@@ -335,11 +330,11 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         {hasRounds && (
           <View style={styles.tabsBar}>
           <View style={styles.tabs} accessibilityRole="tablist">
-            {(['overview', 'bracket'] as const).map((k) => (
-              <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => switchTab(k)}
-                style={[styles.tab, tab === k && styles.tabOn]}>
-                <Text variant="label" color={tab === k ? colors.text : colors.textMuted}>
-                  {k === 'overview' ? 'Overview' : t.series.some((s) => s.stage === 'climb') ? 'Bracket' : 'Standings'}
+            {(['overview', 'rounds', 'bracket'] as const).map((k) => (
+              <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: shownTab === k }} onPress={() => switchTab(k)}
+                style={[styles.tab, shownTab === k && styles.tabOn]}>
+                <Text variant="label" color={shownTab === k ? colors.text : colors.textMuted}>
+                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : 'Bracket'}
                 </Text>
               </Pressable>
             ))}
@@ -361,16 +356,16 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         )}
 
         <View style={styles.content}>
-        {showBracket ? (
+        {shownTab === 'bracket' ? (
           bracket()
+        ) : shownTab === 'rounds' ? (
+          rounds()
         ) : (
           <>
             {championBlock}
-            {rounds()}
             {panel}
             {how}
             {players}
-            {starts}
             {actions}
           </>
         )}
@@ -387,7 +382,15 @@ const STEPS: Record<string, string[]> = {
     'Qualifier: everyone plays everyone, one game each.',
     'The table sets the seeds.',
     'The lowest seed climbs: best of 3 a rung.',
-    'Seed 1 waits at the top, 1–0 up. Win the final, take the title.',
+    'Seed 1 waits at the top, 1–0 up. The final is best of 5.',
+    'Every game has its own role and new hands.',
+  ],
+  double_elim: [
+    'Group stage: everyone plays everyone once. It sets the seeds.',
+    'Upper bracket: seed 2 vs seed 3, the winner meets seed 1. Best of 3.',
+    'Lose once and you drop to the lower bracket. Lose twice and you\'re out.',
+    'Grand final: upper winner vs lower winner, best of 5, from 0–0.',
+    'Every game has its own role and new hands.',
   ],
   round_robin: [
     'Everyone plays everyone, one game each.',
@@ -401,6 +404,7 @@ const STEPS: Record<string, string[]> = {
 const GIST: Record<string, string> = {
   climb: 'Qualifier, then climb the ladder to the title.',
   round_robin: 'Everyone plays everyone. Most wins takes it.',
+  double_elim: 'Lose twice and you\'re out. Grand final best of 5.',
 };
 
 /**
@@ -477,11 +481,17 @@ function Actions({
   leagueId,
   myId,
   isMember,
+  isAdmin,
+  onStart,
+  starting,
 }: {
   tournament: Tournament;
   leagueId: number;
   myId: number | null;
   isMember: boolean;
+  isAdmin: boolean;
+  onStart: () => void;
+  starting: boolean;
 }) {
   const toast = useToast();
   const act = useTournamentAction(leagueId);
@@ -509,6 +519,14 @@ function Actions({
     buttons.push(
       <Button key="join" title={joined ? 'Leave' : "I'm in"} kind={joined ? 'quiet' : 'primary'} busy={busy === 'join'}
         onPress={() => run('join', () => act(t.id, joined ? 'leave' : 'join'))} />,
+    );
+  }
+
+  // No entry deadline (user decision 2026-12-17): the admin starts it when everyone's in.
+  if (isAdmin && t.status === 'announced') {
+    buttons.push(
+      <Button key="start" title={t.entries.length < 2 ? 'Start (needs two players)' : 'Start the tournament'} disabled={t.entries.length < 2} busy={starting}
+        onPress={onStart} />,
     );
   }
 
