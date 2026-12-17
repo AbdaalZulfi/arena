@@ -15,7 +15,7 @@ Non-goals: currencies or a shop (owner decision: cards come only from tournament
 Anti-goals:
 - A card that changes a result after the fact. Every card is played **before you lock in your hero**; nothing is declared during or after a match. (Redo, Shield and the like are *armed* beforehand and settle on the result.)
 - Breaking blind picks: nobody sees the other's hero until both lock in (Peek shows a hand, never the pick).
-- Snowballing: one card per player per game, cooldowns, three cards at most.
+- Snowballing: one card per player per game, and cooldowns.
 - Changing rules under a running tournament or season without the owner saying so.
 - The winner stops being stored: it stays stored; a wiped game (Redo) is removed, not re-derived.
 
@@ -83,13 +83,12 @@ Each card belongs to one title. Kind (colour): Luck (amethyst), Rival (ruby), Ro
 - **Shield** only in best-of matches (a one-game match can't be "one win up"), at the start of any best-of match you play in a title fight you're defending; it adds to an existing head start (the Climb final's 1–0 becomes 2–0). Once per title fight. **Redo** only in best-of matches, before a game that follows one you lost.
 - **Lock-in is your pick.** Today a pick can change until both have picked; for cards, your moment ends when you pick. Once both have picked, nothing more. **Steal** shows only the heroes they haven't picked (that they've picked is already public), so it never reveals or takes their pick; Swap and the role cards unlock a picker without saying which hero they had.
 - **Card holder and title holder can differ** (runner-up rule, or someone left). When the card's title comes back, its card holder is entered automatically (like a defender, can't leave). A holder who is no longer an active member loses their cards (unheld).
-- **Three at most:** if the champion and the runner-up already hold three, the card stays with whoever had it (or unheld). At release only Maniac Monarch is held, so nobody goes over three.
 
 ### How cards are won
 
 - A tournament is announced: if someone holds its title's card, **the card is always on the line** (owner decision). If nobody does, it's on the line by chance: Common 1 in 2, Rare 1 in 3, Epic 1 in 4, Legendary 1 in 6, Challenge 1 in 10 (my proposal). The announcement shows "On the line: {card}".
 - The champion takes the title, and the card if it was on the line; it stays theirs until its title comes back and someone else wins.
-- Three cards at most; if the champion already holds three, the card goes to the runner-up (my proposal).
+- No limit on how many cards someone holds (owner, 2026-12-17): each card's cooldown is what stops overuse, and players keep winning more.
 - On release, holders of a card's title get the card (Abdaal: Rampage, if approved).
 
 ### Where it lives
@@ -132,7 +131,7 @@ Wording inside the copy rules; animation timing (respect Reduce Motion); the lan
 
 ## Open for the owner
 
-1. The unheld-card odds, the three-card limit with the runner-up rule, and the calls above.
+1. The unheld-card odds and the calls above.
 2. The season recap remark.
 
-Decided 2026-12-17: approved, phases ship when ready; every card acts instantly; Rampage for Maniac Monarch; Mirror, Ward and the counter-pick Taunt; Respin and Call it dropped; Challenge the rarest. Phase 1 shipped (PR #39).
+Decided 2026-12-17: approved, phases ship when ready; every card acts instantly; Rampage for Maniac Monarch; Mirror, Ward and the counter-pick Taunt; Respin and Call it dropped; Challenge the rarest. Phase 1 shipped (PR #39). No limit on cards held; cooldowns do the limiting. Later, out of scope for now: trading cards, or a card that takes another card for good.
