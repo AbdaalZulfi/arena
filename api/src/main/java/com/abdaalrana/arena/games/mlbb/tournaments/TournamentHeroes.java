@@ -28,6 +28,8 @@ import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.HandDto;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.SeriesPicksDto;
 import com.abdaalrana.arena.tournaments.Tournament;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
+import com.abdaalrana.arena.tournaments.TournamentEngine;
+import com.abdaalrana.arena.tournaments.TournamentEngine.SeriesView;
 import com.abdaalrana.arena.tournaments.TournamentRepository;
 import com.abdaalrana.arena.tournaments.TournamentSeries;
 import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
@@ -52,10 +54,13 @@ public class TournamentHeroes {
     private final RandomGenerator random;
     private final Clock clock;
     private final Notifier notifier;
+    private final TournamentEngine engine;
 
     public TournamentHeroes(MlbbModule module, TournamentRepository tournaments, TournamentSeriesRepository series,
-            CharacterRepository characters, EventLog events, JdbcClient jdbc, RandomGenerator random, Clock clock, Notifier notifier) {
+            CharacterRepository characters, EventLog events, JdbcClient jdbc, RandomGenerator random, Clock clock, Notifier notifier,
+            TournamentEngine engine) {
         this.notifier = notifier;
+        this.engine = engine;
         this.module = module;
         this.tournaments = tournaments;
         this.series = series;
@@ -110,7 +115,10 @@ public class TournamentHeroes {
         Long player = playerId == null ? user.id() : playerId;
         requireHandOwner(s, player, user, false);
         Long opponent = player.equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
-        return new HandDto(seriesId, player, ensureHand(s, player), pick(seriesId, player), pick(seriesId, opponent) != null);
+        SeriesView v = now(s);
+        int game = v.game();
+        return new HandDto(seriesId, player, ensureHand(s, player, game, v.currentRole()), pick(seriesId, player, game),
+                pick(seriesId, opponent, game) != null, game, v.currentRole());
     }
 
     /**
@@ -125,23 +133,26 @@ public class TournamentHeroes {
         boolean blind = heroId == null;
         if (blind && player.equals(user.id())) throw ApiException.badRequest("PICK_A_HERO", "Pick one of your three.");
         requireHandOwner(s, player, user, blind);
+        SeriesView v = now(s);
+        if (v.decided()) throw ApiException.conflict("SERIES_DECIDED", "This one is already decided.");
+        int game = v.game();
         if (blind) {
-            List<Long> hand = ensureHand(s, player);
+            List<Long> hand = ensureHand(s, player, game, v.currentRole());
             heroId = hand.get(random.nextInt(hand.size()));
         }
         jdbc.sql("select id from tournament_series where id = :s for update").param("s", seriesId).query(Long.class).single();
-        if (pick(seriesId, s.getPlayer1Id()) != null && pick(seriesId, s.getPlayer2Id()) != null) {
-            throw ApiException.conflict("PICKS_SET", "Both heroes are in: they're set for this match.");
+        if (pick(seriesId, s.getPlayer1Id(), game) != null && pick(seriesId, s.getPlayer2Id(), game) != null) {
+            throw ApiException.conflict("PICKS_SET", "Both heroes are in: they're set for this game.");
         }
-        if (!ensureHand(s, player).contains(heroId)) {
+        if (!ensureHand(s, player, game, v.currentRole()).contains(heroId)) {
             throw ApiException.badRequest("NOT_IN_HAND", "That hero isn't in your hand.");
         }
-        boolean firstPick = pick(seriesId, player) == null;
+        boolean firstPick = pick(seriesId, player, game) == null;
         Long opponent = player.equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
         jdbc.sql("""
-                insert into mlbb_hand_picks (series_id, user_id, character_id, locked_at) values (:s, :u, :c, :at)
-                on conflict (series_id, user_id) do update set character_id = excluded.character_id, locked_at = excluded.locked_at""")
-                .param("s", seriesId).param("u", player).param("c", heroId).param("at", Timestamp.from(clock.instant()))
+                insert into mlbb_hand_picks (series_id, user_id, game, character_id, locked_at) values (:s, :u, :g, :c, :at)
+                on conflict (series_id, user_id, game) do update set character_id = excluded.character_id, locked_at = excluded.locked_at""")
+                .param("s", seriesId).param("u", player).param("g", game).param("c", heroId).param("at", Timestamp.from(clock.instant()))
                 .update();
         // Everyone's rows refresh to "picked"; the event never says which hero.
         Tournament t = tournament(leagueId, s.getTournamentId());
@@ -149,7 +160,7 @@ public class TournamentHeroes {
         // The other player hears about a first pick (never which hero); a changed pick says nothing new.
         if (firstPick) {
             String path = "/tournaments/" + t.getId();
-            if (pick(seriesId, opponent) != null) {
+            if (pick(seriesId, opponent, game) != null) {
                 notifier.toUsers(List.of(opponent), "Heroes are in", nameOf(player) + " vs " + nameOf(opponent) + ". Go play it.", path);
             } else {
                 notifier.toUsers(List.of(opponent), nameOf(player) + " has picked", "Your turn. Pick your hero.", path);
@@ -157,7 +168,7 @@ public class TournamentHeroes {
         }
         if (blind) {
             // Never the hand or the pick back: the admin may be this player's opponent.
-            return new HandDto(seriesId, player, List.of(), null, pick(seriesId, opponent) != null);
+            return new HandDto(seriesId, player, List.of(), null, pick(seriesId, opponent, game) != null, game, v.currentRole());
         }
         return hand(leagueId, seriesId, player, user);
     }
@@ -167,14 +178,18 @@ public class TournamentHeroes {
     public List<SeriesPicksDto> picks(Long leagueId, Long tournamentId) {
         module.requireLeague(leagueId);
         tournament(leagueId, tournamentId);
-        return jdbc.sql("""
-                select ts.id,
-                       exists (select 1 from mlbb_hand_picks hp where hp.series_id = ts.id and hp.user_id = ts.player1_id),
-                       exists (select 1 from mlbb_hand_picks hp where hp.series_id = ts.id and hp.user_id = ts.player2_id)
-                from tournament_series ts where ts.tournament_id = :t order by ts.id""")
-                .param("t", tournamentId)
-                .query((rs, n) -> new SeriesPicksDto(rs.getLong(1), rs.getBoolean(2), rs.getBoolean(3)))
-                .list();
+        // Who has picked for each series' current game.
+        Set<String> picked = new HashSet<>(jdbc.sql("""
+                select hp.series_id || ':' || hp.user_id || ':' || hp.game from mlbb_hand_picks hp
+                join tournament_series ts on ts.id = hp.series_id where ts.tournament_id = :t""")
+                .param("t", tournamentId).query(String.class).list());
+        List<SeriesPicksDto> out = new ArrayList<>();
+        for (SeriesView v : engine.view(tournamentId).stream().sorted(java.util.Comparator.comparing(x -> x.series().getId())).toList()) {
+            TournamentSeries s = v.series();
+            out.add(new SeriesPicksDto(s.getId(), picked.contains(s.getId() + ":" + s.getPlayer1Id() + ":" + v.game()),
+                    picked.contains(s.getId() + ":" + s.getPlayer2Id() + ":" + v.game())));
+        }
+        return out;
     }
 
     /**
@@ -186,8 +201,9 @@ public class TournamentHeroes {
         TournamentSeries s = playableSeries(leagueId, seriesId);
         Long p1 = s.getPlayer1Id();
         Long p2 = s.getPlayer2Id();
-        Long pick1 = pick(seriesId, p1);
-        Long pick2 = pick(seriesId, p2);
+        int game = now(s).game();
+        Long pick1 = pick(seriesId, p1, game);
+        Long pick2 = pick(seriesId, p2, game);
         boolean reveal = pick1 != null && pick2 != null;
         return new FaceOffHeroesDto(seriesId, p1, pick1 != null, p2, pick2 != null, reveal ? pick1 : null, reveal ? pick2 : null);
     }
@@ -200,8 +216,9 @@ public class TournamentHeroes {
         if (banned.contains(hero1) || banned.contains(hero2)) {
             throw ApiException.badRequest("HERO_BANNED", "A banned hero can't be played in this tournament.");
         }
-        Long pick1 = pick(seriesId, player1Id);
-        Long pick2 = pick(seriesId, player2Id);
+        int game = now(s).game();
+        Long pick1 = pick(seriesId, player1Id, game);
+        Long pick2 = pick(seriesId, player2Id, game);
         if (pick1 == null || pick2 == null) {
             throw ApiException.conflict("HEROES_NOT_PICKED", "Both players pick a hero from their hand first.");
         }
@@ -257,48 +274,55 @@ public class TournamentHeroes {
         return jdbc.sql("select name from users where id = :u").param("u", userId).query(String.class).optional().orElse("Someone");
     }
 
-    private Long pick(Long seriesId, Long userId) {
-        return jdbc.sql("select character_id from mlbb_hand_picks where series_id = :s and user_id = :u")
-                .param("s", seriesId).param("u", userId).query(Long.class).optional().orElse(null);
+    /** The series as its matches say now: which game is being played and its role. */
+    private SeriesView now(TournamentSeries s) {
+        return engine.view(s.getTournamentId()).stream().filter(v -> v.series().getId().equals(s.getId())).findFirst().orElseThrow();
     }
 
-    private List<Long> handOf(Long seriesId, Long userId) {
-        return jdbc.sql("select character_id from mlbb_hands where series_id = :s and user_id = :u order by position")
-                .param("s", seriesId).param("u", userId).query(Long.class).list();
+    private Long pick(Long seriesId, Long userId, int game) {
+        return jdbc.sql("select character_id from mlbb_hand_picks where series_id = :s and user_id = :u and game = :g")
+                .param("s", seriesId).param("u", userId).param("g", game).query(Long.class).optional().orElse(null);
     }
 
-    /** The player's hand, dealt now if it hasn't been (the series row is locked so two looks deal once). */
-    private List<Long> ensureHand(TournamentSeries s, Long userId) {
-        List<Long> hand = handOf(s.getId(), userId);
+    private List<Long> handOf(Long seriesId, Long userId, int game) {
+        return jdbc.sql("select character_id from mlbb_hands where series_id = :s and user_id = :u and game = :g order by position")
+                .param("s", seriesId).param("u", userId).param("g", game).query(Long.class).list();
+    }
+
+    /** The player's hand for a game, dealt now if it hasn't been (the series row is locked so two looks deal once). */
+    private List<Long> ensureHand(TournamentSeries s, Long userId, int game, String role) {
+        List<Long> hand = handOf(s.getId(), userId, game);
         if (!hand.isEmpty()) return hand;
         jdbc.sql("select id from tournament_series where id = :s for update").param("s", s.getId()).query(Long.class).single();
-        hand = handOf(s.getId(), userId);
+        hand = handOf(s.getId(), userId, game);
         if (!hand.isEmpty()) return hand;
-        List<Long> dealt = deal(s, userId);
+        List<Long> dealt = deal(s, userId, game, role);
         if (dealt.isEmpty()) throw ApiException.conflict("NO_HEROES", "There are no heroes left to deal.");
         for (int i = 0; i < dealt.size(); i++) {
-            jdbc.sql("insert into mlbb_hands (series_id, user_id, position, character_id) values (:s, :u, :p, :c)")
-                    .param("s", s.getId()).param("u", userId).param("p", i + 1).param("c", dealt.get(i)).update();
+            jdbc.sql("insert into mlbb_hands (series_id, user_id, game, position, character_id) values (:s, :u, :g, :p, :c)")
+                    .param("s", s.getId()).param("u", userId).param("g", game).param("p", i + 1).param("c", dealt.get(i)).update();
         }
         return dealt;
     }
 
-    /** Three heroes of the series' role this player hasn't played in the tournament, never a banned one. */
-    private List<Long> deal(TournamentSeries s, Long userId) {
+    /**
+     * Three heroes of the game's role that this player hasn't played in the tournament (earlier games of
+     * this series included) or picked for another game, never a banned one.
+     */
+    private List<Long> deal(TournamentSeries s, Long userId, int game, String role) {
         Set<Long> banned = new HashSet<>(banned(s.getTournamentId()));
         Set<Long> used = new HashSet<>(jdbc.sql("""
                 select case when m.player1_id = :u then m.character1_id else m.character2_id end
                 from tournament_series_matches sm
                 join tournament_series ts on ts.id = sm.series_id
                 join matches m on m.id = sm.match_id
-                where ts.tournament_id = :t and ts.id <> :s and m.deleted_at is null
+                where ts.tournament_id = :t and m.deleted_at is null
                   and (m.player1_id = :u or m.player2_id = :u)
                 union
                 select hp.character_id from mlbb_hand_picks hp join tournament_series ts on ts.id = hp.series_id
-                where ts.tournament_id = :t and ts.id <> :s and hp.user_id = :u""")
-                .param("u", userId).param("t", s.getTournamentId()).param("s", s.getId())
+                where ts.tournament_id = :t and hp.user_id = :u and not (hp.series_id = :s and hp.game = :g)""")
+                .param("u", userId).param("t", s.getTournamentId()).param("s", s.getId()).param("g", game)
                 .query(Long.class).list());
-        String role = s.getRole();
         List<CharacterEntity> all = characters.findByGameIdOrderByNameAsc(MlbbModule.GAME_ID).stream()
                 .filter(CharacterEntity::isActive).filter(c -> !banned.contains(c.getId())).toList();
         List<Long> inRole = all.stream().filter(c -> role == null || role.equalsIgnoreCase(c.getPrimaryRole())

@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 
+import org.jobrunr.scheduling.JobScheduler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -33,10 +34,26 @@ import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
 public class TournamentEngine {
 
     /** A series with what its matches say: wins include head starts, scores (MLBB: kills) don't; winner is null while it's on. */
-    public record SeriesView(TournamentSeries series, int wins1, int wins2, int score1, int score2, Long winnerId, List<Long> matchIds) {
+    /**
+     * A series with what its matches say: wins include head starts, scores (MLBB: kills) don't; winner is
+     * null while it's on. roles: each game's role so far, game 1 first (user decision 2026-12-17: every
+     * game is its own round, its role drawn once the game before it is saved).
+     */
+    public record SeriesView(TournamentSeries series, int wins1, int wins2, int score1, int score2, Long winnerId, List<Long> matchIds,
+            List<String> roles) {
 
         public boolean decided() {
             return winnerId != null;
+        }
+
+        /** The game being played now (or next): 1 + the games played. */
+        public int game() {
+            return matchIds.size() + 1;
+        }
+
+        /** The role of the game being played now; null when it isn't drawn (yet) or the league has no roles. */
+        public String currentRole() {
+            return game() <= roles.size() ? roles.get(game() - 1) : null;
         }
     }
 
@@ -46,10 +63,12 @@ public class TournamentEngine {
     private final EventLog events;
     private final Clock clock;
     private final TournamentPushes pushes;
+    private final JobScheduler jobs;
 
     public TournamentEngine(TournamentSeriesRepository seriesRepo, JdbcClient jdbc, RandomGenerator random,
-            EventLog events, Clock clock, TournamentPushes pushes) {
+            EventLog events, Clock clock, TournamentPushes pushes, JobScheduler jobs) {
         this.pushes = pushes;
+        this.jobs = jobs;
         this.seriesRepo = seriesRepo;
         this.jdbc = jdbc;
         this.random = random;
@@ -74,6 +93,10 @@ public class TournamentEngine {
             }
             return;
         }
+        if (Bracket.DOUBLE_ELIM.equals(t.getFormat())) {
+            generateDoubleElimination(t, entrants);
+            return;
+        }
         // The Climb: a qualifier (none with two players), then the ladder.
         int passes = Bracket.qualifierPasses(n);
         int rungs = Bracket.ladderSize(n) - 1;
@@ -84,9 +107,10 @@ public class TournamentEngine {
         }
         for (int r = 0; r < rungs; r++) {
             round++;
+            // Best of 3 up the ladder, best of 5 for the final (user decision 2026-12-17).
             TournamentSeries rung = new TournamentSeries(t.getId(), TournamentSeries.CLIMB, round, 1, roles.get(passes + r),
-                    null, null, 2);
-            if (passes == 0) { // two players: straight to a best-of-3 final
+                    null, null, r == rungs - 1 ? Bracket.FINAL_WINS : Bracket.BRACKET_WINS);
+            if (passes == 0) { // two players: straight to the final
                 rung.setPlayer1Id(entrants.get(0));
                 rung.setPlayer2Id(entrants.get(1));
             } else if (r == rungs - 1) {
@@ -94,6 +118,35 @@ public class TournamentEngine {
             }
             seriesRepo.save(rung);
         }
+    }
+
+    /**
+     * Double elimination (user decision 2026-12-17, the M5 World Championship's knockout scaled down):
+     * everyone plays everyone once (best of 1) for the seeds; then the top three or four play an upper
+     * bracket, whoever loses there drops to the lower bracket, and the two bracket winners meet in a
+     * best-of-5 grand final at 0–0. Out after losing two series. Two players: just the grand final.
+     * Rounds: group 1; 3 seeds: upper semi 2, upper final 3, lower final 4, grand final 5; 4 seeds: upper
+     * semis 2 (slots 1, 2), upper final 3 slot 1, lower round 1 3 slot 2, lower final 4, grand final 5.
+     */
+    private void generateDoubleElimination(Tournament t, List<Long> entrants) {
+        int n = entrants.size();
+        if (n == 2) {
+            String role = drawRoles(t.getLeagueId(), 1, Set.of()).get(0);
+            seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.GRAND, 1, 1, role, entrants.get(0), entrants.get(1), Bracket.FINAL_WINS));
+            return;
+        }
+        boolean four = Bracket.ladderSize(n) == 4;
+        List<String> roles = drawRoles(t.getLeagueId(), four ? 7 : 5, Set.of());
+        addPass(t, TournamentSeries.GROUP, 1, roles.get(0), entrants);
+        int r = 1;
+        String upper = TournamentSeries.UPPER;
+        String lower = TournamentSeries.LOWER;
+        seriesRepo.save(new TournamentSeries(t.getId(), upper, 2, 1, roles.get(r++), null, null, Bracket.BRACKET_WINS));
+        if (four) seriesRepo.save(new TournamentSeries(t.getId(), upper, 2, 2, roles.get(r++), null, null, Bracket.BRACKET_WINS));
+        seriesRepo.save(new TournamentSeries(t.getId(), upper, 3, 1, roles.get(r++), null, null, Bracket.BRACKET_WINS));
+        if (four) seriesRepo.save(new TournamentSeries(t.getId(), lower, 3, 2, roles.get(r++), null, null, Bracket.BRACKET_WINS));
+        seriesRepo.save(new TournamentSeries(t.getId(), lower, 4, 1, roles.get(r++), null, null, Bracket.BRACKET_WINS));
+        seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.GRAND, 5, 1, roles.get(r), null, null, Bracket.FINAL_WINS));
     }
 
     private void addPass(Tournament t, String stage, int round, String role, List<Long> entrants) {
@@ -144,8 +197,10 @@ public class TournamentEngine {
         List<TournamentSeries> all = seriesRepo.findByTournamentIdInOrderByTournamentIdAscRoundAscSlotAsc(tournamentIds);
         if (all.isEmpty()) return out;
         Map<Long, List<long[]>> played = playedBySeries(tournamentIds);
+        Map<Long, List<String>> later = laterRoles(tournamentIds);
         for (TournamentSeries s : all) {
-            out.computeIfAbsent(s.getTournamentId(), k -> new ArrayList<>()).add(score(s, played.getOrDefault(s.getId(), List.of())));
+            out.computeIfAbsent(s.getTournamentId(), k -> new ArrayList<>())
+                    .add(withRoles(score(s, played.getOrDefault(s.getId(), List.of())), later.getOrDefault(s.getId(), List.of())));
         }
         return out;
     }
@@ -165,7 +220,9 @@ public class TournamentEngine {
         Map<Long, List<long[]>> played = playedBySeries(t.getId());
         Long champion = Bracket.ROUND_ROBIN.equals(t.getFormat())
                 ? progressRoundRobin(t, all, played, entrants)
-                : progressClimb(all, played, entrants);
+                : Bracket.DOUBLE_ELIM.equals(t.getFormat())
+                        ? progressDoubleElimination(all, played, entrants)
+                        : progressClimb(all, played, entrants);
         if (champion != null) {
             award(t, champion, actorId);
             return told;
@@ -185,6 +242,16 @@ public class TournamentEngine {
     /** What a later match is called: "Rung 1", "the final", "the decider". all: the tournament's series in order. */
     static String stageName(TournamentSeries s, List<TournamentSeries> all) {
         if (TournamentSeries.DECIDER.equals(s.getStage())) return "the decider";
+        if (TournamentSeries.GRAND.equals(s.getStage())) return "the grand final";
+        if (TournamentSeries.UPPER.equals(s.getStage()) || TournamentSeries.LOWER.equals(s.getStage())) {
+            List<TournamentSeries> side = all.stream().filter(x -> x.getStage().equals(s.getStage())).toList();
+            int last = side.stream().mapToInt(TournamentSeries::getRound).max().orElse(s.getRound());
+            String bracket = TournamentSeries.UPPER.equals(s.getStage()) ? "upper" : "lower";
+            if (s.getRound() == last) return "the " + bracket + " final";
+            List<TournamentSeries> early = side.stream().filter(x -> x.getRound() < last).toList();
+            if (TournamentSeries.LOWER.equals(s.getStage())) return "lower round 1";
+            return early.size() > 1 ? "upper semi " + (early.indexOf(s) + 1) : "the upper semi";
+        }
         List<Long> rungs = all.stream().filter(x -> TournamentSeries.CLIMB.equals(x.getStage())).map(TournamentSeries::getId).toList();
         int i = rungs.indexOf(s.getId());
         return i == rungs.size() - 1 ? "the final" : "Rung " + (i + 1);
@@ -252,6 +319,52 @@ public class TournamentEngine {
         return score(last, played.getOrDefault(last.getId(), List.of())).winnerId();
     }
 
+    /**
+     * Fills the knockout as results come in: the group's table seeds it (and stays put once the knockout
+     * is played on, like the Climb's), every series' winner and loser move to where they go next. A
+     * series already played on keeps its players. Returns the champion once the grand final is won.
+     */
+    private Long progressDoubleElimination(List<TournamentSeries> all, Map<Long, List<long[]>> played, List<Long> entrants) {
+        List<SeriesView> group = new ArrayList<>();
+        Map<String, TournamentSeries> ko = new HashMap<>();
+        for (TournamentSeries s : all) {
+            if (TournamentSeries.GROUP.equals(s.getStage())) group.add(score(s, played.getOrDefault(s.getId(), List.of())));
+            else ko.put(s.getStage() + s.getRound() + "." + s.getSlot(), s);
+        }
+        TournamentSeries grand = all.stream().filter(s -> TournamentSeries.GRAND.equals(s.getStage())).findFirst().orElse(null);
+        if (grand == null) return null;
+        if (group.isEmpty()) return score(grand, played.getOrDefault(grand.getId(), List.of())).winnerId(); // two players
+        boolean seeded = group.stream().allMatch(SeriesView::decided);
+        List<Long> seeds = seeded ? Bracket.standings(entrants, results(group)).stream().map(Standing::player).toList() : List.of();
+        Long[] seed = new Long[5];
+        for (int i = 0; i < Math.min(4, seeds.size()); i++) seed[i + 1] = seeds.get(i);
+        boolean four = ko.containsKey("upper2.2");
+        java.util.function.Function<TournamentSeries, SeriesView> now = x -> score(x, played.getOrDefault(x.getId(), List.of()));
+        java.util.function.Function<SeriesView, Long> loser = v -> v.decided()
+                ? (v.winnerId().equals(v.series().getPlayer1Id()) ? v.series().getPlayer2Id() : v.series().getPlayer1Id()) : null;
+        if (four) {
+            SeriesView s1 = now.apply(seat(ko.get("upper2.1"), seed[1], seed[4], played));
+            SeriesView s2 = now.apply(seat(ko.get("upper2.2"), seed[2], seed[3], played));
+            SeriesView uf = now.apply(seat(ko.get("upper3.1"), s1.winnerId(), s2.winnerId(), played));
+            SeriesView l1 = now.apply(seat(ko.get("lower3.2"), loser.apply(s1), loser.apply(s2), played));
+            SeriesView lf = now.apply(seat(ko.get("lower4.1"), loser.apply(uf), l1.winnerId(), played));
+            return now.apply(seat(grand, uf.winnerId(), lf.winnerId(), played)).winnerId();
+        }
+        SeriesView semi = now.apply(seat(ko.get("upper2.1"), seed[2], seed[3], played));
+        SeriesView uf = now.apply(seat(ko.get("upper3.1"), seed[1], semi.winnerId(), played));
+        SeriesView lf = now.apply(seat(ko.get("lower4.1"), loser.apply(semi), loser.apply(uf), played));
+        return now.apply(seat(grand, uf.winnerId(), lf.winnerId(), played)).winnerId();
+    }
+
+    /** Puts who plays a knockout series in, unless it has been played on (then it keeps its players). */
+    private static TournamentSeries seat(TournamentSeries s, Long a, Long b, Map<Long, List<long[]>> played) {
+        if (played.getOrDefault(s.getId(), List.of()).isEmpty()) {
+            s.setPlayer1Id(a);
+            s.setPlayer2Id(b);
+        }
+        return s;
+    }
+
     private static List<Result> results(List<SeriesView> decided) {
         List<Result> out = new ArrayList<>();
         for (SeriesView v : decided) {
@@ -283,7 +396,47 @@ public class TournamentEngine {
             if (w1 >= s.getWinsNeeded()) winner = p1;
             else if (w2 >= s.getWinsNeeded()) winner = p2;
         }
-        return new SeriesView(s, w1, w2, s1, s2, winner, ids);
+        List<String> roles = new ArrayList<>();
+        roles.add(s.getRole());
+        return new SeriesView(s, w1, w2, s1, s2, winner, ids, roles);
+    }
+
+    /** The view with the roles of its games 2+ after game 1's. */
+    private static SeriesView withRoles(SeriesView v, List<String> later) {
+        List<String> roles = new ArrayList<>(v.roles());
+        roles.addAll(later);
+        return new SeriesView(v.series(), v.wins1(), v.wins2(), v.score1(), v.score2(), v.winnerId(), v.matchIds(), List.copyOf(roles));
+    }
+
+    /** Series id -> the roles of its games 2, 3, … in order. */
+    private Map<Long, List<String>> laterRoles(Collection<Long> tournamentIds) {
+        Map<Long, List<String>> out = new HashMap<>();
+        jdbc.sql("""
+                select g.series_id, g.role from tournament_series_games g join tournament_series s on s.id = g.series_id
+                where s.tournament_id in (:t) order by g.series_id, g.game""")
+                .param("t", tournamentIds)
+                .query(rs -> {
+                    out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(rs.getString(2));
+                });
+        return out;
+    }
+
+    /**
+     * After a game of a series is saved and the series goes on: draws the next game's role (user decision
+     * 2026-12-17: every game is its own round, made on the fly), never one this series has had. Does
+     * nothing when the series is decided or the role is already there (a match deleted and played again).
+     * Returns the view after it.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public SeriesView prepareNextGame(Tournament t, Long seriesId) {
+        SeriesView v = view(t.getId()).stream().filter(x -> x.series().getId().equals(seriesId)).findFirst().orElseThrow();
+        if (v.decided() || v.game() <= v.roles().size()) return v;
+        String role = drawRoles(t.getLeagueId(), 1, new HashSet<>(v.roles().stream().filter(Objects::nonNull).toList())).get(0);
+        for (int game = v.roles().size() + 1; game <= v.game(); game++) {
+            jdbc.sql("insert into tournament_series_games (series_id, game, role) values (:s, :g, :r) on conflict do nothing")
+                    .param("s", seriesId).param("g", game).param("r", role).update();
+        }
+        return view(t.getId()).stream().filter(x -> x.series().getId().equals(seriesId)).findFirst().orElseThrow();
     }
 
     /** Series id -> [match id, winner id, player 1 id, score 1, score 2] of its live matches, oldest first. */
@@ -305,6 +458,19 @@ public class TournamentEngine {
                             rs.getLong(5), rs.getLong(6)});
                 });
         return out;
+    }
+
+    // ------------------------------------------------------------------ the next one
+
+    /** How long after a tournament ends the next one is announced (user decision 2026-12-17). */
+    static final java.time.Duration NEXT_AFTER = java.time.Duration.ofDays(1);
+
+    /** A tournament ended: the next one is announced a day later, by a job (TournamentService.announceNext). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void scheduleNext(Tournament t) {
+        Long leagueId = t.getLeagueId();
+        Long endedId = t.getId();
+        jobs.<TournamentService>schedule(clock.instant().plus(NEXT_AFTER), s -> s.announceNext(leagueId, endedId));
     }
 
     // ------------------------------------------------------------------ the title
@@ -333,5 +499,6 @@ public class TournamentEngine {
         }
         events.record(t.getLeagueId(), actorId, "tournament.finished", new TournamentChanged(t.getId(), t.getStatus()));
         pushes.champion(t, championId, holder);
+        scheduleNext(t);
     }
 }

@@ -58,7 +58,8 @@ public class TournamentNews {
                     + Math.max(played.wins1(), played.wins2()) + "–" + Math.min(played.wins1(), played.wins2()) + ".";
         } else {
             List<SeriesView> table = all.stream().filter(v -> v.series().getStage().equals(played.series().getStage())).toList();
-            stage = (TournamentSeries.QUALIFIER.equals(played.series().getStage()) ? "Qualifier: " : "")
+            String stageName = played.series().getStage();
+            stage = (TournamentSeries.QUALIFIER.equals(stageName) ? "Qualifier: " : TournamentSeries.GROUP.equals(stageName) ? "Group stage: " : "")
                     + table.stream().filter(SeriesView::decided).count() + " of " + table.size() + " played.";
         }
         // Who plays next, once the result has settled it (a rung, the final, a decider).

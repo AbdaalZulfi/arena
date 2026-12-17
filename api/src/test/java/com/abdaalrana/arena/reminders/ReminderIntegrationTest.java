@@ -63,10 +63,7 @@ class ReminderIntegrationTest extends IntegrationTest {
 
     /** A live round robin with all three players, started now. */
     private JsonNode live(League league) {
-        MvcTestResult r = postJson(base(league), Map.of("joinBy", clock.instant().plus(Duration.ofDays(1)).toString(), "format", "round_robin"),
-                league.adminToken());
-        assertThat(r).hasStatus(201);
-        String path = base(league) + "/" + read(r).get("id").asLong();
+        String path = base(league) + "/" + announceTournament(league, "round_robin");
         for (Player p : List.of(league.a(), league.b(), league.c())) assertThat(postJson(path + "/join", Map.of(), p.token())).hasStatusOk();
         MvcTestResult started = postJson(path + "/start", Map.of(), league.adminToken());
         assertThat(started).hasStatusOk();

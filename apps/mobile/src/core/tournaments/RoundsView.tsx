@@ -3,7 +3,7 @@ import { Fragment, useState, type ComponentType, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
-import { placeholders, seriesLabel, table, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { placeholders, seriesLabel, table, type Series, type Tournament, gameOn } from '@/src/core/tournaments/api';
 import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
 import { readinessLine, seriesAction, useReadiness, type Readiness } from '@/src/core/tournaments/readiness';
@@ -164,6 +164,7 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
             const loser = s.winnerId === s.player1Id ? s.player2Id : s.player1Id;
             const bestOf = s.winsNeeded > 1;
             const Heroes = module?.tournamentSeries?.Heroes;
+            const Games = module?.tournamentSeries?.Games;
             return (
               <Pressable key={s.id} accessibilityRole="button" disabled={!Details} onPress={() => setDetailsOf(s)}
                 accessibilityLabel={`${nameOf(s.winnerId)} beat ${nameOf(loser)}, ${seriesLabel(t, s)}. See the match`}
@@ -175,8 +176,10 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
                     <Text>{` beat ${nameOf(loser)}`}</Text>
                   </Text>
                   <Text variant="small" muted numberOfLines={1}>
-                    {[seriesLabel(t, s), s.role, bestOf ? `${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : null].filter(Boolean).join(' · ')}
+                    {[seriesLabel(t, s), bestOf ? null : s.role, bestOf ? `${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : null].filter(Boolean).join(' · ')}
                   </Text>
+                  {/* A best-of match, game by game (user request 2026-12-17). */}
+                  {Games && bestOf && <Games leagueId={leagueId} tournament={t} series={s} />}
                 </View>
                 {Details && <ChevronRight size={18} strokeWidth={iconStroke} color={colors.textMuted} />}
               </Pressable>
@@ -233,12 +236,21 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
     </View>
   );
   const meFirst = s.player1Id === p.myId;
+  // A best-of match: which game is on and the score so far (user decision 2026-12-17: every game is its own round).
+  const on = gameOn(s);
   const head = (
     <View style={styles.matchHead}>
       <View style={[styles.roleDot, { backgroundColor: fill }]}>
         <Icon size={13} strokeWidth={2.5} color={colors.onColor} />
       </View>
-      <Text variant="small" numberOfLines={1} style={styles.flex}>{`${seriesLabel(p.t, s)} · ${s.role}`}</Text>
+      <Text variant="small" numberOfLines={1} style={styles.flex}>
+        {[seriesLabel(p.t, s), on ? `Game ${on.game}` : null, s.role].filter(Boolean).join(' · ')}
+      </Text>
+      {on && (
+        <Text variant="label" numeric style={styles.bold} accessibilityLabel={`${on.score} so far`}>
+          {on.score}
+        </Text>
+      )}
     </View>
   );
   const duel = (
@@ -279,25 +291,41 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
 function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => string): Stage[] {
   const out: Stage[] = [];
   const played = (list: Series[]) => list.filter((s) => s.winnerId != null).length;
-  const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'round_robin');
+  const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'round_robin' || s.stage === 'group');
   if (group.length > 0) {
     const stage = group[0].stage;
+    const seeds = stage !== 'round_robin';
     const top = table(t, [stage]);
     const done = played(group) === group.length;
     out.push({
       key: stage,
-      name: stage === 'qualifier' ? 'Qualifier' : 'Round robin',
+      name: stage === 'qualifier' ? 'Qualifier' : stage === 'group' ? 'Group stage' : 'Round robin',
       meta: `${played(group)} of ${group.length} played`,
       series: group,
       summary: done
-        ? stage === 'qualifier'
+        ? seeds
           ? `Seeds: ${top.map((r) => nameOf(r.userId)).join(', ')}`
           : `${nameOf(top[0]?.userId)} topped the table`
-        : stage === 'qualifier'
+        : seeds
           ? 'Everyone plays everyone. It sets the seeds.'
           : 'Everyone plays everyone. Top of the table wins.',
     });
   }
+  // Double elimination's knockout, in the order it's played: the upper semis, the upper final, the lower
+  // bracket, the grand final.
+  t.series
+    .filter((s) => s.stage === 'upper' || s.stage === 'lower' || s.stage === 'grand')
+    .sort((a, b) => a.round - b.round || a.slot - b.slot)
+    .forEach((s) => {
+      const ph = placeholders(t, s, nameOf);
+      out.push({
+        key: `ko-${s.id}`,
+        name: seriesLabel(t, s),
+        meta: `Best of ${s.winsNeeded * 2 - 1}`,
+        series: [s],
+        summary: s.winnerId != null ? `♛ ${nameOf(s.winnerId)} won ${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : `${ph.a} vs ${ph.b}`,
+      });
+    });
   const rungs = t.series.filter((s) => s.stage === 'climb');
   rungs.forEach((s, i) => {
     const final = i === rungs.length - 1;
@@ -475,6 +503,7 @@ const styles = StyleSheet.create({
   dim: { color: colors.textMuted },
   amber: { color: colors.winner },
   amberBold: { color: colors.winner, fontFamily: fonts.bold },
+  bold: { fontFamily: fonts.bold },
   summary: { marginTop: 2 },
   open: { gap: space.sm, marginTop: space.sm },
   card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },

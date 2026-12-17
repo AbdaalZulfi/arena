@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.abdaalrana.arena.auth.AuthUser;
-import com.abdaalrana.arena.tournaments.TournamentDtos.AnnounceRequest;
 import com.abdaalrana.arena.tournaments.TournamentDtos.CrownRequest;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TitleHoldDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
@@ -52,9 +51,8 @@ public class TournamentController {
     @PostMapping("/v1/leagues/{leagueId}/tournaments")
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
-    public TournamentDto announce(@PathVariable Long leagueId, @Valid @RequestBody AnnounceRequest body,
-            @AuthenticationPrincipal AuthUser user) {
-        return service.announce(leagueId, body, user);
+    public TournamentDto announce(@PathVariable Long leagueId, @AuthenticationPrincipal AuthUser user) {
+        return service.announce(leagueId, user);
     }
 
     @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/start")
