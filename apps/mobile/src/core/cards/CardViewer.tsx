@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 
 import { type Card, oneIn } from '@/src/core/cards/api';
-import { CardBack, finishOf, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
+import { CARD_RATIO, CardBack, finishOf, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
@@ -50,7 +50,7 @@ export function CardViewer({ card, mine, onClose }: { card: Card | null; mine?: 
 function Stage({ card, mine, onClose }: { card: Card; mine?: string | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const cardW = Math.floor(Math.min(width - 56, (height - insets.top - insets.bottom - 170) / 1.4, 420));
+  const cardW = Math.floor(Math.min(width - 56, (height - insets.top - insets.bottom - 170) / CARD_RATIO, 400));
   const [info, setInfo] = useState<boolean>(false);
 
   const enter = useSharedValue<number>(0);
@@ -129,7 +129,7 @@ function Stage({ card, mine, onClose }: { card: Card; mine?: string | null; onCl
         </Animated.View>
         <GestureDetector gesture={gesture}>
           <Animated.View accessible accessibilityRole="button" accessibilityLabel={`${card.name}. ${card.description} Tap to flip it over.`}
-            style={[{ width: cardW, height: cardW * 1.4 }, cardStyle]}>
+            style={[{ width: cardW, height: cardW * CARD_RATIO }, cardStyle]}>
             <Animated.View style={[StyleSheet.absoluteFill, frontStyle]}>
               <PowerCard card={card} width={cardW} light={light} twinkle={twinkle} />
             </Animated.View>

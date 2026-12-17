@@ -9,7 +9,7 @@ import { Text } from '@/src/ui/Text';
 
 /**
  * A power card (PLAN.md 3.9, the "Arena title powers" canvas). One design at every size: laid out at
- * 250 × 350 and scaled to `width`. The edge is the kind's colour and the same on every card; rarity is in
+ * 240 × 350 and scaled to `width`. The edge is the kind's colour and the same on every card; rarity is in
  * the light (user decisions 2026-12-17): common, a gleam; rare, etched silver foil in the art; epic, a
  * prismatic band and sparkles; legendary, rainbow holo all over the art and more sparkles. `light` (-1..1,
  * further for a sweep) moves the foil and the gleam; `twinkle` (0..1) the sparkles. Without them the card
@@ -31,9 +31,11 @@ export const KIND_COLOURS: Record<string, { light: string; mid: string; dark: st
   guard: { light: '#BFDBFE', mid: '#3B82F6', dark: '#1E3A8A', ink: '#60A5FA', label: 'Guard' },
 };
 
-const W = 250;
+const W = 240;
 const H = 350;
-const ART_W = 220;
+/** Height over width: a Yu-Gi-Oh card's 59 × 86 mm (user decision 2026-12-17: 1.4 looked fat). */
+export const CARD_RATIO = H / W;
+const ART_W = 210;
 const ART_H = 140;
 
 const sparklePath = (x: number, y: number, s: number, fill: string) =>
@@ -112,7 +114,7 @@ const xmlText = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 
 function nameXml(card: CardFace, finish: string, uid: string): string {
   const [a, b, c] = nameFoil(finish, KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!);
-  return `<svg width="196" height="34" viewBox="0 0 196 34"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><text x="0" y="29" font-family="${fonts.display}" font-size="30" letter-spacing="0.5" fill="url(#n${uid})">${xmlText(card.name.toUpperCase())}</text></svg>`;
+  return `<svg width="186" height="34" viewBox="0 0 186 34"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><text x="0" y="29" font-family="${fonts.display}" font-size="30" letter-spacing="0.5" fill="url(#n${uid})">${xmlText(card.name.toUpperCase())}</text></svg>`;
 }
 
 /**
@@ -135,10 +137,10 @@ function foilXml(rarity: string, kind: string, uid: string): string | null {
 /** Two sets of sparkles over the art (epic, legendary) that twinkle in turn. */
 function sparklesXml(rarity: string, kind: string, set: 0 | 1): string | null {
   const m = KIND_COLOURS[kind] ?? KIND_COLOURS.luck!;
-  const epic: [number, number, number][][] = [[[30, 26, 12], [186, 104, 9]], [[170, 30, 8], [48, 108, 7]]];
+  const epic: [number, number, number][][] = [[[30, 26, 12], [178, 104, 9]], [[162, 30, 8], [48, 108, 7]]];
   const legendary: [number, number, number][][] = [
-    [[26, 24, 14], [190, 34, 10], [58, 112, 8], [150, 120, 7]],
-    [[176, 98, 14], [108, 14, 7], [204, 70, 7], [18, 78, 8]],
+    [[26, 24, 14], [182, 34, 10], [58, 112, 8], [144, 120, 7]],
+    [[168, 98, 14], [104, 14, 7], [194, 70, 7], [18, 78, 8]],
   ];
   const list = rarity === 'epic' ? epic[set] : rarity === 'legendary' || rarity === 'ghost' ? legendary[set] : null;
   if (!list) return null;
@@ -158,11 +160,11 @@ function edgeXml(kind: string, uid: string): string {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="ed${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m.light}"/><stop offset="0.38" stop-color="${m.mid}"/><stop offset="1" stop-color="${m.dark}"/></linearGradient></defs><rect width="${W}" height="${H}" rx="11" fill="url(#ed${uid})"/></svg>`;
 }
 
-/** Scales a 250 × 350 layout to `width`, clipped to the card's rounded corners. */
+/** Scales a 240 × 350 layout to `width`, clipped to the card's rounded corners. */
 function Scaled({ width, children }: { width: number; children: React.ReactNode }) {
   const s = width / W;
   return (
-    <View style={{ width, height: width * 1.4, borderRadius: 11 * s, overflow: 'hidden' }}>
+    <View style={{ width, height: width * CARD_RATIO, borderRadius: 11 * s, overflow: 'hidden' }}>
       <View style={[styles.base, { transform: [{ scale: s }], transformOrigin: 'top left' }]}>{children}</View>
     </View>
   );
@@ -208,7 +210,7 @@ export function PowerCard({ card, width = W, light, twinkle }: {
       <SvgXml xml={edge} width={W} height={H} style={StyleSheet.absoluteFill} />
       <View style={[styles.inner, { borderColor: m.dark }]}>
         <View style={styles.head}>
-          <SvgXml xml={name} width={196} height={34} accessibilityLabel={card.name} />
+          <SvgXml xml={name} width={186} height={34} accessibilityLabel={card.name} />
           <Text fixed style={styles.kind}>{m.label}</Text>
         </View>
         <View style={[styles.art, { borderColor: m.dark }]}>
@@ -291,7 +293,7 @@ const styles = StyleSheet.create({
   foil: { position: 'absolute', left: 0, top: 0, width: ART_W * 2, height: ART_H },
   layer: { position: 'absolute', left: 0, top: 0, width: ART_W, height: ART_H },
   glare: { position: 'absolute', left: 0, top: 0, width: W * 2, height: H },
-  text: { fontSize: 13.5, lineHeight: 19, color: '#D1D5DB' },
+  text: { fontSize: 12.5, lineHeight: 17.5, color: '#D1D5DB' },
   footer: { marginTop: 'auto', textAlign: 'right', fontSize: 9.5, color: '#6B7280', letterSpacing: 0.2 },
   backWord: { position: 'absolute', left: 0, right: 0, top: 262, textAlign: 'center', fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 3, color: '#E5E7EB' },
 });
