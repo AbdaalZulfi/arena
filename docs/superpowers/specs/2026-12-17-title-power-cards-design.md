@@ -52,29 +52,29 @@ Each card belongs to one title. Kind (colour): Luck (amethyst), Rival (ruby), Ro
 | Swap | Luck | Legendary | Crown of Greed | Trade hands with your opponent, unseen; both unlock | Once per tournament |
 | Clutch | Luck | Rare | The Clutch Crown | A Reroll, only in a final series | Every final |
 | Recharge | Luck | Epic | Revitalize Regent | Reset one of your cards' cooldowns (outside a match) | Once per season |
-| Rampage (proposed) | Luck | Epic | Maniac Monarch | Armed: win this game and your next hand has a fourth hero | Once per tournament |
+| Rampage (proposed) | Luck | Epic | Maniac Monarch | Your hand grows to five heroes | Once per tournament |
 | Peek | Rival | Epic | The Sharpshooter's Medal | See your opponent's three heroes, never their pick | Once per tournament |
 | Steal | Rival | Legendary | Crown of Envy | Pick one of their heroes (blind, from the backs) into your hand; they're down to two; they unlock if it was their pick | Once per tournament |
-| Sabotage | Rival | Epic | Retribution Royal | One random hero is struck from their next game's hand (this series) | Once per tournament |
-| Copycat | Rival | Rare | Crown of Pride | After a lost game: your hand gets the hero that beat you | Once per tournament |
+| Sabotage | Rival | Epic | Retribution Royal | Strike one hero from their hand, unseen (from the ones they haven't picked) | Once per tournament |
+| Copycat | Rival | Rare | Crown of Pride | Copy one of their heroes into your hand (blind, from the ones they haven't picked); they keep it | Once per tournament |
 | Sin of choice | Rival | Legendary | Seven Sins Supreme | Use Fourth card, Swap, Steal or Copycat (the sins' cards), with that card's timing | Once per season |
 | Taunt | Rival | Common | Have a Nice Day | Push a title holder: "{name} is coming for {title}" | Once a week |
 | Challenge | Rival | Legendary | The Clash Belt | Call out a holder: a one-off best of 3 for their title (no tournament live) | Once per season |
 | Call the role | Role | Epic | Arrival Ace | You choose this game's role (not one the series has had); both hands re-dealt; both unlock | Once per tournament |
 | Veto | Role | Rare | Flicker Lord | The role is drawn again (not one the series has had); both hands re-dealt; both unlock | Once per tournament |
-| Foresight | Role | Rare | Holy Crystal Diadem | See the next game's role now (it's drawn ahead, hidden) | Once per tournament |
+| Foresight | Role | Rare | Holy Crystal Diadem | See which power cards your opponent holds | Once per tournament |
 | Respin | Role | Common | The Spin Doctor | Everyday match: spin the wheel again | Once a week |
 | Call it | Role | Common | Showdown Sovereign | Everyday match: pick the role instead of spinning | Once a week |
-| Redo | Guard | Legendary | The Comeback Crown | Armed: lose this game and it's wiped and replayed (same role, new hands) | Once per season |
-| Shield | Guard | Epic | Aegis Bearer | Armed before a series in a title fight you're defending: you start it one win up | Every title fight |
+| Redo | Guard | Legendary | The Comeback Crown | Before the next game of a match: wipe the last game you lost in it and replay it (same role, new hands) | Once per season |
+| Shield | Guard | Epic | Aegis Bearer | At the start of a best-of match in a title fight you defend: you start one win up | Every title fight |
 | Freeze | Guard | Epic | The Winter Crown | Response: cancel a card just played on you (its effect is undone; both cards spent) | Once per tournament |
-| Second wind | Guard | Rare | The Vengeance Vow | Armed: lose this game and your next hand has a fourth hero | Once per tournament |
+| Second wind | Guard | Rare | The Vengeance Vow | Bring back a hero you already played this tournament into your hand | Once per tournament |
 
 ### When cards are played
 
 - One moment per game: **while you choose your hero, before you lock in**, even if your opponent already locked in. A card that changes their hand or the role unlocks them and they pick again.
 - One card per player per game (a response with Freeze counts as that player's card for the game).
-- Armed cards (Redo, Shield, Second wind, Rampage) are declared in that moment and settle on the saved result.
+- **Every card acts the moment it's played** (owner, 2026-12-17): no arming, no "if you lose" conditions. Redo and Shield are played at a fixed moment too: Redo before the next game of a match, Shield at the start of a match.
 - Cooldowns are per holder and card: "per tournament" resets when the next tournament starts; "a week" is 7 days from use; "per season" at season change.
 - Cards are visible: the opponent sees "{name} is choosing a card" (with the backs of their cards: how many, never which) while the collection is open, and every played card lands full screen on them ("Abdaal played") and in the tournament's feed for everyone.
 - **Respond**: when a card lands on you, "Respond" opens your own cards; cards that can answer it (Freeze, and later others) are lit, the rest dark with "Can't answer {card}"; or "Let it go".
@@ -82,8 +82,7 @@ Each card belongs to one title. Kind (colour): Luck (amethyst), Rival (ruby), Ro
 
 ### Rules the reviewer asked about (my calls, for the owner to check)
 
-- **"Your next hand"** (Second wind, Rampage) and **"their next hand"** (Sabotage) mean the player's next game in this tournament, whoever it's against. A pending effect is stored per player per tournament and lapses when the tournament ends. **Copycat** works after you lost your previous game in this tournament.
-- **Shield** only in best-of matches (a one-game match can't be "one win up"); armed before any best-of series you play in a title fight you're defending; it adds to an existing head start (the Climb final's 1–0 becomes 2–0). Once per title fight.
+- **Shield** only in best-of matches (a one-game match can't be "one win up"), at the start of any best-of match you play in a title fight you're defending; it adds to an existing head start (the Climb final's 1–0 becomes 2–0). Once per title fight. **Redo** only in best-of matches, before a game that follows one you lost.
 - **Lock-in is your pick.** Today a pick can change until both have picked; for cards, your moment ends when you pick. Once both have picked, nothing more. **Steal** shows only the heroes they haven't picked (that they've picked is already public), so it never reveals or takes their pick; Swap and the role cards unlock a picker without saying which hero they had.
 - **Card holder and title holder can differ** (runner-up rule, or someone left). When the card's title comes back, its card holder is entered automatically (like a defender, can't leave). A holder who is no longer an active member loses their cards (unheld).
 - **Three at most:** if the champion and the runner-up already hold three, the card stays with whoever had it (or unheld). At release only Maniac Monarch is held, so nobody goes over three.
@@ -135,7 +134,8 @@ Wording inside the copy rules; animation timing (respect Reduce Motion); the lan
 
 ## Open for the owner
 
-1. **When it goes live:** each phase during Season 2 as it's ready, or wait for Season 3 (1 February)? Phase 1 moves Season 2's end 9 hours earlier.
-2. Rampage for Maniac Monarch: yes, or another power.
-3. The unheld-card odds, the three-card limit with the runner-up rule, and the calls above.
-4. The season recap remark.
+1. **Approve the design**, with every card acting instantly.
+2. **When it goes live:** each phase during Season 2 as it's ready, or wait for Season 3 (1 February)? Phase 1 moves Season 2's end 9 hours earlier.
+3. Rampage for Maniac Monarch: yes, or another power.
+4. The unheld-card odds, the three-card limit with the runner-up rule, and the calls above.
+5. The season recap remark.
