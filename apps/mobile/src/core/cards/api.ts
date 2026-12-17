@@ -84,7 +84,27 @@ export function useCardFeed(leagueId: number | null, tournamentId: number | null
 }
 
 
-/** Playing a card, answering one, Recharge: each resolves to the result or throws its message. Everything refreshes after. */
+export type ChallengeOptions = components['schemas']['ChallengeOptionsDto'];
+
+/**
+ * Who you could challenge and your rematches, or why not (only yours). Under ['tournaments', leagueId]
+ * so any tournament change refreshes it.
+ */
+export function useChallengeOptions(leagueId: number | null, enabled = true) {
+  const api = useApi();
+  const { me } = useSession();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'challenges', me?.id ?? null],
+    enabled: enabled && leagueId !== null && !!me,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/challenges', { params: { path: { leagueId: leagueId! } } });
+      if (error || !data) throw new Error('Could not load your challenges');
+      return data;
+    },
+  });
+}
+
+/** Playing a card, answering one, Recharge, Challenge, a rematch: each resolves to the result or throws its message. Everything refreshes after. */
 export function useCardActions(leagueId: number | null) {
   const api = useApi();
   const client = useQueryClient();
@@ -126,5 +146,32 @@ export function useCardActions(leagueId: number | null) {
     },
     onSettled: refresh,
   });
-  return { play: play.mutateAsync, respond: respond.mutateAsync, recharge: recharge.mutateAsync };
+  const challenge = useMutation({
+    mutationFn: async (titleId: number) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/challenges', {
+        params: { path: { leagueId: leagueId! } },
+        body: { titleId },
+      });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't start the challenge."));
+      return data;
+    },
+    onSettled: refresh,
+  });
+  const rematch = useMutation({
+    mutationFn: async (rematchId: number) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/rematches/{rematchId}', {
+        params: { path: { leagueId: leagueId!, rematchId } },
+      });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't call the rematch."));
+      return data;
+    },
+    onSettled: refresh,
+  });
+  return {
+    play: play.mutateAsync,
+    respond: respond.mutateAsync,
+    recharge: recharge.mutateAsync,
+    challenge: challenge.mutateAsync,
+    rematch: rematch.mutateAsync,
+  };
 }

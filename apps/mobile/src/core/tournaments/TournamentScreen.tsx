@@ -10,6 +10,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
 import { CardFeed } from '@/src/core/cards/CardFeed';
+import { Rematches } from '@/src/core/cards/Challenge';
 import { OnTheLine } from '@/src/core/cards/OnTheLine';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
@@ -183,6 +184,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   );
   const panel = Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />;
   const how = <HowItWorks format={t.format} players={t.entries.length} />;
+  // The one who lost the title to this Challenge can call their rematch from here (the push opens it).
+  const rematch = t.format === 'challenge' && t.status === 'finished' ? <Rematches titleId={t.titleId} /> : null;
   // With rounds, everyone is in the Bracket's table.
   const players = !hasRounds && (
     <Group title={`Players · ${t.entries.length}`}>
@@ -258,6 +261,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       </View>
       <View style={[styles.stack, { width: sideW }]}>
         {rounds({ width: sideW, parts: ['stage', 'turn', 'others', 'played'] })}
+        {rematch}
         {panel}
         {how}
         {hasRounds && actions}
@@ -268,7 +272,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       {rounds({ width: pageW, parts: ['turn'], horizontal: true })}
       {hasRounds && bracket(Math.min(pageW, TOWER_MAX))}
       {rounds({ width: pageW, parts: ['stage', 'others', 'played'], playedColumns: 2 })}
-      {panel}
+      {rematch}
+        {panel}
       {how}
       {players}
       
@@ -366,7 +371,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
           <>
             {championBlock}
             <OnTheLine leagueId={leagueId} cardId={t.cardOnLine?.id} />
-            {panel}
+            {rematch}
+        {panel}
             <CardFeed leagueId={leagueId} tournamentId={t.id} />
             {how}
             {players}
@@ -389,6 +395,12 @@ const STEPS: Record<string, string[]> = {
     'Seed 1 waits at the top, 1–0 up. The final is best of 5.',
     'Every game has its own role and new hands.',
   ],
+  challenge: [
+    'Called out with the Challenge card: the holder has to defend.',
+    'One match, best of 3. Every game has its own role and new hands.',
+    'Win it and the title is yours. Only the title is on the line.',
+    'Lose a title to a Challenge and you get one rematch that season.',
+  ],
   double_elim: [
     'Group stage: everyone plays everyone once. It sets the seeds.',
     'Upper bracket: seed 2 vs seed 3, the winner meets seed 1. Best of 3.',
@@ -409,6 +421,7 @@ const GIST: Record<string, string> = {
   climb: 'Qualifier, then climb the ladder to the title.',
   round_robin: 'Everyone plays everyone. Most wins takes it.',
   double_elim: 'Lose twice and you\'re out. Grand final best of 5.',
+  challenge: 'One match, best of 3, for the title.',
 };
 
 /**

@@ -564,6 +564,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/leagues/{leagueId}/challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["challengeOptions"];
+        put?: never;
+        post: operations["challenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/rematches/{rematchId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rematch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/leagues/{leagueId}/series/{seriesId}/cards": {
         parameters: {
             query?: never;
@@ -1122,6 +1154,29 @@ export interface components {
             ready: boolean;
             reason?: string | null;
         };
+        ChallengeOptionsDto: {
+            reason?: string | null;
+            rematchReason?: string | null;
+            rematches: components["schemas"]["RematchDto"][];
+            targets: components["schemas"]["ChallengeTargetDto"][];
+        };
+        ChallengeRequest: {
+            /** Format: int64 */
+            titleId: number;
+        };
+        ChallengeResultDto: {
+            summary: string;
+            /** Format: int64 */
+            tournamentId: number;
+        };
+        ChallengeTargetDto: {
+            frame?: components["schemas"]["FrameDto"] | null;
+            /** Format: int64 */
+            holderId: number;
+            title: string;
+            /** Format: int64 */
+            titleId: number;
+        };
         CreateHeroRequest: {
             name: string;
             primaryRole: string;
@@ -1423,6 +1478,15 @@ export interface components {
         };
         RefreshRequest: {
             refreshToken: string;
+        };
+        RematchDto: {
+            /** Format: int64 */
+            holderId: number;
+            /** Format: int64 */
+            id: number;
+            title: string;
+            /** Format: int64 */
+            titleId: number;
         };
         RespondRequest: {
             key: string;
@@ -2530,6 +2594,77 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PlayResultDto"];
+                };
+            };
+        };
+    };
+    challengeOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChallengeOptionsDto"];
+                };
+            };
+        };
+    };
+    challenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChallengeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChallengeResultDto"];
+                };
+            };
+        };
+    };
+    rematch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                rematchId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
                 };
             };
         };

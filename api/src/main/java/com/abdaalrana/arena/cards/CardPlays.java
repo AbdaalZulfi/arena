@@ -31,6 +31,12 @@ import com.abdaalrana.arena.tournaments.TournamentEngine.SeriesView;
 import com.abdaalrana.arena.tournaments.TournamentRepository;
 import com.abdaalrana.arena.tournaments.TournamentSeries;
 import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
+import com.abdaalrana.arena.tournaments.TournamentService;
+import com.abdaalrana.arena.tournaments.TitleRematches;
+import com.abdaalrana.arena.cards.CardPlayDtos.ChallengeOptionsDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.ChallengeResultDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.ChallengeTargetDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.RematchDto;
 
 /**
  * Playing power cards (PLAN.md 3.9; user decisions 2026-12-17). Core owns the rules: you hold the card;
@@ -54,9 +60,14 @@ public class CardPlays {
     private final List<CardEffects> modules;
     private final EventLog events;
     private final Notifier notifier;
+    private final TournamentService tournamentService;
+    private final TitleRematches rematches;
 
     public CardPlays(JdbcClient jdbc, Clock clock, TournamentRepository tournaments, TournamentSeriesRepository seriesRepo,
-            TournamentEngine engine, List<CardEffects> modules, EventLog events, Notifier notifier) {
+            TournamentEngine engine, List<CardEffects> modules, EventLog events, Notifier notifier, TournamentService tournamentService,
+            TitleRematches rematches) {
+        this.tournamentService = tournamentService;
+        this.rematches = rematches;
         this.jdbc = jdbc;
         this.clock = clock;
         this.tournaments = tournaments;
@@ -179,6 +190,44 @@ public class CardPlays {
         return new PlayResultDto(id, "applied", target.name() + " is ready again.");
     }
 
+    /**
+     * Challenge (phase 5): call out a title's holder to a one-off best of 3 for it, outside tournaments,
+     * once a season. Only the title is on the line (owner decision 2026-12-18).
+     */
+    @Transactional
+    public ChallengeResultDto challenge(Long leagueId, Long titleId, Long userId) {
+        Card card = card(leagueId, "challenge");
+        requireHolds(leagueId, card.id(), userId);
+        String cool = cooldownReason(leagueId, card, userId, null, null);
+        if (cool != null) throw ApiException.conflict("CANT_PLAY", cool);
+        Tournament t = tournamentService.challenge(leagueId, titleId, userId, false);
+        TournamentSeries s = seriesRepo.findByTournamentIdOrderByRoundAscSlotAsc(t.getId()).get(0);
+        Long holder = t.getDefenderUserId();
+        String title = jdbc.sql("select name from titles where id = :t").param("t", titleId).query(String.class).single();
+        String summary = name(userId) + " challenged " + name(holder) + " for " + title + ".";
+        jdbc.sql("""
+                insert into card_plays (league_id, card_id, user_id, target_user_id, tournament_id, series_id, effect, state, summary, played_at)
+                values (:l, :c, :u, :tu, :t, :s, 'challenge', 'applied', :sum, :at)""")
+                .param("l", leagueId).param("c", card.id()).param("u", userId).param("tu", holder).param("t", t.getId())
+                .param("s", s.getId()).param("sum", summary).param("at", Timestamp.from(clock.instant())).update();
+        return new ChallengeResultDto(t.getId(), summary);
+    }
+
+    /** Who you could challenge now and the rematches you can call, or why not. Only yours. */
+    @Transactional(readOnly = true)
+    public ChallengeOptionsDto challengeOptions(Long leagueId, Long userId) {
+        String closed = tournamentService.whyNoChallenge(leagueId);
+        Card card = card(leagueId, "challenge");
+        boolean holds = jdbc.sql("select exists (select 1 from card_holds where league_id = :l and card_id = :c and user_id = :u and until is null)")
+                .param("l", leagueId).param("c", card.id()).param("u", userId).query(Boolean.class).single();
+        String why = !holds ? "You don't hold Challenge." : closed != null ? closed : cooldownReason(leagueId, card, userId, null, null);
+        List<ChallengeTargetDto> targets = tournamentService.challengeable(leagueId, userId).stream()
+                .map(h -> new ChallengeTargetDto(h.titleId(), h.title(), h.userId(), h.frame())).toList();
+        List<RematchDto> mine = rematches.open(leagueId, userId).stream()
+                .map(r -> new RematchDto(r.id(), r.titleId(), r.titleName(), r.holderId())).toList();
+        return new ChallengeOptionsDto(why, targets, closed, mine);
+    }
+
     // ------------------------------------------------------------------ reading
 
     /** Your cards in a game: ready or why not, what you played, and a card on you to answer. Only yours. */
@@ -190,7 +239,7 @@ public class CardPlays {
         List<Card> held = held(leagueId, userId);
         for (Card c : held) {
             String why = "recharge".equals(c.key()) ? "Use it from your cards, outside a game."
-                    : "challenge".equals(c.key()) ? "Coming soon."
+                    : "challenge".equals(c.key()) ? "Use it from your cards, outside a tournament."
                     : "freeze".equals(c.key()) || "mirror".equals(c.key()) ? answerOnly(g, c, userId) : whyNot(g, c, userId);
             mine.add(new CardStateDto(c.id(), c.key(), why == null, why));
         }

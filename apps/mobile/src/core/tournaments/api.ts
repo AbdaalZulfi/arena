@@ -111,7 +111,7 @@ export function useTournamentAction(leagueId: number) {
 
 export type Series = Tournament['series'][number];
 
-export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb', double_elim: 'Double elimination' };
+export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb', double_elim: 'Double elimination', challenge: 'Challenge' };
 
 /** A series that can be played now: the tournament is live, both players are known and it isn't won. */
 export function playable(t: Tournament, s: Series): boolean {

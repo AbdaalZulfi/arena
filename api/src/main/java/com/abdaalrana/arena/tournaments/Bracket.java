@@ -17,6 +17,8 @@ public final class Bracket {
     /** The MLBB World Championship's knockout scaled down (user decision 2026-12-17): out after two series lost. */
     public static final String DOUBLE_ELIM = "double_elim";
     public static final List<String> FORMATS = List.of(ROUND_ROBIN, CLIMB, DOUBLE_ELIM);
+    /** A Challenge card's one-off best of 3 for a held title (phase 5): never drawn, so not in FORMATS. */
+    public static final String CHALLENGE = "challenge";
 
     /** How many players reach the ladder at most. */
     static final int LADDER_SIZE = 4;

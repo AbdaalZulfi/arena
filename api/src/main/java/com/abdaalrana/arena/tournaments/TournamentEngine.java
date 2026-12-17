@@ -66,9 +66,11 @@ public class TournamentEngine {
     private final TournamentPushes pushes;
     private final CardService cards;
     private final JobScheduler jobs;
+    private final TitleRematches rematches;
 
     public TournamentEngine(TournamentSeriesRepository seriesRepo, JdbcClient jdbc, RandomGenerator random,
-            EventLog events, Clock clock, TournamentPushes pushes, JobScheduler jobs, CardService cards) {
+            EventLog events, Clock clock, TournamentPushes pushes, JobScheduler jobs, CardService cards, TitleRematches rematches) {
+        this.rematches = rematches;
         this.pushes = pushes;
         this.cards = cards;
         this.jobs = jobs;
@@ -98,6 +100,13 @@ public class TournamentEngine {
         }
         if (Bracket.DOUBLE_ELIM.equals(t.getFormat())) {
             generateDoubleElimination(t, entrants);
+            return;
+        }
+        if (Bracket.CHALLENGE.equals(t.getFormat())) {
+            // One match, best of 3: a ladder of one rung, so it plays and ends like the Climb's final.
+            String role = drawRoles(t.getLeagueId(), 1, Set.of()).get(0);
+            seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.CLIMB, 1, 1, role, entrants.get(0), entrants.get(1),
+                    Bracket.BRACKET_WINS));
             return;
         }
         // The Climb: a qualifier (none with two players), then the ladder.
@@ -508,9 +517,34 @@ public class TournamentEngine {
     /** A tournament ended: the next one is announced a day later, by a job (TournamentService.announceNext). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void scheduleNext(Tournament t) {
+        if (Bracket.CHALLENGE.equals(t.getFormat())) {
+            afterChallenge(t);
+            return;
+        }
         Long leagueId = t.getLeagueId();
         Long endedId = t.getId();
         jobs.<TournamentService>schedule(clock.instant().plus(NEXT_AFTER), s -> s.announceNext(leagueId, endedId));
+    }
+
+    /**
+     * A challenge ended. It schedules no tournament of its own, but one that fell due while it was live
+     * (announceNext does nothing while anything is open) is announced now.
+     */
+    private void afterChallenge(Tournament t) {
+        record Last(Long id, String status, Instant endedAt) {
+        }
+        Last last = jdbc.sql("""
+                select id, status, ended_at from tournaments where league_id = :l and format <> 'challenge'
+                order by created_at desc, id desc limit 1""")
+                .param("l", t.getLeagueId())
+                .query((rs, n) -> new Last(rs.getLong(1), rs.getString(2),
+                        rs.getTimestamp(3) == null ? null : rs.getTimestamp(3).toInstant()))
+                .optional().orElse(null);
+        if (last == null || last.endedAt() == null || Tournament.ANNOUNCED.equals(last.status()) || Tournament.LIVE.equals(last.status())) return;
+        if (last.endedAt().plus(NEXT_AFTER).isAfter(clock.instant())) return; // its own job is still to come
+        Long leagueId = t.getLeagueId();
+        Long endedId = last.id();
+        jobs.<TournamentService>schedule(clock.instant().plus(java.time.Duration.ofMinutes(1)), s -> s.announceNext(leagueId, endedId));
     }
 
     // ------------------------------------------------------------------ the title
@@ -538,8 +572,9 @@ public class TournamentEngine {
                     .param("tournament", t.getId()).param("now", at).update();
         }
         cards.award(t.getLeagueId(), t.getId(), t.getCardOnLine(), championId);
+        String dethroned = Bracket.CHALLENGE.equals(t.getFormat()) ? rematches.challengeEnded(t, championId, holder) : null;
         events.record(t.getLeagueId(), actorId, "tournament.finished", new TournamentChanged(t.getId(), t.getStatus()));
-        pushes.champion(t, championId, holder);
+        pushes.champion(t, championId, holder, dethroned);
         scheduleNext(t);
     }
 }

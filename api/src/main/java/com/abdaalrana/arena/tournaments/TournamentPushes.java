@@ -85,17 +85,39 @@ public class TournamentPushes {
 
     /** The champion, the one they took it from, and everyone else, each told their own way. */
     void champion(Tournament t, Long championId, Long previousHolder) {
+        champion(t, championId, previousHolder, null);
+    }
+
+    /** dethroned: what the one who lost the title is told instead of the usual (the rematch after a Challenge). */
+    void champion(Tournament t, Long championId, Long previousHolder, String dethroned) {
         String champ = name(championId);
         String title = title(t);
         boolean defended = Objects.equals(championId, previousHolder);
         notifier.toUsers(List.of(championId), "♛ You took " + title, defended ? "Defended. Still yours." : "It's yours. Now defend it.", path(t));
         if (previousHolder != null && !defended) {
-            notifier.toUsers(List.of(previousHolder), champ + " took " + title + " from you", "Dethroned. Everyone saw it.", path(t));
+            notifier.toUsers(List.of(previousHolder), champ + " took " + title + " from you", dethroned != null ? dethroned : "Dethroned. Everyone saw it.", path(t));
         }
         String body = defended ? "Defended it. Again." : previousHolder != null ? "Took it from " + name(previousHolder) + "." : "First ever to hold it.";
         List<Long> told = new ArrayList<>(List.of(championId));
         if (previousHolder != null) told.add(previousHolder);
         notifier.toLeague(t.getLeagueId(), told, "♛ " + champ + " took " + title, body, path(t));
+    }
+
+    /** A Challenge (or a rematch) is on: the holder has to defend, the rest of the league hears of it. */
+    void challenged(Tournament t, Long challengerId, Long holderId, boolean rematch) {
+        String who = name(challengerId);
+        String title = title(t);
+        notifier.toUsers(List.of(holderId), who + (rematch ? " wants " + title + " back" : " challenged you for " + title),
+                "Best of 3, starting now. Pick your hero.", path(t));
+        notifier.toLeague(t.getLeagueId(), List.of(challengerId, holderId), who + (rematch ? " called a rematch" : " challenged " + name(holderId)),
+                (rematch ? "For " + title + " against " + name(holderId) : "Best of 3 for " + title) + ".", path(t));
+    }
+
+    /** A card went with a title after a Challenge: the one who has it now. Only they hear of it. */
+    void cardHandedOver(Long leagueId, Long cardId, Long toUserId, Long fromUserId, Long titleId) {
+        String card = cards.ref(cardId).map(c -> c.name()).orElse("A card");
+        String title = jdbc.sql("select name from titles where id = :id").param("id", titleId).query(String.class).single();
+        notifier.toUsers(List.of(toUserId), card + " is yours", name(fromUserId) + " didn't win " + title + " back.", "/cards/mine");
     }
 
     // ------------------------------------------------------------------ helpers

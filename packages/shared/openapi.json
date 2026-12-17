@@ -310,6 +310,77 @@
         "required" : [ "cardId", "key", "ready" ],
         "type" : "object"
       },
+      "ChallengeOptionsDto" : {
+        "properties" : {
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "rematchReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "rematches" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RematchDto"
+            },
+            "type" : "array"
+          },
+          "targets" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChallengeTargetDto"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "rematches", "targets" ],
+        "type" : "object"
+      },
+      "ChallengeRequest" : {
+        "properties" : {
+          "titleId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "titleId" ],
+        "type" : "object"
+      },
+      "ChallengeResultDto" : {
+        "properties" : {
+          "summary" : {
+            "type" : "string"
+          },
+          "tournamentId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "summary", "tournamentId" ],
+        "type" : "object"
+      },
+      "ChallengeTargetDto" : {
+        "properties" : {
+          "frame" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FrameDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "holderId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "titleId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "holderId", "title", "titleId" ],
+        "type" : "object"
+      },
       "CreateHeroRequest" : {
         "properties" : {
           "name" : {
@@ -1150,6 +1221,27 @@
           }
         },
         "required" : [ "refreshToken" ],
+        "type" : "object"
+      },
+      "RematchDto" : {
+        "properties" : {
+          "holderId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "titleId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "holderId", "id", "title", "titleId" ],
         "type" : "object"
       },
       "RespondRequest" : {
@@ -2912,6 +3004,103 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PlayResultDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-play-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/challenges" : {
+      "get" : {
+        "operationId" : "challengeOptions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChallengeOptionsDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-play-controller" ]
+      },
+      "post" : {
+        "operationId" : "challenge",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChallengeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChallengeResultDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-play-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/rematches/{rematchId}" : {
+      "post" : {
+        "operationId" : "rematch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "rematchId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
                 }
               }
             },

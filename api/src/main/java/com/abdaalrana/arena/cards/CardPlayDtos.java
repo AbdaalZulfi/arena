@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 import com.abdaalrana.arena.common.ApiNullable;
+import com.abdaalrana.arena.leagues.ReadDtos.FrameDto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -49,5 +50,29 @@ public final class CardPlayDtos {
     /** A card played in a tournament, for everyone (the feed). */
     public record CardPlayDto(Long id, String key, String name, String kind, Long userId, @ApiNullable Long targetUserId,
             @ApiNullable Long seriesId, @ApiNullable Integer game, String state, @ApiNullable String summary, Instant playedAt) {
+    }
+
+    /** Challenge a title's holder (phase 5). */
+    public record ChallengeRequest(@NotNull Long titleId) {
+    }
+
+    /** The challenge that started: open it at tournamentId. */
+    public record ChallengeResultDto(Long tournamentId, String summary) {
+    }
+
+    /** A title you could challenge for, and who holds it. */
+    public record ChallengeTargetDto(Long titleId, String title, Long holderId, @ApiNullable FrameDto frame) {
+    }
+
+    /** Your rematch for a title you lost to a Challenge: one, this season, against its holder now. */
+    public record RematchDto(Long id, Long titleId, String title, Long holderId) {
+    }
+
+    /**
+     * Only yours. reason: why you can't use Challenge now (null: you can); targets: the titles held by
+     * others; rematchReason: why no rematch can be called now (null: it can); rematches: yours.
+     */
+    public record ChallengeOptionsDto(@ApiNullable String reason, List<ChallengeTargetDto> targets, @ApiNullable String rematchReason,
+            List<RematchDto> rematches) {
     }
 }
