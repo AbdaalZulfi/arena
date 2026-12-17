@@ -1,4 +1,9 @@
 spring:
+  servlet:
+    multipart:
+      # Profile photos: the phone sends a cropped ~512 px picture (PhotoService checks for 2 MB).
+      max-file-size: 3MB
+      max-request-size: 3MB
   application:
     name: arena-api
   threads:

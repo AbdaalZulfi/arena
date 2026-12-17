@@ -23,8 +23,11 @@ public final class ReadDtos {
             @ApiNullable Instant endsAt, @ApiNullable Long championUserId) {
     }
 
-    /** A player in a league. userId is the player everywhere (matches, stats). */
-    public record MemberDto(Long userId, String name, int sortOrder, boolean active) {
+    /**
+     * A player in a league. userId is the player everywhere (matches, stats). photo: their profile photo's
+     * version (GET /v1/photos/{userId}?v=), null when they have none (initials).
+     */
+    public record MemberDto(Long userId, String name, int sortOrder, boolean active, @ApiNullable Integer photo) {
     }
 
     public record GameAccountDto(String gameId, @ApiNullable String displayName, @ApiNullable String rank,

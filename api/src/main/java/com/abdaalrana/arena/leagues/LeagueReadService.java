@@ -1,5 +1,6 @@
 package com.abdaalrana.arena.leagues;
 
+import com.abdaalrana.arena.users.photos.PhotoService;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -37,9 +38,11 @@ public class LeagueReadService {
     private final GameRegistry games;
     private final GamesController gamesController;
 
+    private final PhotoService photos;
+
     public LeagueReadService(LeagueRepository leagues, LeagueMemberRepository members, SeasonRepository seasons,
             UserRepository users, GameAccountRepository gameAccounts, EventsLogRepository events, GameRegistry games,
-            GamesController gamesController) {
+            GamesController gamesController, PhotoService photos) {
         this.leagues = leagues;
         this.members = members;
         this.seasons = seasons;
@@ -48,6 +51,7 @@ public class LeagueReadService {
         this.events = events;
         this.games = games;
         this.gamesController = gamesController;
+        this.photos = photos;
     }
 
     public long version() {
@@ -75,8 +79,10 @@ public class LeagueReadService {
     public List<MemberDto> members(Long leagueId) {
         Map<Long, UserAccount> byId = users.findAll().stream()
                 .collect(Collectors.toMap(UserAccount::getId, Function.identity()));
+        Map<Long, Integer> photoVersions = photos.versions();
         return members.findByLeagueIdOrderByActiveDescSortOrderAsc(leagueId).stream()
-                .map(m -> new MemberDto(m.getUserId(), byId.get(m.getUserId()).getName(), m.getSortOrder(), m.isActive()))
+                .map(m -> new MemberDto(m.getUserId(), byId.get(m.getUserId()).getName(), m.getSortOrder(), m.isActive(),
+                        photoVersions.get(m.getUserId())))
                 .toList();
     }
 
