@@ -8,8 +8,8 @@ import { type Card } from '@/src/core/cards/api';
 import { CARD_RATIO, PowerCard } from '@/src/core/cards/PowerCard';
 
 /** How far apart cards sit on the dial, and its radius in card widths (the pivot is below the front card). */
-const ANGLE = (15 * Math.PI) / 180;
-const RADIUS = 2.4;
+const ANGLE = (24 * Math.PI) / 180;
+const RADIUS = 2.05;
 const SPRING = { damping: 20, stiffness: 170, mass: 0.9 };
 
 export type DialCard = { card: Card; ready: boolean };
@@ -102,13 +102,15 @@ function DialItem({ card, ready, i, pos, cardW, front, onPress }: {
         { translateX: r * Math.sin(angle) },
         { translateY: r * (1 - Math.cos(angle)) },
         { rotate: `${angle}rad` },
-        { scale: interpolate(a, [0, 1, 2], [1, 0.86, 0.74], Extrapolation.CLAMP) },
+        { scale: interpolate(a, [0, 1, 2], [1, 0.84, 0.7], Extrapolation.CLAMP) },
       ],
     };
   });
   const shade = useAnimatedStyle(() => {
     const a = Math.abs(i - pos.value);
-    return { opacity: Math.min(0.85, Math.min(a, 1.5) * 0.4 + (ready ? 0 : 0.55)) };
+    // Light on the sides, none once it's half way in: the card coming to the front is bright before it gets there.
+    const depth = interpolate(a, [0, 0.5, 1, 2], [0, 0, 0.18, 0.45], Extrapolation.CLAMP);
+    return { opacity: Math.min(0.8, depth + (ready ? 0 : 0.45)) };
   });
   return (
     <Animated.View style={[styles.item, { width: cardW, marginLeft: -cardW / 2 }, style]}>

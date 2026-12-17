@@ -141,7 +141,7 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
     .sort((a, b) => Number(b.ready) - Number(a.ready));
   // The front card as big as fits between the header, what you choose below it and the button.
   const room = height - insets.top - insets.bottom - HEAD - BUTTON - BELOW * 2 - space.md * 4;
-  const cardW = Math.floor(Math.min(width * 0.64, room / (CARD_RATIO * 1.08), 300));
+  const cardW = Math.floor(Math.min(width * 0.58, room / (CARD_RATIO * 1.08), 300));
   const pickCard = (i: number) => {
     setIndex(i);
     setHero(null);
