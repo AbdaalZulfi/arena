@@ -6,10 +6,11 @@ import { StyleSheet, View } from 'react-native';
 import { apiMessage } from '@/src/core/apiError';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap } from '@/src/games/mlbb/api';
-import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { space } from '@/src/theme/tokens';
 import { Row } from '@/src/ui/List';
 import { Text } from '@/src/ui/Text';
 import { Toggle } from '@/src/ui/Toggle';
+import { IconPlate } from '@/src/ui/IconPlate';
 import { useToast } from '@/src/ui/Toast';
 
 /**
@@ -39,9 +40,7 @@ export function ArtStyleRow({ leagueId, divider }: { leagueId: number; divider?:
   return (
     <Row divider={divider}>
       <View style={styles.inner}>
-        <View style={styles.icon}>
-          <ImageIcon size={iconSize.sm} strokeWidth={iconStroke} color={colors.text} />
-        </View>
+        <IconPlate icon={ImageIcon} />
         <View style={styles.flex}>
           <Text>Ink over the paintings</Text>
           <Text variant="small" muted numberOfLines={1}>
@@ -56,6 +55,5 @@ export function ArtStyleRow({ leagueId, divider }: { leagueId: number; divider?:
 
 const styles = StyleSheet.create({
   inner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  icon: { width: 32, height: 32, borderRadius: radius.control, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
 });

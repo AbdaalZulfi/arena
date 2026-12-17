@@ -1,5 +1,7 @@
 import { useWindowDimensions } from 'react-native';
 
+import { TABLET_MIN } from '@/src/theme/layout';
+
 /** The reference window the type scale is designed for (a normal phone, portrait). */
 const BASE_WIDTH = 390;
 const BASE_HEIGHT = 760;
@@ -14,7 +16,7 @@ const MAX = 1.12;
  */
 export function uiScale(width: number, height: number): number {
   // Tablets and desktops keep the base size (PLAN.md 8): their pages use the room instead.
-  if (width >= 700) return 1;
+  if (width >= TABLET_MIN) return 1;
   const fit = Math.min(width / BASE_WIDTH, height / BASE_HEIGHT);
   return Math.round(Math.min(MAX, Math.max(MIN, fit)) * 100) / 100;
 }

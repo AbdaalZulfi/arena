@@ -39,11 +39,6 @@ export interface HeadToHead {
   played: number;
 }
 
-export interface HeadToHeadRow extends HeadToHead {
-  aId: number;
-  bId: number;
-}
-
 export interface RoleRecord {
   played: number;
   wins: number;

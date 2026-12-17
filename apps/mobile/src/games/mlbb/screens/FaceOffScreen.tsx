@@ -1,10 +1,10 @@
-import { formatWinPct, headToHead, playerLine, type StatsMatch } from '@arena/shared';
+import { formatWinPct, headToHead, playerLine } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Redirect, useRouter } from 'expo-router';
 import { ChevronLeft, Dices, Minus, Play, Plus, Save } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,9 +14,9 @@ import { HeroPickerPanel } from '@/src/games/mlbb/heroes/HeroPickerPanel';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes } from '@/src/games/mlbb/tournaments/api';
-import { RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/MatchPoster';
-import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
+import { DIAGONAL, RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/MatchPoster';
 import { HeroArt } from '@/src/games/mlbb/HeroArt';
+import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { HeroInk } from '@/src/games/mlbb/HeroInk';
 import { useLayout } from '@/src/theme/layout';
 import { useAnnounceMatch } from '@/src/games/mlbb/live';
@@ -28,6 +28,7 @@ import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
+import { asStats } from '@/src/games/mlbb/asStats';
 import { useToast } from '@/src/ui/Toast';
 
 type Hero = MlbbBootstrap['heroes'][number];
@@ -101,6 +102,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const series = tournament?.series.find((x) => x.id === seriesId);
   // Picked blind on the tournament's page; this screen opens only once both are in (2026-12-16).
   const revealed = tournamentHeroes.data?.hero1 != null && tournamentHeroes.data?.hero2 != null;
+  // A tournament match plays the heroes picked in Rounds: nothing here changes them.
+  const fixedHeroes = seriesId !== null;
   useEffect(() => {
     const d = tournamentHeroes.data;
     if (!d || d.hero1 == null || d.hero2 == null) return;
@@ -109,10 +112,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   }, [tournamentHeroes.data, boot.heroes, leftId, rightId]);
 
   const scoreMax = boot.core.game.definition.score.max;
-  const matches: StatsMatch[] = useMemo(
-    () => boot.matches.map((m) => ({ ...m, role: m.role ?? null, character1Id: m.character1Id ?? null, character2Id: m.character2Id ?? null })),
-    [boot],
-  );
+  const matches = asStats(boot.matches);
   const nameOf = (id: number) => boot.core.members.find((m) => m.userId === id)?.name ?? '?';
   const ids: Record<Side, number> = { left: leftId, right: rightId };
   const h2h = headToHead(matches, leftId, rightId);
@@ -147,7 +147,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   };
 
   const openPicker = (side: Side) => {
-    if (seriesId !== null) return; // a tournament match plays the dealt heroes
+    if (fixedHeroes) return;
     setPicking(side);
     if (wide) setPanel(side);
     else picker.current?.present();
@@ -240,6 +240,18 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
 
   // Opened too early (an old link): picking is done on the tournament's page.
   if (seriesId !== null && !revealed && tournamentHeroes.data && tournament) return <Redirect href={`/tournaments/${tournament.id}`} />;
+  // The tournament is gone (cancelled or deleted since the link was made): say so instead of waiting.
+  const gone = seriesId !== null && !revealed && !!tournamentHeroes.data && !!tournaments.data && !tournament;
+  if (gone) {
+    return (
+      <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
+        <View style={styles.bar}>
+          <IconButton icon={ChevronLeft} label="Back" onPress={leave} />
+        </View>
+        <StateView title="This match isn't on any more" message="Its tournament was cancelled." />
+      </View>
+    );
+  }
   if (seriesId !== null && !revealed) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
@@ -264,7 +276,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const printSize = Math.round(Math.max(0, Math.min(box.height - nameBlock * 0.6, hw * (wide ? 1.45 : 2.9))));
   // The role's diagonal (RoleSlice: from 64% of the width at the top of the window to 22% at its
   // bottom), in the stage's own coordinates: each hero is cut along it (user request 2026-12-17).
-  const lineX = (y: number) => width * 0.64 - width * 0.42 * ((y + box.y) / Math.max(1, height));
+  const lineX = (y: number) => width * DIAGONAL.top - width * (DIAGONAL.top - DIAGONAL.bottom) * ((y + box.y) / Math.max(1, height));
   const midX = lineX(box.height * 0.45);
   const printAt: Record<Side, { left: number; top: number }> = {
     left: { left: midX / 2 - printSize / 2, top: nameBlock * 0.55 },
@@ -282,11 +294,10 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const killSize = Math.round(Math.max(64, Math.min(desktop ? 300 : wide ? 240 : 190, box.height * 0.36)));
   const inkFor = (side: Side) => (!started ? colors.text : winner === side ? colors.winnerEdge : colors.textMuted);
   // The heroes' own colours come through the ink (user request 2026-12-17); the winner stays pure gold.
-  const tintFor = (side: Side) => (!started ? 0.6 : winner === side ? 0 : 0.3);
-  // Over the painting the ink is a light screen (user pick "C", 2026-12-17); the winner's gold stands out more.
-  const inkOpacity = (side: Side) => (winner === side ? 0.75 : 0.55);
-  // The admin can drop the ink for the whole league: the painting alone (Settings › Manage, "D").
-  const paintingOnly = boot.artStyle === 'painting';
+  const tintFor = (side: Side) => (!started ? 0.5 : winner === side ? 0 : 0.3);
+  // The paintings come with their ink printed on (user pick "C", 2026-12-17): dark dots on the light
+  // page, light ones on the dark; the admin can drop the ink for the whole league ("D", Settings › Manage).
+  const artInk = matchArtInk(boot.artStyle);
   const RoleIcon = roleIcon(role?.icon);
   // The title as big as its line allows (Bebas is about 0.42 of its size per letter), then two lines.
   const words = tournament ? tournament.title : `Match ${nextNo}`;
@@ -308,10 +319,11 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
           started
             ? `${nameOf(id)}: ${kills[side]} kills. Tap for one more, hold to take one back`
             : hero
-              ? `${nameOf(id)}'s hero: ${hero.name}. Change hero`
+              ? `${nameOf(id)}'s hero: ${hero.name}${fixedHeroes ? '' : '. Change hero'}`
               : `Choose ${nameOf(id)}'s hero`
         }
-        onPress={() => (started ? addKill(side, 1) : openPicker(side))}
+        onPress={started ? () => addKill(side, 1) : fixedHeroes ? undefined : () => openPicker(side)}
+        disabled={!started && fixedHeroes}
         onLongPress={started ? () => addKill(side, -1) : undefined}
         delayLongPress={350}
         style={({ pressed }) => [styles.hit, pressed && styles.halfPressed]}>
@@ -361,13 +373,18 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         <View pointerEvents="box-none" style={[styles.low, right && styles.end]}>
           {started ? (
             <>
-              {hero && (
-                <Pressable accessibilityRole="button" accessibilityLabel={`${nameOf(id)}'s hero: ${hero.name}. Change hero`} onPress={() => openPicker(side)} hitSlop={6}>
+              {hero &&
+                (fixedHeroes ? (
                   <Text variant="label" muted numberOfLines={1} style={styles.lit}>
                     {hero.name}
                   </Text>
-                </Pressable>
-              )}
+                ) : (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${nameOf(id)}'s hero: ${hero.name}. Change hero`} onPress={() => openPicker(side)} hitSlop={6}>
+                    <Text variant="label" muted numberOfLines={1} style={styles.lit}>
+                      {hero.name}
+                    </Text>
+                  </Pressable>
+                ))}
               <View pointerEvents="box-none" style={[styles.killRow, right && styles.killRowEnd]}>
                 <Text pointerEvents="none" fixed style={[styles.kills, { fontSize: killSize, lineHeight: Math.round(killSize * 0.84) }]} color={tone}>
                   {kills[side]}
@@ -389,7 +406,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
               <Text pointerEvents="none" fixed numberOfLines={1} style={[styles.heroName, compact && styles.heroNameSmall]}>
                 {hero.name}
               </Text>
-              {seriesId === null && (
+              {!fixedHeroes && (
                 <Text variant="small" muted style={styles.lit} pointerEvents="none">
                   Tap to change
                 </Text>
@@ -441,17 +458,15 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
             const lost = winner !== null && winner !== side;
             return (
               <View key={`ink-${side}`} pointerEvents="none" style={[styles.print, { width: printSize, height: printSize, ...printAt[side] }, lost && styles.lostPrint]}>
-                {/* The hero's 500 px painting, faded at its edges, under a light screen of ink dots (user
-                    decisions 2026-12-17: "bigger portraits with faded edges, with the ink", then "C": the
-                    full ink print hid the heroes). A hero without a painting gets the ink alone, from the face. */}
-                {hero.hasArt && (
-                  <HeroArt heroId={hero.id} width={printSize} height={printSize} centerY={0.5} hold={0.35} opacity={paintingOnly ? 1 : 0.9} clip={clipFor(side)} style={StyleSheet.absoluteFill} />
-                )}
-                {!(hero.hasArt && paintingOnly) && (
-                <View style={[StyleSheet.absoluteFill, { opacity: hero.hasArt ? inkOpacity(side) : 1 }]}>
+                {/* The hero's 500 px painting, faded at its edges (user decision 2026-12-17), with its ink
+                    already printed on it by the server ("C"), or alone when the admin picks that ("D"): one
+                    picture, no dots drawn on the phone. It fades in once it's there; nothing stands in for
+                    it. A hero without a painting gets its face printed in ink. */}
+                {hero.hasArt ? (
+                  <HeroArt hero={hero} ink={artInk} width={printSize} height={printSize} centerY={0.5} hold={0.35} opacity={artInk ? 0.9 : 1} clip={clipFor(side)} style={StyleSheet.absoluteFill} />
+                ) : (
                   <HeroInk
                     heroId={hero.id}
-                    source={hero.hasArt ? 'art' : 'face'}
                     width={printSize}
                     height={printSize}
                     ink={inkFor(side)}
@@ -460,11 +475,10 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
                     fadeFrom={0.6}
                     fadeIn={0.16}
                     fadeSides={0.16}
-                    cell={wide ? 3.4 : 2.6}
+                    cell={wide ? 5 : 3.8}
                     clip={clipFor(side)}
                     press
                   />
-                </View>
                 )}
               </View>
             );

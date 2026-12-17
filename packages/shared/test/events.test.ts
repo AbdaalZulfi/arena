@@ -58,10 +58,14 @@ function harness() {
   const timers: { fn: () => void; ms: number; live: boolean }[] = [];
   const events: number[] = [];
   let opens = 0;
+  const resumes: boolean[] = [];
   const stream = openEventStream({
     url: "https://arena.test/api/v1/leagues/1/events",
     onEvent: (e) => events.push(e.id),
-    onOpen: () => (opens += 1),
+    onOpen: (resumed) => {
+      opens += 1;
+      resumes.push(resumed);
+    },
     createXhr: () => new FakeXhr(),
     setTimer: (fn, ms) => {
       const t = { fn, ms, live: true };
@@ -79,7 +83,7 @@ function harness() {
     t.live = false;
     t.fn();
   };
-  return { stream, events, opens: () => opens, timers, fire };
+  return { stream, events, opens: () => opens, resumes, timers, fire };
 }
 
 const block = (id: number) => `id: ${id}\nevent: match.created\ndata: {"id":${id},"kind":"match.created","payload":{}}\n\n`;
@@ -114,6 +118,8 @@ describe("openEventStream", () => {
     third.push(block(42));
     expect(h.events).toEqual([41, 42]);
     expect(h.opens()).toBe(2);
+    // The first open is fresh; the reconnect carries on from event 41, so nothing needs refetching.
+    expect(h.resumes).toEqual([false, true]);
   });
 
   it("recycles the request so the text never piles up, and close stops everything", () => {

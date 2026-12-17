@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { ChevronRight, Trophy } from 'lucide-react-native';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
 
@@ -112,6 +112,8 @@ function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, ga
   const act = useTournamentAction(leagueId);
   const openMatch = useOpenMatch(module?.MatchReveal);
   const [w, setW] = useState<number>(0);
+  // Unique per card: the web resolves gradient ids page-wide.
+  const fadeId = `underTitle${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const live = t.status === 'live';
@@ -165,7 +167,7 @@ function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, ga
                 : null;
 
   return (
-    <View style={[styles.card, { height: H }, finished && styles.cardWon]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+    <View style={[styles.card, { height: H }, finished && styles.cardWon]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}. ${line}. Open the tournament`} onPress={onOpen}
         style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.pressed]}>
         {w > 0 && (
@@ -181,12 +183,12 @@ function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, ga
             {/* The prints melt into the card under the title. */}
             <Svg style={[StyleSheet.absoluteFill, { top: H * 0.4 }]} width={w} height={H * 0.6} pointerEvents="none">
               <Defs>
-                <LinearGradient id="underTitle" x1="0" y1="0" x2="0" y2="1">
+                <LinearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
                   <Stop offset="0" stopColor={colors.surface} stopOpacity={0} />
                   <Stop offset="0.72" stopColor={colors.surface} stopOpacity={1} />
                 </LinearGradient>
               </Defs>
-              <Rect width={w} height={H * 0.6} fill="url(#underTitle)" />
+              <Rect width={w} height={H * 0.6} fill={`url(#${fadeId})`} />
             </Svg>
             {next && <Text fixed style={[styles.vs, { left: w / 2 - 60, top: H * 0.32 - 40 }]}>VS</Text>}
           </>

@@ -93,6 +93,40 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void theListShowsEachTournamentJustAsFetchingItAloneDoes() {
+        League league = newLeague();
+        // An empty cancelled one, a finished round robin with every match played, a live climb part way.
+        MvcTestResult empty = postJson(base(league), Map.of("joinBy", clock.instant().plus(Duration.ofDays(1)).toString()),
+                league.adminToken());
+        assertThat(empty).hasStatus(201);
+        assertThat(postJson(base(league) + "/" + read(empty).get("id").asLong() + "/cancel", Map.of(), league.adminToken()))
+                .hasStatusOk();
+        long a = league.a().userId();
+        for (JsonNode s : series(startWithThree(league, "round_robin"), "round_robin")) {
+            boolean hasA = s.get("player1Id").asLong() == a || s.get("player2Id").asLong() == a;
+            playOk(league, s, hasA ? a : league.b().userId());
+        }
+        JsonNode climb = startWithThree(league, "climb");
+        JsonNode first = series(climb, "qualifier").get(0);
+        playOk(league, first, first.get("player1Id").asLong());
+
+        MvcTestResult list = get(base(league), null);
+        assertThat(list).hasStatusOk();
+        JsonNode all = read(list);
+        assertThat(all.size()).isEqualTo(3);
+        for (JsonNode t : all) assertThat(t).isEqualTo(tournament(league, t.get("id").asLong()));
+        assertThat(all.get(0).get("status").asString()).isEqualTo("live");
+        assertThat(all.get(1).get("status").asString()).isEqualTo("finished");
+        assertThat(all.get(2).get("status").asString()).isEqualTo("cancelled");
+        // Nothing crossed over between them.
+        assertThat(series(all.get(1), null)).hasSize(9).allSatisfy(s -> assertThat(s.get("matchIds").size()).isEqualTo(1));
+        assertThat(series(all.get(0), null).stream().mapToInt(s -> s.get("matchIds").size()).sum()).isEqualTo(1);
+        assertThat(all.get(0).get("entries").size()).isEqualTo(3);
+        assertThat(all.get(2).get("entries").size()).isZero();
+        assertThat(all.get(2).get("series").size()).isZero();
+    }
+
+    @Test
     void roundRobinWithThreeIsThreeTimesThroughAndMostWinsTakesTheTitle() {
         League league = newLeague();
         JsonNode t = startWithThree(league, "round_robin");

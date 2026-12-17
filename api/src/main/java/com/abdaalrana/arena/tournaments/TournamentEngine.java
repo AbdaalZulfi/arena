@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -132,10 +133,20 @@ public class TournamentEngine {
     /** Every series of the tournament with its current wins and winner, in round and slot order. */
     @Transactional(readOnly = true)
     public List<SeriesView> view(Long tournamentId) {
-        List<TournamentSeries> all = seriesRepo.findByTournamentIdOrderByRoundAscSlotAsc(tournamentId);
-        Map<Long, List<long[]>> played = playedBySeries(tournamentId);
-        List<SeriesView> out = new ArrayList<>();
-        for (TournamentSeries s : all) out.add(score(s, played.getOrDefault(s.getId(), List.of())));
+        return viewAll(List.of(tournamentId)).getOrDefault(tournamentId, List.of());
+    }
+
+    /** view() for many tournaments in two queries: tournament id -> its series (absent if it has none). */
+    @Transactional(readOnly = true)
+    public Map<Long, List<SeriesView>> viewAll(Collection<Long> tournamentIds) {
+        Map<Long, List<SeriesView>> out = new HashMap<>();
+        if (tournamentIds.isEmpty()) return out;
+        List<TournamentSeries> all = seriesRepo.findByTournamentIdInOrderByTournamentIdAscRoundAscSlotAsc(tournamentIds);
+        if (all.isEmpty()) return out;
+        Map<Long, List<long[]>> played = playedBySeries(tournamentIds);
+        for (TournamentSeries s : all) {
+            out.computeIfAbsent(s.getTournamentId(), k -> new ArrayList<>()).add(score(s, played.getOrDefault(s.getId(), List.of())));
+        }
         return out;
     }
 
@@ -277,14 +288,18 @@ public class TournamentEngine {
 
     /** Series id -> [match id, winner id, player 1 id, score 1, score 2] of its live matches, oldest first. */
     private Map<Long, List<long[]>> playedBySeries(Long tournamentId) {
+        return playedBySeries(List.of(tournamentId));
+    }
+
+    private Map<Long, List<long[]>> playedBySeries(Collection<Long> tournamentIds) {
         Map<Long, List<long[]>> out = new HashMap<>();
         jdbc.sql("""
                 select sm.series_id, m.id, m.winner_id, m.player1_id, m.score1, m.score2 from tournament_series_matches sm
                 join tournament_series s on s.id = sm.series_id
                 join matches m on m.id = sm.match_id
-                where s.tournament_id = :t and m.deleted_at is null
+                where s.tournament_id in (:t) and m.deleted_at is null
                 order by m.created_at, m.id""")
-                .param("t", tournamentId)
+                .param("t", tournamentIds)
                 .query(rs -> {
                     out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(new long[] {rs.getLong(2), rs.getLong(3), rs.getLong(4),
                             rs.getLong(5), rs.getLong(6)});

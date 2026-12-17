@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
-import { asStats, faceOf } from '@/src/games/mlbb/faces';
+import { faceOf } from '@/src/games/mlbb/faces';
+import { asStats } from '@/src/games/mlbb/asStats';
 import { useInk } from '@/src/games/mlbb/season/useSeason';
 import { themeName } from '@/src/theme/tokens';
 import { halftone } from '@/src/ui/press/press';
@@ -15,10 +16,10 @@ import { Print } from '@/src/ui/press/Print';
  */
 export function FacePrint({ leagueId, userId, size, ink, style }: { leagueId: number; userId: number; size: number; ink: string; style?: StyleProp<ViewStyle> }) {
   const boot = useMlbbBootstrap(leagueId).data;
-  const now = useMemo(() => (boot ? faceOf(boot, asStats(boot), userId) : null), [boot, userId]);
+  const now = useMemo(() => (boot ? faceOf(boot, asStats(boot.matches), userId) : null), [boot, userId]);
   const last = boot?.core.seasons.find((s) => s.endedAt)?.id ?? null;
   const { matches } = useSeasonMatches(leagueId, now ? undefined : boot, last);
-  const before = useMemo(() => (boot && !now && matches ? faceOf(boot, asStats({ ...boot, matches }), userId) : null), [boot, now, matches, userId]);
+  const before = useMemo(() => (boot && !now && matches ? faceOf(boot, asStats(matches), userId) : null), [boot, now, matches, userId]);
   const face = now ?? before;
   const { grid, settled } = useInk(face?.hasPortrait ? face.id : null);
   // On the light page the ink makes the shadows, on the dark one the light.

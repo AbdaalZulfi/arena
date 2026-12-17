@@ -15,7 +15,6 @@ import {
   useTitleHolds,
   useTournamentAction,
   useTournaments,
-  when,
   type Tournament,
 } from '@/src/core/tournaments/api';
 import { EventsWide } from '@/src/core/tournaments/EventsWide';
@@ -25,7 +24,6 @@ import { gameModules } from '@/src/games/registry';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
-import { Button } from '@/src/ui/Button';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { IconButton } from '@/src/ui/IconButton';
 import { StateView } from '@/src/ui/StateView';

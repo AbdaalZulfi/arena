@@ -1,6 +1,6 @@
 import { Search, SearchX, Shuffle, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { FlatList, Pressable, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
@@ -67,19 +67,28 @@ export function HeroPickerPanel({ heroes, roles, roundRole, playerName, selected
         <IconButton icon={Shuffle} label={`Random ${roundRole} hero`} onPress={random} />
         <IconButton icon={X} label="Close" onPress={onClose} />
       </View>
-      <ScrollView contentContainerStyle={styles.grid} keyboardShouldPersistTaps="handled">
-        {shown.length === 0 ? (
-          <View style={styles.none}>
-            <SearchX size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
-            <Text muted>No hero called “{query.trim()}”</Text>
-          </View>
-        ) : (
-          cell > 0 &&
-          shown.map((h) => {
+      {/* A virtualised grid: only the rows on screen are drawn, not every hero at once. */}
+      {cell > 0 && (
+        <FlatList
+          data={shown}
+          key={columns}
+          numColumns={columns}
+          keyExtractor={(h) => String(h.id)}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.grid}
+          columnWrapperStyle={columns > 1 ? styles.row : undefined}
+          initialNumToRender={columns * 4}
+          windowSize={5}
+          ListEmptyComponent={
+            <View style={styles.none}>
+              <SearchX size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
+              <Text muted>{query.trim() ? `No hero called “${query.trim()}”` : `No ${roundRole} heroes`}</Text>
+            </View>
+          }
+          renderItem={({ item: h }) => {
             const role = query.trim() ? h.primaryRole : roundRole;
             return (
               <Pressable
-                key={h.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${h.name}, ${h.secondaryRole ? `${h.primaryRole} and ${h.secondaryRole}` : h.primaryRole}`}
                 accessibilityState={{ selected: h.id === selectedId }}
@@ -91,9 +100,9 @@ export function HeroPickerPanel({ heroes, roles, roundRole, playerName, selected
                 </Text>
               </Pressable>
             );
-          })
-        )}
-      </ScrollView>
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -103,7 +112,8 @@ const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 56, paddingLeft: space.lg, paddingRight: space.xs, borderBottomWidth: 1, borderBottomColor: colors.border },
   // outlineStyle: the browser's own focus ring; the field sits in a bordered bar already.
   input: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 16, paddingHorizontal: space.sm, outlineStyle: 'none' } as object,
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, padding: space.lg },
+  grid: { padding: space.lg, gap: GAP },
+  row: { gap: GAP },
   cell: { alignItems: 'center', gap: space.xs, borderRadius: radius.control },
   hover: { opacity: 0.8 },
   name: { textAlign: 'center', maxWidth: '100%' },

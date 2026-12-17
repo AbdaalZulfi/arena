@@ -1,11 +1,10 @@
+import { ordinal } from '@arena/shared';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { signed, type Series, type TableRow, type Tournament } from '@/src/core/tournaments/api';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { Row } from '@/src/ui/List';
 import { Text } from '@/src/ui/Text';
-
-export const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
 /**
  * A stage's table, inside a card (user decisions 2026-12-14/16: on the Bracket tab, with the kills that

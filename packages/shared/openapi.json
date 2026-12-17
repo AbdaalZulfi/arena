@@ -490,6 +490,10 @@
           "active" : {
             "type" : "boolean"
           },
+          "artAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "hasArt" : {
             "type" : "boolean"
           },
@@ -3113,6 +3117,21 @@
             "format" : "int64",
             "type" : "integer"
           }
+        }, {
+          "in" : "query",
+          "name" : "ink",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "v",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -3133,33 +3152,6 @@
                 "schema" : {
                   "format" : "byte",
                   "type" : "string"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "portrait-controller" ]
-      }
-    },
-    "/v1/mlbb/portraits/{heroId}/art/print" : {
-      "get" : {
-        "operationId" : "artPrint",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "heroId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/HeroPrintDto"
                 }
               }
             },

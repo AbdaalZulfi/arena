@@ -73,8 +73,11 @@ export interface EventStreamOptions {
   /** Full URL of GET /v1/leagues/:id/events. */
   url: string;
   onEvent: (event: LeagueEvent) => void;
-  /** After each successful (re)connect: a good moment to refetch, in case events were missed. */
-  onOpen?: () => void;
+  /**
+   * After each successful (re)connect. resumed: it carried on from the last event it saw (Last-Event-ID),
+   * so the server replays anything missed and nothing needs refetching; false for a fresh stream.
+   */
+  onOpen?: (resumed: boolean) => void;
   createXhr?: () => XhrLike;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
@@ -141,6 +144,7 @@ export function openEventStream(options: EventStreamOptions): EventStream {
     const req = createXhr();
     xhr = req;
     const p = parser();
+    const resumed = lastId !== null;
     let seen = 0;
     let opened = false;
     const pump = () => {
@@ -148,7 +152,7 @@ export function openEventStream(options: EventStreamOptions): EventStream {
       if (!opened && req.readyState >= 2 && req.status === 200) {
         opened = true;
         backoff = 1000;
-        options.onOpen?.();
+        options.onOpen?.(resumed);
       }
       const text = req.responseText ?? "";
       if (text.length > seen) {

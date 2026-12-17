@@ -2,6 +2,7 @@ package com.abdaalrana.arena.games.mlbb.heroes;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 
 import org.springframework.http.CacheControl;
@@ -36,45 +37,45 @@ public class PortraitController {
     }
 
     /**
-     * The 500 px painting as ink, on a finer grid (ART_SIZE) with its colours (ART_COLOR_SIZE): the match
-     * page prints it big (user decision 2026-12-17: "bigger portraits, faded edges, with the ink").
+     * The hero's 500 px painting (user decision 2026-12-17). Signed-in users only, like the portrait.
+     * ink=dark or ink=light: the painting with its ink already printed on it (InkPrint.inked; dark dots
+     * for the light theme, light dots for the dark one), so the phone shows one picture instead of
+     * drawing the dots itself. The app keeps each version on the phone, by the hero's artAt.
      */
-    @GetMapping(path = PATH + "{heroId}/art/print", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Transactional(readOnly = true)
-    public ResponseEntity<HeroPrintDto> artPrint(@PathVariable Long heroId, WebRequest request) throws IOException {
-        ArtEntity a = art.findById(heroId).orElseThrow(() -> ApiException.notFound("Painting"));
-        String etag = "\"ap" + a.getFetchedAt().toEpochMilli() + "\"";
-        if (request.checkNotModified(etag)) return null;
-        byte[] ink = InkPrint.of(a.getBytes(), InkPrint.ART_SIZE);
-        byte[] color = InkPrint.colors(a.getBytes(), InkPrint.ART_COLOR_SIZE);
-        if (ink == null || color == null) throw ApiException.notFound("Painting"); // a format Java can't read (WebP)
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
-                .eTag(etag)
-                .body(new HeroPrintDto(InkPrint.ART_SIZE, Base64.getEncoder().encodeToString(ink), InkPrint.ART_COLOR_SIZE,
-                        Base64.getEncoder().encodeToString(color)));
-    }
-
-    /** The hero's 500 px painting (user decision 2026-12-17). Signed-in users only, like the portrait. */
     @GetMapping(path = PATH + "{heroId}/art", produces = {"image/png", "image/jpeg", "image/webp"})
     @Transactional(readOnly = true)
-    public ResponseEntity<byte[]> art(@PathVariable Long heroId, WebRequest request) {
-        ArtEntity a = art.findById(heroId).orElseThrow(() -> ApiException.notFound("Painting"));
-        String etag = "\"a" + a.getFetchedAt().toEpochMilli() + "\"";
+    public ResponseEntity<byte[]> art(@PathVariable Long heroId,
+            @RequestParam(name = "ink", required = false) String ink,
+            // Ignored: the app sends the drawing's version (InkPrint.INKED_VERSION) so browsers holding an older drawing fetch the new one.
+            @RequestParam(name = "v", required = false) Integer version,
+            WebRequest request) throws IOException {
+        if (ink != null && !ink.equals("dark") && !ink.equals("light")) throw ApiException.badRequest("VALIDATION", "ink is dark or light.");
+        // The ETag comes from the fetch time alone, so a 304 never reads the picture.
+        Instant fetchedAt = art.findFetchedAt(heroId).orElseThrow(() -> ApiException.notFound("Painting"));
+        String etag = "\"a" + (ink == null ? "" : ink + InkPrint.INKED_VERSION) + fetchedAt.toEpochMilli() + "\"";
         if (request.checkNotModified(etag)) return null;
+        ArtEntity a = art.findById(heroId).orElseThrow(() -> ApiException.notFound("Painting"));
+        byte[] body = a.getBytes();
+        String type = a.getContentType();
+        if (ink != null) {
+            body = InkPrint.inked(a.getBytes(), "dark".equals(ink));
+            if (body == null) throw ApiException.notFound("Painting"); // a format Java can't read (WebP)
+            type = MediaType.IMAGE_JPEG_VALUE;
+        }
         return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(a.getContentType()))
+                .contentType(MediaType.parseMediaType(type))
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
                 .eTag(etag)
-                .body(a.getBytes());
+                .body(body);
     }
 
     @GetMapping(path = PATH + "{heroId}", produces = {"image/png", "image/jpeg", "image/webp"})
     @Transactional(readOnly = true)
     public ResponseEntity<byte[]> portrait(@PathVariable Long heroId, WebRequest request) {
-        PortraitEntity p = portraits.findById(heroId).orElseThrow(() -> ApiException.notFound("Portrait"));
-        String etag = "\"" + p.getFetchedAt().toEpochMilli() + "\"";
+        Instant fetchedAt = portraits.findFetchedAt(heroId).orElseThrow(() -> ApiException.notFound("Portrait"));
+        String etag = "\"" + fetchedAt.toEpochMilli() + "\"";
         if (request.checkNotModified(etag)) return null;
+        PortraitEntity p = portraits.findById(heroId).orElseThrow(() -> ApiException.notFound("Portrait"));
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(p.getContentType()))
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
@@ -89,10 +90,11 @@ public class PortraitController {
             // Ignored: the app bumps it when the print's shape changes, so browsers holding an older copy fetch it again.
             @RequestParam(name = "v", required = false) Integer version,
             WebRequest request) throws IOException {
-        PortraitEntity p = portraits.findById(heroId).orElseThrow(() -> ApiException.notFound("Portrait"));
+        Instant fetchedAt = portraits.findFetchedAt(heroId).orElseThrow(() -> ApiException.notFound("Portrait"));
         // "c": with colours (2026-12-17); older copies without them are refetched.
-        String etag = "\"pc" + p.getFetchedAt().toEpochMilli() + "\"";
+        String etag = "\"pc" + fetchedAt.toEpochMilli() + "\"";
         if (request.checkNotModified(etag)) return null;
+        PortraitEntity p = portraits.findById(heroId).orElseThrow(() -> ApiException.notFound("Portrait"));
         byte[] ink = InkPrint.of(p.getBytes());
         byte[] color = InkPrint.colors(p.getBytes());
         if (ink == null) throw ApiException.notFound("Portrait"); // a format Java can't read (WebP)

@@ -1,41 +1,66 @@
 import { openEventStream, type EventStream } from '@arena/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { API_URL } from '@/src/core/config';
+import { gameModules } from '@/src/games/registry';
 
-/** Events that concern every league (a new league, synced heroes): refresh everything. */
-const GLOBAL_KINDS = new Set(['league.created', 'characters.updated']);
+/** What an event changes in core's cached data; '*' is everything of the league. */
+function coreKeys(kind: string, leagueId: number): QueryKey[] {
+  const tournaments: QueryKey[] = [['tournaments', leagueId], ['titles', leagueId]];
+  switch (kind) {
+    case '*':
+      return [['league', leagueId], ...tournaments];
+    case 'league.created':
+      return [['leagues']];
+    case 'app.released':
+      return [['app', 'android']];
+    case 'lists.updated':
+    case 'season.updated':
+    case 'season.closed':
+      return [['league', leagueId]];
+    // A tournament match edited or removed afterwards can change its results.
+    case 'match.updated':
+    case 'match.deleted':
+    case 'match.undone':
+      return tournaments;
+    case 'tournament.reminded':
+      return [];
+    default:
+      return kind.startsWith('tournament.') ? tournaments : [];
+  }
+}
 
 /**
- * Live updates for the league on screen (PLAN.md 6.2, acceptance: a match saved on one phone shows
- * on another within 2 s). One stream per open league; any event refreshes that league's cached data
- * (every query whose key holds the league id: core and game module alike, so core needs no game
- * knowledge), a global event refreshes everything. Events are deduped by id and batched for 250 ms.
- * The stream closes while the app is in the background and reopens, catching up from the last
- * event, when it comes back.
+ * Live updates for the league on screen (PLAN.md 6.2, acceptance: a match saved on one phone shows on
+ * another within 2 s). One stream per open league. Each event refetches only what it changes: core's own
+ * data here, the game module's through its eventKeys (so core needs no game knowledge); reminders change
+ * nothing. Events are deduped by id and batched for 250 ms. The stream closes while the app is in the
+ * background; when it comes back a fresh stream may have missed events, so everything of the league is
+ * refetched once. The stream's own reconnects carry on from the last event (Last-Event-ID) and refetch
+ * nothing.
  */
-export function useLeagueEvents(leagueId: number | null): void {
+export function useLeagueEvents(leagueId: number | null, gameId: string | null): void {
   const queryClient = useQueryClient();
 
   useEffect(() => {
     if (leagueId == null) return;
+    const moduleKeys = gameId ? gameModules[gameId]?.eventKeys : undefined;
     let stream: EventStream | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let refreshAll = false;
     let opens = 0;
+    const pending = new Map<string, QueryKey>();
     const seen = new Set<number>();
 
     const flush = () => {
       timer = null;
-      if (refreshAll) void queryClient.invalidateQueries();
-      else void queryClient.invalidateQueries({ predicate: (q) => q.queryKey.includes(leagueId) });
-      refreshAll = false;
+      for (const queryKey of pending.values()) void queryClient.invalidateQueries({ queryKey });
+      pending.clear();
     };
-    const queue = (all: boolean) => {
-      refreshAll = refreshAll || all;
-      if (timer === null) timer = setTimeout(flush, 250);
+    const queue = (kind: string) => {
+      for (const key of [...coreKeys(kind, leagueId), ...(moduleKeys?.(kind, leagueId) ?? [])]) pending.set(JSON.stringify(key), key);
+      if (pending.size > 0 && timer === null) timer = setTimeout(flush, 250);
     };
 
     const start = () => {
@@ -46,12 +71,11 @@ export function useLeagueEvents(leagueId: number | null): void {
           if (seen.has(event.id)) return;
           seen.add(event.id);
           if (seen.size > 500) seen.delete(seen.values().next().value as number);
-          queue(GLOBAL_KINDS.has(event.kind));
+          queue(event.kind);
         },
-        // A reopened stream replays what it missed, but refresh anyway in case the gap was long.
-        onOpen: () => {
+        onOpen: (resumed) => {
           opens += 1;
-          if (opens > 1) queue(false);
+          if (opens > 1 && !resumed) queue('*');
         },
       });
     };
@@ -70,5 +94,5 @@ export function useLeagueEvents(leagueId: number | null): void {
       stop();
       if (timer !== null) clearTimeout(timer);
     };
-  }, [leagueId, queryClient]);
+  }, [leagueId, gameId, queryClient]);
 }

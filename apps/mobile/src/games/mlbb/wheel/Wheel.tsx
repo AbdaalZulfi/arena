@@ -138,7 +138,7 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
                   <SvgText
                     x={tx}
                     y={ty}
-                    fill="#FFFFFF"
+                    fill={colors.onColor}
                     fontFamily={fonts.bold}
                     fontSize={roleFs}
                     textAnchor="middle"
@@ -337,7 +337,7 @@ function RoleGlyph({ icon, x, y, size, rotate }: { icon?: string | null; x: numb
     <View
       pointerEvents="none"
       style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size, transform: [{ rotate: `${rotate}deg` }] }}>
-      <Icon size={size} strokeWidth={2} color="#FFFFFF" />
+      <Icon size={size} strokeWidth={2} color={colors.onColor} />
     </View>
   );
 }

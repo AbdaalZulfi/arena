@@ -1,4 +1,4 @@
-import { form, winsToMoveUp, type PlayerLine, type Result, type StatsMatch } from '@arena/shared';
+import { form, winsToMoveUp, type PlayerLine, type Result, type StatsMatch, ordinal } from '@arena/shared';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
@@ -6,16 +6,10 @@ import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroInk } from '@/src/games/mlbb/HeroInk';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { useLayout } from '@/src/theme/layout';
-import { colors, fonts, space } from '@/src/theme/tokens';
+import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
-
-const ordinal = (n: number) => {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
-};
 
 /** Ten squares, oldest first: amber for a win. */
 export function FormSquares({ results, size, stretch }: { results: Result[]; size: number; stretch?: boolean }) {
@@ -53,7 +47,12 @@ export function Board({ rows, matches, champion, nameOf, faceOf, roles, onOpen, 
   if (!top || top.played === 0) return null;
   const rest = rows.slice(1).filter((r) => r.played > 0);
   const face = faceOf(top.userId);
-  const onBox = (e: LayoutChangeEvent) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height });
+  // Whole pixels, and only a real change: a re-layout by a hair keeps the same print (halftone() caches by size).
+  const onBox = (e: LayoutChangeEvent) => {
+    const width = Math.round(e.nativeEvent.layout.width);
+    const height = Math.round(e.nativeEvent.layout.height);
+    setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
+  };
   const leadName = nameOf(top.userId);
 
   return (
@@ -85,7 +84,7 @@ export function Board({ rows, matches, champion, nameOf, faceOf, roles, onOpen, 
         </View>
       </Pressable>
 
-      <View style={[styles.rows, desktop && styles.rowsWide]}>
+      <View style={desktop ? styles.rowsWide : undefined}>
         {rest.map((r, i) => {
           const ahead = i === 0 ? top : rest[i - 1]!;
           const need = winsToMoveUp(matches, r.userId, ahead.userId);
@@ -130,7 +129,7 @@ export function Board({ rows, matches, champion, nameOf, faceOf, roles, onOpen, 
 }
 
 const styles = StyleSheet.create({
-  board: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: 'hidden' },
+  board: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.surface, overflow: 'hidden' },
   boardPhone: { borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 0, marginHorizontal: -space.edge },
   boardWide: { flexDirection: 'row' },
   lead: { minHeight: 290, justifyContent: 'flex-end' },
@@ -146,7 +145,6 @@ const styles = StyleSheet.create({
   stretch: { alignSelf: 'stretch' },
   win: { backgroundColor: colors.winner },
   loss: { backgroundColor: colors.track },
-  rows: {},
   rowsWide: { flex: 1.15, borderLeftWidth: 1, borderLeftColor: colors.border, justifyContent: 'space-around' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: 24, paddingVertical: 18, flex: 1 },
   rowPhone: { gap: space.md, paddingHorizontal: space.edge, paddingVertical: space.lg },

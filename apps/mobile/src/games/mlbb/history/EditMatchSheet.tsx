@@ -348,7 +348,7 @@ function RoundPicker({ roles, selected, onSelect, children }: { roles: Role[]; s
         accessibilityState={{ expanded: open }}
         onPress={() => toggle(!open)}
         style={({ pressed }) => [styles.roundCurrent, { backgroundColor: currentFill }, pressed && styles.pressed]}>
-        <CurrentIcon size={22} strokeWidth={2.25} color="#FFFFFF" />
+        <CurrentIcon size={22} strokeWidth={2.25} color={colors.onColor} />
       </Pressable>
     </View>
   );
@@ -370,7 +370,7 @@ function RoundOption({ role, index, progress, onPress }: { role: Role; index: nu
         accessibilityLabel={`${role.name} round`}
         onPress={onPress}
         style={({ pressed }) => [styles.roundOption, { backgroundColor: fill }, pressed && styles.pressed]}>
-        <Icon size={20} strokeWidth={2.25} color="#FFFFFF" />
+        <Icon size={20} strokeWidth={2.25} color={colors.onColor} />
       </Pressable>
     </Animated.View>
   );

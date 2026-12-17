@@ -39,13 +39,36 @@ class InkPrintTest {
     }
 
     @Test
-    void printsAtAnyGridSize() throws IOException {
-        byte[] ink = InkPrint.of(picture("png"), InkPrint.ART_SIZE);
-        assertThat(ink).hasSize(InkPrint.ART_SIZE * InkPrint.ART_SIZE);
-        int row = InkPrint.ART_SIZE * (InkPrint.ART_SIZE / 2);
-        assertThat(ink[row + 5] & 255).isLessThan(12);
-        assertThat(ink[row + InkPrint.ART_SIZE - 6] & 255).isGreaterThan(243);
-        assertThat(InkPrint.colors(picture("png"), InkPrint.ART_COLOR_SIZE)).hasSize(InkPrint.ART_COLOR_SIZE * InkPrint.ART_COLOR_SIZE * 3);
+    void inksAPaintingIntoOneBigPicture() throws IOException {
+        for (boolean dark : new boolean[] {true, false}) {
+            byte[] jpeg = InkPrint.inked(picture("png"), dark);
+            BufferedImage out = ImageIO.read(new java.io.ByteArrayInputStream(jpeg));
+            assertThat(out.getWidth()).isEqualTo(InkPrint.INKED_SIZE);
+            assertThat(out.getHeight()).isEqualTo(InkPrint.INKED_SIZE);
+        }
+        // Dark ink lands on the dark half, light ink on the light half: the other half stays clean.
+        BufferedImage darkInk = ImageIO.read(new java.io.ByteArrayInputStream(InkPrint.inked(picture("png"), true)));
+        BufferedImage lightInk = ImageIO.read(new java.io.ByteArrayInputStream(InkPrint.inked(picture("png"), false)));
+        assertThat(spread(darkInk, 50, 450)).isGreaterThan(spread(darkInk, 550, 950));
+        assertThat(spread(lightInk, 550, 950)).isGreaterThan(spread(lightInk, 50, 450));
+        assertThat(InkPrint.inked(new byte[] {1, 2, 3, 4}, true)).isNull();
+    }
+
+    /** How much the brightness varies across a band of columns: dots make it vary, a flat colour doesn't. */
+    private static double spread(BufferedImage img, int from, int to) {
+        double sum = 0, sq = 0;
+        int n = 0;
+        for (int y = 300; y < 700; y += 3) {
+            for (int x = from; x < to; x += 3) {
+                int rgb = img.getRGB(x, y);
+                double l = 0.3 * (rgb >> 16 & 255) + 0.59 * (rgb >> 8 & 255) + 0.11 * (rgb & 255);
+                sum += l;
+                sq += l * l;
+                n++;
+            }
+        }
+        double mean = sum / n;
+        return sq / n - mean * mean;
     }
 
     @Test

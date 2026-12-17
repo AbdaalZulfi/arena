@@ -49,7 +49,7 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
   }, [query.data, query.isPending, chosen, select]);
 
   // Live updates for the league on screen (other phones' saves appear without a reload).
-  useLeagueEvents(value.current?.id ?? null);
+  useLeagueEvents(value.current?.id ?? null, value.current?.gameId ?? null);
 
   return <LeagueContext.Provider value={value}>{children}</LeagueContext.Provider>;
 }

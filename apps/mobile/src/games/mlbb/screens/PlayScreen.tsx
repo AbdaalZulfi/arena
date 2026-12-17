@@ -8,7 +8,8 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 're
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
-import { asStats, faceOf } from '@/src/games/mlbb/faces';
+import { faceOf } from '@/src/games/mlbb/faces';
+import { asStats } from '@/src/games/mlbb/asStats';
 import { useFlushPendingSaves } from '@/src/games/mlbb/saves';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { PlayTournamentCard } from '@/src/games/mlbb/tournaments/PlayTournamentCard';
@@ -99,7 +100,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   // Faces only where they show: the tonight panel and the wheel's disc on big screens.
   const faces = useMemo(() => {
     if (!wide) return null;
-    const matches = asStats(boot);
+    const matches = asStats(boot.matches);
     return new Map(activeMembers.map((m) => [m.userId, faceOf(boot, matches, m.userId)]));
   }, [wide, boot, activeMembers]);
 
@@ -112,7 +113,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
 
   const spin = () => {
     if (!canSpin || phase === 'spinning') return;
-    const met = (a: Member, b: Member) => headToHead(asStats(boot), a.userId, b.userId).played;
+    const met = (a: Member, b: Member) => headToHead(asStats(boot.matches), a.userId, b.userId).played;
     const draw = drawSpin(roles, players, Math.random, tonight.fair ? met : undefined);
     setPhase('spinning');
     setResult(null);
@@ -280,7 +281,6 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
           {panel}
         </ScrollView>
         <SmokePreload />
-        {setupSheet}
       </View>
     ) : (
       <ScrollView style={styles.flex} contentContainerStyle={styles.stackBody}>
@@ -291,7 +291,6 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
         {stage}
         <View style={[styles.below, { paddingHorizontal: gutter + space.xs }]}>{panel}</View>
         <SmokePreload />
-        {setupSheet}
       </ScrollView>
     );
   }

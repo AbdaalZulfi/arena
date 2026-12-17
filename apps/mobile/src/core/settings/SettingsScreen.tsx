@@ -21,6 +21,7 @@ import { Button } from '@/src/ui/Button';
 import { Group, Row } from '@/src/ui/List';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
+import { IconPlate } from '@/src/ui/IconPlate';
 import type { PressState } from '@/src/ui/pressState';
 
 /**
@@ -82,11 +83,9 @@ export function SettingsScreen() {
       )}
 
       {isAdmin && current && (
-        <>
-          <SectionSheet sheetRef={players} title="Players">
-            <PlayersGroup key={`p${current.id}`} leagueId={current.id} />
-          </SectionSheet>
-        </>
+        <SectionSheet sheetRef={players} title="Players">
+          <PlayersGroup key={`p${current.id}`} leagueId={current.id} />
+        </SectionSheet>
       )}
       {isAdmin && (
         <SectionSheet sheetRef={leaguesSheet} title="Leagues">
@@ -121,7 +120,7 @@ function SettingsWide() {
     ...(me ? [{ key: 'notifications' as const, title: 'Notifications', icon: Bell }] : []),
     ...(isAdmin && current ? [{ key: 'players' as const, title: 'Players', icon: Users }] : []),
     ...(isAdmin ? [{ key: 'leagues' as const, title: 'Leagues', icon: Trophy }] : []),
-    ...(isAdmin && AdminRows ? [{ key: 'game' as const, title: 'Match page', icon: ImageIcon }] : []),
+    ...(isAdmin && AdminRows ? [{ key: 'game' as const, title: 'Paintings', icon: ImageIcon }] : []),
     { key: 'version', title: 'Version', icon: Info },
   ];
   // Signing out (or a league switch) can take the picked one away: back to You.
@@ -230,9 +229,7 @@ function NavRow({
 }) {
   return (
     <Row divider={divider} onPress={onPress} label={label ?? (summary ? `${title}, ${summary}` : title)}>
-      <View style={styles.icon}>
-        <Icon size={iconSize.sm} strokeWidth={iconStroke} color={colors.text} />
-      </View>
+      <IconPlate icon={Icon} />
       <View style={styles.flex}>
         <Text numberOfLines={1}>{title}</Text>
         {summary ? (
@@ -275,12 +272,4 @@ const styles = StyleSheet.create({
   paneBody: { gap: space.md, maxWidth: 760 },
   paneYou: { maxWidth: undefined },
   flex: { flex: 1 },
-  icon: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceRaised,
-  },
 });

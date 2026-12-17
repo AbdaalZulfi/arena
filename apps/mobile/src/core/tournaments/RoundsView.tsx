@@ -236,7 +236,7 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
   const head = (
     <View style={styles.matchHead}>
       <View style={[styles.roleDot, { backgroundColor: fill }]}>
-        <Icon size={13} strokeWidth={2.5} color="#FFFFFF" />
+        <Icon size={13} strokeWidth={2.5} color={colors.onColor} />
       </View>
       <Text variant="small" numberOfLines={1} style={styles.flex}>{`${seriesLabel(p.t, s)} · ${s.role}`}</Text>
     </View>
@@ -343,7 +343,7 @@ function RoleDot({ role, roles }: { role: string | null | undefined; roles: Role
   const Icon = roleIcon(look?.icon);
   return (
     <View style={[styles.roleDot, { backgroundColor: roleFill(role, look?.color) }]} accessible accessibilityLabel={role}>
-      <Icon size={13} strokeWidth={2.5} color="#FFFFFF" />
+      <Icon size={13} strokeWidth={2.5} color={colors.onColor} />
     </View>
   );
 }

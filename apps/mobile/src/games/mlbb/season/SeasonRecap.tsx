@@ -41,7 +41,10 @@ export function SeasonRecap({ leagueId, seasonId, userId, onClose }: Props) {
   const window = useWindowDimensions();
   const { wide, desktop } = useLayout();
   const { view, loading } = useSeason(leagueId, seasonId, userId);
-  const pages = useMemo<Page[]>(() => (view ? recapPages(view, userId) : []), [view, userId]);
+  // The view is a new object on every live update; the pages (plain data) keep their identity until
+  // what they say changes, so a page's print and column aren't worked out again.
+  const spec = useMemo<string>(() => JSON.stringify(view ? recapPages(view, userId) : []), [view, userId]);
+  const pages = useMemo<Page[]>(() => JSON.parse(spec) as Page[], [spec]);
   const [at, setAt] = useState<number>(0);
   const page = pages[Math.min(at, pages.length - 1)];
   // The next page's hero is fetched while this one is read.
@@ -151,7 +154,7 @@ function PageView({ page, width, height, top, bottom }: { page: Page; width: num
     while (w > 140 && stackHeight(page.items, w) > room) w -= 8;
     return w;
   }, [page, full, room]);
-  const words = stackHeight(page.items, column);
+  const words = useMemo<number>(() => stackHeight(page.items, column), [page, column]);
   const { grid } = useInk(page.hero?.id ?? null);
 
   const hero = useMemo(() => {
@@ -159,7 +162,7 @@ function PageView({ page, width, height, top, bottom }: { page: Page; width: num
     const size = Math.min(width * (page.hero.crumble ? 1.05 : 1.15), height * 0.62);
     const y = Math.max(top - 30, height - bottom - words - size * 0.96);
     return halftone(grid, { x: (width - size) / 2 - (page.hero.crumble ? width * 0.03 : 0), y, size, ink: page.hero.ink, fadeFrom: 0.68, fadeIn: 0.16, crumble: page.hero.crumble });
-  }, [grid, page, width, height, top, bottom, words]);
+  }, [grid, page.hero, width, height, top, bottom, words]);
 
   return (
     <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={textOf(page.items)}>
@@ -201,7 +204,7 @@ function SpreadView({ page, width, height, top, bottom, desktop }: { page: Page;
     while (w > 160 && stackHeight(page.items, w) > room) w -= 8;
     return w;
   }, [page, full, room]);
-  const words = stackHeight(page.items, column);
+  const words = useMemo<number>(() => stackHeight(page.items, column), [page, column]);
   const { grid } = useInk(page.hero?.id ?? null);
 
   const hero = useMemo(() => {
@@ -214,7 +217,7 @@ function SpreadView({ page, width, height, top, bottom, desktop }: { page: Page;
     }
     const size = Math.min(width * 1.02, height * 0.56);
     return halftone(grid, { x: (width - size) / 2, y: Math.max(0, wordsTop - size * 0.98), size, ink: page.hero.ink, fadeFrom: 0.68, fadeIn: 0.1, crumble });
-  }, [grid, page, width, height, half, desktop, wordsTop]);
+  }, [grid, page.hero, width, height, half, desktop, wordsTop]);
 
   return (
     <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={textOf(page.items)}>

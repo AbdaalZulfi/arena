@@ -5,10 +5,8 @@ import {
   formatKd,
   formatWinPct,
   headToHead,
-  headToHeadPairs,
   hotStreak,
   leader,
-  mostPickedHeroes,
   netWins,
   race,
   recentMeetings,
@@ -55,27 +53,6 @@ describe("reference season (PLAN.md 3.8, 46 matches)", () => {
     expect(headToHead(seasonOne, RAUF, ABDAAL)).toEqual({ aWins: 11, bWins: 3, played: 14 });
     expect(headToHead(seasonOne, ARSALAN, ABDAAL)).toEqual({ aWins: 9, bWins: 8, played: 17 });
     expect(headToHead(seasonOne, RAUF, ARSALAN)).toEqual({ aWins: 10, bWins: 5, played: 15 });
-  });
-
-  it("head to head rows cover every pair in league order", () => {
-    expect(headToHeadPairs(seasonOne, PLAYERS)).toEqual([
-      { aId: ABDAAL, bId: RAUF, aWins: 3, bWins: 11, played: 14 },
-      { aId: ABDAAL, bId: ARSALAN, aWins: 8, bWins: 9, played: 17 },
-      { aId: RAUF, bId: ARSALAN, aWins: 10, bWins: 5, played: 15 },
-    ]);
-  });
-
-  it("most picked heroes: top 8 by picks, ties alphabetical, wins per side", () => {
-    expect(mostPickedHeroes(seasonOne, heroNames).map((h) => [heroNames.get(h.characterId), h.picks, h.wins])).toEqual([
-      ["Brody", 7, 4],
-      ["Julian", 4, 3],
-      ["Selena", 4, 3],
-      ["Clint", 3, 1],
-      ["Esmeralda", 3, 3],
-      ["Granger", 3, 0],
-      ["Hanabi", 3, 2],
-      ["Lesley", 3, 1],
-    ]);
   });
 
   it("current streaks and the hot streak headline", () => {
@@ -223,7 +200,6 @@ describe("edge cases", () => {
   it("blank roles and unknown heroes from old imports are skipped, not counted", () => {
     const ms = [m(1, RAUF, ABDAAL, RAUF, 0, 0, null)];
     expect(winRateByRole(ms, RAUF).size).toBe(0);
-    expect(mostPickedHeroes(ms, heroNames)).toEqual([]);
     expect(signatureHero(ms, RAUF, heroNames)).toBeNull();
   });
 
@@ -294,9 +270,4 @@ describe("edge cases", () => {
     });
   });
 
-  it("mirror picks count once per side", () => {
-    const brody = heroId("Brody");
-    const mirror: StatsMatch = { ...m(1, RAUF, ABDAAL, RAUF), character1Id: brody, character2Id: brody };
-    expect(mostPickedHeroes([mirror], heroNames)).toEqual([{ characterId: brody, picks: 2, wins: 1 }]);
-  });
 });

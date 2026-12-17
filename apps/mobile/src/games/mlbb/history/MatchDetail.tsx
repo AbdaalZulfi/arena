@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -109,23 +109,25 @@ function Half({ boot, name, hero, kills, won, height, right }: { boot: MlbbBoots
   const source = usePortrait(hero?.hasPortrait ? hero.id : null);
   const [w, setW] = useState<number>(0);
   const fill = hero ? roleFill(hero.primaryRole, boot.roles.find((r) => r.name === hero.primaryRole)?.color) : colors.surface;
-  const id = `fade${right ? 'R' : 'L'}`;
+  const id = `fade${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const big = height >= 300 ? 112 : 96;
+  const portrait = source ? (
+    <Image source={source} style={[StyleSheet.absoluteFill, !won && styles.lost]} contentFit="cover" contentPosition={{ top: '22%', left: '50%' }} cachePolicy="disk" accessibilityIgnoresInvertColors />
+  ) : (
+    <View style={[StyleSheet.absoluteFill, styles.plain]}>
+      <Text fixed style={[styles.initials, { fontSize: big * 1.3, lineHeight: big * 1.3 }, !won && styles.lost]} color={hero ? roleLine(fill) : colors.track}>
+        {hero ? initials(hero.name) : ''}
+      </Text>
+    </View>
+  );
   return (
     <View style={styles.half} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={`${name}${hero ? ` as ${hero.name}` : ''}, ${kills} kills${won ? ', won' : ''}`}>
       {hero?.hasArt && w > 0 ? (
-        // The hero's 500 px painting, faded at its edges (user decision 2026-12-17).
-        <View style={[StyleSheet.absoluteFill, !won && styles.lost]}>
-          <HeroArt heroId={hero.id} width={w} height={height} centerY={0.3} hold={0.5} />
-        </View>
-      ) : source ? (
-        <Image source={source} style={[StyleSheet.absoluteFill, !won && styles.lost]} contentFit="cover" contentPosition={{ top: '22%', left: '50%' }} cachePolicy="disk" accessibilityIgnoresInvertColors />
+        // The hero's 500 px painting, faded at its edges (user decision 2026-12-17); the portrait while it
+        // loads and for guests, who never get the painting.
+        <HeroArt hero={hero} width={w} height={height} centerY={0.3} hold={0.5} fallback={portrait} style={[StyleSheet.absoluteFill, !won && styles.lost]} />
       ) : (
-        <View style={[StyleSheet.absoluteFill, styles.plain]}>
-          <Text fixed style={[styles.initials, { fontSize: big * 1.3, lineHeight: big * 1.3 }, !won && styles.lost]} color={hero ? roleLine(fill) : colors.track}>
-            {hero ? initials(hero.name) : ''}
-          </Text>
-        </View>
+        portrait
       )}
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 10 10">
         <Defs>

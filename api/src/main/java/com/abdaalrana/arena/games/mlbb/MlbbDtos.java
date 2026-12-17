@@ -23,14 +23,14 @@ public final class MlbbDtos {
 
     /**
      * A hero. hasPortrait: a synced official portrait exists; hasArt: its 500 px painting too (both served
-     * to signed-in users only).
+     * to signed-in users only). artAt: when the painting was stored, so the app keeps it until it changes.
      */
     public record HeroDto(Long id, String name, String primaryRole, @ApiNullable String secondaryRole, boolean hasPortrait,
-            boolean hasArt, boolean active) {
+            boolean hasArt, @ApiNullable Instant artAt, boolean active) {
 
         public static HeroDto of(CharacterEntity c) {
             return new HeroDto(c.getId(), c.getName(), c.getPrimaryRole(), c.getSecondaryRole(), c.getPortraitAt() != null, c.getArtAt() != null,
-                    c.isActive());
+                    c.getArtAt(), c.isActive());
         }
     }
 

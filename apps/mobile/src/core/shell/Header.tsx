@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useHeaderSlotValue } from '@/src/core/shell/HeaderSlot';
+import { useLayout } from '@/src/theme/layout';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Mark } from '@/src/ui/Mark';
 import { Text } from '@/src/ui/Text';
@@ -17,19 +18,20 @@ import { Text } from '@/src/ui/Text';
  */
 export function Header({ title }: { title?: string } = {}) {
   const insets = useSafeAreaInsets();
-  const { leagues, current, select } = useLeague();
+  const { leagues, current } = useLeague();
   const [open, setOpen] = useState<boolean>(false);
-  const reduceMotion = useReducedMotion();
-  const canSwitch = leagues.length > 1;
+  // Big screens show the page's title here; the league and its switcher are in the side panel.
+  const canSwitch = leagues.length > 1 && !title;
   const slot = useHeaderSlotValue();
+  const { gutter } = useLayout();
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + space.sm }, title ? styles.wide : null]}>
+    <View style={[styles.root, { paddingTop: insets.top + space.sm }, title ? [styles.wide, { paddingHorizontal: gutter }] : null]}>
       {!title && <Mark size={24} />}
       <Pressable
-        accessibilityRole={canSwitch ? 'button' : 'text'}
+        accessibilityRole={title ? 'header' : canSwitch ? 'button' : 'text'}
         accessibilityLabel={title ?? (canSwitch ? `League ${current?.name ?? ''}, switch league` : current?.name)}
-        disabled={!canSwitch || !!title}
+        disabled={!canSwitch}
         onPress={() => setOpen(true)}
         style={styles.league}>
         <View style={styles.titles}>
@@ -48,27 +50,37 @@ export function Header({ title }: { title?: string } = {}) {
       </Pressable>
       {slot?.actions ? <View style={styles.actions}>{slot.actions}</View> : null}
 
-      <Modal visible={open} transparent animationType={reduceMotion ? "none" : "fade"} onRequestClose={() => setOpen(false)}>
-        <View style={styles.scrim}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Close league switcher" />
-          <View style={[styles.sheet, { marginTop: insets.top + 56 }]}>
-            {leagues.map((l, i) => (
-              <Pressable
-                key={l.id}
-                accessibilityRole="button"
-                onPress={() => {
-                  select(l.id);
-                  setOpen(false);
-                }}
-                style={[styles.option, i > 0 && styles.divider]}>
-                <Text style={styles.flex}>{l.name}</Text>
-                {l.id === current?.id && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </Modal>
+      <LeagueSwitcher open={open} onClose={() => setOpen(false)} top={insets.top + 56} />
     </View>
+  );
+}
+
+/** The leagues to switch between, under the header (phones) or beside the side panel's league (big screens). */
+export function LeagueSwitcher({ open, onClose, top }: { open: boolean; onClose: () => void; top: number }) {
+  const { leagues, current, select } = useLeague();
+  const reduceMotion = useReducedMotion();
+  return (
+    <Modal visible={open} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose}>
+      <View style={styles.scrim}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close league switcher" />
+        <View style={[styles.sheet, { marginTop: top }]}>
+          {leagues.map((l, i) => (
+            <Pressable
+              key={l.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: l.id === current?.id }}
+              onPress={() => {
+                select(l.id);
+                onClose();
+              }}
+              style={[styles.option, i > 0 && styles.divider]}>
+              <Text style={styles.flex}>{l.name}</Text>
+              {l.id === current?.id && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -82,7 +94,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   /** Tablets and desktops: the page's title; the league is in the side panel. */
-  wide: { paddingHorizontal: 32, paddingTop: 20, paddingBottom: 4 },
+  // Big screens: the page's own gutter (useLayout), so the title lines up with the page under it.
+  wide: { paddingTop: 20, paddingBottom: 4 },
   league: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: space.touch },
   titles: { flexShrink: 1 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

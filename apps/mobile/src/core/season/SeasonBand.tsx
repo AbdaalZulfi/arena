@@ -1,5 +1,6 @@
 import { seasonClock } from '@arena/shared';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { colors, fonts, space } from '@/src/theme/tokens';
@@ -13,31 +14,45 @@ interface Props {
   endedAt: string | null | undefined;
   /** In the last week, who can still take it ("Arsalan needs 3 wins over Rauf to take it."). */
   race?: string | null;
+  /** The live tournament holding the season open past its date, if there is one. */
+  heldBy?: string | null;
   /** The page's side padding: the last week's banner runs edge to edge like the standings under it. */
   bleed?: number;
 }
 
 /**
  * The top of Stats for the current season (PLAN.md 8.4, user decision 2026-12-17): when it ends and a
- * live countdown. The last seven days turn it into a dark banner with the race; a season past its date
+ * live countdown. The last seven days turn it into a banner in the accent colour (dark on the light page,
+ * light on the dark) with the race; a season past its date
  * is held open by a live tournament and says so instead.
  */
-export function SeasonBand({ name, endsAt, endedAt, race, bleed = 0 }: Props) {
+export function SeasonBand({ name, endsAt, endedAt, race, heldBy, bleed = 0 }: Props) {
   const [now, setNow] = useState<number>(() => Date.now());
   const clock = seasonClock(endsAt, endedAt, now);
-  const ticking = clock.kind === 'counting';
+  // Ticks only while Stats is the screen in view.
+  const [focused, setFocused] = useState<boolean>(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  const ticking = clock.kind === 'counting' && focused;
   useEffect(() => {
     if (!ticking) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [ticking]);
 
   if (clock.kind === 'none') return null;
   if (clock.kind === 'held') {
+    // Past its date and still open: a live tournament holds it, or it closes within the minute.
+    const line = heldBy ? `${name} ends when ${heldBy} has its champion.` : `${name} is closing.`;
     return (
-      <View style={styles.band} accessible accessibilityLabel={`${name} ends when the tournament has its champion.`}>
+      <View style={styles.band} accessible accessibilityLabel={line}>
         <Text variant="label" style={styles.bold}>
-          {name} ends when the tournament has its champion.
+          {line}
         </Text>
       </View>
     );

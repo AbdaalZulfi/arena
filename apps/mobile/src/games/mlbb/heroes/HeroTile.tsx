@@ -42,7 +42,7 @@ export function HeroTile({ name, fill, icon, size, selected, portraitId, round, 
   const showPortrait = source !== null && !failed;
   return (
     <View style={[styles.tile, { width: size, height: size, backgroundColor: fill }, round && { borderRadius: size / 2 }, selected && styles.selected]}>
-      <Text fixed style={{ fontFamily: fonts.extraBold, fontSize: Math.round(size * 0.34), lineHeight: Math.round(size * 0.42) }} color="#FFFFFF">
+      <Text fixed style={{ fontFamily: fonts.extraBold, fontSize: Math.round(size * 0.34), lineHeight: Math.round(size * 0.42) }} color={colors.onColor}>
         {initials(name)}
       </Text>
       {showPortrait && (
@@ -58,7 +58,7 @@ export function HeroTile({ name, fill, icon, size, selected, portraitId, round, 
       )}
       {!round && !bare && (
       <View style={[styles.corner, showPortrait && { backgroundColor: fill }]}>
-        <Icon size={Math.max(12, Math.round(size * 0.2))} strokeWidth={2} color={showPortrait ? '#FFFFFF' : roleLine(fill)} />
+        <Icon size={Math.max(12, Math.round(size * 0.2))} strokeWidth={2} color={showPortrait ? colors.onColor : roleLine(fill)} />
       </View>
       )}
     </View>

@@ -14,6 +14,8 @@ export const INK = {
   red: '#F87171',
   faint: '#6B7688',
   loss: '#3B475A',
+  /** The hairline round a print on the page (the poster's frame). */
+  edge: '#243044',
 } as const;
 
 /** A filled shape, or (width set) round dots of that size. */
@@ -83,14 +85,73 @@ const SIZES = 10;
  * `fadeFrom` of the way down (and in over the first `fadeIn`, and at the
  * sides over `fadeSides`). `negative`: ink where it's dark, for a light page. `crumble` lets the right side fall apart. Dots come in ten sizes, one
  * shape each, so thousands of them draw fast. `loose` are the crumbled ones, to move on their own.
+ *
+ * The same grid (by identity) and options give back the same object from a small cache, so a print
+ * drawn again (a tab switch, a recap page turned back) costs nothing and memos downstream hold.
  */
-export function halftone(
+export function halftone(grid: InkGrid, options: HalftoneOptions): Halftone {
+  const o = options;
+  const key = `${gridId(grid)}|${o.x}|${o.y}|${o.size}|${o.ink}|${o.fadeFrom}|${o.fadeIn}|${o.fadeSides}|${o.negative}|${o.crumble}|${o.cell}|${o.tint}`;
+  const hit = cache.get(key);
+  if (hit) {
+    // The most recently used goes to the back.
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+  const made = draw(grid, options);
+  cache.set(key, made);
+  if (cache.size > CACHED) cache.delete(cache.keys().next().value!);
+  return made;
+}
+
+export interface HalftoneOptions {
+  x: number;
+  y: number;
+  size: number;
+  ink: string;
+  fadeFrom?: number;
+  fadeIn?: number;
+  fadeSides?: number;
+  negative?: boolean;
+  crumble?: boolean;
+  /** Dot spacing in the drawing's units; by default one dot per grid point, but never under MIN_CELL. */
+  cell?: number;
+  tint?: number;
+}
+
+export interface Halftone {
+  still: Shape[];
+  loose: Shape[];
+}
+
+/** Prints kept, the most recently drawn last. */
+const CACHED = 24;
+const cache = new Map<string, Halftone>();
+/** Grids by identity (a grid is never changed once made). */
+const gridIds = new WeakMap<InkGrid, number>();
+let nextGridId = 1;
+const gridId = (grid: InkGrid): number => {
+  let id = gridIds.get(grid);
+  if (id === undefined) gridIds.set(grid, (id = nextGridId++));
+  return id;
+};
+
+/**
+ * The default spacing never goes under 4 units: neighbouring dots (the staggered rows sit 0.86 of a
+ * spacing apart) stay at least ~3.5 px apart on a screen print, so a print under ~275 px draws fewer
+ * dots instead of one per grid point. A `cell` asked for is kept as it is.
+ */
+const MIN_CELL = 4;
+
+function draw(
   grid: InkGrid,
-  { x, y, size, ink, fadeFrom = 0.6, fadeIn = 0, fadeSides = 0, negative = false, crumble = false, cell: spacing, tint = 0 }: { x: number; y: number; size: number; ink: string; fadeFrom?: number; fadeIn?: number; fadeSides?: number; negative?: boolean; crumble?: boolean; cell?: number; tint?: number },
-): { still: Shape[]; loose: Shape[] } {
-  // One dot per grid point, or (`cell`) finer, blending between the points so a big print stays sharp.
-  const cell = spacing ?? (size / grid.size) * 1.08;
-  const fine = spacing !== undefined;
+  { x, y, size, ink, fadeFrom = 0.6, fadeIn = 0, fadeSides = 0, negative = false, crumble = false, cell: spacing, tint = 0 }: HalftoneOptions,
+): Halftone {
+  // One dot per grid point, or (`cell`, or a small print) another spacing, blending between the points.
+  const perPoint = (size / grid.size) * 1.08;
+  const cell = spacing ?? Math.max(perPoint, MIN_CELL);
+  const fine = cell !== perPoint;
   const at = (gx: number, gy: number) => grid.ink[Math.min(grid.size - 1, gy) * grid.size + Math.min(grid.size - 1, gx)]! / 255;
   const blend = (fx: number, fy: number) => {
     const gx = Math.max(0, fx * grid.size - 0.5);

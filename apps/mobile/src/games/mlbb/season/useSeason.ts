@@ -1,4 +1,4 @@
-import { leader, seasonStory, standings, type PlayerLine, type SeasonStory, type StatsMatch } from '@arena/shared';
+import { leader, seasonStory, standings, type PlayerLine, type SeasonStory } from '@arena/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
@@ -6,6 +6,7 @@ import { useApi } from '@/src/core/session/SessionProvider';
 import { useTitleHolds, useTournaments } from '@/src/core/tournaments/api';
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
 import { faceOf } from '@/src/games/mlbb/faces';
+import { asStats } from '@/src/games/mlbb/asStats';
 import type { InkGrid } from '@/src/ui/press/press';
 
 /** Everything the recap and the poster say about one player's season. */
@@ -32,7 +33,7 @@ export interface SeasonView {
 /** null data: that season or player isn't there. seasonId null: the current season. */
 export function useSeason(leagueId: number, seasonId: number | null, userId: number) {
   const boot = useMlbbBootstrap(leagueId);
-  const { matches } = useSeasonMatches(leagueId, boot.data, seasonId);
+  const { matches, failed: seasonFailed } = useSeasonMatches(leagueId, boot.data, seasonId);
   const holds = useTitleHolds(leagueId);
   const tournaments = useTournaments(leagueId);
   // The titles are a bonus: without them (offline) the rest still shows.
@@ -43,9 +44,7 @@ export function useSeason(leagueId: number, seasonId: number | null, userId: num
     const season = data?.core.seasons.find((s) => (seasonId === null ? s.current : s.id === seasonId));
     const member = data?.core.members.find((m) => m.userId === userId);
     if (!data || !matches || !season || !member || !settled) return null;
-    const played: StatsMatch[] = matches.map((m) => ({
-      ...m, role: m.role ?? null, character1Id: m.character1Id ?? null, character2Id: m.character2Id ?? null,
-    }));
+    const played = asStats(matches);
     const heroNames = new Map(data.heroes.map((h) => [h.id, h.name]));
     const nameOf = (id: number) => data.core.members.find((m) => m.userId === id)?.name ?? 'A player';
     const rows = standings(played, data.core.members.map((m) => m.userId)).filter((r) => r.played > 0);
@@ -76,40 +75,44 @@ export function useSeason(leagueId: number, seasonId: number | null, userId: num
     };
   }, [boot.data, matches, holds.data, tournaments.data, settled, seasonId, userId]);
 
-  return { view, loading: !view && (boot.isPending || (!!boot.data && !matches) || !settled), failed: boot.isError };
+  return { view, loading: !view && !seasonFailed && (boot.isPending || (!!boot.data && !matches) || !settled), failed: boot.isError || seasonFailed };
 }
 
 /** A hero as ink dots (signed-in users only); null while loading, or when the hero has no portrait. */
-export function useInk(heroId: number | null, source: 'face' | 'art' = 'face'): { grid: InkGrid | null; settled: boolean } {
+export function useInk(heroId: number | null): { grid: InkGrid | null; settled: boolean } {
   const api = useApi();
   const print = useQuery({
-    // 2: with colours (2026-12-17). 'artprint' (the painting's finer grid) is never saved to the phone: too big.
-    queryKey: source === 'art' ? ['mlbb', 'artprint', heroId] : ['mlbb', 'print', heroId, 2],
+    // 2: with colours (2026-12-17).
+    queryKey: ['mlbb', 'print', heroId, 2],
     enabled: heroId !== null,
-    gcTime: source === 'art' ? 10 * 60 * 1000 : undefined,
     staleTime: Infinity,
     retry: 1,
     queryFn: async () => {
-      const { data, response } =
-        source === 'art'
-          ? await api.GET('/v1/mlbb/portraits/{heroId}/art/print', { params: { path: { heroId: heroId! } } })
-          : await api.GET('/v1/mlbb/portraits/{heroId}/print', { params: { path: { heroId: heroId! }, query: { v: 2 } } });
+      const { data, response } = await api.GET('/v1/mlbb/portraits/{heroId}/print', { params: { path: { heroId: heroId! }, query: { v: 2 } } });
       if (response.status === 404) return null;
       if (!data) throw new Error('Could not load the print');
       return data;
     },
   });
-  const grid = useMemo<InkGrid | null>(
-    () =>
-      print.data
-        ? {
-            size: print.data.size,
-            ink: Uint8Array.from(atob(print.data.ink), (c) => c.charCodeAt(0)),
-            color: print.data.color ? Uint8Array.from(atob(print.data.color), (c) => c.charCodeAt(0)) : undefined,
-            colorSize: print.data.colorSize,
-          }
-        : null,
-    [print.data],
-  );
+  // Decoded once per response, not per hook: every print of this hero shares one grid object, which is
+  // also what halftone()'s cache knows it by.
+  const grid = useMemo<InkGrid | null>(() => {
+    const data = print.data;
+    if (!data) return null;
+    let made = decodedInk.get(data);
+    if (!made) {
+      made = {
+        size: data.size,
+        ink: Uint8Array.from(atob(data.ink), (c) => c.charCodeAt(0)),
+        color: data.color ? Uint8Array.from(atob(data.color), (c) => c.charCodeAt(0)) : undefined,
+        colorSize: data.colorSize,
+      };
+      decodedInk.set(data, made);
+    }
+    return made;
+  }, [print.data]);
   return { grid, settled: heroId === null || !print.isPending };
 }
+
+/** Ink grids by the response they came from (useInk). */
+const decodedInk = new WeakMap<object, InkGrid>();
