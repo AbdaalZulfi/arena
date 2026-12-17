@@ -38,14 +38,19 @@ public final class CardPlayDtos {
     /**
      * Your cards in a tournament game (only yours). myPlay: the card you played this game. roles: what Call
      * the role can choose. opponentUnpicked: the face-down heroes Steal and Copycat choose from.
+     * opponentChoosing: your opponent has their cards open now, and how many they hold (never which).
      */
     public record SeriesCardsDto(int game, List<CardStateDto> mine, @ApiNullable PlayResultDto myPlay, @ApiNullable IncomingDto incoming,
-            int opponentUnpicked, List<String> roles) {
+            int opponentUnpicked, List<String> roles, @ApiNullable Integer opponentChoosing) {
     }
 
     /** A card played in a tournament, for everyone (the feed). */
     public record CardPlayDto(Long id, String key, String name, String kind, Long userId, @ApiNullable Long targetUserId,
             @ApiNullable Long seriesId, @ApiNullable Integer game, String state, @ApiNullable String summary, Instant playedAt) {
+    }
+
+    /** You opened (true) or closed (false) your cards in a game. */
+    public record BrowsingRequest(boolean open) {
     }
 
     /** Using a card outside a game: one of its choices. */

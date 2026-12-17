@@ -628,6 +628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/leagues/{leagueId}/series/{seriesId}/cards/browsing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["browsing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/leagues/{leagueId}/series/{seriesId}/cards/{key}/play": {
         parameters: {
             query?: never;
@@ -1124,6 +1140,9 @@ export interface components {
             matches: components["schemas"]["MatchDto"][];
             roles: components["schemas"]["RoleDto"][];
         };
+        BrowsingRequest: {
+            open: boolean;
+        };
         CardDto: {
             cooldown: string;
             description: string;
@@ -1564,6 +1583,8 @@ export interface components {
             incoming?: components["schemas"]["IncomingDto"] | null;
             mine: components["schemas"]["CardStateDto"][];
             myPlay?: components["schemas"]["PlayResultDto"] | null;
+            /** Format: int32 */
+            opponentChoosing?: number | null;
             /** Format: int32 */
             opponentUnpicked: number;
             roles: string[];
@@ -2713,6 +2734,31 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["SeriesCardsDto"];
                 };
+            };
+        };
+    };
+    browsing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowsingRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

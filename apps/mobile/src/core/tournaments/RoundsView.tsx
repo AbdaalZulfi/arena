@@ -8,7 +8,7 @@ import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/open
 import { gameModules } from '@/src/games/registry';
 import { readinessLine, seriesAction, useReadiness, type Readiness } from '@/src/core/tournaments/readiness';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
-import { MatchCards } from '@/src/core/cards/MatchCards';
+import { MatchCards, OpponentChoosing } from '@/src/core/cards/MatchCards';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
@@ -233,7 +233,9 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
         </View>
       </View>
       <Text fixed style={styles.sideName} numberOfLines={1}>{p.nameOf(uid)}</Text>
-      <Text variant="small" muted>{you ? 'You' : picked ? 'Picked' : 'Not yet'}</Text>
+      {!you && !picked && p.myId != null && (s.player1Id === p.myId || s.player2Id === p.myId) && p.t.status === 'live'
+        ? <OpponentChoosing leagueId={p.leagueId} seriesId={s.id} fallback="Not yet" />
+        : <Text variant="small" muted>{you ? 'You' : picked ? 'Picked' : 'Not yet'}</Text>}
     </View>
   );
   const meFirst = s.player1Id === p.myId;

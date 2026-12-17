@@ -4,14 +4,18 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.abdaalrana.arena.auth.AuthUser;
+import com.abdaalrana.arena.cards.CardPlayDtos.BrowsingRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.CardPlayDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.ChoicesDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayRequest;
@@ -49,6 +53,15 @@ public class CardPlayController {
             @PathVariable String key, @RequestBody(required = false) PlayRequest body) {
         access.requireLeague(leagueId);
         return plays.play(leagueId, seriesId, key, body, user.id());
+    }
+
+    /** You opened or closed your cards in a game: your opponent sees you're choosing one. */
+    @PutMapping("/v1/me/leagues/{leagueId}/series/{seriesId}/cards/browsing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void browsing(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @PathVariable Long seriesId,
+            @RequestBody BrowsingRequest body) {
+        access.requireLeague(leagueId);
+        plays.browsing(leagueId, seriesId, body.open(), user.id());
     }
 
     @PostMapping("/v1/me/leagues/{leagueId}/card-plays/{playId}/respond")

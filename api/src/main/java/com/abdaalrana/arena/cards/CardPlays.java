@@ -147,6 +147,36 @@ public class CardPlays {
         return new PlayResultDto(id, "applied", answer.summary());
     }
 
+    /** How long "choosing a card" lasts without the app renewing it (it renews every 25 seconds). */
+    static final Duration BROWSING = Duration.ofSeconds(45);
+
+    /**
+     * You opened or closed your cards in a game: your opponent sees you're choosing a card (how many you
+     * hold, never which). Opening and closing tell everyone's screens; a renewal while open doesn't.
+     */
+    @Transactional
+    public void browsing(Long leagueId, Long seriesId, boolean open, Long userId) {
+        game(leagueId, seriesId, userId);
+        boolean was = browsingNow(seriesId, userId);
+        if (open) {
+            jdbc.sql("""
+                    insert into card_browsing (series_id, user_id, until) values (:s, :u, :until)
+                    on conflict (series_id, user_id) do update set until = excluded.until""")
+                    .param("s", seriesId).param("u", userId).param("until", Timestamp.from(clock.instant().plus(BROWSING))).update();
+        } else {
+            jdbc.sql("delete from card_browsing where series_id = :s and user_id = :u").param("s", seriesId).param("u", userId).update();
+        }
+        if (was != open) {
+            Tournament t = tournaments.findById(seriesRepo.findById(seriesId).orElseThrow().getTournamentId()).orElseThrow();
+            events.record(leagueId, userId, "tournament.browsing", new TournamentChanged(t.getId(), t.getStatus()));
+        }
+    }
+
+    private boolean browsingNow(Long seriesId, Long userId) {
+        return jdbc.sql("select exists (select 1 from card_browsing where series_id = :s and user_id = :u and until > :now)")
+                .param("s", seriesId).param("u", userId).param("now", Timestamp.from(clock.instant())).query(Boolean.class).single();
+    }
+
     // ------------------------------------------------------------------ outside a game
 
     /** What a card used outside a game can be used on, and why you can't use it now (null: you can). Only yours. */
@@ -213,7 +243,10 @@ public class CardPlays {
         IncomingDto incoming = myPlay != null || fx.lockedIn(seriesId, userId, game) ? null : incoming(g, held, ctx);
         List<String> roles = new ArrayList<>(engine.activeRoles(leagueId));
         roles.removeAll(g.v().roles().stream().filter(Objects::nonNull).toList());
-        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles);
+        // Your opponent has their cards open and hasn't picked: how many they hold (never which).
+        Integer choosing = browsingNow(seriesId, g.opponent()) && !fx.lockedIn(seriesId, g.opponent(), game)
+                ? held(leagueId, g.opponent()).size() : null;
+        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing);
     }
 
     /** The card just played on you this game that you can still answer, with your cards that can. */

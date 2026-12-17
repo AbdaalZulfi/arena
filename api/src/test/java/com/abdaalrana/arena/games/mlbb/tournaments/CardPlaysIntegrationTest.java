@@ -387,6 +387,28 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void yourOpponentSeesYouChoosingACardButNeverWhich() {
+        Game g = live();
+        give(g, g.p1(), "peek");
+        give(g, g.p1(), "steal");
+        String browsing = seriesPath(g, g.id()) + "/browsing";
+        assertThat(cards(g, g.p2()).get("opponentChoosing").isNull()).isTrue();
+        assertThat(putJson(browsing, Map.of("open", true), g.p1().token())).hasStatus(204);
+        // How many they hold, never which; and never about yourself.
+        assertThat(cards(g, g.p2()).get("opponentChoosing").asInt()).isEqualTo(2);
+        assertThat(cards(g, g.p1()).get("opponentChoosing").isNull()).isTrue();
+        // It lapses unless the app renews it; closing ends it at once.
+        clock.advance(java.time.Duration.ofSeconds(46));
+        assertThat(cards(g, g.p2()).get("opponentChoosing").isNull()).isTrue();
+        assertThat(putJson(browsing, Map.of("open", true), g.p1().token())).hasStatus(204);
+        assertThat(putJson(browsing, Map.of("open", false), g.p1().token())).hasStatus(204);
+        assertThat(cards(g, g.p2()).get("opponentChoosing").isNull()).isTrue();
+        Player outsider = List.of(g.league().a(), g.league().b(), g.league().c()).stream()
+                .filter(p -> p != g.p1() && p != g.p2()).findFirst().orElseThrow();
+        assertError(putJson(browsing, Map.of("open", true), outsider.token()), 403, "NOT_YOUR_MATCH");
+    }
+
+    @Test
     void rechargeMakesAUsedCardReadyAgain() {
         Game g = live();
         give(g, g.p1(), "peek");
