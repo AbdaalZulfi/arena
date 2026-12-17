@@ -14,8 +14,11 @@ interface Props {
   endedAt: string | null | undefined;
   /** In the last week, who can still take it ("Arsalan needs 3 wins over Rauf to take it."). */
   race?: string | null;
-  /** The live tournament holding the season open past its date, if there is one. */
-  heldBy?: string | null;
+  /**
+   * Past its date, the season waits for any live tournament to have its champion (PLAN.md 3.6): its
+   * series, played or not, across every live tournament. None live: the season closes within the minute.
+   */
+  overtime?: { played: number; total: number } | null;
   /** The page's side padding: the last week's banner runs edge to edge like the standings under it. */
   bleed?: number;
 }
@@ -23,10 +26,10 @@ interface Props {
 /**
  * The top of Stats for the current season (PLAN.md 8.4, user decision 2026-12-17): when it ends and a
  * live countdown. The last seven days turn it into a banner in the accent colour (dark on the light page,
- * light on the dark) with the race; a season past its date
- * is held open by a live tournament and says so instead.
+ * light on the dark) with the race. Past its date with a tournament live it's overtime: the same banner,
+ * counting the tournament's series down.
  */
-export function SeasonBand({ name, endsAt, endedAt, race, heldBy, bleed = 0 }: Props) {
+export function SeasonBand({ name, endsAt, endedAt, race, overtime, bleed = 0 }: Props) {
   const [now, setNow] = useState<number>(() => Date.now());
   const clock = seasonClock(endsAt, endedAt, now);
   // Ticks only while Stats is the screen in view.
@@ -47,11 +50,35 @@ export function SeasonBand({ name, endsAt, endedAt, race, heldBy, bleed = 0 }: P
 
   if (clock.kind === 'none') return null;
   if (clock.kind === 'held') {
-    // Past its date and still open: a live tournament holds it, or it closes within the minute.
-    const line = heldBy ? `${name} ends when ${heldBy} has its champion.` : `${name} is closing.`;
+    // Past its date and still open. With a live tournament it's overtime (user request 2026-12-17: as
+    // loud as the countdown): the series left count down instead of the clock, one mark per series.
+    if (!overtime || overtime.total === 0) {
+      return (
+        <View style={styles.band} accessible accessibilityLabel={`${name} is closing.`}>
+          <Text variant="label" style={styles.bold}>
+            {name} is closing.
+          </Text>
+        </View>
+      );
+    }
+    const left = overtime.total - overtime.played;
+    const line = `${name} ends when the live tournament has its champion.`;
     return (
-      <View style={styles.band} accessible accessibilityLabel={line}>
-        <Text variant="label" style={styles.bold}>
+      <View style={[styles.banner, { marginHorizontal: -bleed, paddingHorizontal: bleed || space.lg }]} accessible accessibilityLabel={`Overtime. ${line} ${left} of ${overtime.total} series left.`}>
+        <View style={styles.row}>
+          <Text fixed style={[styles.big, styles.onBanner]} numberOfLines={1}>
+            Overtime
+          </Text>
+          <Text fixed style={[styles.clock, styles.onBannerMuted]}>
+            {left === 1 ? 'The final' : `${left} left`}
+          </Text>
+        </View>
+        <View style={styles.marks}>
+          {Array.from({ length: overtime.total }, (_, i) => (
+            <View key={i} style={[styles.mark, i < overtime.played ? styles.markPlayed : styles.markLeft]} />
+          ))}
+        </View>
+        <Text variant="label" style={styles.onBannerMuted}>
           {line}
         </Text>
       </View>
@@ -117,4 +144,8 @@ const styles = StyleSheet.create({
   banner: { backgroundColor: colors.accent, paddingVertical: space.md, gap: space.xs },
   onBanner: { color: colors.onAccent, fontSize: 48, lineHeight: 46 },
   onBannerMuted: { color: colors.onAccent, opacity: 0.75 },
+  marks: { flexDirection: 'row', gap: 4, marginVertical: space.xs },
+  mark: { flex: 1, height: 6, borderRadius: 1 },
+  markPlayed: { backgroundColor: colors.onAccent },
+  markLeft: { backgroundColor: colors.onAccent, opacity: 0.25 },
 });

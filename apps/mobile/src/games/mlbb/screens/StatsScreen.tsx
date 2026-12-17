@@ -87,7 +87,9 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const champion = picked?.championUserId ?? null;
   // When the current season ends, with a live countdown (user decision 2026-12-17); its last week adds
   // what second place needs to take it.
-  const liveTitle = tournaments.data?.find((t) => t.status === 'live')?.title ?? null;
+  // Overtime: every live tournament's series, played or still to play (any of them holds the season).
+  const live = tournaments.data?.filter((t) => t.status === 'live') ?? [];
+  const overtime = live.length > 0 ? { played: live.reduce((n, t) => n + t.series.filter((x) => x.winnerId != null).length, 0), total: live.reduce((n, t) => n + t.series.length, 0) } : null;
   const [first1, second] = stats?.rows ?? [];
   const need = first1 && second && stats ? winsToMoveUp(stats.matches, second.userId, first1.userId) : 0;
   const band = picked?.current ? (
@@ -95,7 +97,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
       name={picked.name}
       endsAt={picked.endsAt}
       endedAt={picked.endedAt}
-      heldBy={liveTitle}
+      overtime={overtime}
       bleed={wide ? 0 : gutter}
       race={need > 0 && second && first1 ? `${nameOf(second.userId)} needs ${need} ${need === 1 ? 'win' : 'wins'} over ${nameOf(first1.userId)} to take it.` : null}
     />
