@@ -208,7 +208,8 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, tit
           <EmptyState icon={SearchX} title={`No hero called “${query.trim()}”`} body="Check the spelling." action={{ label: 'Clear search', onPress: () => setQuery('') }} />
         }
         renderItem={({ item }: { item: Hero }) => {
-          // In a round, every tile wears the round's role; search results wear the hero's main role.
+          // In a round, every tile wears the round's role, so no corner badge (user request 2026-12-17: the
+          // title already says it); search results wear the hero's main role and its badge.
           const s = style(query.trim() || !roundRole ? item.primaryRole : roundRole);
           return (
             <Pressable
@@ -217,7 +218,7 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, tit
               accessibilityState={{ selected: item.id === selectedId }}
               onPress={() => pick(item)}
               style={[styles.cell, { width: cellWidth }]}>
-              <HeroTile name={item.name} fill={s.fill} icon={s.icon} size={TILE} selected={item.id === selectedId} portraitId={item.hasPortrait ? item.id : null} />
+              <HeroTile name={item.name} fill={s.fill} icon={s.icon} size={TILE} selected={item.id === selectedId} portraitId={item.hasPortrait ? item.id : null} bare={!query.trim() && !!roundRole} />
               <Text variant="small" numberOfLines={1} style={[styles.cellName, { maxWidth: cellWidth }]}>
                 {item.name}
               </Text>

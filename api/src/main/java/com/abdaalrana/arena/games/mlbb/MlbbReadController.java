@@ -16,6 +16,7 @@ import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.MatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.RoleDto;
 import com.abdaalrana.arena.games.mlbb.avatars.AvatarRepository;
+import com.abdaalrana.arena.games.mlbb.settings.LeagueSettingsRepository;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
 import com.abdaalrana.arena.games.mlbb.matches.LiveMatches;
 import com.abdaalrana.arena.games.mlbb.matches.MatchRepository;
@@ -35,16 +36,19 @@ public class MlbbReadController {
     private final CharacterRepository characters;
     private final MatchRepository matches;
     private final AvatarRepository avatars;
+    private final LeagueSettingsRepository settings;
     private final LiveMatches live;
 
     public MlbbReadController(MlbbModule module, LeagueReadService core, LeagueRoleRepository roles,
-            CharacterRepository characters, MatchRepository matches, AvatarRepository avatars, LiveMatches live) {
+            CharacterRepository characters, MatchRepository matches, AvatarRepository avatars, LiveMatches live,
+            LeagueSettingsRepository settings) {
         this.module = module;
         this.core = core;
         this.roles = roles;
         this.characters = characters;
         this.matches = matches;
         this.avatars = avatars;
+        this.settings = settings;
         this.live = live;
     }
 
@@ -60,7 +64,7 @@ public class MlbbReadController {
         List<Long> memberIds = view.members().stream().map(m -> m.userId()).toList();
         List<AvatarDto> faces = avatars.findByUserIdIn(memberIds).stream()
                 .map(a -> new AvatarDto(a.getUserId(), a.getCharacterId())).toList();
-        return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos, faces, live.of(leagueId)));
+        return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos, faces, live.of(leagueId), settings.artStyle(leagueId)));
     }
 
     @GetMapping("/v1/mlbb/leagues/{leagueId}/seasons/{seasonId}/matches")

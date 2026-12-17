@@ -1,6 +1,6 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import Constants from 'expo-constants';
-import { Bell, ChevronRight, CircleUserRound, Info, Trophy, Users, type LucideIcon } from 'lucide-react-native';
+import { Bell, ChevronRight, CircleUserRound, Image as ImageIcon, Info, Trophy, Users, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -14,6 +14,7 @@ import { PlayersGroup } from '@/src/core/settings/PlayersGroup';
 import { MoontonCredit, VersionDetails, VersionSheet } from '@/src/core/settings/VersionSheet';
 import { MyAvatar, ProfileCard, ProfilePane } from '@/src/core/shell/Profile';
 import { appVersionInfo } from '@/src/core/shell/useAppUpdates';
+import { gameModules } from '@/src/games/registry';
 import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -38,6 +39,7 @@ export function SettingsScreen() {
   const versionSheet = useRef<BottomSheetModal>(null);
   const version = appVersionInfo(Constants.expoConfig?.version ?? '–');
   const { wide } = useLayout();
+  const AdminRows = current ? gameModules[current.gameId]?.AdminRows : undefined;
 
   if (wide) return <SettingsWide />;
   return (
@@ -58,6 +60,7 @@ export function SettingsScreen() {
             summary={leagues.length === 1 ? '1 league' : `${leagues.length} leagues`}
             onPress={() => leaguesSheet.current?.present()}
           />
+          {AdminRows && current && <AdminRows leagueId={current.id} divider />}
         </Group>
       )}
 
@@ -95,7 +98,7 @@ export function SettingsScreen() {
   );
 }
 
-type Section = 'you' | 'notifications' | 'players' | 'leagues' | 'version';
+type Section = 'you' | 'notifications' | 'players' | 'leagues' | 'game' | 'version';
 
 /**
  * Settings on tablets and desktops (PLAN.md 8, user decision 2026-12-17): a list on the left (You,
@@ -111,12 +114,14 @@ function SettingsWide() {
   const [picked, setPicked] = useState<Section>('you');
   const isAdmin = me?.role === 'ADMIN';
   const version = appVersionInfo(Constants.expoConfig?.version ?? '–');
+  const AdminRows = current ? gameModules[current.gameId]?.AdminRows : undefined;
 
   const items: { key: Section; title: string; icon?: LucideIcon }[] = [
     { key: 'you', title: me ? 'You' : 'Guest' },
     ...(me ? [{ key: 'notifications' as const, title: 'Notifications', icon: Bell }] : []),
     ...(isAdmin && current ? [{ key: 'players' as const, title: 'Players', icon: Users }] : []),
     ...(isAdmin ? [{ key: 'leagues' as const, title: 'Leagues', icon: Trophy }] : []),
+    ...(isAdmin && AdminRows ? [{ key: 'game' as const, title: 'Match page', icon: ImageIcon }] : []),
     { key: 'version', title: 'Version', icon: Info },
   ];
   // Signing out (or a league switch) can take the picked one away: back to You.
@@ -133,6 +138,12 @@ function SettingsWide() {
         return current ? <PlayersGroup key={`p${current.id}`} leagueId={current.id} /> : null;
       case 'leagues':
         return <LeaguesGroup />;
+      case 'game':
+        return AdminRows && current ? (
+          <Group small>
+            <AdminRows leagueId={current.id} />
+          </Group>
+        ) : null;
       case 'version':
         return <VersionDetails info={version} />;
     }

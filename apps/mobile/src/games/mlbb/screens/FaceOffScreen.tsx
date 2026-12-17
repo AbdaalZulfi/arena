@@ -16,6 +16,7 @@ import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes } from '@/src/games/mlbb/tournaments/api';
 import { RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/MatchPoster';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
+import { HeroArt } from '@/src/games/mlbb/HeroArt';
 import { HeroInk } from '@/src/games/mlbb/HeroInk';
 import { useLayout } from '@/src/theme/layout';
 import { useAnnounceMatch } from '@/src/games/mlbb/live';
@@ -281,7 +282,11 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const killSize = Math.round(Math.max(64, Math.min(desktop ? 300 : wide ? 240 : 190, box.height * 0.36)));
   const inkFor = (side: Side) => (!started ? colors.text : winner === side ? colors.winnerEdge : colors.textMuted);
   // The heroes' own colours come through the ink (user request 2026-12-17); the winner stays pure gold.
-  const tintFor = (side: Side) => (!started ? 0.5 : winner === side ? 0 : 0.3);
+  const tintFor = (side: Side) => (!started ? 0.6 : winner === side ? 0 : 0.3);
+  // Over the painting the ink is a light screen (user pick "C", 2026-12-17); the winner's gold stands out more.
+  const inkOpacity = (side: Side) => (winner === side ? 0.75 : 0.55);
+  // The admin can drop the ink for the whole league: the painting alone (Settings › Manage, "D").
+  const paintingOnly = boot.artStyle === 'painting';
   const RoleIcon = roleIcon(role?.icon);
   // The title as big as its line allows (Bebas is about 0.42 of its size per letter), then two lines.
   const words = tournament ? tournament.title : `Match ${nextNo}`;
@@ -436,23 +441,31 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
             const lost = winner !== null && winner !== side;
             return (
               <View key={`ink-${side}`} pointerEvents="none" style={[styles.print, { width: printSize, height: printSize, ...printAt[side] }, lost && styles.lostPrint]}>
-                {/* The hero's 500 px painting printed in ink, big, faded at its edges (user decision 2026-12-17:
-                    "bigger portraits with faded edges, with the ink"); from the small face until it loads. */}
-                <HeroInk
-                  heroId={hero.id}
-                  source={hero.hasArt ? 'art' : 'face'}
-                  width={printSize}
-                  height={printSize}
-                  ink={inkFor(side)}
-                  tint={tintFor(side)}
-                  focusY={0.5}
-                  fadeFrom={0.6}
-                  fadeIn={0.16}
-                  fadeSides={0.16}
-                  cell={wide ? 5 : 3.8}
-                  clip={clipFor(side)}
-                  press
-                />
+                {/* The hero's 500 px painting, faded at its edges, under a light screen of ink dots (user
+                    decisions 2026-12-17: "bigger portraits with faded edges, with the ink", then "C": the
+                    full ink print hid the heroes). A hero without a painting gets the ink alone, from the face. */}
+                {hero.hasArt && (
+                  <HeroArt heroId={hero.id} width={printSize} height={printSize} centerY={0.5} hold={0.35} opacity={paintingOnly ? 1 : 0.9} clip={clipFor(side)} style={StyleSheet.absoluteFill} />
+                )}
+                {!(hero.hasArt && paintingOnly) && (
+                <View style={[StyleSheet.absoluteFill, { opacity: hero.hasArt ? inkOpacity(side) : 1 }]}>
+                  <HeroInk
+                    heroId={hero.id}
+                    source={hero.hasArt ? 'art' : 'face'}
+                    width={printSize}
+                    height={printSize}
+                    ink={inkFor(side)}
+                    tint={tintFor(side)}
+                    focusY={0.5}
+                    fadeFrom={0.6}
+                    fadeIn={0.16}
+                    fadeSides={0.16}
+                    cell={wide ? 3.4 : 2.6}
+                    clip={clipFor(side)}
+                    press
+                  />
+                </View>
+                )}
               </View>
             );
           })}

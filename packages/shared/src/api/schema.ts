@@ -692,6 +692,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mlbb/leagues/{leagueId}/settings/art-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setArtStyle"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/bans": {
         parameters: {
             query?: never;
@@ -861,6 +877,9 @@ export interface components {
         AppPushRequest: {
             on: boolean;
         };
+        ArtStyleRequest: {
+            artStyle: string;
+        };
         AvatarDto: {
             /** Format: int64 */
             heroId?: number | null;
@@ -880,6 +899,7 @@ export interface components {
             heroIds: number[];
         };
         BootstrapDto: {
+            artStyle: string;
             avatars: components["schemas"]["AvatarDto"][];
             core: components["schemas"]["LeagueCoreDto"];
             heroes: components["schemas"]["HeroDto"][];
@@ -2428,6 +2448,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["HandDto"];
+                };
+            };
+        };
+    };
+    setArtStyle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtStyleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ArtStyleRequest"];
                 };
             };
         };
