@@ -58,6 +58,10 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
   const mine = b.heroes.find((h) => h.id === data.pickedHeroId) ?? null;
   const both = !!mine && data.opponentPicked;
   const choice = heroes.find((h) => h.id === (chosen ?? data.pickedHeroId)) ?? null;
+  // Power cards: Peek shows their hand, Taunt makes you wait for their pick and then shows it.
+  const theirs = data.opponentHeroIds.map((id) => b.heroes.find((h) => h.id === id)).filter((h): h is Hero => !!h);
+  const theirPick = b.heroes.find((h) => h.id === data.opponentPickId) ?? null;
+  const wait = data.waitForOpponent;
 
   const open = () => {
     setChosen(data.pickedHeroId ?? null);
@@ -119,7 +123,7 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
         ) : (
           <>
             <Text variant="small" muted style={styles.flex} numberOfLines={1}>
-              {data.opponentPicked ? `${opponentName} is locked in.` : `${opponentName} hasn't picked.`}
+              {wait ? `${opponentName} picks first.` : data.opponentPicked ? `${opponentName} is locked in.` : `${opponentName} hasn't picked.`}
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Pick your hero" onPress={open}
               style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
@@ -132,14 +136,26 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
 
       <Sheet ref={sheet} title="Pick your hero">
         <Text variant="small" muted>
-          {`${series.role ?? 'This'} round · only you see these three`}
+          {`${data.role ?? series.role ?? 'This'} round, only you see these`}
         </Text>
         <HeroChoices boot={b} heroes={heroes} chosenId={choice?.id ?? null} onChoose={setChosen} />
+        {theirPick && (
+          <View style={styles.theirs}>
+            {tile(b, theirPick, 40)}
+            <Text variant="small" style={styles.flex}>{`${opponentName} picked ${theirPick.name}.`}</Text>
+          </View>
+        )}
+        {theirs.length > 0 && (
+          <View style={styles.theirs}>
+            <Text variant="small" muted>{`${opponentName}'s hand`}</Text>
+            {theirs.map((h) => <View key={h.id}>{tile(b, h, 36)}</View>)}
+          </View>
+        )}
         <Text variant="small" muted style={styles.center}>
           You can change it until both of you are in.
         </Text>
         {error && <Text color={colors.danger}>{error}</Text>}
-        <Button title={choice ? `Lock in ${choice.name}` : 'Pick one'} disabled={!choice} busy={busy} onPress={() => void lock()} />
+        <Button title={wait ? `${opponentName} picks first` : choice ? `Lock in ${choice.name}` : 'Pick one'} disabled={!choice || wait} busy={busy} onPress={() => void lock()} />
       </Sheet>
     </>
   );
@@ -152,4 +168,5 @@ const styles = StyleSheet.create({
   quiet: { height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.8 },
   center: { textAlign: 'center' },
+  theirs: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });

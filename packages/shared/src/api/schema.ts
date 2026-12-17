@@ -484,6 +484,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/leagues/{leagueId}/tournaments/{tournamentId}/card-plays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -510,6 +526,70 @@ export interface paths {
         get: operations["mine"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/card-plays/{playId}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["respond"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/cards/recharge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/series/{seriesId}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/series/{seriesId}/cards/{key}/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["play"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1009,12 +1089,38 @@ export interface components {
             /** Format: int64 */
             titleId: number;
         };
+        CardPlayDto: {
+            /** Format: int32 */
+            game?: number | null;
+            /** Format: int64 */
+            id: number;
+            key: string;
+            kind: string;
+            name: string;
+            /** Format: date-time */
+            playedAt: string;
+            /** Format: int64 */
+            seriesId?: number | null;
+            state: string;
+            summary?: string | null;
+            /** Format: int64 */
+            targetUserId?: number | null;
+            /** Format: int64 */
+            userId: number;
+        };
         CardRefDto: {
             /** Format: int64 */
             id: number;
             key: string;
             kind: string;
             name: string;
+        };
+        CardStateDto: {
+            /** Format: int64 */
+            cardId: number;
+            key: string;
+            ready: boolean;
+            reason?: string | null;
         };
         CreateHeroRequest: {
             name: string;
@@ -1109,6 +1215,9 @@ export interface components {
             /** Format: int32 */
             game: number;
             heroIds: number[];
+            opponentHeroIds: number[];
+            /** Format: int64 */
+            opponentPickId?: number | null;
             opponentPicked: boolean;
             /** Format: int64 */
             pickedHeroId?: number | null;
@@ -1117,6 +1226,7 @@ export interface components {
             role?: string | null;
             /** Format: int64 */
             seriesId: number;
+            waitForOpponent: boolean;
         };
         HeroDto: {
             active: boolean;
@@ -1137,6 +1247,18 @@ export interface components {
             ink: string;
             /** Format: int32 */
             size: number;
+        };
+        IncomingDto: {
+            answerable: string[];
+            /** Format: int64 */
+            byUserId: number;
+            /** Format: int64 */
+            cardId: number;
+            key: string;
+            name: string;
+            /** Format: int64 */
+            playId: number;
+            summary: string;
         };
         LeagueCoreDto: {
             game: components["schemas"]["GameDto"];
@@ -1272,6 +1394,19 @@ export interface components {
             /** Format: int32 */
             version?: number | null;
         };
+        PlayRequest: {
+            /** Format: int64 */
+            heroId?: number | null;
+            /** Format: int32 */
+            position?: number | null;
+            role?: string | null;
+        };
+        PlayResultDto: {
+            /** Format: int64 */
+            playId: number;
+            state: string;
+            summary: string;
+        };
         PlayerDto: {
             gameAccounts: components["schemas"]["GameAccountDto"][];
             hasLogin: boolean;
@@ -1282,8 +1417,15 @@ export interface components {
         PushStatusDto: {
             inApp: boolean;
         };
+        RechargeRequest: {
+            /** Format: int64 */
+            cardId: number;
+        };
         RefreshRequest: {
             refreshToken: string;
+        };
+        RespondRequest: {
+            key: string;
         };
         RoleDefault: {
             color?: string | null;
@@ -1334,6 +1476,16 @@ export interface components {
         SeasonEndRequest: {
             /** Format: date-time */
             endsAt: string;
+        };
+        SeriesCardsDto: {
+            /** Format: int32 */
+            game: number;
+            incoming?: components["schemas"]["IncomingDto"] | null;
+            mine: components["schemas"]["CardStateDto"][];
+            myPlay?: components["schemas"]["PlayResultDto"] | null;
+            /** Format: int32 */
+            opponentUnpicked: number;
+            roles: string[];
         };
         SeriesDto: {
             games: components["schemas"]["SeriesGameDto"][];
@@ -2264,6 +2416,29 @@ export interface operations {
             };
         };
     };
+    feed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                tournamentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CardPlayDto"][];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -2302,6 +2477,110 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MyCardDto"][];
+                };
+            };
+        };
+    };
+    respond: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                playId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespondRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlayResultDto"];
+                };
+            };
+        };
+    };
+    recharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RechargeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlayResultDto"];
+                };
+            };
+        };
+    };
+    state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SeriesCardsDto"];
+                };
+            };
+        };
+    };
+    play: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PlayRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlayResultDto"];
                 };
             };
         };

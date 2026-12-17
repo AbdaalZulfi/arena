@@ -103,7 +103,8 @@ class PushIntegrationTest extends IntegrationTest {
             assertThat(headings(pushes.to(p.userId()))).containsExactly("New title up for grabs: " + title);
         }
         assertThat(pushes.to(read(get("/v1/me", league.adminToken())).get("id").asLong())).isEmpty();
-        assertThat(pushes.all().get(0).body()).isEqualTo("Nobody holds it yet. Join in.");
+        // A card may be on the line too (PLAN.md 3.9): " On the line: X."
+        assertThat(pushes.all().get(0).body()).startsWith("Nobody holds it yet. Join in.");
         assertThat(pushes.all().get(0).path()).isEqualTo("/tournaments/" + t.get("id").asLong());
     }
 
