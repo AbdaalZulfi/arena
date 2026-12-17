@@ -108,6 +108,28 @@ class CardsIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void aCardsHolderIsToldPrivatelyAndNeverDraggedIn() {
+        League league = newLeague();
+        // b holds every card: whichever title with a card comes up, b holds its card.
+        for (long id : sql.sql("select id from cards").query(Long.class).list()) hold(league, league.b(), id);
+        Long card = null;
+        long t = 0;
+        for (int i = 0; i < 40 && card == null; i++) {
+            pushes.clear();
+            t = announceTournament(league, null);
+            card = sql.sql("select card_on_line from tournaments where id = :t").param("t", t).query(Long.class).optional().orElse(null);
+            if (card == null) {
+                assertThat(postJson("/v1/leagues/" + league.id() + "/tournaments/" + t + "/cancel", Map.of(), league.adminToken())).hasStatusOk();
+            }
+        }
+        assertThat(card).as("a title with a card came up").isNotNull();
+        assertThat(pushes.to(league.b().userId())).extracting(m -> m.heading()).anyMatch(h -> h.startsWith("Your ") && h.endsWith(" is on the line"));
+        assertThat(pushes.to(league.c().userId())).extracting(m -> m.heading()).noneMatch(h -> h.startsWith("Your "));
+        assertThat(sql.sql("select count(*) from tournament_entries where tournament_id = :t and user_id = :u")
+                .param("t", t).param("u", league.b().userId()).query(Integer.class).single()).isZero();
+    }
+
+    @Test
     void theChampionWinsTheCardAndTakesItFromItsHolder() {
         League league = newLeague();
         long steal = cardId("steal");

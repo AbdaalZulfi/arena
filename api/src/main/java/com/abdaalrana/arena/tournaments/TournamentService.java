@@ -189,6 +189,13 @@ public class TournamentService {
         for (Long user : in) addEntry(t.getId(), user, now);
         record(t, actorId, "tournament.announced");
         pushes.announced(t, actorId);
+        // Its card's holder, if they aren't in it already, is told so only they know (owner, 2026-12-18:
+        // nobody learns who holds a card, so they're never dragged in; skip it and the champion takes it).
+        if (t.getCardOnLine() != null) {
+            cards.holder(leagueId, t.getCardOnLine())
+                    .filter(h -> !in.contains(h) && !h.equals(actorId))
+                    .ifPresent(h -> pushes.cardAtStake(t, h));
+        }
         return t;
     }
 
