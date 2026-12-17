@@ -5,7 +5,8 @@ import * as Haptics from 'expo-haptics';
 import { Redirect, useRouter } from 'expo-router';
 import { ChevronLeft, Dices, Minus, Play, Plus, Save } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/src/core/session/SessionProvider';
@@ -22,7 +23,7 @@ import { useLayout } from '@/src/theme/layout';
 import { useAnnounceMatch } from '@/src/games/mlbb/live';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
 import type { FaceOffProps } from '@/src/games/registry';
-import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, iconStroke, radius, space, themeName } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
@@ -375,12 +376,12 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
             <>
               {hero &&
                 (fixedHeroes ? (
-                  <Text variant="label" muted numberOfLines={1} style={styles.lit}>
+                  <Text variant="label" numberOfLines={1} style={[styles.bold, styles.lit]}>
                     {hero.name}
                   </Text>
                 ) : (
                   <Pressable accessibilityRole="button" accessibilityLabel={`${nameOf(id)}'s hero: ${hero.name}. Change hero`} onPress={() => openPicker(side)} hitSlop={6}>
-                    <Text variant="label" muted numberOfLines={1} style={styles.lit}>
+                    <Text variant="label" numberOfLines={1} style={[styles.bold, styles.lit]}>
                       {hero.name}
                     </Text>
                   </Pressable>
@@ -487,13 +488,29 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         {box.width > 0 && half('right')}
         {panel === null && (
         <View pointerEvents="none" style={styles.mid}>
+          <View style={styles.group}>
+          {/* A soft wash of the page behind the title and VS, fading out well inside its own edges, so they
+              read on any painting on every device (no text shadow box). */}
+          <Svg style={styles.scrim} width="100%" height="100%">
+            <Defs>
+              <RadialGradient id="posterScrim" cx="50%" cy="50%" rx="50%" ry="50%">
+                <Stop offset="0" stopColor={colors.bg} stopOpacity={0.7} />
+                <Stop offset="0.55" stopColor={colors.bg} stopOpacity={0.45} />
+                <Stop offset="1" stopColor={colors.bg} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#posterScrim)" />
+          </Svg>
           {/* What's being played for, above the VS like a fight poster (user decision 2026-12-17: not in the header). */}
           <View style={[styles.poster, { width: Math.min(box.width - space.lg * 2, wide ? 760 : box.width) }]} accessible accessibilityLabel={tournament ? `${tournament.title}, Match ${nextNo}, ${posterStage ?? `${roleName} round`}` : `Match ${nextNo}, ${roleName} round`}>
             <Text fixed numberOfLines={2} style={[styles.title, { fontSize: titleSize, lineHeight: Math.round(titleSize * 0.96) }]}>
               {words}
             </Text>
             <View style={styles.roleLine}>
-              <RoleIcon size={14} strokeWidth={2} color={roleLine(roleFillColor)} />
+              {/* On its own badge in the role's colour: an icon in the role's colour alone got lost on the paintings. */}
+              <View style={[styles.roleBadge, { backgroundColor: roleFillColor }]}>
+                <RoleIcon size={12} strokeWidth={2.25} color={colors.onColor} />
+              </View>
               <Text variant="label" numberOfLines={1} style={[styles.bold, styles.lit]}>
                 {posterStage ?? `${roleName} round`}
               </Text>
@@ -505,6 +522,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
           <Text variant="label" numeric style={[styles.bold, styles.lit]} accessibilityLabel={`Head to head ${h2h.aWins} to ${h2h.bWins}`}>
             {h2h.aWins}–{h2h.bWins}
           </Text>
+          </View>
         </View>
         )}
       </View>
@@ -544,11 +562,20 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   );
 }
 
+/**
+ * A soft glow of the page behind light text on a dark painting, so it stays readable: the dark theme only
+ * (on the light page it lightened a block behind dark text), and not on Android, which cuts a text shadow
+ * off at the text's box and drew hard rectangles (user report 2026-12-17). The title and VS also read off
+ * the soft scrim behind them (styles.scrim) everywhere.
+ */
+const halo = (r: number) => (Platform.OS === 'android' || themeName === 'light' ? {} : { textShadowColor: colors.bg, textShadowRadius: r });
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm, zIndex: 3 },
-  title: { fontFamily: fonts.display, color: colors.text, textAlign: 'center', letterSpacing: 0.5, textShadowColor: colors.bg, textShadowRadius: 16 },
-  roleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  title: { fontFamily: fonts.display, color: colors.text, textAlign: 'center', letterSpacing: 0.5, ...halo(16) },
+  roleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  roleBadge: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   bold: { fontFamily: fonts.bold },
   headerAction: { width: space.touch, height: space.touch, borderRadius: space.touch / 2, alignItems: 'center', justifyContent: 'center' },
   headerActionOn: { backgroundColor: colors.accent },
@@ -560,23 +587,25 @@ const styles = StyleSheet.create({
   print: { position: 'absolute' },
   lostPrint: { opacity: 0.45 },
   empty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: space.md },
-  emptyText: { fontFamily: fonts.display, color: colors.text, letterSpacing: 0.5, textAlign: 'center', textShadowColor: colors.bg, textShadowRadius: 12 },
+  emptyText: { fontFamily: fonts.display, color: colors.text, letterSpacing: 0.5, textAlign: 'center', ...halo(12) },
   who: { alignItems: 'flex-start' },
   end: { alignItems: 'flex-end' },
-  name: { fontFamily: fonts.display, letterSpacing: 0.5, textShadowColor: colors.bg, textShadowRadius: 14 },
+  name: { fontFamily: fonts.display, letterSpacing: 0.5, ...halo(14) },
   // Text standing on the ink keeps a soft halo of the page behind it.
-  lit: { textShadowColor: colors.bg, textShadowRadius: 6 },
+  lit: { ...halo(6) },
   low: { marginTop: 'auto', alignItems: 'flex-start' },
-  heroName: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, textShadowColor: colors.bg, textShadowRadius: 14 },
+  heroName: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, ...halo(14) },
   heroNameSmall: { fontSize: 22, lineHeight: 24 },
   killRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.lg },
   killRowEnd: { flexDirection: 'row-reverse' },
-  kills: { fontFamily: fonts.display, letterSpacing: -4, paddingTop: 12, textShadowColor: colors.bg, textShadowRadius: 20 },
+  kills: { fontFamily: fonts.display, letterSpacing: -4, paddingTop: 12, ...halo(20) },
   steps: { gap: space.sm, marginBottom: space.md },
   step: { width: 56, height: 56, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  group: { alignItems: 'center', gap: 2 },
+  scrim: { position: 'absolute', top: -48, bottom: -48, left: -32, right: -32 },
   mid: { position: 'absolute', left: 0, right: 0, top: 0, bottom: '30%', alignItems: 'center', justifyContent: 'center', gap: 2 },
   poster: { alignItems: 'center', gap: 2, marginBottom: space.sm },
-  vs: { fontFamily: fonts.display, fontSize: 56, lineHeight: 56, color: colors.text, fontStyle: 'italic', textShadowColor: colors.bg, textShadowRadius: 18 },
+  vs: { fontFamily: fonts.display, fontSize: 56, lineHeight: 56, color: colors.text, fontStyle: 'italic', ...halo(18) },
   vsWide: { fontSize: 92, lineHeight: 92 },
   foot: { paddingHorizontal: space.edge, paddingTop: space.sm, gap: space.sm, zIndex: 3 },
   footButton: { width: 340, alignSelf: 'center' },

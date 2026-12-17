@@ -15,7 +15,9 @@ interface Props {
 
 /** Text buttons are only for primary actions (Spin, Face-off, Save match, Sign in, Done). */
 export function Button({ title, onPress, kind = 'primary', disabled, busy }: Props) {
-  const fg = kind === 'primary' ? colors.onAccent : kind === 'danger' ? colors.danger : colors.text;
+  // Disabled is solid and quiet, never see-through: over a role colour or a picture it stays one clean shape.
+  const off = !!disabled && !busy;
+  const fg = off ? colors.textMuted : kind === 'primary' ? colors.onAccent : kind === 'danger' ? colors.danger : colors.text;
   // 48px on a normal phone, shrinking with the window, never under the 44px touch minimum.
   const minHeight = Math.max(space.touch, Math.round(48 * useUiScale()));
   return (
@@ -32,7 +34,8 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy }: Pro
         kind === 'quiet' && styles.quiet,
         kind === 'danger' && styles.danger,
         pressed && styles.pressed,
-        (disabled || busy) && styles.disabled,
+        off && styles.off,
+        busy && styles.busy,
       ]}>
       {busy ? (
         <ActivityIndicator color={fg} />
@@ -56,5 +59,6 @@ const styles = StyleSheet.create({
   quiet: { backgroundColor: colors.surfaceRaised },
   danger: { borderWidth: 1, borderColor: colors.danger },
   pressed: { opacity: 0.85 },
-  disabled: { opacity: 0.4 },
+  off: { backgroundColor: colors.surfaceRaised, borderColor: colors.border },
+  busy: { opacity: 0.7 },
 });
