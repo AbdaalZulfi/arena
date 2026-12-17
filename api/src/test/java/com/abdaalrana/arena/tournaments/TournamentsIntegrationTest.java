@@ -259,5 +259,10 @@ class TournamentsIntegrationTest extends IntegrationTest {
         JsonNode fresh = announce(league);
         assertThat(fresh.get("defenderUserId").isNull()).isTrue();
         assertThat(fresh.get("titleId").asLong()).isNotEqualTo(first.get("titleId").asLong());
+        // Retired titles are never drawn.
+        for (JsonNode t : List.of(first, fresh)) {
+            assertThat(sql.sql("select retired_at is null from titles where id = :id").param("id", t.get("titleId").asLong())
+                    .query(Boolean.class).single()).isTrue();
+        }
     }
 }

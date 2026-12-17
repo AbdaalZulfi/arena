@@ -1,8 +1,6 @@
 package com.abdaalrana.arena.tournaments;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -15,6 +13,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,8 +21,10 @@ import com.abdaalrana.arena.games.GameDefinition;
 import com.abdaalrana.arena.games.GameRegistry;
 
 /**
- * Adds every title in each game's seed file (seedTitles: a CSV with one "name" column) that the
- * database doesn't have yet. Never removes or renames one: titles already played for keep their history.
+ * Adds every title in each game's seed file (seedTitles: a CSV with a "name" column and an optional
+ * "retired" one) that the database doesn't have yet, and retires or brings back titles as the file
+ * says (titles.retired_at: never drawn again, still shown in history). Never removes or renames one, and
+ * never retires a title that is held or was played for: those keep their history and stay in the draw.
  * Runs after the games table is in step (GameCatalogSync is order 0).
  */
 @Component
@@ -33,11 +34,13 @@ public class TitlePoolSync implements ApplicationRunner {
     private final GameRegistry registry;
     private final TitleRepository titles;
     private final Clock clock;
+    private final JdbcClient jdbc;
 
-    public TitlePoolSync(GameRegistry registry, TitleRepository titles, Clock clock) {
+    public TitlePoolSync(GameRegistry registry, TitleRepository titles, Clock clock, JdbcClient jdbc) {
         this.registry = registry;
         this.titles = titles;
         this.clock = clock;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -47,30 +50,57 @@ public class TitlePoolSync implements ApplicationRunner {
             if (game.seedTitles() == null) continue;
             Set<String> have = new HashSet<>();
             for (Title t : titles.findByGameIdOrderByIdAsc(game.id())) have.add(t.getName().toLowerCase());
-            for (String name : readNames(game.seedTitles())) {
-                if (have.add(name.toLowerCase())) titles.save(new Title(game.id(), name, clock.instant()));
+            List<SeedTitle> seed = readSeed(game.seedTitles());
+            for (SeedTitle t : seed) {
+                if (have.add(t.name().toLowerCase())) titles.save(new Title(game.id(), t.name(), clock.instant()));
             }
+            titles.flush();
+            retire(game.id(), seed);
         }
     }
 
-    static List<String> readNames(String classpathLocation) {
-        ClassPathResource file = new ClassPathResource(classpathLocation);
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            String header = in.readLine();
-            if (header == null || !header.replace("﻿", "").trim().equals("name")) {
-                throw new IllegalStateException(classpathLocation + " must start with a \"name\" header");
-            }
-            List<String> names = new ArrayList<>();
-            String line;
-            while ((line = in.readLine()) != null) {
-                String name = line.trim();
-                if (name.isEmpty()) continue;
-                if (name.length() > 60) throw new IllegalStateException(classpathLocation + ": title too long: " + name);
-                names.add(name);
-            }
-            return names;
+    /** One row of a seed file: the title and whether it is retired ("yes" in the retired column). */
+    record SeedTitle(String name, boolean retired) {
+    }
+
+    void retire(String gameId, List<SeedTitle> seed) {
+        for (SeedTitle t : seed) {
+            jdbc.sql(t.retired() ? """
+                    update titles set retired_at = :now
+                    where game_id = :g and lower(name) = lower(:n) and retired_at is null
+                      and not exists (select 1 from title_holds h where h.title_id = titles.id)
+                      and not exists (select 1 from tournaments x where x.title_id = titles.id)""" : """
+                    update titles set retired_at = null where game_id = :g and lower(name) = lower(:n) and retired_at is not null""")
+                    .param("now", java.sql.Timestamp.from(clock.instant())).param("g", gameId).param("n", t.name()).update();
+        }
+    }
+
+    static List<SeedTitle> readSeed(String classpathLocation) {
+        try (var in = new ClassPathResource(classpathLocation).getInputStream()) {
+            return parse(classpathLocation, new String(in.readAllBytes(), StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new UncheckedIOException("Can't read " + classpathLocation, e);
         }
+    }
+
+    static List<SeedTitle> parse(String where, String text) {
+        List<String> lines = text.replace("\uFEFF", "").lines().toList();
+        String header = lines.isEmpty() ? "" : lines.get(0).trim();
+        boolean withRetired = header.equals("name,retired");
+        if (!withRetired && !header.equals("name")) throw new IllegalStateException(where + " must start with a \"name\" header");
+        List<SeedTitle> out = new ArrayList<>();
+        for (String line : lines.subList(1, lines.size())) {
+            if (line.isBlank()) continue;
+            String name = line.trim();
+            boolean retired = false;
+            if (withRetired) {
+                int comma = name.lastIndexOf(',');
+                retired = comma >= 0 && name.substring(comma + 1).trim().equalsIgnoreCase("yes");
+                if (comma >= 0) name = name.substring(0, comma).trim();
+            }
+            if (name.length() > 60) throw new IllegalStateException(where + ": title too long: " + name);
+            out.add(new SeedTitle(name, retired));
+        }
+        return out;
     }
 }
