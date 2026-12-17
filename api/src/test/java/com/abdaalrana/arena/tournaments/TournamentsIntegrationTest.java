@@ -173,10 +173,19 @@ class TournamentsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void aNewTitleIsDrawnWhenNoneComesBack() {
+    void aCancelledTitleFightKeepsTheTurnAndALeaverCantDefend() {
         League league = newLeague();
         JsonNode first = playOut(league, announce(league), league.a());
-        random.nextDoubles(0.99);
+        // A title fight, cancelled: it doesn't count, the next is still the title fight.
+        JsonNode fight = announce(league);
+        assertThat(fight.get("defenderUserId").asLong()).isEqualTo(league.a().userId());
+        act(league, fight, "cancel", league.adminToken());
+        JsonNode again = announce(league);
+        assertThat(again.get("titleId").asLong()).isEqualTo(first.get("titleId").asLong());
+        act(league, again, "cancel", league.adminToken());
+        // The only holder left the league: nobody can defend, so a new title.
+        sql.sql("update league_members set active = false where league_id = :l and user_id = :u")
+                .param("l", league.id()).param("u", league.a().userId()).update();
         JsonNode next = announce(league);
         assertThat(next.get("titleId").asLong()).isNotEqualTo(first.get("titleId").asLong());
         assertThat(next.get("defenderUserId").isNull()).isTrue();
@@ -226,5 +235,29 @@ class TournamentsIntegrationTest extends IntegrationTest {
         // Run twice (a retry), or with a tournament already open: nothing more.
         service.announceNext(league.id(), t.get("id").asLong());
         assertThat(read(get(base(league), null)).size()).isEqualTo(list.size());
+    }
+
+    @Test
+    void newTitlesAndTitleFightsTakeTurns() {
+        League league = newLeague();
+        // Nobody holds anything yet: a new title.
+        JsonNode first = announce(league);
+        assertThat(first.get("defenderUserId").isNull()).isTrue();
+        for (Player p : List.of(league.a(), league.b())) act(league, first, "join", p.token());
+        act(league, first, "start", league.adminToken());
+        assertThat(crown(league, first, league.a())).hasStatusOk();
+
+        // After a new title, a title fight: the title A just won comes back with A defending it.
+        JsonNode fight = announce(league);
+        assertThat(fight.get("titleId").asLong()).isEqualTo(first.get("titleId").asLong());
+        assertThat(fight.get("defenderUserId").asLong()).isEqualTo(league.a().userId());
+        act(league, fight, "join", league.b().token());
+        act(league, fight, "start", league.adminToken());
+        assertThat(crown(league, fight, league.b())).hasStatusOk();
+
+        // After a title fight, a new title again.
+        JsonNode fresh = announce(league);
+        assertThat(fresh.get("defenderUserId").isNull()).isTrue();
+        assertThat(fresh.get("titleId").asLong()).isNotEqualTo(first.get("titleId").asLong());
     }
 }

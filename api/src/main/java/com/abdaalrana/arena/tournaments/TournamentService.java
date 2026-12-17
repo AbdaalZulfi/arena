@@ -139,13 +139,13 @@ public class TournamentService {
         }
         Instant now = clock.instant();
 
-        List<Long> pool = titles.findByGameIdOrderByIdAsc(league.getGameId()).stream().map(Title::getId).toList();
+        List<Long> pool = jdbc.sql("select id from titles where game_id = :g and retired_at is null order by id")
+                .param("g", league.getGameId()).query(Long.class).list();
         Map<Long, Long> holders = currentHolders(leagueId, true);
-        List<Long> held = holders.keySet().stream().sorted().toList();
         Set<Long> playedFor = new HashSet<>(jdbc.sql("""
                 select distinct title_id from tournaments where league_id = :league and status <> 'cancelled'""")
                 .param("league", leagueId).query(Long.class).list());
-        Long titleId = draw.draw(pool, held, playedFor);
+        Long titleId = draw.draw(pool, heldByWait(leagueId), playedFor, fightTurn(leagueId));
         if (titleId == null) throw ApiException.conflict("NO_TITLES", "This game has no titles to play for.");
         // Always a surprise, and never the format just played.
         String last = jdbc.sql("select format from tournaments where league_id = :l order by created_at desc, id desc limit 1")
@@ -269,6 +269,31 @@ public class TournamentService {
     }
 
     /** Title id -> current holder in the league; activeOnly keeps holders who are still active members. */
+    /**
+     * New titles and title fights take turns (PLAN.md 3.9): it's a title fight's turn when the league's
+     * last tournament (cancelled ones skipped) was for a new title, i.e. had no defender, or there was none.
+     */
+    boolean fightTurn(Long leagueId) {
+        return jdbc.sql("""
+                select defender_user_id is null from tournaments where league_id = :l and status <> 'cancelled'
+                order by created_at desc, id desc limit 1""")
+                .param("l", leagueId).query(Boolean.class).optional().orElse(true);
+    }
+
+    /**
+     * Titles held now by active members, the one that has gone longest without being on the line first:
+     * since it was won, or since its latest tournament (cancelled ones skipped), whichever is later.
+     */
+    List<Long> heldByWait(Long leagueId) {
+        return jdbc.sql("""
+                select h.title_id from title_holds h
+                where h.league_id = :l and h.until is null
+                  and exists (select 1 from league_members m where m.league_id = h.league_id and m.user_id = h.user_id and m.active)
+                order by greatest(h.since, coalesce((select max(t.created_at) from tournaments t
+                    where t.league_id = h.league_id and t.title_id = h.title_id and t.status <> 'cancelled'), h.since)), h.title_id""")
+                .param("l", leagueId).query(Long.class).list();
+    }
+
     private Map<Long, Long> currentHolders(Long leagueId, boolean activeOnly) {
         Map<Long, Long> out = new HashMap<>();
         jdbc.sql("""
