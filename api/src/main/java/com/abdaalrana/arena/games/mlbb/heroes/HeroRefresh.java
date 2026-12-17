@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroSyncResult;
+import com.abdaalrana.arena.games.mlbb.MlbbModule;
 
 /**
  * One hero refresh (PLAN.md 10): the hero list from Moonton into our database, then the portraits
@@ -30,9 +31,11 @@ public class HeroRefresh {
     private final PortraitRepository stored;
     private final ArtRepository art;
     private final JobScheduler jobs;
+    private final CharacterRepository characters;
 
     public HeroRefresh(HeroSync sync, HeroPortraits portraits, EventLog events, TransactionTemplate tx,
-            PortraitRepository stored, ArtRepository art, JobScheduler jobs) {
+            PortraitRepository stored, ArtRepository art, JobScheduler jobs,
+            CharacterRepository characters) {
         this.sync = sync;
         this.portraits = portraits;
         this.events = events;
@@ -40,6 +43,7 @@ public class HeroRefresh {
         this.stored = stored;
         this.art = art;
         this.jobs = jobs;
+        this.characters = characters;
     }
 
     private HeroSyncResult run() {
@@ -51,14 +55,17 @@ public class HeroRefresh {
     }
 
     /**
-     * A server with the sync configured but no portraits yet (a fresh deploy) fills itself once, in the
-     * background. Afterwards: weekly.
+     * A server with the sync configured that is missing portraits or paintings Moonton lists (a fresh
+     * deploy, paintings added later, or a download that failed) fetches them at start, in the background.
+     * Afterwards: weekly. A picture that keeps failing costs one background refresh per restart.
      */
     @EventListener(ApplicationReadyEvent.class)
     public void firstRun() {
-        // Paintings came later (2026-12-17): a server with portraits but none of them also fills itself once.
-        if (!sync.available() || (stored.count() > 0 && art.count() > 0)) return;
-        jobs.<HeroRefresh>enqueue(h -> h.refresh());
+        if (!sync.available()) return;
+        boolean missing = stored.count() == 0 || art.count() == 0
+                || characters.countByGameIdAndRemoteImageUrlIsNotNullAndPortraitAtIsNull(MlbbModule.GAME_ID) > 0
+                || characters.countByGameIdAndRemoteArtUrlIsNotNullAndArtAtIsNull(MlbbModule.GAME_ID) > 0;
+        if (missing) jobs.<HeroRefresh>enqueue(h -> h.refresh());
     }
 
     /** A failure is thrown, so the job is retried and shows as failed. */
