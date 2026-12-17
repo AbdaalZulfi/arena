@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
   foil: { position: 'absolute', left: 0, top: 0, width: ART_W * 2, height: ART_H },
   layer: { position: 'absolute', left: 0, top: 0, width: ART_W, height: ART_H },
   glare: { position: 'absolute', left: 0, top: 0, width: W * 2, height: H },
-  text: { fontSize: 12.5, lineHeight: 17.5, color: '#D1D5DB' },
+  text: { fontSize: 12, lineHeight: 17, color: '#D1D5DB' },
   footer: { marginTop: 'auto', textAlign: 'right', fontSize: 9.5, color: '#6B7280', letterSpacing: 0.2 },
   backWord: { position: 'absolute', left: 0, right: 0, top: 262, textAlign: 'center', fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 3, color: '#E5E7EB' },
 });
