@@ -47,6 +47,13 @@ public class CharacterEntity {
     @Column(name = "portrait_at")
     private Instant portraitAt;
 
+    /** Moonton's 500 px painting of the hero (head_big), and when we stored it (table character_art). */
+    @Column(name = "remote_art_url")
+    private String remoteArtUrl;
+
+    @Column(name = "art_at")
+    private Instant artAt;
+
     private boolean active = true;
 
     public CharacterEntity(String gameId, String name, String primaryRole) {

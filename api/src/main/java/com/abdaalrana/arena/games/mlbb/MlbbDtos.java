@@ -21,12 +21,15 @@ public final class MlbbDtos {
     private MlbbDtos() {
     }
 
-    /** A hero. hasPortrait: a synced official portrait exists (served to signed-in users only). */
+    /**
+     * A hero. hasPortrait: a synced official portrait exists; hasArt: its 500 px painting too (both served
+     * to signed-in users only).
+     */
     public record HeroDto(Long id, String name, String primaryRole, @ApiNullable String secondaryRole, boolean hasPortrait,
-            boolean active) {
+            boolean hasArt, boolean active) {
 
         public static HeroDto of(CharacterEntity c) {
-            return new HeroDto(c.getId(), c.getName(), c.getPrimaryRole(), c.getSecondaryRole(), c.getPortraitAt() != null,
+            return new HeroDto(c.getId(), c.getName(), c.getPrimaryRole(), c.getSecondaryRole(), c.getPortraitAt() != null, c.getArtAt() != null,
                     c.isActive());
         }
     }
@@ -93,8 +96,11 @@ public final class MlbbDtos {
     }
 
     /** One sync: heroes added and updated from Moonton's list, portraits downloaded (new or changed). */
-    /** A hero as ink: size × size bytes row by row, Base64; 0 no ink, 255 full. */
-    public record HeroPrintDto(int size, String ink) {
+    /**
+     * A hero as ink: size × size bytes row by row, Base64; 0 no ink, 255 full. Its colours (to tint the
+     * dots): colorSize × colorSize points row by row, three bytes each (red, green, blue), Base64.
+     */
+    public record HeroPrintDto(int size, String ink, int colorSize, String color) {
     }
 
     public record HeroSyncResult(int added, int updated, int portraits, Instant syncedAt) {

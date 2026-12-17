@@ -10,6 +10,7 @@ import Svg, { Path } from 'react-native-svg';
 import { recapPages, type Item, type Page } from '@/src/games/mlbb/season/pages';
 import { PosterWithShare } from '@/src/games/mlbb/season/SeasonPoster';
 import { useInk, useSeason } from '@/src/games/mlbb/season/useSeason';
+import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { halftone, INK, rect, setLine } from '@/src/ui/press/press';
 import { Print } from '@/src/ui/press/Print';
@@ -38,6 +39,7 @@ interface Props {
 export function SeasonRecap({ leagueId, seasonId, userId, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
+  const { wide, desktop } = useLayout();
   const { view, loading } = useSeason(leagueId, seasonId, userId);
   const pages = useMemo<Page[]>(() => (view ? recapPages(view, userId) : []), [view, userId]);
   const [at, setAt] = useState<number>(0);
@@ -74,7 +76,9 @@ export function SeasonRecap({ leagueId, seasonId, userId, onClose }: Props) {
     );
   }
 
-  const width = Math.min(window.width, SHEET);
+  // Tablets and desktops (PLAN.md 8, user decision 2026-12-17): the whole window, as a landscape
+  // spread on a desktop (print on one half, type on the other) or print over type on a tablet.
+  const width = wide ? window.width : Math.min(window.width, SHEET);
   const top = insets.top + 58;
   const bottom = insets.bottom + space.section;
   return (
@@ -84,13 +88,15 @@ export function SeasonRecap({ leagueId, seasonId, userId, onClose }: Props) {
       <View style={[styles.sheet, { width }]}>
         {page.poster ? (
           <View style={[styles.posterPage, { paddingTop: top, paddingBottom: bottom }]}>
-            <PosterWithShare view={view} maxHeight={window.height - top - bottom - 72} />
+            <PosterWithShare view={view} maxHeight={window.height - top - bottom - (wide ? 0 : 72)} />
           </View>
+        ) : wide ? (
+          <SpreadView key={page.key} page={page} width={width} height={window.height} top={top} bottom={bottom} desktop={desktop} />
         ) : (
           <PageView key={page.key} page={page} width={width} height={window.height} top={top} bottom={bottom} />
         )}
 
-        <View style={[styles.bars, { top: insets.top + 12 }]} pointerEvents="none">
+        <View style={[styles.bars, wide && styles.barsWide, { top: insets.top + (wide ? 22 : 12) }]} pointerEvents="none">
           {pages.map((p, i) => (
             <View key={p.key} style={[styles.bar, i <= at && styles.barOn]} />
           ))}
@@ -102,7 +108,7 @@ export function SeasonRecap({ leagueId, seasonId, userId, onClose }: Props) {
           <Pressable accessibilityRole="button" accessibilityLabel={at === pages.length - 1 ? 'Close' : 'Next'} onPress={() => go(1)}
             style={[styles.tap, { top, right: 0, width: width * 0.67 }]} />
         )}
-        <View style={[styles.close, { top: insets.top + 18 }]}>
+        <View style={[styles.close, wide && styles.closeWide, { top: insets.top + (wide ? 2 : 18) }]}>
           <IconButton icon={X} label="Close" onPress={onClose} color={INK.paper} />
         </View>
       </View>
@@ -168,6 +174,63 @@ function PageView({ page, width, height, top, bottom }: { page: Page; width: num
         </Slam>
       )}
       <View style={[styles.words, { bottom, left: space.edge, width: full }]} pointerEvents="none">
+        {page.items.map((item, i) => (
+          <Slam key={i} index={i} from={i % 2 ? 46 : -46}>
+            <ItemView item={item} width={column} />
+          </Slam>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A page on a tablet or a desktop (PLAN.md 8, user decision 2026-12-17). Desktop: a landscape spread,
+ * the hero printed on the left half and the type set as wide as the right half, in the middle of it.
+ * Tablet: the print over the top half, the type under it as wide as the page. A page with a lot to
+ * say gets a narrower column, so it always fits.
+ */
+function SpreadView({ page, width, height, top, bottom, desktop }: { page: Page; width: number; height: number; top: number; bottom: number; desktop: boolean }) {
+  const half = width / 2;
+  const edge = desktop ? 64 : 48;
+  const full = desktop ? half - edge - 8 : width - edge * 2;
+  const wordsTop = desktop ? top : Math.round(height * 0.5);
+  const room = height - wordsTop - bottom;
+  const column = useMemo(() => {
+    let w = full;
+    while (w > 160 && stackHeight(page.items, w) > room) w -= 8;
+    return w;
+  }, [page, full, room]);
+  const words = stackHeight(page.items, column);
+  const { grid } = useInk(page.hero?.id ?? null);
+
+  const hero = useMemo(() => {
+    if (!grid || !page.hero) return null;
+    const crumble = page.hero.crumble;
+    if (desktop) {
+      // The face fills its half top to bottom; its edges fade, so the half has no hard line.
+      const size = Math.min(half * 1.15, height * 1.1);
+      return halftone(grid, { x: (half - size) / 2, y: (height - size) / 2, size, ink: page.hero.ink, fadeFrom: 0.72, fadeIn: 0.06, fadeSides: 0.08, crumble });
+    }
+    const size = Math.min(width * 1.02, height * 0.56);
+    return halftone(grid, { x: (width - size) / 2, y: Math.max(0, wordsTop - size * 0.98), size, ink: page.hero.ink, fadeFrom: 0.68, fadeIn: 0.1, crumble });
+  }, [grid, page, width, height, half, desktop, wordsTop]);
+
+  return (
+    <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={textOf(page.items)}>
+      {hero && (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Print box={{ width, height }} shapes={hero.still} press />
+        </View>
+      )}
+      {hero && hero.loose.length > 0 && (
+        <Slam index={2} from={-26} style={StyleSheet.absoluteFill}>
+          <Print box={{ width, height }} shapes={hero.loose} />
+        </Slam>
+      )}
+      <View
+        style={[styles.words, desktop ? { left: half + 8, top: Math.max(top, (height - words) / 2) } : { left: edge, top: wordsTop }, { width: full }]}
+        pointerEvents="none">
         {page.items.map((item, i) => (
           <Slam key={i} index={i} from={i % 2 ? 46 : -46}>
             <ItemView item={item} width={column} />
@@ -266,6 +329,8 @@ const styles = StyleSheet.create({
   sheet: { flex: 1, overflow: 'hidden' },
   posterPage: { flex: 1 },
   bars: { position: 'absolute', left: space.lg, right: space.lg, flexDirection: 'row', gap: 4 },
+  barsWide: { left: 40, right: 84, gap: 6 },
+  closeWide: { right: space.lg },
   bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(249,250,251,0.22)' },
   barOn: { backgroundColor: INK.paper },
   tap: { position: 'absolute', bottom: 0 },

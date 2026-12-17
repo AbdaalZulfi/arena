@@ -16,6 +16,7 @@ import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.common.ArenaProperties;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Moonton's public hero list, the one the official hero page reads (PLAN.md 11 step 2): a JSON POST
@@ -100,7 +101,9 @@ class MlbbHeroSource implements HeroSource {
         }
         // "head" is the 150px face crop, made for small tiles; the hero's own "head" is the fallback.
         String portrait = firstNonBlank(r.data().head(), h.head());
-        return new SourceHero(h.name().trim(), role, second, String.valueOf(h.heroid()), portrait);
+        // "head_big" is the 500 px painting (user decision 2026-12-17: the big picture on the match page).
+        String art = firstNonBlank(r.data().headBig(), null);
+        return new SourceHero(h.name().trim(), role, second, String.valueOf(h.heroid()), portrait, art);
     }
 
     private static String firstNonBlank(String a, String b) {
@@ -136,7 +139,7 @@ class MlbbHeroSource implements HeroSource {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record RecData(String head, Hero hero) {
+    record RecData(String head, @JsonProperty("head_big") String headBig, Hero hero) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

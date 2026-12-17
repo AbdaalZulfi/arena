@@ -22,9 +22,10 @@ const NOTE: Record<PushState, string | null> = {
 
 /**
  * One switch for push (PLAN.md 3.10): new tournaments, your turn to pick, the champion. Turning it on
- * asks the phone or browser for permission (it has to come from a tap).
+ * asks the phone or browser for permission (it has to come from a tap). `bare`: no title (Settings'
+ * pane on big screens has its own).
  */
-export function NotificationsGroup() {
+export function NotificationsGroup({ bare }: { bare?: boolean } = {}) {
   const api = useApi();
   const { me } = useSession();
   const [state, setState] = useState<PushState | null>(null);
@@ -59,7 +60,7 @@ export function NotificationsGroup() {
   const note = inApp.data ? 'You get these in the Android app.' : NOTE[state];
 
   return (
-    <Group small title="Notifications">
+    <Group small title={bare ? undefined : 'Notifications'}>
       <Row>
         <View style={[styles.inner, !usable && styles.dim]}>
           <View style={styles.icon}>

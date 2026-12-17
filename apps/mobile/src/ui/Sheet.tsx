@@ -6,9 +6,10 @@ import {
 } from '@gorhom/bottom-sheet';
 import { X } from 'lucide-react-native';
 import { useCallback, type ReactNode, type RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useLayout } from '@/src/theme/layout';
 import { useUiScale } from '@/src/theme/scale';
 import { colors, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
@@ -43,6 +44,7 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
   const small = useUiScale() < 0.9;
   const points = snapPoints ?? (tallWhenSmall && small ? ['92%'] : undefined);
   const insets = useSafeAreaInsets();
+  const side = useSheetSide();
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.6} />
@@ -57,6 +59,7 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
       onDismiss={onDismiss}
       stackBehavior={stack ?? "switch"}
       backdropComponent={backdrop}
+      style={side}
       backgroundStyle={styles.sheet}
       handleIndicatorStyle={styles.handle}
       keyboardBehavior="interactive"
@@ -79,6 +82,16 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
       </BottomSheetScrollView>
     </BottomSheetModal>
   );
+}
+
+/**
+ * Tablets and desktops (PLAN.md 8): a sheet is at most 560 px wide, centred, instead of the window's
+ * whole width. Pass the result as a BottomSheetModal's `style`.
+ */
+export function useSheetSide() {
+  const { wide } = useLayout();
+  const { width } = useWindowDimensions();
+  return wide ? { marginHorizontal: Math.max(0, (width - 560) / 2) } : undefined;
 }
 
 /** The sheet helpers a caller needs: open with `present()`, close with `dismiss()`. */

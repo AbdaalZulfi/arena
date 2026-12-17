@@ -6,6 +6,7 @@ import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/src/core/session/SessionProvider';
+import { AuthFrame } from '@/src/core/settings/AuthFrame';
 import { colors, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Field } from '@/src/ui/Field';
@@ -40,40 +41,42 @@ export default function SignInScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.lg }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.top}>
-        <IconButton icon={X} label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-      </View>
-      <View style={styles.body}>
-        <Mark size={40} />
-        <Text variant="title">Sign in</Text>
-        <Field
-          label="Username"
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="username"
-          textContentType="username"
-        />
-        <Field
-          label="Password"
-          secret
-          value={password}
-          onChangeText={setPassword}
-          autoComplete="current-password"
-          textContentType="password"
-          onSubmitEditing={submit}
-        />
-        {error && <Text color={colors.danger}>{error}</Text>}
-        <Button title="Sign in" onPress={submit} busy={busy} disabled={!username || !password} />
-        <Text variant="label" muted>
-          Ask the admin for an account.
-        </Text>
-      </View>
-    </KeyboardAvoidingView>
+    <AuthFrame>
+      <KeyboardAvoidingView
+        style={[styles.root, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.lg }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.top}>
+          <IconButton icon={X} label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+        <View style={styles.body}>
+          <Mark size={40} />
+          <Text variant="title">Sign in</Text>
+          <Field
+            label="Username"
+            value={username}
+            onChangeText={setUsername}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
+            textContentType="username"
+          />
+          <Field
+            label="Password"
+            secret
+            value={password}
+            onChangeText={setPassword}
+            autoComplete="current-password"
+            textContentType="password"
+            onSubmitEditing={submit}
+          />
+          {error && <Text color={colors.danger}>{error}</Text>}
+          <Button title="Sign in" onPress={submit} busy={busy} disabled={!username || !password} />
+          <Text variant="label" muted>
+            Ask the admin for an account.
+          </Text>
+        </View>
+      </KeyboardAvoidingView>
+    </AuthFrame>
   );
 }
 

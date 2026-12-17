@@ -13,6 +13,8 @@ const MAX = 1.12;
  * The phone's own text size setting still applies on top (allowFontScaling stays on).
  */
 export function uiScale(width: number, height: number): number {
+  // Tablets and desktops keep the base size (PLAN.md 8): their pages use the room instead.
+  if (width >= 700) return 1;
   const fit = Math.min(width / BASE_WIDTH, height / BASE_HEIGHT);
   return Math.round(Math.min(MAX, Math.max(MIN, fit)) * 100) / 100;
 }

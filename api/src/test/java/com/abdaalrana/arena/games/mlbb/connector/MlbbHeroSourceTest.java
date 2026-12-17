@@ -17,13 +17,17 @@ import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceHero;
 class MlbbHeroSourceTest {
 
     private static Rec rec(Integer id, String name, List<String> roles, String head, String heroHead) {
-        return new Rec(new RecData(head, new Hero(new HeroData(id, name, heroHead, roles))));
+        return new Rec(new RecData(head, null, new Hero(new HeroData(id, name, heroHead, roles))));
     }
 
     @Test
     void mapsIdNameFirstRoleAndTheFaceCrop() {
         SourceHero h = MlbbHeroSource.map(rec(15, " Eudora ", List.of("Mage", ""), "https://cdn.test/face.jpg", "https://cdn.test/h.png"));
-        assertThat(h).isEqualTo(new SourceHero("Eudora", "Mage", null, "15", "https://cdn.test/face.jpg"));
+        assertThat(h).isEqualTo(new SourceHero("Eudora", "Mage", null, "15", "https://cdn.test/face.jpg", null));
+        // The 500 px painting (head_big) comes along when the record has one.
+        SourceHero big = MlbbHeroSource.map(new Rec(new RecData("https://cdn.test/face.jpg", "https://cdn.test/big.jpg",
+                new Hero(new HeroData(15, "Eudora", null, List.of("Mage"))))));
+        assertThat(big.artUrl()).isEqualTo("https://cdn.test/big.jpg");
         // Two roles: the first is primary, the second kept (Esmeralda: Tank, then Mage).
         SourceHero two = MlbbHeroSource.map(rec(20, "Esmeralda", List.of("Tank", "Mage"), "https://cdn.test/e.jpg", null));
         assertThat(two.primaryRole()).isEqualTo("Tank");

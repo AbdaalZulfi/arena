@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronRight, ChevronUp, Lock, Play, Users } from 'lucide-react-native';
-import { useState, type ComponentType, type ReactNode } from 'react';
+import { Fragment, useState, type ComponentType, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
@@ -27,7 +27,19 @@ interface Props {
   isAdmin: boolean;
   /** The league's game: its "get ready" step before a match (MLBB: the blind hero pick). */
   gameId?: string;
+  /**
+   * Tablets and desktops (PLAN.md 8, 2026-12-17): the column it stands in (phones: the window less its
+   * edges), which parts to show and in what order (phones: all, as below), Played in two columns, and the
+   * Your turn cards on their side (the fight on the left, the module's panel on the right).
+   */
+  width?: number;
+  parts?: Part[];
+  playedColumns?: 1 | 2;
+  horizontal?: boolean;
 }
+
+export type Part = 'stage' | 'turn' | 'others' | 'played';
+const ALL_PARTS: Part[] = ['stage', 'turn', 'others', 'played'];
 
 interface Stage {
   key: string;
@@ -45,9 +57,12 @@ interface Stage {
  * swiper of fight cards, one per match on you, playable in any order (Rauf busy, Arsalan here: play
  * Arsalan); the other players' open matches folded into one line; then Played, the round history.
  */
-export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdmin, gameId }: Props) {
+export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdmin, gameId, width: column, parts = ALL_PARTS, playedColumns = 1, horizontal }: Props) {
   const openMatch = useOpenMatch(gameId ? gameModules[gameId]?.MatchReveal : undefined);
-  const { width } = useWindowDimensions();
+  const { width: screen } = useWindowDimensions();
+  // In a column (wide screens) the swiper stays inside it; on a phone it runs to the window's edges.
+  const inColumn = column !== undefined;
+  const width = column ?? screen - space.edge * 2;
   const stages = buildStages(t, nameOf);
   const { ready, step } = useReadiness(gameId, leagueId, t.status === 'live' ? t.id : null);
   const p = { reveal: gameId ? gameModules[gameId]?.MatchReveal : undefined, t, leagueId, nameOf, roles, myId, isAdmin, ready, verb: step?.verb ?? null, done: step?.done ?? null };
@@ -74,14 +89,15 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
   const others = live ? open.filter((s) => !mine.includes(s)) : [];
   const played = t.series.filter((s) => s.winnerId != null).sort((x, y) => y.round - x.round || y.slot - x.slot);
   const current = stages.find((st) => st.series.some((x) => x.winnerId == null));
-  const cardWidth = mine.length > 1 ? width - space.edge * 2 - 28 : width - space.edge * 2;
+  const cardWidth = mine.length > 1 ? width - 28 : width;
+  const playedWidth = playedColumns === 2 ? (width - space.md) / 2 : undefined;
   const play = (s: Series) =>
     openMatch({ leagueId, role: s.role ?? '', left: s.player1Id!, right: s.player2Id!, series: s.id }, !!ready?.[s.id]?.[0] && !!ready?.[s.id]?.[1]);
 
-  return (
-    <View style={styles.root}>
-      {/* Just the current stage (user decision 2026-12-14). */}
-      {current && !t.championUserId ? (
+  const part: Record<Part, () => ReactNode> = {
+    stage: () => (
+      /* Just the current stage (user decision 2026-12-14). */
+      current && !t.championUserId ? (
         <View style={styles.now}>
           <View style={styles.nowRow}>
             <Text fixed style={styles.nowName} numberOfLines={1}>{current.name}</Text>
@@ -91,17 +107,17 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
             <View style={[styles.nowFill, { width: `${Math.round((100 * current.series.filter((x) => x.winnerId != null).length) / Math.max(1, current.series.length))}%` }]} />
           </View>
         </View>
-      ) : null}
-
-      {mine.length > 0 && myId !== null && (
+      ) : null
+    ),
+    turn: () => mine.length > 0 && myId !== null && (
         <View style={styles.section}>
           <SectionHead title="Your turn" count={mine.length} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast"
             snapToInterval={cardWidth + space.sm} snapToAlignment="start" disableIntervalMomentum
-            scrollEnabled={mine.length > 1} contentContainerStyle={styles.swiper} style={[styles.swiperBox, webSnap]}
+            scrollEnabled={mine.length > 1} contentContainerStyle={[styles.swiper, inColumn && styles.swiperIn]} style={[styles.swiperBox, inColumn && styles.swiperBoxIn, webSnap]}
             onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (cardWidth + space.sm)))} scrollEventThrottle={32}>
             {mine.map((s) => (
-              <MatchCard key={s.id} series={s} width={cardWidth} snap={mine.length > 1} {...p} avatar={module?.ProfileAvatar}
+              <MatchCard key={s.id} series={s} width={cardWidth} snap={mine.length > 1} horizontal={horizontal} {...p} avatar={module?.ProfileAvatar}
                 panel={module?.tournamentSeries ? (
                   <module.tournamentSeries.Panel leagueId={leagueId} series={s} myId={myId}
                     opponentName={nameOf(s.player1Id === myId ? s.player2Id : s.player1Id)} onPlay={() => play(s)} />
@@ -120,9 +136,8 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
             </View>
           )}
         </View>
-      )}
-
-      {others.length > 0 && (
+    ),
+    others: () => others.length > 0 && (
         <View style={styles.section}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: othersOpen }}
             accessibilityLabel={`${others.length} other ${others.length === 1 ? 'match' : 'matches'} still to play`}
@@ -140,11 +155,11 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
           )}
           {ReadyFor && readyFor && <ReadyFor leagueId={leagueId} series={readyFor} onClose={() => setReadyFor(null)} />}
         </View>
-      )}
-
-      {played.length > 0 && (
+    ),
+    played: () => played.length > 0 && (
         <View style={styles.section}>
           <SectionHead title="Played" count={played.length} />
+          <View style={playedWidth ? styles.grid : styles.list}>
           {played.map((s) => {
             const loser = s.winnerId === s.player1Id ? s.player2Id : s.player1Id;
             const bestOf = s.winsNeeded > 1;
@@ -152,7 +167,7 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
             return (
               <Pressable key={s.id} accessibilityRole="button" disabled={!Details} onPress={() => setDetailsOf(s)}
                 accessibilityLabel={`${nameOf(s.winnerId)} beat ${nameOf(loser)}, ${seriesLabel(t, s)}. See the match`}
-                style={({ pressed }) => [styles.played, pressed && styles.rowPressed]}>
+                style={({ pressed }) => [styles.played, playedWidth !== undefined && { width: playedWidth }, pressed && styles.rowPressed]}>
                 {Heroes && <Heroes leagueId={leagueId} tournament={t} series={s} />}
                 <View style={styles.flex}>
                   <Text numberOfLines={1}>
@@ -167,9 +182,18 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
               </Pressable>
             );
           })}
+          </View>
           {Details && detailsOf && <Details leagueId={leagueId} tournament={t} series={detailsOf} onClose={() => setDetailsOf(null)} />}
         </View>
-      )}
+    ),
+  };
+
+  // Nothing to show (a guest's Your turn on a tablet): no box, so the page keeps its spacing.
+  const shown = parts.map((k) => [k, part[k]()] as const).filter(([, node]) => !!node);
+  if (shown.length === 0) return null;
+  return (
+    <View style={styles.root}>
+      {shown.map(([k, node]) => <Fragment key={k}>{node}</Fragment>)}
     </View>
   );
 }
@@ -190,7 +214,7 @@ const webSnapCard = Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as ob
 type Avatar = ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
 
 /** A fight card: the round's role, both faces with their pick badge, a big VS, and the module's panel. */
-function MatchCard({ series: s, width, panel, snap, avatar: Face, ...p }: ItemProps & { series: Series; width: number; panel: ReactNode; snap: boolean; avatar?: Avatar }) {
+function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ...p }: ItemProps & { series: Series; width: number; panel: ReactNode; snap: boolean; horizontal?: boolean; avatar?: Avatar }) {
   const look = p.roles.find((r) => r.name.toLowerCase() === (s.role ?? '').toLowerCase());
   const fill = roleFill(s.role ?? '', look?.color);
   const Icon = roleIcon(look?.icon);
@@ -209,23 +233,44 @@ function MatchCard({ series: s, width, panel, snap, avatar: Face, ...p }: ItemPr
     </View>
   );
   const meFirst = s.player1Id === p.myId;
+  const head = (
+    <View style={styles.matchHead}>
+      <View style={[styles.roleDot, { backgroundColor: fill }]}>
+        <Icon size={13} strokeWidth={2.5} color="#FFFFFF" />
+      </View>
+      <Text variant="small" numberOfLines={1} style={styles.flex}>{`${seriesLabel(p.t, s)} · ${s.role}`}</Text>
+    </View>
+  );
+  const duel = (
+    <View style={styles.duel}>
+      {meFirst ? side(s.player1Id, picks[0], true) : side(s.player2Id, picks[1], true)}
+      <Text fixed style={styles.vs}>VS</Text>
+      {meFirst ? side(s.player2Id, picks[1], false) : side(s.player1Id, picks[0], false)}
+    </View>
+  );
+  if (horizontal) {
+    // Tablets: the fight on the left with the role's colour cut behind it, the module's panel beside it.
+    return (
+      <View style={[styles.match, styles.matchSide, { width, borderColor: fill }, snap && webSnapCard]} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
+        <Svg style={StyleSheet.absoluteFill} width={width} height={h} pointerEvents="none">
+          <Polygon points={`0,0 ${FIGHT_W * 0.78},0 ${FIGHT_W * 0.52},${h} 0,${h}`} fill={fill} fillOpacity={0.32} />
+        </Svg>
+        <View style={[styles.fight, { width: FIGHT_W }]}>
+          {head}
+          {duel}
+        </View>
+        <View style={styles.sidePanel}>{panel}</View>
+      </View>
+    );
+  }
   return (
     <View style={[styles.match, { width, borderColor: fill }, snap && webSnapCard]} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
       {/* The role's colour on one half, cut on the diagonal (MLBB's match screen). */}
       <Svg style={StyleSheet.absoluteFill} width={width} height={h} pointerEvents="none">
         <Polygon points={`0,0 ${width * 0.62},0 ${width * 0.38},${h} 0,${h}`} fill={fill} fillOpacity={0.32} />
       </Svg>
-      <View style={styles.matchHead}>
-        <View style={[styles.roleDot, { backgroundColor: fill }]}>
-          <Icon size={13} strokeWidth={2.5} color="#FFFFFF" />
-        </View>
-        <Text variant="small" numberOfLines={1} style={styles.flex}>{`${seriesLabel(p.t, s)} · ${s.role}`}</Text>
-      </View>
-      <View style={styles.duel}>
-        {meFirst ? side(s.player1Id, picks[0], true) : side(s.player2Id, picks[1], true)}
-        <Text fixed style={styles.vs}>VS</Text>
-        {meFirst ? side(s.player2Id, picks[1], false) : side(s.player1Id, picks[0], false)}
-      </View>
+      {head}
+      {duel}
       {panel}
     </View>
   );
@@ -372,6 +417,8 @@ function SeriesRow({ series: s, divider, placeholder, onReadyFor, ...p }: ItemPr
 }
 
 const NODE = 28;
+/** The fight's part of a Your turn card on its side (tablets). */
+const FIGHT_W = 320;
 
 const styles = StyleSheet.create({
   root: { gap: space.lg },
@@ -385,6 +432,13 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, color: colors.text, letterSpacing: 0.4 },
   swiperBox: { marginHorizontal: -space.edge },
   swiper: { paddingHorizontal: space.edge, gap: space.sm },
+  swiperBoxIn: { marginHorizontal: 0 },
+  swiperIn: { paddingHorizontal: 0 },
+  matchSide: { flexDirection: 'row', alignItems: 'center', gap: space.lg, padding: space.lg },
+  fight: { gap: space.md },
+  sidePanel: { flex: 1, justifyContent: 'center' },
+  list: { gap: space.sm },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, columnGap: space.md },
   match: { borderRadius: radius.card, borderWidth: 1, backgroundColor: colors.surface, overflow: 'hidden', padding: space.md, gap: space.md },
   matchHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   duel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm },

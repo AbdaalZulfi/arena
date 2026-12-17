@@ -25,6 +25,12 @@ interface Props {
   holds: TitleHold[];
   tournaments: Tournament[];
   myId: number | null;
+  /**
+   * Tablets and desktops (PLAN.md 8, 2026-12-17): how wide the wall is (a desktop's column), and split:
+   * the King's print on the left, the rest beside it (tablets, under the tournament card).
+   */
+  width?: number;
+  split?: boolean;
 }
 
 interface Legend extends Member {
@@ -39,6 +45,7 @@ interface Legend extends Member {
 
 /** The hall is as wide as a phone, also on a big screen. */
 const WALL = 560;
+const SPLIT_GAP = 32;
 
 /**
  * The Hall of Fame (redesigned 2026-12-16, user: "messy, too much space"): a wall, not a stack of
@@ -46,12 +53,14 @@ const WALL = 560;
  * everyone who ever did); and one line for each player with empty hands. Everyone has one place on it.
  * Only titles: a season isn't an event, its champion is in Stats (user decision 2026-12-16).
  */
-export function HallOfFame({ leagueId, gameId, members, holds, tournaments, myId }: Props) {
+export function HallOfFame({ leagueId, gameId, members, holds, tournaments, myId, width: fixed, split }: Props) {
   const { width: screen } = useWindowDimensions();
   const sheet = useRef<BottomSheetModal>(null);
   const [titleId, setTitleId] = useState<number | null>(null);
   const FacePrint = gameId ? gameModules[gameId]?.FacePrint : undefined;
-  const width = Math.min(screen - space.edge * 2, WALL);
+  const width = fixed ?? Math.min(screen - space.edge * 2, WALL);
+  // Split: two columns with a gutter between; the King's print is as wide as one.
+  const print = split ? (width - SPLIT_GAP) / 2 : width;
   const nameOf = (id: number | null | undefined) => members.find((m) => m.userId === id)?.name ?? 'A player';
 
   const finished = tournaments.filter((t) => t.status === 'finished');
@@ -95,23 +104,8 @@ export function HallOfFame({ leagueId, gameId, members, holds, tournaments, myId
   };
   const lineage = holds.filter((h) => h.titleId === titleId).sort((a, b) => Date.parse(b.since) - Date.parse(a.since));
 
-  return (
-    <View style={[styles.wall, { width }]}>
-      <View accessible accessibilityLabel={`The King: ${king.name}. ${reign}. ${chase ?? ''}`}>
-        {FacePrint && (
-          // The name stands in front of it, over the chin.
-          <FacePrint leagueId={leagueId} userId={king.userId} size={width} ink={colors.winnerEdge} style={{ marginBottom: -width * 0.36, marginTop: -space.md }} />
-        )}
-        {settable(king.name) ? <WoodType text={king.name} width={width} ink={colors.winner} maxHeight={220} /> : (
-          <Text fixed style={styles.plainName}>{king.name}</Text>
-        )}
-        <View style={styles.reign}>
-          <Text style={styles.bold} color={colors.winner}>♛ The King</Text>
-          <Text muted>{reign}</Text>
-        </View>
-        {chase && <Text style={styles.chase}>{chase}</Text>}
-      </View>
-
+  const walls = (
+    <>
       {held.length > 0 && (
         <Wall title="Titles">
           {held.map((h) => (
@@ -145,6 +139,49 @@ export function HallOfFame({ leagueId, gameId, members, holds, tournaments, myId
           ))}
         </View>
       </Sheet>
+    </>
+  );
+  const portrait = (
+    <>
+      {FacePrint && (
+        // The name stands in front of it, over the chin.
+        <FacePrint leagueId={leagueId} userId={king.userId} size={print} ink={colors.winnerEdge} style={{ marginBottom: -print * 0.36, marginTop: -space.md }} />
+      )}
+      {settable(king.name) ? <WoodType text={king.name} width={print} ink={colors.winner} maxHeight={220} /> : (
+        <Text fixed style={styles.plainName}>{king.name}</Text>
+      )}
+    </>
+  );
+  const crown = (
+    <>
+      <View style={styles.reign}>
+        <Text style={styles.bold} color={colors.winner}>♛ The King</Text>
+        <Text muted>{reign}</Text>
+      </View>
+      {chase && <Text style={styles.chase}>{chase}</Text>}
+    </>
+  );
+
+  // Tablets: the print on the left, the King's line, the titles and the empty-handed on the right.
+  if (split) {
+    return (
+      <View style={[styles.split, { width }]}>
+        <View style={{ width: print }} accessible accessibilityLabel={`The King: ${king.name}`}>{portrait}</View>
+        <View style={[styles.wallSide, { width: print }]}>
+          <View accessible accessibilityLabel={`${reign}. ${chase ?? ''}`}>{crown}</View>
+          {walls}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.wall, { width }]}>
+      <View accessible accessibilityLabel={`The King: ${king.name}. ${reign}. ${chase ?? ''}`}>
+        {portrait}
+        {crown}
+      </View>
+      {walls}
     </View>
   );
 }
@@ -189,6 +226,8 @@ function Line({ left, right, label, onPress }: { left: string; right: string; la
 
 const styles = StyleSheet.create({
   wall: { alignSelf: 'center', gap: 36 },
+  split: { flexDirection: 'row', alignItems: 'flex-start', gap: SPLIT_GAP },
+  wallSide: { gap: 36 },
   plainName: { fontFamily: fonts.extraBold, fontSize: 56, lineHeight: 64, color: colors.winner },
   reign: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingTop: space.md },
   chase: { paddingTop: space.xs },

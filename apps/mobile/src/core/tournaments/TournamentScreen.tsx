@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -14,8 +14,9 @@ import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, when, type Tournament } from '@/src/core/tournaments/api';
 import { Bracket } from '@/src/core/tournaments/Bracket';
-import { RoundsView } from '@/src/core/tournaments/RoundsView';
+import { RoundsView, type Part } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
+import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Group, Row } from '@/src/ui/List';
@@ -26,12 +27,18 @@ import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
 
 const FADE_H = 56;
+/** The bracket pictures are drawn for a phone; on wide screens they grow up to this, centred in their column. */
+const TOWER_MAX = 640;
 
 const STATUS: Record<string, string> = { announced: 'Entries open', live: 'Live', finished: 'Finished', cancelled: 'Cancelled' };
 
 /**
  * One tournament, as a page (PLAN.md 8.7): its title, who defends it, who's in, and the next step.
  * Players join or leave while entries are open; the admin starts it, crowns the champion or cancels.
+ * Tablets and desktops (PLAN.md 8, 2026-12-17): no Overview | Bracket tabs. Desktop: the bracket on the
+ * left, and a column on the right with your turn, the played matches and the rest of Overview. Tablet: your
+ * turn, the bracket, then the played matches in two columns. It's a stack page, outside the tabs' side
+ * panel, so its content is as wide as a tab's page would be, centred.
  */
 export function TournamentScreen({ id, startOn = 'overview' }: { id: number; startOn?: 'overview' | 'bracket' }) {
   const router = useRouter();
@@ -43,6 +50,9 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const core = useLeagueCore(leagueId);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
   const [tab, setTab] = useState<'overview' | 'bracket'>(startOn);
+  const { wide, desktop, pageWidth, gutter } = useLayout();
+  const { width: window } = useWindowDimensions();
+  const pageW = pageWidth - gutter * 2;
 
   // The big title shrinks into the top bar as you scroll (user decision 2026-12-16), and the tabs stick
   // under it, so the bracket gets the screen. heroH: the title block's height.
@@ -132,12 +142,174 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
     </View>
   );
   if (!leagueId || list.isPending) return <View style={styles.root}>{top}<StateView loading /></View>;
+  const Panel = current ? gameModules[current.gameId]?.TournamentPanel : undefined;
   if (!t) return <View style={styles.root}>{top}<StateView message="This tournament isn't in this league." /></View>;
 
   const nameOf = (uid: number | null | undefined) => core.data?.members.find((m) => m.userId === uid)?.name ?? 'A player';
   const hasRounds = t.series.length > 0;
   const showBracket = hasRounds && tab === 'bracket';
-  const Panel = current ? gameModules[current.gameId]?.TournamentPanel : undefined;
+  const isAdmin = me?.role === 'ADMIN';
+  const roles = core.data?.game.definition.defaultRoles ?? [];
+
+  // Overview's parts, shared by the phone's tabs and the wide layouts.
+  const bracket = (width?: number) => (
+    <Bracket tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} scoreLabel={core.data?.game.definition.score.label ?? 'points'}
+      roles={roles} myId={me?.id ?? null} width={width} />
+  );
+  const championBlock = t.status === 'finished' && (
+    <View style={styles.champion}>
+      <Text variant="small" muted>
+        Champion
+      </Text>
+      <Text fixed style={styles.championName}>{`♛ ${nameOf(t.championUserId)}`}</Text>
+      <Text muted>
+        {t.defenderUserId === t.championUserId
+          ? 'Defended the title.'
+          : t.defenderUserId
+            ? `Took the title from ${nameOf(t.defenderUserId)}.`
+            : 'First to hold this title in the league.'}
+      </Text>
+    </View>
+  );
+  const rounds = (wideAs?: { width: number; parts: Part[]; playedColumns?: 1 | 2; horizontal?: boolean }) => hasRounds && (
+    <RoundsView tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} roles={roles}
+      myId={me?.id ?? null} isAdmin={isAdmin} {...wideAs} />
+  );
+  const panel = Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />;
+  const how = <HowItWorks format={t.format} players={t.entries.length} />;
+  // With rounds, everyone is in the Bracket's table.
+  const players = !hasRounds && (
+    <Group title={`Players · ${t.entries.length}`}>
+      {t.entries.length === 0 ? (
+        <Row>
+          <Text muted>Nobody yet.</Text>
+        </Row>
+      ) : (
+        t.entries.map((e) => e.userId).map((uid, i) => {
+          return (
+            <Row key={uid} divider={i > 0} label={nameOf(uid)}>
+              <Text style={styles.flex}>{nameOf(uid)}</Text>
+              {uid === t.defenderUserId && <Text variant="small" muted>Defending</Text>}
+              {uid === t.championUserId && <Text variant="label" color={colors.winner}>♛</Text>}
+            </Row>
+          );
+        })
+      )}
+    </Group>
+  );
+  const starts = t.status === 'announced' && (
+    <Group>
+      <Row label={`Starts ${when(t.joinBy)}`}>
+        <Text style={styles.flex}>Starts</Text>
+        <Text muted>{when(t.joinBy)}</Text>
+      </Row>
+    </Group>
+  );
+  const actions = (
+    <Actions tournament={t} leagueId={leagueId} nameOf={nameOf} isAdmin={isAdmin} myId={me?.id ?? null}
+      isMember={!!me && !!core.data?.members.some((m) => m.userId === me.id && m.active)} />
+  );
+
+  const sheets = (
+    <>
+        <Sheet ref={menuSheet} title={t.title} onDismiss={() => setMenuError(null)}>
+          <View style={styles.menu}>
+            {t.status === 'announced' && (
+              <MenuRow icon={Play} title="Start it now" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Otherwise it starts by itself when entries close.'}
+                disabled={t.entries.length < 2} busy={menuBusy === 'start'} onPress={() => void startNow()} />
+            )}
+            {t.status === 'live' && (
+              <MenuRow icon={Crown} title="Crown the champion" summary="Settle it by hand." onPress={() => openFromMenu(crownSheet)} />
+            )}
+            <MenuRow icon={CircleX} title="Cancel the tournament" summary="Nobody wins the title." danger divider onPress={() => openFromMenu(cancelSheet)} />
+          </View>
+          {menuError && <Text color={colors.danger}>{menuError}</Text>}
+        </Sheet>
+  
+        <Sheet ref={crownSheet} title="Who won?" onDismiss={() => setChampion(null)}>
+          <View style={styles.menu}>
+            {t.entries.map((e, i) => (
+              <Pressable key={e.userId} accessibilityRole="radio" accessibilityLabel={nameOf(e.userId)} accessibilityState={{ checked: champion === e.userId }}
+                onPress={() => setChampion(e.userId)} style={({ pressed }) => [styles.choice, i > 0 && styles.divider, pressed && styles.pressed]}>
+                <Text style={styles.flex}>{nameOf(e.userId)}</Text>
+                {champion === e.userId && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+              </Pressable>
+            ))}
+          </View>
+          {menuError && <Text color={colors.danger}>{menuError}</Text>}
+          <Button title={champion ? `Crown ${nameOf(champion)}` : 'Pick the winner'} disabled={champion === null} busy={menuBusy === 'crown'} onPress={() => void crown()} />
+        </Sheet>
+  
+        <Sheet ref={cancelSheet} title="Cancel the tournament?">
+          <Text muted>Nobody wins {t.title}. It stays as it is.</Text>
+          {cancelError && <Text color={colors.danger}>{cancelError}</Text>}
+          <Button title="Cancel it" kind="danger" busy={cancelBusy} onPress={cancel} />
+        </Sheet>
+    </>
+  );
+
+  // Desktop: a column on the right, 420 px (360 under 1280), beside the bracket.
+  const slim = window < PANEL_MIN;
+  const sideW = slim ? 360 : 420;
+  const gap = slim ? 28 : 32;
+  const mainW = pageW - sideW - gap;
+  const wideBody = !wide ? null : desktop ? (
+    <View style={[styles.columns, { gap }]}>
+      <View style={[styles.stack, { width: mainW }]}>
+        {hasRounds ? bracket(Math.min(mainW, TOWER_MAX)) : <>{players}{starts}{actions}</>}
+      </View>
+      <View style={[styles.stack, { width: sideW }]}>
+        {rounds({ width: sideW, parts: ['stage', 'turn', 'others', 'played'] })}
+        {panel}
+        {how}
+        {hasRounds && actions}
+      </View>
+    </View>
+  ) : (
+    <View style={styles.stack}>
+      {rounds({ width: pageW, parts: ['turn'], horizontal: true })}
+      {hasRounds && bracket(Math.min(pageW, TOWER_MAX))}
+      {rounds({ width: pageW, parts: ['stage', 'others', 'played'], playedColumns: 2 })}
+      {panel}
+      {how}
+      {players}
+      {starts}
+      {actions}
+    </View>
+  );
+
+  if (wide) {
+    return (
+      <View style={styles.root}>
+        <ScrollView contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: insets.bottom + 48 }}>
+          <View style={[styles.page, { width: pageW }]}>
+            <View style={styles.topWide}>
+              <IconButton icon={ChevronLeft} label="Back" onPress={back} />
+              <View style={styles.flex}>
+                <Text fixed accessibilityRole="header" style={styles.titleWide} numberOfLines={2}>
+                  {t.title}
+                </Text>
+                {/* The champion sits on the throne in the bracket beside this, so here it's just how they took it. */}
+                <Text muted numberOfLines={1}>
+                  {[FORMAT_NAMES[t.format] ?? t.format, STATUS[t.status] ?? t.status,
+                    t.status === 'finished'
+                      ? t.defenderUserId === t.championUserId
+                        ? `${nameOf(t.championUserId)} defended it`
+                        : t.defenderUserId
+                          ? `${nameOf(t.championUserId)} took it from ${nameOf(t.defenderUserId)}`
+                          : `${nameOf(t.championUserId)} is the first to hold it`
+                      : t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title'].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+              {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
+            </View>
+            {wideBody}
+          </View>
+        </ScrollView>
+        {sheets}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -189,103 +361,22 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
 
         <View style={styles.content}>
         {showBracket ? (
-          <Bracket tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} scoreLabel={core.data?.game.definition.score.label ?? 'points'}
-            roles={core.data?.game.definition.defaultRoles ?? []} myId={me?.id ?? null} />
+          bracket()
         ) : (
           <>
-            {t.status === 'finished' && (
-              <View style={styles.champion}>
-                <Text variant="small" muted>
-                  Champion
-                </Text>
-                <Text fixed style={styles.championName}>{`♛ ${nameOf(t.championUserId)}`}</Text>
-                <Text muted>
-                  {t.defenderUserId === t.championUserId
-                    ? 'Defended the title.'
-                    : t.defenderUserId
-                      ? `Took the title from ${nameOf(t.defenderUserId)}.`
-                      : 'First to hold this title in the league.'}
-                </Text>
-              </View>
-            )}
-
-            {hasRounds && (
-              <RoundsView tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} roles={core.data?.game.definition.defaultRoles ?? []}
-                myId={me?.id ?? null} isAdmin={me?.role === 'ADMIN'} />
-            )}
-
-            {Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />}
-
-            <HowItWorks format={t.format} players={t.entries.length} />
-
-            {/* With rounds, everyone is in the Bracket tab's table. */}
-            {!hasRounds && <Group title={`Players · ${t.entries.length}`}>
-              {t.entries.length === 0 ? (
-                <Row>
-                  <Text muted>Nobody yet.</Text>
-                </Row>
-              ) : (
-                t.entries.map((e) => e.userId).map((uid, i) => {
-                  return (
-                    <Row key={uid} divider={i > 0} label={nameOf(uid)}>
-                      <Text style={styles.flex}>{nameOf(uid)}</Text>
-                      {uid === t.defenderUserId && <Text variant="small" muted>Defending</Text>}
-                      {uid === t.championUserId && <Text variant="label" color={colors.winner}>♛</Text>}
-                    </Row>
-                  );
-                })
-              )}
-            </Group>}
-
-            {t.status === 'announced' && (
-              <Group>
-                <Row label={`Starts ${when(t.joinBy)}`}>
-                  <Text style={styles.flex}>Starts</Text>
-                  <Text muted>{when(t.joinBy)}</Text>
-                </Row>
-              </Group>
-            )}
-
-            <Actions tournament={t} leagueId={leagueId} nameOf={nameOf} isAdmin={me?.role === 'ADMIN'} myId={me?.id ?? null}
-              isMember={!!me && !!core.data?.members.some((m) => m.userId === me.id && m.active)} />
+            {championBlock}
+            {rounds()}
+            {panel}
+            {how}
+            {players}
+            {starts}
+            {actions}
           </>
         )}
         </View>
       </Animated.ScrollView>
 
-      <Sheet ref={menuSheet} title={t.title} onDismiss={() => setMenuError(null)}>
-        <View style={styles.menu}>
-          {t.status === 'announced' && (
-            <MenuRow icon={Play} title="Start it now" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Otherwise it starts by itself when entries close.'}
-              disabled={t.entries.length < 2} busy={menuBusy === 'start'} onPress={() => void startNow()} />
-          )}
-          {t.status === 'live' && (
-            <MenuRow icon={Crown} title="Crown the champion" summary="Settle it by hand." onPress={() => openFromMenu(crownSheet)} />
-          )}
-          <MenuRow icon={CircleX} title="Cancel the tournament" summary="Nobody wins the title." danger divider onPress={() => openFromMenu(cancelSheet)} />
-        </View>
-        {menuError && <Text color={colors.danger}>{menuError}</Text>}
-      </Sheet>
-
-      <Sheet ref={crownSheet} title="Who won?" onDismiss={() => setChampion(null)}>
-        <View style={styles.menu}>
-          {t.entries.map((e, i) => (
-            <Pressable key={e.userId} accessibilityRole="radio" accessibilityLabel={nameOf(e.userId)} accessibilityState={{ checked: champion === e.userId }}
-              onPress={() => setChampion(e.userId)} style={({ pressed }) => [styles.choice, i > 0 && styles.divider, pressed && styles.pressed]}>
-              <Text style={styles.flex}>{nameOf(e.userId)}</Text>
-              {champion === e.userId && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
-            </Pressable>
-          ))}
-        </View>
-        {menuError && <Text color={colors.danger}>{menuError}</Text>}
-        <Button title={champion ? `Crown ${nameOf(champion)}` : 'Pick the winner'} disabled={champion === null} busy={menuBusy === 'crown'} onPress={() => void crown()} />
-      </Sheet>
-
-      <Sheet ref={cancelSheet} title="Cancel the tournament?">
-        <Text muted>Nobody wins {t.title}. It stays as it is.</Text>
-        {cancelError && <Text color={colors.danger}>{cancelError}</Text>}
-        <Button title="Cancel it" kind="danger" busy={cancelBusy} onPress={cancel} />
-      </Sheet>
+      {sheets}
     </View>
   );
 }
@@ -467,5 +558,10 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.5 },
   howHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm },
   howRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
+  page: { alignSelf: 'center', gap: space.section },
+  topWide: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, marginLeft: -10 },
+  titleWide: { fontFamily: fonts.display, fontSize: 68, lineHeight: 64, paddingTop: 4, color: colors.text, letterSpacing: 0.5 },
+  columns: { flexDirection: 'row', alignItems: 'flex-start' },
+  stack: { gap: space.section },
   confirm: { gap: space.sm, padding: space.lg, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
 });

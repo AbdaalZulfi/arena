@@ -29,6 +29,18 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
   document.documentElement.style.setProperty('--bg', colors.bg);
   document.documentElement.style.background = colors.bg;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colors.bg);
+  // Scrollbars in the theme (user request 2026-12-17): a slim thumb on no track, brighter while held
+  // or hovered, so a long page on a tablet or desktop doesn't show the browser's grey bar.
+  const bars = document.createElement('style');
+  bars.textContent = `
+    * { scrollbar-width: thin; scrollbar-color: ${colors.track} transparent; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: ${colors.track}; border-radius: 4px; border: 3px solid transparent; background-clip: padding-box; }
+    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: ${colors.textMuted}; background-clip: padding-box; border: 2px solid transparent; }
+    ::-webkit-scrollbar-button { display: none; }
+  `;
+  document.head.appendChild(bars);
 }
 
 const base = themeName === 'light' ? DefaultTheme : DarkTheme;
@@ -58,7 +70,11 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <PersistQueryClientProvider client={queryClient} persistOptions={{ persister: queryPersister }}>
+      <PersistQueryClientProvider client={queryClient} persistOptions={{
+          persister: queryPersister,
+          // The paintings' fine ink grids stay in memory only: 133 of them would overflow the browser's storage.
+          dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && q.queryKey[1] !== 'artprint' },
+        }}>
         <SessionProvider>
           <LeagueProvider>
             <ThemeProvider value={theme}>

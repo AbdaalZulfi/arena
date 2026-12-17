@@ -1,7 +1,7 @@
 import { targetAngle } from '@arena/shared';
 import * as Haptics from 'expo-haptics';
 import type { LucideIcon } from 'lucide-react-native';
-import { useImperativeHandle, type Ref } from 'react';
+import { useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -11,7 +11,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, TSpan, Text as SvgText } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { colors, fonts, iconStroke } from '@/src/theme/tokens';
@@ -41,6 +41,17 @@ interface Props {
   /** Long press: spin again (a fresh draw), whatever the wheel is showing. */
   onHubLongPress?: () => void;
   hubDisabled?: boolean;
+  /**
+   * Tablets and desktops (PLAN.md 8, "Tablets and desktops"): the wheel is far bigger than on a
+   * phone, so each slice shows its role icon over the name and the type grows with the wheel.
+   */
+  roomy?: boolean;
+  /**
+   * A player's face for the disc, `side` 0 for the name on the left of the pair (the approved
+   * tablet/desktop prototype). Only drawn when the faces and the one-line label fit every slice;
+   * otherwise the disc keeps its two-line names.
+   */
+  renderFace?: (pair: number, side: 0 | 1, size: number) => ReactNode;
   ref?: Ref<WheelHandle>;
 }
 
@@ -53,7 +64,7 @@ const INNER_TURNS = 6;
  * amber pointer and a hub button. The result is picked first; the rings then animate to it. Rings
  * turn in opposite directions; a light haptic tick fires as each role slice passes the pointer.
  */
-export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubLabel, onHubPress, onHubLongPress, hubDisabled, ref }: Props) {
+export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubLabel, onHubPress, onHubLongPress, hubDisabled, roomy, renderFace, ref }: Props) {
   const reduceMotion = useReducedMotion();
   const outer = useSharedValue<number>(0);
   const inner = useSharedValue<number>(0);
@@ -93,10 +104,16 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
   const ringWidth = Math.max(34, size * 0.17);
   const r = R - ringWidth;
   const discR = r - 4;
-  const hubSize = Math.round(size * 0.26);
+  // A big wheel needs less of itself for the hub (the approved tablet/desktop prototype: a fifth).
+  const hubSize = Math.round(size * (roomy ? 0.2 : 0.26));
   // Small wheels (split screen, pop-ups, small phones): role icons instead of names, which won't fit.
   const compact = size < 260;
   const iconPx = Math.round(Math.min(ringWidth * 0.55, 22));
+  // Roomy: the name sits a little inside the ring's middle and the icon a little outside it.
+  const roleFs = roomy ? clamp(size * 0.028, 14, 20) : Math.max(11, Math.min(14, size * 0.034));
+  const roomyIcon = Math.round(clamp(size * 0.048, 18, 30));
+  const nameShift = roomy && !compact ? size * 0.024 : 0;
+  const faces = renderFace ? faceLayout(size, discR, hubSize / 2, pairs) : null;
 
   return (
     <View style={{ width: size, height: size + 10 }} accessible accessibilityLabel={`Wheel with ${roles.length} roles and ${pairs.length} pairs`}>
@@ -107,7 +124,7 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
               const a0 = (360 / roleCount) * i;
               const a1 = (360 / roleCount) * (i + 1);
               const mid = (a0 + a1) / 2;
-              const [tx, ty] = point(c, (R + r) / 2, mid);
+              const [tx, ty] = point(c, (R + r) / 2 - nameShift, mid);
               // Reads upright when this slice stops under the pointer, which is the one that matters.
               const upright = mid;
               return (
@@ -123,7 +140,7 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
                     y={ty}
                     fill="#FFFFFF"
                     fontFamily={fonts.bold}
-                    fontSize={Math.max(11, Math.min(14, size * 0.034))}
+                    fontSize={roleFs}
                     textAnchor="middle"
                     alignmentBaseline="central"
                     transform={`rotate(${upright} ${tx} ${ty})`}>
@@ -142,6 +159,13 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
               const [tx, ty] = point(c, (R + r) / 2, mid);
               return <RoleGlyph key={role.name} icon={role.icon} x={tx} y={ty} size={iconPx} rotate={mid} />;
             })}
+          {roomy &&
+            !compact &&
+            roles.map((role, i) => {
+              const mid = (360 / roleCount) * (i + 0.5);
+              const [tx, ty] = point(c, (R + r) / 2 + size * 0.028, mid);
+              return <RoleGlyph key={role.name} icon={role.icon} x={tx} y={ty} size={roomyIcon} rotate={mid} />;
+            })}
         </Animated.View>
 
         <Animated.View style={[StyleSheet.absoluteFill, innerStyle]}>
@@ -153,7 +177,26 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
                 return <Line key={`l${i}`} x1={c} y1={c} x2={x} y2={y} stroke={colors.border} strokeWidth={1} />;
               })}
             {/* On a very small wheel (split screen, pop-up) the names would collide: show slices only. */}
-            {size >= 200 &&
+            {faces &&
+              pairs.map(([a, b], i) => {
+                const mid = pairs.length === 1 ? 0 : (360 / pairs.length) * (i + 0.5);
+                const [x, y] = point(c, faces.labelR, mid);
+                // One line on the alphabetic baseline: a central baseline doesn't reach the
+                // muted "vs" span, which then sat lower than the names.
+                return (
+                  <G key={`${a}-${b}`} transform={`rotate(${mid} ${x} ${y})`}>
+                    <SvgText x={x} y={y + faces.fs * 0.36} fill={colors.text} fontFamily={fonts.bold} fontSize={faces.fs} textAnchor="middle">
+                      {a}
+                      <TSpan fill={colors.textMuted} fontFamily={fonts.regular}>
+                        {' vs '}
+                      </TSpan>
+                      {b}
+                    </SvgText>
+                  </G>
+                );
+              })}
+            {!faces &&
+              size >= 200 &&
               pairs.map(([a, b], i) => {
               // A single pair fills the disc: put its label at the top, under the pointer.
               const mid = pairs.length === 1 ? 0 : (360 / pairs.length) * (i + 0.5);
@@ -173,6 +216,34 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
               );
             })}
           </Svg>
+          {/* Faces as views in the turning disc, like the role icons (an image nested in the SVG
+              doesn't follow its position on Android). Left face first, each upright under the pointer. */}
+          {faces &&
+            renderFace &&
+            pairs.map((_, i) => {
+              const mid = pairs.length === 1 ? 0 : (360 / pairs.length) * (i + 0.5);
+              const [x, y] = point(c, faces.faceR, mid);
+              const rad = (mid * Math.PI) / 180;
+              const off = faces.face / 2 + faces.gap / 2;
+              return ([0, 1] as const).map((side) => {
+                const sign = side === 0 ? -1 : 1;
+                return (
+                  <View
+                    key={`f${i}-${side}`}
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      left: x + sign * off * Math.cos(rad) - faces.face / 2,
+                      top: y + sign * off * Math.sin(rad) - faces.face / 2,
+                      width: faces.face,
+                      height: faces.face,
+                      transform: [{ rotate: `${mid}deg` }],
+                    }}>
+                    {renderFace(i, side, faces.face)}
+                  </View>
+                );
+              });
+            })}
         </Animated.View>
 
         {/* The whole wheel is the button (tap to spin, or to open Face-off after a spin); the hub shows it. */}
@@ -201,6 +272,29 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
       </View>
     </View>
   );
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Where the disc's faces go, or null when they don't fit: two faces side by side on each pair's
+ * slice, with "Name vs Name" on one line between them and the hub. Five players (ten slices) is
+ * already too tight even on a big wheel, so the faces only show when every slice has the room.
+ */
+function faceLayout(size: number, discR: number, hubR: number, pairs: [string, string][]) {
+  if (pairs.length === 0) return null;
+  const face = Math.round(clamp(size * 0.09, 32, 64));
+  const gap = Math.round(face * 0.16);
+  const fs = clamp(size * 0.025, 12, 16);
+  const faceR = hubR + (discR - hubR) * 0.64;
+  const labelR = faceR - face / 2 - gap - fs * 0.6;
+  if (labelR - fs * 0.6 < hubR + 4 || faceR + face / 2 > discR - 4) return null;
+  // The chord a slice has at a radius (a single pair has the whole disc).
+  const room = (radius: number) => (pairs.length === 1 ? radius * 1.6 : 2 * radius * Math.sin(Math.PI / pairs.length) * 0.9);
+  const longest = Math.max(...pairs.map(([a, b]) => `${a} vs ${b}`.length));
+  // Pulp Display averages under half an em per character (measured: "Arsalan vs Abdaal" is 0.48).
+  if (room(faceR - face / 2) < face * 2 + gap || room(labelR) < longest * fs * 0.5) return null;
+  return { face, gap, fs, faceR, labelR };
 }
 
 function tick() {

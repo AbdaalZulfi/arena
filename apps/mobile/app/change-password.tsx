@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { invitePassword } from '@/src/core/session/invite';
 import { useSession } from '@/src/core/session/SessionProvider';
+import { AuthFrame } from '@/src/core/settings/AuthFrame';
 import { colors, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Field } from '@/src/ui/Field';
@@ -46,30 +47,32 @@ export default function ChangePasswordScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.lg }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.top}>
-        {!forced && <IconButton icon={ChevronLeft} label="Back" onPress={() => router.back()} />}
-      </View>
-      <View style={styles.body}>
-        <Text variant="title">{forced ? 'Choose a new password' : 'Change password'}</Text>
-        {forced && (
-          <Text muted>{fromInvite ? `Welcome, ${me?.name ?? ''}!` : 'Replace your temporary password.'}</Text>
-        )}
-        {!fromInvite && <Field label={forced ? 'Temporary password' : 'Current password'} secret value={current} onChangeText={setCurrent} />}
-        <Field label="New password (10+ characters)" secret value={next} onChangeText={setNext} autoComplete="new-password" />
-        <Field label="Repeat new password" secret value={repeat} onChangeText={setRepeat} autoComplete="new-password" />
-        {mismatch && <Text color={colors.danger}>The new passwords don't match.</Text>}
-        {error && <Text color={colors.danger}>{error}</Text>}
-        <Button
-          title="Done"
-          onPress={submit}
-          busy={busy}
-          disabled={!current || next.length < 10 || next !== repeat}
-        />
-      </View>
-    </KeyboardAvoidingView>
+    <AuthFrame>
+      <KeyboardAvoidingView
+        style={[styles.root, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.lg }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.top}>
+          {!forced && <IconButton icon={ChevronLeft} label="Back" onPress={() => router.back()} />}
+        </View>
+        <View style={styles.body}>
+          <Text variant="title">{forced ? 'Choose a new password' : 'Change password'}</Text>
+          {forced && (
+            <Text muted>{fromInvite ? `Welcome, ${me?.name ?? ''}!` : 'Replace your temporary password.'}</Text>
+          )}
+          {!fromInvite && <Field label={forced ? 'Temporary password' : 'Current password'} secret value={current} onChangeText={setCurrent} />}
+          <Field label="New password (10+ characters)" secret value={next} onChangeText={setNext} autoComplete="new-password" />
+          <Field label="Repeat new password" secret value={repeat} onChangeText={setRepeat} autoComplete="new-password" />
+          {mismatch && <Text color={colors.danger}>The new passwords don't match.</Text>}
+          {error && <Text color={colors.danger}>{error}</Text>}
+          <Button
+            title="Done"
+            onPress={submit}
+            busy={busy}
+            disabled={!current || next.length < 10 || next !== repeat}
+          />
+        </View>
+      </KeyboardAvoidingView>
+    </AuthFrame>
   );
 }
 

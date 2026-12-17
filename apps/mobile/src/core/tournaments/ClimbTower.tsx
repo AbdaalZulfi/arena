@@ -18,7 +18,7 @@ const RAIL = 26;
  * the rungs, and everyone at base camp, by place. Each player's line runs up to the match they enter; a
  * winner's runs amber to the next one, and yours is the bright one. Lines still open flow upwards. It all follows the results.
  */
-export function ClimbTower({ tournament: t, rungs, rows, leagueId, nameOf, scoreLabel, roles, face: Face, live, myId, onMatch, onTable }: {
+export function ClimbTower({ tournament: t, rungs, rows, leagueId, nameOf, scoreLabel, roles, face: Face, live, myId, onMatch, onTable, width: column }: {
   tournament: Tournament;
   rungs: Series[];
   /** The qualifier's table, first to last. */
@@ -35,11 +35,13 @@ export function ClimbTower({ tournament: t, rungs, rows, leagueId, nameOf, score
   /** Opens a finished match. */
   onMatch?: (s: Series) => void;
   onTable: () => void;
+  /** How wide to draw it (tablets and desktops: its column); phones: the window less its edges. */
+  width?: number;
 }) {
   const { width } = useWindowDimensions();
   const { flow, still } = useFlow();
 
-  const W = width - space.edge * 2;
+  const W = column ?? width - space.edge * 2;
   const n = rungs.length;
   const qualifier = t.series.filter((s) => s.stage === 'qualifier');
   const hasCamp = qualifier.length > 0;

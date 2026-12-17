@@ -19,7 +19,7 @@ const BETWEEN = 56;
  * under it, and the others below, with what separates them on the line between ("1 win behind", "1–1 against
  * each other, kills 3–1"). A decider, when it comes to one, stands between the leader and the throne.
  */
-export function RobinTower({ tournament: t, games, rows, decider, leagueId, nameOf, scoreLabel, roles, face: Face, live, myId, onMatch, onTable }: {
+export function RobinTower({ tournament: t, games, rows, decider, leagueId, nameOf, scoreLabel, roles, face: Face, live, myId, onMatch, onTable, width: column }: {
   tournament: Tournament;
   games: Series[];
   rows: TableRow[];
@@ -33,8 +33,11 @@ export function RobinTower({ tournament: t, games, rows, decider, leagueId, name
   myId: number | null;
   onMatch?: (s: Series) => void;
   onTable: () => void;
+  /** How wide to draw it (tablets and desktops: its column); phones: the window less its edges. */
+  width?: number;
 }) {
-  const W = useWindowDimensions().width - space.edge * 2;
+  const screen = useWindowDimensions().width;
+  const W = column ?? screen - space.edge * 2;
   const { flow, still } = useFlow();
   const champion = t.championUserId;
   const played = games.filter((g) => g.winnerId != null).length;

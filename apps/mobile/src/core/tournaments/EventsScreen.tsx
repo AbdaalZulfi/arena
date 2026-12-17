@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Crown, History, Trophy } from 'lucide-react-native';
+import { Crown, History, Plus, Trophy } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -18,10 +18,12 @@ import {
   when,
   type Tournament,
 } from '@/src/core/tournaments/api';
+import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
+import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { EmptyState } from '@/src/ui/EmptyState';
@@ -32,6 +34,7 @@ import { Text } from '@/src/ui/Text';
 /**
  * Events (PLAN.md 8.7): two tabs, the tournament that's on (its title, the defender, who's in, Join)
  * and the Hall of Fame (legends, the titles held now, the champions). Past tournaments open from the history icon; the admin announces from the empty state.
+ * Tablets and desktops: no tabs, everything on the page (EventsWide), and the admin's + in the header.
  */
 export function EventsScreen() {
   const router = useRouter();
@@ -43,13 +46,17 @@ export function EventsScreen() {
   const holds = useTitleHolds(leagueId);
   const admin = me?.role === 'ADMIN';
   const [tab, setTab] = useState<'tournament' | 'hall'>('tournament');
+  const { wide } = useLayout();
 
+  // Wide screens show the page's title in the header and the past tournaments on the page.
   useHeaderSlot(
-    {
-      subtitle: 'Events',
-      actions: <IconButton icon={History} label="Past tournaments" onPress={() => router.push('/tournaments/past')} />,
-    },
-    [admin],
+    wide
+      ? { subtitle: null, actions: admin ? <IconButton icon={Plus} label="New tournament" onPress={() => router.push('/tournaments/new')} /> : undefined }
+      : {
+          subtitle: 'Events',
+          actions: <IconButton icon={History} label="Past tournaments" onPress={() => router.push('/tournaments/past')} />,
+        },
+    [admin, wide],
   );
 
   if (!leagueId || list.isPending) return <StateView loading />;
@@ -64,6 +71,14 @@ export function EventsScreen() {
       .sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!))
       .find((t) => Date.now() - Date.parse(t.endedAt!) < CHAMPION_DAYS * 86_400_000) ?? null;
   const memberIds = new Set((core.data?.members ?? []).filter((m) => m.active).map((m) => m.userId));
+
+  if (wide) {
+    return (
+      <EventsWide leagueId={leagueId} gameId={current?.gameId} tournaments={list.data} holds={holds.data ?? []} members={core.data?.members ?? []}
+        roles={core.data?.game.definition.defaultRoles ?? []} open={open} champion={champion} myId={me?.id ?? null} isAdmin={admin}
+        canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} closesIn={closesIn} />
+    );
+  }
 
   return (
     <ScrollView

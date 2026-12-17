@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { FORMAT_NAMES, isOpen, month, useTournaments } from '@/src/core/tournaments/api';
+import { PastRows } from '@/src/core/tournaments/EventsWide';
+import { useLayout } from '@/src/theme/layout';
 import { colors, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { IconButton } from '@/src/ui/IconButton';
@@ -13,7 +15,10 @@ import { Group, Row } from '@/src/ui/List';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 
-/** Past tournaments (user decision 2026-12-14): a page from the history icon on Events. */
+/**
+ * Past tournaments (user decision 2026-12-14): a page from the history icon on Events. On tablets and
+ * desktops Events lists them itself; opened directly, this page shows the same lines, centred.
+ */
 export function PastTournamentsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -24,6 +29,29 @@ export function PastTournamentsScreen() {
   const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
   const nameOf = (id: number | null | undefined) => core.data?.members.find((m) => m.userId === id)?.name ?? 'A player';
   const past = (list.data ?? []).filter((t) => !isOpen(t));
+  const { wide, pageWidth, gutter } = useLayout();
+
+  if (wide) {
+    return (
+      <View style={styles.root}>
+        <ScrollView contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: insets.bottom + 48 }}>
+          <View style={[styles.page, { width: Math.min(pageWidth - gutter * 2, 760) }]}>
+            <View style={styles.topWide}>
+              <IconButton icon={ChevronLeft} label="Back" onPress={back} />
+              <Text variant="title" accessibilityRole="header">Past tournaments</Text>
+            </View>
+            {list.isPending ? (
+              <StateView loading />
+            ) : past.length === 0 ? (
+              <EmptyState icon={History} title="None yet" body="Finished tournaments show up here." />
+            ) : (
+              <PastRows leagueId={current?.id ?? 0} gameId={current?.gameId} tournaments={past} nameOf={nameOf} heading={false} />
+            )}
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space.sm }]}>
@@ -71,4 +99,6 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: space.sm, minHeight: space.touch },
   content: { paddingHorizontal: space.edge, gap: space.section },
   flex: { flex: 1 },
+  page: { alignSelf: 'center', gap: space.section },
+  topWide: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: -10 },
 });

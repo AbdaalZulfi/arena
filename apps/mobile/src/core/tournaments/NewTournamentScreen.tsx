@@ -1,17 +1,20 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ChartNoAxesColumnIncreasing, Check, ChevronLeft, ChevronRight, Repeat, Shuffle, type LucideIcon } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { ChartNoAxesColumnIncreasing, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Crown, Dices, Repeat, Shuffle, type LucideIcon } from 'lucide-react-native';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { apiMessage } from '@/src/core/apiError';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi } from '@/src/core/session/SessionProvider';
+import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { when } from '@/src/core/tournaments/api';
 import { gameModules } from '@/src/games/registry';
-import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { useLayout } from '@/src/theme/layout';
+import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { Group, Row } from '@/src/ui/List';
@@ -50,6 +53,8 @@ const CHOICES: Choice[] = [
 /**
  * Announce a tournament (admin, PLAN.md 8.7), as a page: the format, when entries close and the
  * module's extras (MLBB: bans). The title is drawn by the server and shown once it's announced.
+ * Tablets and desktops (PLAN.md 8, 2026-12-17): the formats as tall cards with a picture each, entries
+ * close and the bans side by side under them, Announce on the right of the footer.
  */
 export function NewTournamentScreen() {
   const router = useRouter();
@@ -67,6 +72,8 @@ export function NewTournamentScreen() {
   const moduleSetup = current ? gameModules[current.gameId]?.tournamentSetup : undefined;
   const joinBy = useMemo<Date>(() => CHOICES[choice]!.at(), [choice]);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
+  const { wide, desktop, pageWidth, gutter } = useLayout();
+  const core = useLeagueCore(current?.id ?? null);
 
   const announce = async () => {
     if (!current) return;
@@ -89,6 +96,93 @@ export function NewTournamentScreen() {
     toast.show({ message: `You're playing for ${data.title}.` });
     router.replace(`/tournaments/${data.id}`);
   };
+
+  const closeSheetView = (
+    <Sheet ref={closeSheet} title="Entries close">
+      <Group inSheet>
+        {CHOICES.map((c, i) => (
+          <Row
+            key={c.label}
+            divider={i > 0}
+            label={c.label}
+            onPress={() => {
+              setChoice(i);
+              closeSheet.current?.dismiss();
+            }}>
+            <Text style={styles.flex}>{c.label}</Text>
+            {choice === i && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+          </Row>
+        ))}
+      </Group>
+    </Sheet>
+  );
+
+  if (wide) {
+    // As wide as a tab's page would be, centred: this is a stack page, outside the side panel.
+    const pageW = pageWidth - gutter * 2;
+    const Avatar = current ? gameModules[current.gameId]?.ProfileAvatar : undefined;
+    const three = (core.data?.members ?? []).filter((m) => m.active).slice(0, 3);
+    return (
+      <View style={styles.root}>
+        <ScrollView contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: insets.bottom + 48 }}>
+          <View style={[styles.page, { width: pageW }]}>
+            <View style={styles.topWide}>
+              <IconButton icon={ChevronLeft} label="Back" onPress={back} />
+              <Text variant="title" accessibilityRole="header">New tournament</Text>
+            </View>
+
+            <View style={styles.cards} accessibilityRole="radiogroup">
+              {FORMATS.map((f) => {
+                const on = format === f.value;
+                const tint = on ? colors.text : colors.textMuted;
+                return (
+                  <Pressable key={f.label} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${f.label}. ${f.help}`}
+                    onPress={() => setFormat(f.value)}
+                    style={({ pressed }) => [styles.card, { height: desktop ? 330 : 280 }, on && styles.cardOn, pressed && styles.pressed]}>
+                    <View style={styles.art}>
+                      {f.value === null ? (
+                        <Dices size={desktop ? 130 : 110} strokeWidth={1} color={tint} />
+                      ) : f.value === 'round_robin' ? (
+                        <Triangle faces={three.map((m) => (Avatar && current ? <Avatar leagueId={current.id} userId={m.userId} name={m.name} size={40} /> : null))} />
+                      ) : (
+                        <Steps />
+                      )}
+                    </View>
+                    <Text fixed style={styles.cardName} color={tint} numberOfLines={1}>
+                      {f.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.pair}>
+              <View style={styles.half}>
+                <Text variant="label" muted>Entries close</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Entries close ${CHOICES[choice]!.label}, change`}
+                  onPress={() => closeSheet.current?.present()} style={({ pressed }) => [styles.input, pressed && styles.pressed]}>
+                  <Clock size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+                  <Text style={styles.flex} numberOfLines={1}>{when(joinBy.toISOString())}</Text>
+                  <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+                </Pressable>
+              </View>
+              <View style={styles.half}>
+                {moduleSetup && current && <moduleSetup.Picker leagueId={current.id} value={setup} onChange={setSetup} />}
+              </View>
+            </View>
+
+            <View style={styles.footWide}>
+              {error && <Text color={colors.danger} style={styles.flex}>{error}</Text>}
+              <View style={styles.announce}>
+                <Button title="Announce" busy={busy} onPress={announce} disabled={!current} />
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+        {closeSheetView}
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space.sm }]}>
@@ -146,23 +240,44 @@ export function NewTournamentScreen() {
         <Button title="Announce" busy={busy} onPress={announce} disabled={!current} />
       </View>
 
-      <Sheet ref={closeSheet} title="Entries close">
-        <Group inSheet>
-          {CHOICES.map((c, i) => (
-            <Row
-              key={c.label}
-              divider={i > 0}
-              label={c.label}
-              onPress={() => {
-                setChoice(i);
-                closeSheet.current?.dismiss();
-              }}>
-              <Text style={styles.flex}>{c.label}</Text>
-              {choice === i && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
-            </Row>
-          ))}
-        </Group>
-      </Sheet>
+      {closeSheetView}
+    </View>
+  );
+}
+
+/** Round robin's picture: three of the league's faces on a dashed triangle (everyone plays everyone). */
+function Triangle({ faces }: { faces: ReactNode[] }) {
+  const at = [[70, 22], [22, 108], [118, 108]] as const;
+  const k = 180 / 140;
+  return (
+    <View style={{ width: 180, height: 170 }}>
+      <Svg width={180} height={170} viewBox="0 0 140 132">
+        <Path d="M70 22 22 108H118Z" fill="none" stroke={colors.textMuted} strokeWidth={2} strokeDasharray={[3, 4]} />
+      </Svg>
+      {at.map(([x, y], i) => (
+        <View key={i} style={[styles.vertex, { left: x * k - 26, top: y * k - 26 }]}>
+          {faces[i] ?? <View style={styles.faceStub} />}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** The Climb's picture: three steps up to a crown, the top one edged in the winner's amber. */
+function Steps() {
+  return (
+    <View style={{ width: 190, height: 180 }}>
+      <View style={styles.stepsCrown}>
+        <Crown size={46} strokeWidth={1.5} color={colors.winner} fill={colors.winner} />
+      </View>
+      <Svg width={190} height={180} viewBox="0 0 180 170">
+        {([[46, 88, 44], [28, 124, 82], [8, 164, 120]] as const).map(([x, w, y], i) => (
+          <Path key={i} d={`M${x} ${y}h${w}v32h-${w}Z`} fill={colors.surfaceRaised} />
+        ))}
+        {([[46, 88, 44], [28, 124, 82], [8, 164, 120]] as const).map(([x, w, y], i) => (
+          <Rect key={`e${i}`} x={x} y={y} width={w} height={3} fill={i === 0 ? colors.winner : colors.textMuted} />
+        ))}
+      </Svg>
     </View>
   );
 }
@@ -188,4 +303,19 @@ const styles = StyleSheet.create({
   },
   tileOn: { borderColor: colors.text, backgroundColor: colors.surfaceRaised },
   pressed: { opacity: 0.85 },
+  page: { alignSelf: 'center', gap: 32 },
+  topWide: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: -10 },
+  cards: { flexDirection: 'row', gap: space.lg },
+  card: { flex: 1, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', alignItems: 'center' },
+  cardOn: { borderWidth: 2, borderColor: colors.text, backgroundColor: colors.surface },
+  art: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 70, alignItems: 'center', justifyContent: 'center' },
+  cardName: { position: 'absolute', left: 0, right: 0, bottom: 22, textAlign: 'center', fontFamily: fonts.display, fontSize: 34, lineHeight: 38, letterSpacing: 0.4 },
+  vertex: { position: 'absolute', width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
+  faceStub: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised },
+  stepsCrown: { position: 'absolute', left: 0, right: 0, top: -6, alignItems: 'center' },
+  pair: { flexDirection: 'row', gap: 32 },
+  half: { flex: 1, gap: space.sm },
+  input: { flexDirection: 'row', alignItems: 'center', gap: space.md, height: 56, paddingHorizontal: space.lg, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
+  footWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.lg, paddingTop: 20, borderTopWidth: 1, borderTopColor: colors.border },
+  announce: { width: 280 },
 });

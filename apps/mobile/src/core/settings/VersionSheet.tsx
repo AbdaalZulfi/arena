@@ -29,11 +29,32 @@ const published = (d: Date) =>
 
 /**
  * Settings › About › Version (user decision 2026-12-12): the row shows only "1.0.0"; this sheet has
- * the details. Which update is running (a plain number, not Expo's id), when it was published, and
- * Check for updates, which downloads a newer one and offers Restart. On the web it also offers the
- * Android app. "© Moonton" sits at the right of the title (user decisions 2026-12-12).
+ * the details. "© Moonton" sits at the right of the title (user decisions 2026-12-12). On tablets and
+ * desktops the same details open in Settings' pane (VersionDetails).
  */
 export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomSheetModal | null>; info: AppVersionInfo }) {
+  return (
+    <Sheet ref={sheetRef} title={`Arena ${info.version}`} closable={false} actions={<MoontonCredit />}>
+      <VersionDetails info={info} />
+    </Sheet>
+  );
+}
+
+/** "© Moonton", at the right of the version's title. */
+export function MoontonCredit() {
+  return (
+    <Text variant="label" muted style={styles.credit}>
+      © Moonton
+    </Text>
+  );
+}
+
+/**
+ * Which update is running (a plain number, not Expo's id), when it was published, and Check for
+ * updates, which downloads a newer one and offers Restart. On the web it also offers the Android app.
+ * A sheet's content is dropped when it closes, so a check starts over the next time.
+ */
+export function VersionDetails({ info }: { info: AppVersionInfo }) {
   const [check, setCheck] = useState<Check>('idle');
   const api = useApi();
   const queryClient = useQueryClient();
@@ -75,16 +96,7 @@ export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomShe
           : 'Update';
 
   return (
-    <Sheet
-      ref={sheetRef}
-      title={`Arena ${info.version}`}
-      closable={false}
-      onDismiss={() => setCheck('idle')}
-      actions={
-        <Text variant="label" muted style={styles.credit}>
-          © Moonton
-        </Text>
-      }>
+    <>
       <View style={styles.card}>
         <View style={styles.row}>
           <Text style={styles.flex}>Running</Text>
@@ -148,7 +160,7 @@ export function VersionSheet({ sheetRef, info }: { sheetRef: RefObject<BottomShe
           )}
         </>
       ) : null}
-    </Sheet>
+    </>
   );
 }
 

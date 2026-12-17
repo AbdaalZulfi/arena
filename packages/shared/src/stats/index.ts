@@ -2,3 +2,4 @@ export * from "./types";
 export * from "./stats";
 export * from "./format";
 export * from "./season";
+export * from "./rivals";

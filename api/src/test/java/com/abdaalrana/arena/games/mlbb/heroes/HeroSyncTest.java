@@ -31,9 +31,9 @@ class HeroSyncTest extends IntegrationTest {
         seed.run();
         int before = characters.findByGameIdOrderByNameAsc("mlbb").size();
         HeroSource moonton = () -> List.of(
-                new HeroSource.SourceHero("Yi Sun-Shin", "Assassin", null, "77", "https://img.test/77.png"), // name differs in case
-                new HeroSource.SourceHero("X Borg", "Fighter", null, "88", "https://img.test/88.png"),        // punctuation differs
-                new HeroSource.SourceHero("Brandnew", "Mage", "Support", "999", "https://img.test/999.png"));
+                new HeroSource.SourceHero("Yi Sun-Shin", "Assassin", null, "77", "https://img.test/77.png", null), // name differs in case
+                new HeroSource.SourceHero("X Borg", "Fighter", null, "88", "https://img.test/88.png", null),        // punctuation differs
+                new HeroSource.SourceHero("Brandnew", "Mage", "Support", "999", "https://img.test/999.png", null));
         HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module);
 
         HeroSyncResult result = sync.sync(null);
@@ -58,11 +58,11 @@ class HeroSyncTest extends IntegrationTest {
         seed.run();
         String before = characters.findByGameIdAndName("mlbb", "Xavier").orElseThrow().getPrimaryRole();
         HeroSource moonton = () -> List.of(
-                new HeroSource.SourceHero("Esmeralda", "tank", "MAGE", "20", null),     // case differs: fixed
-                new HeroSource.SourceHero("Julian", "Assassin", "Assassin", "21", null), // second = primary: dropped
-                new HeroSource.SourceHero("Xavier", "Wizard", "Mage", "22", null),       // unknown primary: keeps ours
-                new HeroSource.SourceHero("Vale", "Mage", "Jungler", "23", null),        // unknown second: dropped
-                new HeroSource.SourceHero("Nobody", "Wizard", null, "24", null));        // new with unknown role: skipped
+                new HeroSource.SourceHero("Esmeralda", "tank", "MAGE", "20", null, null),     // case differs: fixed
+                new HeroSource.SourceHero("Julian", "Assassin", "Assassin", "21", null, null), // second = primary: dropped
+                new HeroSource.SourceHero("Xavier", "Wizard", "Mage", "22", null, null),       // unknown primary: keeps ours
+                new HeroSource.SourceHero("Vale", "Mage", "Jungler", "23", null, null),        // unknown second: dropped
+                new HeroSource.SourceHero("Nobody", "Wizard", null, "24", null, null));        // new with unknown role: skipped
         HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module);
 
         HeroSyncResult result = sync.sync(null);
