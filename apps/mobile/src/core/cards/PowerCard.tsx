@@ -31,11 +31,11 @@ export const KIND_COLOURS: Record<string, { light: string; mid: string; dark: st
   guard: { light: '#BFDBFE', mid: '#3B82F6', dark: '#1E3A8A', ink: '#60A5FA', label: 'Guard' },
 };
 
-const W = 240;
+const W = 228;
 const H = 350;
 /** Height over width: a Yu-Gi-Oh card's 59 × 86 mm (user decision 2026-12-17: 1.4 looked fat). */
 export const CARD_RATIO = H / W;
-const ART_W = 210;
+const ART_W = 198;
 const ART_H = 140;
 
 const sparklePath = (x: number, y: number, s: number, fill: string) =>
@@ -114,7 +114,7 @@ const xmlText = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 
 function nameXml(card: CardFace, finish: string, uid: string): string {
   const [a, b, c] = nameFoil(finish, KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!);
-  return `<svg width="186" height="34" viewBox="0 0 186 34"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><text x="0" y="29" font-family="${fonts.display}" font-size="30" letter-spacing="0.5" fill="url(#n${uid})">${xmlText(card.name.toUpperCase())}</text></svg>`;
+  return `<svg width="174" height="34" viewBox="0 0 174 34"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><text x="0" y="29" font-family="${fonts.display}" font-size="30" letter-spacing="0.5" fill="url(#n${uid})">${xmlText(card.name.toUpperCase())}</text></svg>`;
 }
 
 /**
@@ -210,7 +210,7 @@ export function PowerCard({ card, width = W, light, twinkle }: {
       <SvgXml xml={edge} width={W} height={H} style={StyleSheet.absoluteFill} />
       <View style={[styles.inner, { borderColor: m.dark }]}>
         <View style={styles.head}>
-          <SvgXml xml={name} width={186} height={34} accessibilityLabel={card.name} />
+          <SvgXml xml={name} width={174} height={34} accessibilityLabel={card.name} />
           <Text fixed style={styles.kind}>{m.label}</Text>
         </View>
         <View style={[styles.art, { borderColor: m.dark }]}>
