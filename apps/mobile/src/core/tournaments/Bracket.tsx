@@ -4,7 +4,6 @@ import { StyleSheet, View } from 'react-native';
 
 import { separation, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { ClimbTower } from '@/src/core/tournaments/ClimbTower';
-import { DoubleElimTower } from '@/src/core/tournaments/DoubleElimTower';
 import { RobinTower } from '@/src/core/tournaments/RobinTower';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
 import { StandingsRows } from '@/src/core/tournaments/Standings';
@@ -31,8 +30,7 @@ const useNoLive = (_leagueId: number): number[] => [];
 
 /**
  * The Bracket tab (user decisions 2026-12-16): the tournament's shape, full height, one picture per format:
- * The Climb as a climb to the throne, a round robin as its table climbing to the same throne, double elimination
- * as its two brackets under the throne. The numbers behind it (the
+ * The Climb as a climb to the throne, a round robin as its table climbing to the same throne. The numbers behind it (the
  * table, a match's details) open in bottom sheets. Everything follows the results.
  */
 export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, roles, myId, width }: Props) {
@@ -43,7 +41,7 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
   const live = (module?.tournamentSeries?.useLive ?? useNoLive)(leagueId);
   const rungs = t.series.filter((s) => s.stage === 'climb');
   const decider = t.series.find((s) => s.stage === 'decider');
-  const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'round_robin' || s.stage === 'group');
+  const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'round_robin');
   const stage = group[0]?.stage;
   const rows = stage ? table(t, [stage]) : [];
 
@@ -57,10 +55,7 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
   const openMatch = Details ? setDetailsOf : undefined;
   return (
     <View style={[styles.root, width !== undefined && { width, alignSelf: 'center' }]}>
-      {t.format === 'double_elim' ? (
-        <DoubleElimTower tournament={t} rows={rows} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
-          face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} width={width} />
-      ) : rungs.length > 0 ? (
+      {rungs.length > 0 ? (
         <ClimbTower tournament={t} rungs={rungs} rows={rows} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
           face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} width={width} />
       ) : (
@@ -68,14 +63,14 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
           face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} width={width} />
       )}
       {/* The round robin has them on its lines. */}
-      {(stage === 'qualifier' || stage === 'group') && reasons.length > 0 && (
+      {stage === 'qualifier' && reasons.length > 0 && (
         <View style={styles.reasons}>
           <Text variant="small" muted>Level on wins</Text>
           {reasons.map((x) => <Text key={x} variant="label" style={styles.center}>{x}</Text>)}
         </View>
       )}
 
-      <Sheet ref={tableSheet} title={stage === 'qualifier' ? 'Qualifier' : stage === 'group' ? 'Group stage' : 'Round robin'}>
+      <Sheet ref={tableSheet} title={stage === 'qualifier' ? 'Qualifier' : 'Round robin'}>
         <View style={styles.card}>
           <StandingsRows t={t} rows={rows} games={group} nameOf={nameOf} scoreLabel={scoreLabel} />
         </View>

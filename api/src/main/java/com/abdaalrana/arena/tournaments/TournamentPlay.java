@@ -28,12 +28,10 @@ public class TournamentPlay {
     private final EventLog events;
     private final JdbcClient jdbc;
     private final TournamentNews news;
-    private final TournamentPushes pushes;
 
     public TournamentPlay(TournamentRepository tournaments, TournamentSeriesRepository seriesRepo, TournamentEngine engine,
-            TournamentService service, EventLog events, JdbcClient jdbc, TournamentNews news, TournamentPushes pushes) {
+            TournamentService service, EventLog events, JdbcClient jdbc, TournamentNews news) {
         this.news = news;
-        this.pushes = pushes;
         this.tournaments = tournaments;
         this.seriesRepo = seriesRepo;
         this.engine = engine;
@@ -57,12 +55,10 @@ public class TournamentPlay {
         boolean samePlayers = (s.getPlayer1Id().equals(player1Id) && s.getPlayer2Id().equals(player2Id))
                 || (s.getPlayer1Id().equals(player2Id) && s.getPlayer2Id().equals(player1Id));
         if (!samePlayers) throw ApiException.badRequest("WRONG_PLAYERS", "This tournament match is between other players.");
-        if (v.decided()) throw ApiException.conflict("SERIES_DECIDED", "This one is already decided.");
-        // Every game is its own round (user decision 2026-12-17): the game being played has its own role.
-        String gameRole = v.currentRole();
-        if (gameRole != null && !gameRole.equalsIgnoreCase(role)) {
-            throw ApiException.badRequest("WRONG_ROLE", "This game is a " + gameRole + " round.");
+        if (s.getRole() != null && !s.getRole().equalsIgnoreCase(role)) {
+            throw ApiException.badRequest("WRONG_ROLE", "This tournament match is a " + s.getRole() + " round.");
         }
+        if (v.decided()) throw ApiException.conflict("SERIES_DECIDED", "This one is already decided.");
     }
 
     /** Links a saved match to its series and moves the tournament on (it may crown the champion). */
@@ -73,15 +69,6 @@ public class TournamentPlay {
                 .param("s", seriesId).param("m", matchId).update();
         Set<Long> told = refresh(s.getTournamentId(), actorId);
         Tournament t = tournaments.findById(s.getTournamentId()).orElseThrow();
-        // The series goes on: the next game's role is drawn now, and both players hear it's on.
-        if (Tournament.LIVE.equals(t.getStatus())) {
-            SeriesView next = engine.prepareNextGame(t, seriesId);
-            if (!next.decided()) {
-                pushes.nextGame(t, s, next.game(), next.currentRole(), next.wins1(), next.wins2());
-                told.add(s.getPlayer1Id());
-                told.add(s.getPlayer2Id());
-            }
-        }
         news.afterMatch(t, seriesId, service.entrantsOf(t.getId()), told);
     }
 
@@ -120,11 +107,6 @@ public class TournamentPlay {
             throw ApiException.conflict("TOURNAMENT_OVER", "This match was played in a tournament that's over, so its result stays.");
         }
         List<SeriesView> all = engine.view(t.getId());
-        // A later game of the same series was played in its own round, with its own heroes: fix that one first.
-        SeriesView own = all.stream().filter(v -> v.series().getId().equals(seriesId)).findFirst().orElseThrow();
-        if (!own.matchIds().isEmpty() && !own.matchIds().get(own.matchIds().size() - 1).equals(matchId)) {
-            throw new ApiException(HttpStatus.CONFLICT, "LATER_GAMES_PLAYED", "A later game of this match has been played. Fix that one first.");
-        }
         boolean laterPlayed = all.stream().anyMatch(v -> !v.matchIds().isEmpty() && dependsOn(v.series(), s));
         if (laterPlayed) {
             throw new ApiException(HttpStatus.CONFLICT, "LATER_TOURNAMENT_MATCHES",

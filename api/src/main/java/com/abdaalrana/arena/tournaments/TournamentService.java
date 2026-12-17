@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.tournaments;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -11,7 +12,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 
-import org.jobrunr.jobs.annotations.Job;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -26,8 +26,8 @@ import com.abdaalrana.arena.leagues.LeagueMemberRepository;
 import com.abdaalrana.arena.leagues.Season;
 import com.abdaalrana.arena.leagues.SeasonRepository;
 import com.abdaalrana.arena.tournaments.TournamentEngine.SeriesView;
+import com.abdaalrana.arena.tournaments.TournamentDtos.AnnounceRequest;
 import com.abdaalrana.arena.tournaments.TournamentDtos.EntryDto;
-import com.abdaalrana.arena.tournaments.TournamentDtos.SeriesGameDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.SeriesDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TitleHoldDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
@@ -38,6 +38,8 @@ import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
 public class TournamentService {
 
     /** How far ahead the join-by time may be. */
+    static final Duration MAX_LEAD = Duration.ofDays(30);
+
     private final TournamentRepository tournaments;
     private final TitleRepository titles;
     private final SeasonRepository seasons;
@@ -99,38 +101,8 @@ public class TournamentService {
 
     // ------------------------------------------------------------------ admin writes
 
-    /**
-     * The admin announces the next tournament (user decisions 2026-12-17): always a surprise, its title
-     * drawn and its format too, never the format of the tournament before it; entries stay open until the
-     * admin starts it.
-     */
     @Transactional
-    public TournamentDto announce(Long leagueId, AuthUser admin) {
-        access.requireLeague(leagueId);
-        return dto(announceAs(leagueId, admin.id(), List.of()));
-    }
-
-    /**
-     * The next tournament, announced by Arena a day after one ended (the job TournamentEngine.scheduleNext
-     * set up). Its players are in again (they can leave). Nothing happens if the league has an open
-     * tournament, a newer one was announced since, or it has no current season.
-     */
-    @Job(name = "Next tournament: announce", retries = 3)
-    @Transactional
-    public void announceNext(Long leagueId, Long endedId) {
-        Tournament ended = tournaments.findById(endedId).orElse(null);
-        if (ended == null || ended.isOpen() || tournaments.hasOpen(leagueId) || seasons.findByLeagueIdAndCurrentTrue(leagueId).isEmpty()) return;
-        boolean newer = jdbc.sql("select exists (select 1 from tournaments where league_id = :l and id > :t)")
-                .param("l", leagueId).param("t", endedId).query(Boolean.class).single();
-        if (newer) return;
-        List<Long> again = jdbc.sql("""
-                select e.user_id from tournament_entries e join league_members m on m.league_id = :l and m.user_id = e.user_id and m.active
-                where e.tournament_id = :t order by e.joined_at, e.user_id""")
-                .param("l", leagueId).param("t", endedId).query(Long.class).list();
-        announceAs(leagueId, null, again);
-    }
-
-    private Tournament announceAs(Long leagueId, Long actorId, List<Long> entrants) {
+    public TournamentDto announce(Long leagueId, AnnounceRequest body, AuthUser admin) {
         League league = access.requireLeague(leagueId);
         Season season = seasons.lockCurrent(leagueId)
                 .orElseThrow(() -> ApiException.conflict("NO_SEASON", "This league has no current season."));
@@ -138,6 +110,16 @@ public class TournamentService {
             throw ApiException.conflict("TOURNAMENT_OPEN", "Finish or cancel the current tournament first.");
         }
         Instant now = clock.instant();
+        if (!body.joinBy().isAfter(now)) throw ApiException.badRequest("BAD_JOIN_BY", "Join by must be in the future.");
+        if (body.joinBy().isAfter(now.plus(MAX_LEAD))) {
+            throw ApiException.badRequest("BAD_JOIN_BY", "Join by can be at most 30 days ahead.");
+        }
+        if (body.startsAt() != null && body.startsAt().isBefore(body.joinBy())) {
+            throw ApiException.badRequest("BAD_STARTS_AT", "The start can't be before entries close.");
+        }
+        if (body.format() != null && !Bracket.FORMATS.contains(body.format())) {
+            throw ApiException.badRequest("BAD_FORMAT", "Unknown format.");
+        }
 
         List<Long> pool = titles.findByGameIdOrderByIdAsc(league.getGameId()).stream().map(Title::getId).toList();
         Map<Long, Long> holders = currentHolders(leagueId, true);
@@ -147,11 +129,7 @@ public class TournamentService {
                 .param("league", leagueId).query(Long.class).list());
         Long titleId = draw.draw(pool, held, playedFor);
         if (titleId == null) throw ApiException.conflict("NO_TITLES", "This game has no titles to play for.");
-        // Always a surprise, and never the format just played.
-        String last = jdbc.sql("select format from tournaments where league_id = :l order by created_at desc, id desc limit 1")
-                .param("l", leagueId).query(String.class).optional().orElse(null);
-        List<String> formats = Bracket.FORMATS.stream().filter(f -> !f.equals(last)).toList();
-        String format = formats.get(random.nextInt(formats.size()));
+        String format = body.format() != null ? body.format() : Bracket.FORMATS.get(random.nextInt(Bracket.FORMATS.size()));
 
         Tournament t = new Tournament();
         t.setLeagueId(leagueId);
@@ -159,17 +137,16 @@ public class TournamentService {
         t.setTitleId(titleId);
         t.setDefenderUserId(holders.get(titleId));
         t.setFormat(format);
-        t.setCreatedBy(actorId);
+        t.setJoinBy(body.joinBy());
+        t.setStartsAt(body.startsAt());
+        t.setCreatedBy(admin.id());
         t.setCreatedAt(now);
         tournaments.save(t);
-        // The holder defends: they're in without asking. A tournament after another: its players again.
-        Set<Long> in = new java.util.LinkedHashSet<>();
-        if (t.getDefenderUserId() != null) in.add(t.getDefenderUserId());
-        in.addAll(entrants);
-        for (Long user : in) addEntry(t.getId(), user, now);
-        record(t, actorId, "tournament.announced");
-        pushes.announced(t, actorId);
-        return t;
+        // The holder defends: they're in without asking.
+        if (t.getDefenderUserId() != null) addEntry(t.getId(), t.getDefenderUserId(), now);
+        record(t, admin, "tournament.announced");
+        pushes.announced(t, admin.id());
+        return dto(t);
     }
 
     @Transactional
@@ -189,9 +166,71 @@ public class TournamentService {
         return dto(t);
     }
 
+    /**
+     * Tournaments whose join-by time has passed (user decision 2026-12-14: they start by themselves):
+     * with two or more players they go live, otherwise they're cancelled. Returns how many changed.
+     */
+    @Transactional
+    public int autoStartDue() {
+        Instant now = clock.instant();
+        List<long[]> due = jdbc.sql("select id, league_id from tournaments where status = 'announced' and join_by <= :now order by id")
+                .param("now", java.sql.Timestamp.from(now))
+                .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                .list();
+        int changed = 0;
+        for (long[] row : due) {
+            Tournament t = lock(row[1], row[0]);
+            if (!Tournament.ANNOUNCED.equals(t.getStatus()) || t.getJoinBy().isAfter(now)) continue;
+            List<Long> players = entrants(t.getId());
+            if (players.size() >= 2) {
+                t.setStatus(Tournament.LIVE);
+                t.setStartedAt(now);
+                playInCurrentSeason(t);
+                engine.generate(t, players);
+                record(t, (Long) null, "tournament.started");
+                pushes.started(t, players, null);
+            } else {
+                t.setStatus(Tournament.CANCELLED);
+                t.setEndedAt(now);
+                record(t, (Long) null, "tournament.cancelled");
+                pushes.cancelled(t, players, null, true);
+            }
+            changed++;
+        }
+        return changed;
+    }
+
     /** A season may have ended since it was announced; its matches count for the one it's played in. */
     private void playInCurrentSeason(Tournament t) {
         seasons.findByLeagueIdAndCurrentTrue(t.getLeagueId()).ifPresent(s -> t.setSeasonId(s.getId()));
+    }
+
+    /** How long before entries close the last call goes out. */
+    static final Duration LAST_CALL = Duration.ofHours(1);
+
+    /**
+     * The last call (PLAN.md 3.10): within an hour of entries closing, everyone who hasn't joined gets
+     * one push, once per tournament. Returns how many tournaments it went out for.
+     */
+    @Transactional
+    public int remindClosing() {
+        Instant now = clock.instant();
+        List<long[]> due = jdbc.sql("""
+                select id, league_id from tournaments
+                where status = 'announced' and reminder_sent_at is null and join_by > :now and join_by <= :soon order by id""")
+                .param("now", java.sql.Timestamp.from(now)).param("soon", java.sql.Timestamp.from(now.plus(LAST_CALL)))
+                .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                .list();
+        int sent = 0;
+        for (long[] row : due) {
+            Tournament t = lock(row[1], row[0]);
+            if (t.getReminderSentAt() != null || !Tournament.ANNOUNCED.equals(t.getStatus())) continue;
+            t.setReminderSentAt(now);
+            record(t, (Long) null, "tournament.reminded");
+            pushes.closingSoon(t, entrants(t.getId()));
+            sent++;
+        }
+        return sent;
     }
 
     /** The champion takes the title: from its holder if someone else had it, or as a defence. */
@@ -213,8 +252,7 @@ public class TournamentService {
         t.setStatus(Tournament.CANCELLED);
         t.setEndedAt(clock.instant());
         record(t, admin, "tournament.cancelled");
-        pushes.cancelled(t, entrants(t.getId()), admin.id());
-        engine.scheduleNext(t);
+        pushes.cancelled(t, entrants(t.getId()), admin.id(), false);
         return dto(t);
     }
 
@@ -259,8 +297,10 @@ public class TournamentService {
     }
 
     private void requireEntriesOpen(Tournament t) {
-        // Open until the admin starts it (user decision 2026-12-17: no entry deadline).
         requireStatus(t, Tournament.ANNOUNCED, "Entries are closed: the tournament has started or ended.");
+        if (clock.instant().isAfter(t.getJoinBy())) {
+            throw ApiException.conflict("ENTRIES_CLOSED", "The join-by time has passed.");
+        }
     }
 
     /** The players in the order they joined (the engine's entry order). */
@@ -338,16 +378,9 @@ public class TournamentService {
         return list.stream().map(t -> {
             List<SeriesDto> series = views.getOrDefault(t.getId(), List.of()).stream().map(v -> {
                 TournamentSeries s = v.series();
-                List<SeriesGameDto> games = new ArrayList<>();
-                int shown = v.decided() ? v.matchIds().size() : v.game();
-                for (int g = 1; g <= shown; g++) {
-                    games.add(new SeriesGameDto(g, g <= v.roles().size() ? v.roles().get(g - 1) : null, g <= v.matchIds().size() ? v.matchIds().get(g - 1) : null));
-                }
-                // role: the game being played now (game 1's until then; the last game's once it's decided).
-                String role = v.decided() ? (v.roles().isEmpty() ? s.getRole() : v.roles().get(Math.min(v.roles().size(), Math.max(1, v.matchIds().size())) - 1)) : v.currentRole();
-                return new SeriesDto(s.getId(), s.getStage(), s.getRound(), s.getSlot(), role, s.getPlayer1Id(),
+                return new SeriesDto(s.getId(), s.getStage(), s.getRound(), s.getSlot(), s.getRole(), s.getPlayer1Id(),
                         s.getPlayer2Id(), s.getWinsNeeded(), s.getHeadStart1(), s.getHeadStart2(), v.wins1(), v.wins2(),
-                        v.score1(), v.score2(), v.winnerId(), v.matchIds(), games);
+                        v.score1(), v.score2(), v.winnerId(), v.matchIds());
             }).toList();
             return new TournamentDto(t.getId(), t.getLeagueId(), t.getSeasonId(), t.getTitleId(),
                     titleNames.getOrDefault(t.getTitleId(), ""), t.getDefenderUserId(), t.getFormat(), t.getStatus(),

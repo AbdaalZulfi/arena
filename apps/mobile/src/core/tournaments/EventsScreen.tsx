@@ -200,12 +200,8 @@ function ChampionCard({
   );
 }
 
-/**
- * When it starts: "open to join" while the admin hasn't started it (user decision 2026-12-17: no entry
- * deadline); an older tournament with a join-by time: "starts in 1d 4h", "starts in 20m", "starting".
- */
-function closesIn(iso: string | null | undefined): string {
-  if (!iso) return 'open to join';
+/** "starts in 1d 4h", "starts in 3h", "starts in 20m", or "starting" (it starts when entries close). */
+function closesIn(iso: string): string {
   const ms = new Date(iso).getTime() - Date.now();
   if (ms <= 0) return 'starting';
   const m = Math.floor(ms / 60000);

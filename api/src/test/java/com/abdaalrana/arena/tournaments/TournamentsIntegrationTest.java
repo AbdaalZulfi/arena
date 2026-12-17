@@ -23,9 +23,8 @@ class TournamentsIntegrationTest extends IntegrationTest {
         return "/v1/leagues/" + league.id() + "/tournaments";
     }
 
-    /** Announcing takes nothing: the title and format are drawn, and there is no deadline. */
     private Map<String, Object> joinByTomorrow() {
-        return Map.of();
+        return Map.of("joinBy", clock.instant().plus(Duration.ofDays(1)).toString());
     }
 
     private JsonNode announce(League league) {
@@ -88,7 +87,19 @@ class TournamentsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void playersJoinAndLeaveUntilItStarts() {
+    void joinByMustBeAheadButNotTooFar() {
+        League league = newLeague();
+        assertError(postJson(base(league), Map.of("joinBy", clock.instant().minusSeconds(60).toString()),
+                league.adminToken()), 400, "BAD_JOIN_BY");
+        assertError(postJson(base(league), Map.of("joinBy", clock.instant().plus(Duration.ofDays(31)).toString()),
+                league.adminToken()), 400, "BAD_JOIN_BY");
+        Instant joinBy = clock.instant().plus(Duration.ofDays(2));
+        assertError(postJson(base(league), Map.of("joinBy", joinBy.toString(), "startsAt", joinBy.minusSeconds(60).toString()),
+                league.adminToken()), 400, "BAD_STARTS_AT");
+    }
+
+    @Test
+    void playersJoinAndLeaveUntilEntriesClose() {
         League league = newLeague();
         JsonNode t = announce(league);
         t = act(league, t, "join", league.a().token());
@@ -103,9 +114,8 @@ class TournamentsIntegrationTest extends IntegrationTest {
         assertError(postJson(base(league) + "/" + id + "/join", Map.of(), outsider), 403, "NOT_A_MEMBER");
         assertThat(postJson(base(league) + "/" + id + "/join", Map.of(), null)).hasStatus(401);
 
-        // No deadline (user decision 2026-12-17): a month on, entries are still open until the admin starts it.
-        clock.advance(Duration.ofDays(31));
-        assertThat(postJson(base(league) + "/" + id + "/join", Map.of(), league.c().token())).hasStatusOk();
+        clock.advance(Duration.ofDays(2));
+        assertError(postJson(base(league) + "/" + id + "/join", Map.of(), league.c().token()), 409, "ENTRIES_CLOSED");
     }
 
     @Test
@@ -205,26 +215,24 @@ class TournamentsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void aDayAfterOneEndsTheNextIsAnnouncedWithItsPlayersIn(@Autowired TournamentService service) {
+    void whenEntriesCloseItStartsWithTwoPlayersOrIsCancelled(@Autowired TournamentService service) {
         League league = newLeague();
         JsonNode t = announce(league);
-        for (Player p : List.of(league.a(), league.b())) act(league, t, "join", p.token());
-        act(league, t, "start", league.adminToken());
-        MvcTestResult crowned = postJson(base(league) + "/" + t.get("id").asLong() + "/crown", Map.of("championId", league.a().userId()),
-                league.adminToken());
-        assertThat(crowned).hasStatusOk();
+        act(league, t, "join", league.a().token());
+        act(league, t, "join", league.b().token());
+        League other = newLeague();
+        JsonNode lonely = announce(other);
+        act(other, lonely, "join", other.a().token());
 
-        // The job that runs a day later (TournamentEngine.scheduleNext): a new surprise, the same players in.
-        service.announceNext(league.id(), t.get("id").asLong());
-        JsonNode list = read(get(base(league), null));
-        JsonNode next = list.get(0);
-        assertThat(next.get("id").asLong()).isNotEqualTo(t.get("id").asLong());
-        assertThat(next.get("status").asString()).isEqualTo("announced");
-        assertThat(next.get("format").asString()).isNotEqualTo(t.get("format").asString());
-        assertThat(entrants(next)).contains(league.a().userId(), league.b().userId());
+        // Not yet due: nothing changes.
+        service.autoStartDue();
+        assertThat(read(get(base(league) + "/" + t.get("id").asLong(), null)).get("status").asString()).isEqualTo("announced");
 
-        // Run twice (a retry), or with a tournament already open: nothing more.
-        service.announceNext(league.id(), t.get("id").asLong());
-        assertThat(read(get(base(league), null)).size()).isEqualTo(list.size());
+        clock.advance(Duration.ofDays(2));
+        assertThat(service.autoStartDue()).isGreaterThanOrEqualTo(2);
+        JsonNode started = read(get(base(league) + "/" + t.get("id").asLong(), null));
+        assertThat(started.get("status").asString()).isEqualTo("live");
+        assertThat(started.get("series").size()).isGreaterThan(0);
+        assertThat(read(get(base(other) + "/" + lonely.get("id").asLong(), null)).get("status").asString()).isEqualTo("cancelled");
     }
 }

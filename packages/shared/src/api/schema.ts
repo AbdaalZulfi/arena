@@ -848,6 +848,13 @@ export interface components {
             latestRuntime?: string | null;
             updateAvailable: boolean;
         };
+        AnnounceRequest: {
+            format?: string | null;
+            /** Format: date-time */
+            joinBy: string;
+            /** Format: date-time */
+            startsAt?: string | null;
+        };
         AppAnnounceRequest: {
             runtimeVersion: string;
         };
@@ -969,15 +976,12 @@ export interface components {
             username: string;
         };
         HandDto: {
-            /** Format: int32 */
-            game: number;
             heroIds: number[];
             opponentPicked: boolean;
             /** Format: int64 */
             pickedHeroId?: number | null;
             /** Format: int64 */
             playerId: number;
-            role?: string | null;
             /** Format: int64 */
             seriesId: number;
         };
@@ -1186,7 +1190,6 @@ export interface components {
             endsAt: string;
         };
         SeriesDto: {
-            games: components["schemas"]["SeriesGameDto"][];
             /** Format: int32 */
             headStart1: number;
             /** Format: int32 */
@@ -1216,13 +1219,6 @@ export interface components {
             wins2: number;
             /** Format: int32 */
             winsNeeded: number;
-        };
-        SeriesGameDto: {
-            /** Format: int32 */
-            game: number;
-            /** Format: int64 */
-            matchId?: number | null;
-            role?: string | null;
         };
         SeriesPicksDto: {
             player1Picked: boolean;
@@ -1286,7 +1282,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** Format: date-time */
-            joinBy?: string | null;
+            joinBy: string;
             /** Format: int64 */
             leagueId: number;
             /** Format: int64 */
@@ -1831,7 +1827,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnounceRequest"];
+            };
+        };
         responses: {
             /** @description Created */
             201: {

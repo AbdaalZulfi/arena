@@ -14,9 +14,7 @@ public final class Bracket {
 
     public static final String ROUND_ROBIN = "round_robin";
     public static final String CLIMB = "climb";
-    /** The MLBB World Championship's knockout scaled down (user decision 2026-12-17): out after two series lost. */
-    public static final String DOUBLE_ELIM = "double_elim";
-    public static final List<String> FORMATS = List.of(ROUND_ROBIN, CLIMB, DOUBLE_ELIM);
+    public static final List<String> FORMATS = List.of(ROUND_ROBIN, CLIMB);
 
     /** How many players reach the ladder at most. */
     static final int LADDER_SIZE = 4;
@@ -54,10 +52,6 @@ public final class Bracket {
     static int qualifierPasses(int players) {
         return players <= 2 ? 0 : players == 3 ? 2 : 1;
     }
-
-    /** Best of 3 for the Climb's rungs and the double elimination's brackets; best of 5 for a final (user decision 2026-12-17). */
-    static final int BRACKET_WINS = 2;
-    static final int FINAL_WINS = 3;
 
     /** How many seeds climb the ladder: the top three or four (two with two players). */
     static int ladderSize(int players) {

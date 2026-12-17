@@ -35,7 +35,10 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
     /** A round robin with a, b and c in, announced (not started). */
     private Setup announced() {
         League league = newLeague();
-        long id = announceTournament(league, "round_robin");
+        MvcTestResult r = postJson(tournaments(league), Map.of("joinBy", clock.instant().plus(Duration.ofDays(1)).toString(),
+                "format", "round_robin"), league.adminToken());
+        assertThat(r).hasStatus(201);
+        long id = read(r).get("id").asLong();
         for (Player p : List.of(league.a(), league.b(), league.c())) {
             assertThat(postJson(tournaments(league) + "/" + id + "/join", Map.of(), p.token())).hasStatusOk();
         }

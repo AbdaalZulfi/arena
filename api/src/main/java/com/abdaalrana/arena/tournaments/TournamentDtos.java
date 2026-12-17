@@ -17,6 +17,9 @@ public final class TournamentDtos {
      * Announce a tournament. The title is drawn by the server, never sent. format: round_robin or
      * climb; null = surprise (the server draws it).
      */
+    public record AnnounceRequest(@NotNull Instant joinBy, @ApiNullable Instant startsAt, @ApiNullable String format) {
+    }
+
     /**
      * One series: first to winsNeeded between two players. stage: round_robin, qualifier, climb or
      * decider. Players are null until known (a ladder rung). wins include head starts; score1
@@ -38,15 +41,7 @@ public final class TournamentDtos {
             int score1,
             int score2,
             @ApiNullable Long winnerId,
-            List<Long> matchIds,
-            List<SeriesGameDto> games) {
-    }
-
-    /**
-     * One game of a series (user decision 2026-12-17: every game is its own round): its number, its role,
-     * and its match once played. The games so far, then the one being played next while the series is on.
-     */
-    public record SeriesGameDto(int game, @ApiNullable String role, @ApiNullable Long matchId) {
+            List<Long> matchIds) {
     }
 
     public record CrownRequest(@NotNull Long championId) {
@@ -68,7 +63,7 @@ public final class TournamentDtos {
             @ApiNullable Long defenderUserId,
             String format,
             String status,
-            @ApiNullable Instant joinBy,
+            Instant joinBy,
             @ApiNullable Instant startsAt,
             @ApiNullable Long championUserId,
             List<EntryDto> entries,
