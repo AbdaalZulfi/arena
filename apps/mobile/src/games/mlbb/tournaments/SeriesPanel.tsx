@@ -146,7 +146,7 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
 }
 
 const styles = StyleSheet.create({
-  panel: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, padding: space.md, borderRadius: radius.control, backgroundColor: 'rgba(17,24,39,0.72)' },
+  panel: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, padding: space.md, borderRadius: radius.control, backgroundColor: colors.overlay },
   flex: { flex: 1 },
   primary: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, backgroundColor: colors.accent },
   quiet: { height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },

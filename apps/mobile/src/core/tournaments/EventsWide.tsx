@@ -190,7 +190,7 @@ function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, ga
               </Defs>
               <Rect width={w} height={H * 0.6} fill={`url(#${fadeId})`} />
             </Svg>
-            {next && <Text fixed style={[styles.vs, { left: w / 2 - 60, top: H * 0.32 - 40 }]}>VS</Text>}
+            {next && <Text fixed style={[styles.vs, { left: w / 2 - 80, top: H * 0.32 - 60 }]}>VS</Text>}
           </>
         )}
       </Pressable>
@@ -269,7 +269,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
   inkLeft: { position: 'absolute', left: 0, top: 0 },
   inkRight: { position: 'absolute', right: 0, top: 0 },
-  vs: { position: 'absolute', width: 120, textAlign: 'center', fontFamily: fonts.display, fontSize: 74, lineHeight: 80, color: colors.text, transform: [{ skewX: '-10deg' }], textShadowColor: colors.bg, textShadowRadius: 20, textShadowOffset: { width: 0, height: 2 } },
+  // 20 of room all round for the glow to fade out inside the box (Android cuts a shadow off at the box).
+  vs: { position: 'absolute', width: 160, padding: 20, textAlign: 'center', fontFamily: fonts.display, fontSize: 74, lineHeight: 80, color: colors.text, transform: [{ skewX: '-10deg' }], textShadowColor: colors.bg, textShadowRadius: 20, textShadowOffset: { width: 0, height: 2 } },
   inner: { position: 'absolute', left: 28, right: 28, bottom: 26, gap: space.md },
   title: { fontFamily: fonts.display, color: colors.text, letterSpacing: 0.5, paddingTop: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
