@@ -10,6 +10,7 @@ import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
+import { Rematches } from '@/src/core/tournaments/Rematches';
 import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
@@ -62,12 +63,14 @@ export function EventsWide(p: Props) {
   const nextUp = p.nextUp && <Text variant="small" muted style={styles.nextUp}>{p.nextUp}</Text>;
   const card = shown ? (
     <View>
+    <Rematches style={styles.rematches} />
     <EventCard {...p} tournament={shown} finished={!p.open} height={desktop ? 430 : 400} titleSize={!desktop ? 84 : slim ? 72 : 92}
       onOpen={() => router.push(`/tournaments/${shown.id}`)} onNew={() => router.push('/tournaments/new')} />
     {nextUp}
     </View>
   ) : (
     <View>
+    <Rematches style={styles.rematches} />
     <EmptyState
       icon={Trophy}
       title="No tournament on"
@@ -268,6 +271,7 @@ export function PastRows({ leagueId, gameId, tournaments, nameOf, heading = true
 }
 
 const styles = StyleSheet.create({
+  rematches: { marginBottom: space.lg },
   nextUp: { textAlign: 'center', marginTop: space.md },
   root: { flex: 1, backgroundColor: colors.bg },
   content: { paddingTop: space.md, paddingBottom: 48 },

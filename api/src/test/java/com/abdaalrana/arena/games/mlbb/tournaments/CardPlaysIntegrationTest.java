@@ -254,7 +254,7 @@ class CardPlaysIntegrationTest extends IntegrationTest {
 
         played(g, g.p2(), "taunt");
         assertThat(hand(g, g.id(), g.p2()).get("waitForOpponent").asBoolean()).isTrue();
-        assertError(pick(g, g.p2(), heroes(g, g.p2()).get(0)), 409, "TAUNT_WAIT");
+        assertError(pick(g, g.p2(), heroes(g, g.p2()).get(0)), 409, "WAIT_FOR_OPPONENT");
         long p1Hero = heroes(g, g.p1()).get(1);
         assertThat(pick(g, g.p1(), p1Hero)).hasStatusOk();
         JsonNode h2 = hand(g, g.id(), g.p2());
@@ -366,6 +366,27 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void aRedoneGameKeepsNoCardInPlay() {
+        Game g = live();
+        sql.sql("update tournament_series set wins_needed = 2 where id = :s").param("s", g.id()).update();
+        give(g, g.p2(), "taunt");
+        played(g, g.p2(), "taunt");
+        playGame(g, g.p2());
+        give(g, g.p1(), "redo");
+        played(g, g.p1(), "redo");
+        assertThat(cards(g, g.p2()).get("game").asInt()).isEqualTo(1);
+        // The wiped game's Taunt is over: p2 doesn't wait or see p1's pick, and may play a card again.
+        JsonNode h2 = hand(g, g.id(), g.p2());
+        assertThat(h2.get("waitForOpponent").asBoolean()).isFalse();
+        assertThat(h2.get("opponentPickId").isNull()).isTrue();
+        give(g, g.p2(), "peek");
+        assertThat(state(g, g.p2(), "peek").get("ready").asBoolean()).isTrue();
+        assertThat(pick(g, g.p2(), heroes(g, g.p2()).get(0))).hasStatusOk();
+        // A card spent stays spent.
+        assertThat(state(g, g.p2(), "taunt").get("ready").asBoolean()).isFalse();
+    }
+
+    @Test
     void rechargeMakesAUsedCardReadyAgain() {
         Game g = live();
         give(g, g.p1(), "peek");
@@ -375,10 +396,10 @@ class CardPlaysIntegrationTest extends IntegrationTest {
                 && (x.get("player1Id").asLong() == g.p1().userId() || x.get("player2Id").asLong() == g.p1().userId())).findFirst().orElseThrow();
         assertError(play(g, other.get("id").asLong(), g.p1(), "peek", Map.of()), 409, "CANT_PLAY");
         long peek = sql.sql("select id from cards where key = 'peek'").query(Long.class).single();
-        String recharge = "/v1/me/leagues/" + g.league().id() + "/cards/recharge";
-        assertThat(postJson(recharge, Map.of("cardId", peek), g.p1().token())).hasStatusOk();
+        String recharge = "/v1/me/leagues/" + g.league().id() + "/cards/recharge/use";
+        assertThat(postJson(recharge, Map.of("choiceId", peek), g.p1().token())).hasStatusOk();
         assertThat(play(g, other.get("id").asLong(), g.p1(), "peek", Map.of())).hasStatusOk();
-        assertError(postJson(recharge, Map.of("cardId", peek), g.p1().token()), 409, "CANT_PLAY");
+        assertError(postJson(recharge, Map.of("choiceId", peek), g.p1().token()), 409, "CANT_PLAY");
     }
 
     @Test

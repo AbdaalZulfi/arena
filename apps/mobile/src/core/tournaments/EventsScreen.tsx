@@ -23,6 +23,7 @@ import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
+import { Rematches } from '@/src/core/tournaments/Rematches';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -98,6 +99,7 @@ export function EventsScreen() {
         ))}
       </View>
 
+      {tab === 'tournament' && <Rematches style={styles.rematches} />}
       {tab === 'hall' ? (
         <HallOfFame leagueId={leagueId} gameId={current?.gameId} members={core.data?.members ?? []} holds={holds.data ?? []}
           tournaments={list.data} myId={me?.id ?? null} />
@@ -345,6 +347,7 @@ function Pill({ label, onPress, primary, busy }: { label: string; onPress: () =>
 }
 
 const styles = StyleSheet.create({
+  rematches: { marginBottom: space.lg },
   nextUp: { textAlign: 'center', marginTop: space.md },
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: space.edge, gap: space.section, paddingBottom: space.section * 2 },

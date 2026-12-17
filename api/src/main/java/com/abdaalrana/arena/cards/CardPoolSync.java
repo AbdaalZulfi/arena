@@ -7,7 +7,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -29,8 +28,6 @@ import com.abdaalrana.arena.games.GameRegistry;
 @Component
 @Order(2)
 public class CardPoolSync implements ApplicationRunner {
-
-    static final Map<String, Integer> RARITY = Map.of("common", 1, "rare", 2, "epic", 3, "legendary", 4);
 
     private final GameRegistry registry;
     private final JdbcClient jdbc;
@@ -101,9 +98,8 @@ public class CardPoolSync implements ApplicationRunner {
         for (String line : lines.subList(1, lines.size())) {
             List<String> f = cells(line);
             if (f.size() != 7) throw new IllegalStateException(where + ": 7 cells expected: " + line);
-            Integer rarity = RARITY.get(f.get(3));
-            if (rarity == null) throw new IllegalStateException(where + ": bad rarity in " + line);
-            out.add(new SeedCard(f.get(0), f.get(1), f.get(2), rarity, f.get(4), f.get(5), f.get(6)));
+            Rarity rarity = Rarity.ofId(f.get(3)).orElseThrow(() -> new IllegalStateException(where + ": bad rarity in " + line));
+            out.add(new SeedCard(f.get(0), f.get(1), f.get(2), rarity.level(), f.get(4), f.get(5), f.get(6)));
         }
         return out;
     }

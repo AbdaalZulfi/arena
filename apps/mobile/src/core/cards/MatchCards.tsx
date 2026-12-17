@@ -1,13 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { Layers, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Card, type SeriesCards, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
+import { CardDial } from '@/src/core/cards/CardDial';
 import { CardStage, StageButtons } from '@/src/core/cards/CardViewer';
-import { CardBack, PowerCard } from '@/src/core/cards/PowerCard';
+import { CARD_RATIO, CardBack } from '@/src/core/cards/PowerCard';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
@@ -98,14 +99,15 @@ export function MatchCards({ leagueId, seriesId, opponentName }: { leagueId: num
   );
 }
 
-/** Which of the opponent's face-down heroes (Steal, Copycat) or which role (Call the role) the card needs. */
-function needs(key: string): 'hero' | 'role' | null {
-  return key === 'steal' || key === 'copycat' ? 'hero' : key === 'call' ? 'role' : null;
+/** What you choose when you play the card (its play.choose): one of the opponent's face-down heroes, or a role. */
+function needs(card: Card): 'hero' | 'role' | null {
+  return card.play.choose === 'their_hero' ? 'hero' : card.play.choose === 'role' ? 'role' : null;
 }
 
 /**
- * Your cards, one at a time, swiped like a hand: the ones you can play lit, the rest dark with why. When
- * answering a card played on you, only Freeze and Mirror (if they can) are lit.
+ * Your cards on a dial (owner, 2026-12-18), centered on the screen: swipe to turn it, the front card is the
+ * one you play; the ones you can play lit, the rest dark with why. When answering a card played on you,
+ * only the cards that can answer it are lit.
  */
 function Collection({ visible, leagueId, seriesId, state, byId, opponentName, answering, onClose, onDone }: {
   visible: boolean;
@@ -137,10 +139,17 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
     })
     .filter((x): x is { card: Card; ready: boolean; reason: string | null } => !!x)
     .sort((a, b) => Number(b.ready) - Number(a.ready));
-  const cardW = Math.floor(Math.min(width - 120, (height - insets.top - insets.bottom - 330) / 1.46, 300));
-  const step = cardW + space.lg;
+  // The front card as big as fits between the header, what you choose below it and the button.
+  const room = height - insets.top - insets.bottom - HEAD - BUTTON - BELOW * 2 - space.md * 4;
+  const cardW = Math.floor(Math.min(width * 0.58, room / (CARD_RATIO * 1.08), 300));
+  const pickCard = (i: number) => {
+    setIndex(i);
+    setHero(null);
+    setRole(null);
+    setError(null);
+  };
   const current = cards[Math.min(index, cards.length - 1)];
-  const need = current && !answering && current.ready ? needs(current.card.key) : null;
+  const need = current && !answering && current.ready ? needs(current.card) : null;
 
   const go = async () => {
     if (!current) return;
@@ -172,24 +181,10 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
             <Text fixed style={styles.title} numberOfLines={1}>{answering ? `Answer ${answering.name}` : 'Your cards'}</Text>
             <IconButton icon={X} label="Close" onPress={onClose} color="#E5E7EB" />
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={step} snapToAlignment="start"
-            disableIntervalMomentum contentContainerStyle={{ paddingHorizontal: (width - cardW) / 2, gap: space.lg, alignItems: 'center' }}
-            onScroll={(e) => {
-              const i = Math.round(e.nativeEvent.contentOffset.x / step);
-              if (i !== index) {
-                setIndex(i);
-                setHero(null);
-                setRole(null);
-                setError(null);
-                Haptics.selectionAsync().catch(() => undefined);
-              }
-            }} scrollEventThrottle={32} style={[styles.strip, webSnap]}>
-            {cards.map((c, i) => (
-              <View key={c.card.id} style={[{ width: cardW }, webSnapCard, !c.ready && styles.dark, i !== index && styles.aside]}>
-                <PowerCard card={c.card} width={cardW} />
-              </View>
-            ))}
-          </ScrollView>
+          {/* The card dead center between the header and the button; what you choose hangs just under it. */}
+          <View style={styles.middle}>
+            <View>
+            <CardDial cards={cards} index={Math.min(index, Math.max(0, cards.length - 1))} onIndex={pickCard} cardW={cardW} />
 
           <View style={styles.below}>
             {cards.length > 1 && (
@@ -226,6 +221,8 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
             )}
             {error && <Text fixed style={styles.error}>{error}</Text>}
           </View>
+            </View>
+          </View>
 
           {current && (
             <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: blocked, busy }} disabled={blocked || busy}
@@ -239,20 +236,20 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
   );
 }
 
-const webSnap = Platform.OS === 'web' ? ({ scrollSnapType: 'x mandatory' } as object) : null;
-const webSnapCard = Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as object) : null;
+/** Heights the dial leaves room for: the header row, what you choose under the card, the button. */
+const HEAD = 48;
+const BELOW = 130;
+const BUTTON = 52;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#05070D' },
   count: { position: 'absolute', top: 4, right: 4, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   countText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.onAccent },
   sheet: { flex: 1, gap: space.md },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.lg, paddingRight: space.md },
+  head: { minHeight: HEAD, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.lg, paddingRight: space.md },
   title: { fontFamily: fonts.display, fontSize: 34, lineHeight: 38, letterSpacing: 0.6, color: '#F9FAFB', flexShrink: 1 },
-  strip: { flexGrow: 0 },
-  dark: { opacity: 0.32 },
-  aside: { transform: [{ scale: 0.92 }] },
-  below: { flex: 1, alignItems: 'center', gap: space.md, paddingHorizontal: space.lg },
+  middle: { flex: 1, justifyContent: 'center' },
+  below: { position: 'absolute', top: '100%', left: 0, right: 0, marginTop: space.md, alignItems: 'center', gap: space.md, paddingHorizontal: space.lg },
   dots: { flexDirection: 'row', gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#374151' },
   dotOn: { backgroundColor: '#E5E7EB' },

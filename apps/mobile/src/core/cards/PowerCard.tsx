@@ -9,7 +9,7 @@ import { Text } from '@/src/ui/Text';
 
 /**
  * A power card (PLAN.md 3.9, the "Arena title powers" canvas). One design at every size: laid out at
- * 240 × 350 and scaled to `width`. The edge is the kind's colour and the same on every card; rarity is in
+ * 228 × 350 and scaled to `width`. The edge is the kind's colour and the same on every card; rarity is in
  * the light (user decisions 2026-12-17): common, a gleam; rare, etched silver foil in the art; epic, a
  * prismatic band and sparkles; legendary, rainbow holo all over the art and more sparkles. `light` (-1..1,
  * further for a sweep) moves the foil and the gleam; `twinkle` (0..1) the sparkles. Without them the card
@@ -31,11 +31,11 @@ export const KIND_COLOURS: Record<string, { light: string; mid: string; dark: st
   guard: { light: '#BFDBFE', mid: '#3B82F6', dark: '#1E3A8A', ink: '#60A5FA', label: 'Guard' },
 };
 
-const W = 240;
+const W = 228;
 const H = 350;
 /** Height over width: a Yu-Gi-Oh card's 59 × 86 mm (user decision 2026-12-17: 1.4 looked fat). */
 export const CARD_RATIO = H / W;
-const ART_W = 210;
+const ART_W = 198;
 const ART_H = 140;
 
 const sparklePath = (x: number, y: number, s: number, fill: string) =>
@@ -93,10 +93,10 @@ const METAL: Record<string, (m: { light: string; mid: string }) => { grain: stri
 
 /**
  * A card's finish, the way trading cards show rarity: common plain, rare silver, epic the kind's colour,
- * legendary gold; Challenge, the rarest (1 in 10), a pale ghost finish.
+ * legendary gold, ghost (the rarest) pale. It is the rarity.
  */
-export function finishOf(card: Pick<CardFace, 'key' | 'rarity'>): string {
-  return card.key === 'challenge' ? 'ghost' : card.rarity;
+export function finishOf(card: Pick<CardFace, 'rarity'>): string {
+  return card.rarity;
 }
 
 /** The name's foil: [top, middle, bottom] colours of its gradient. */
@@ -114,7 +114,7 @@ const xmlText = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 
 function nameXml(card: CardFace, finish: string, uid: string): string {
   const [a, b, c] = nameFoil(finish, KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!);
-  return `<svg width="186" height="34" viewBox="0 0 186 34"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><text x="0" y="29" font-family="${fonts.display}" font-size="30" letter-spacing="0.5" fill="url(#n${uid})">${xmlText(card.name.toUpperCase())}</text></svg>`;
+  return `<svg width="174" height="34" viewBox="0 0 174 34"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><text x="0" y="29" font-family="${fonts.display}" font-size="30" letter-spacing="0.5" fill="url(#n${uid})">${xmlText(card.name.toUpperCase())}</text></svg>`;
 }
 
 /**
@@ -160,7 +160,7 @@ function edgeXml(kind: string, uid: string): string {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="ed${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m.light}"/><stop offset="0.38" stop-color="${m.mid}"/><stop offset="1" stop-color="${m.dark}"/></linearGradient></defs><rect width="${W}" height="${H}" rx="11" fill="url(#ed${uid})"/></svg>`;
 }
 
-/** Scales a 240 × 350 layout to `width`, clipped to the card's rounded corners. */
+/** Scales a 228 × 350 layout to `width`, clipped to the card's rounded corners. */
 function Scaled({ width, children }: { width: number; children: React.ReactNode }) {
   const s = width / W;
   return (
@@ -210,7 +210,7 @@ export function PowerCard({ card, width = W, light, twinkle }: {
       <SvgXml xml={edge} width={W} height={H} style={StyleSheet.absoluteFill} />
       <View style={[styles.inner, { borderColor: m.dark }]}>
         <View style={styles.head}>
-          <SvgXml xml={name} width={186} height={34} accessibilityLabel={card.name} />
+          <SvgXml xml={name} width={174} height={34} accessibilityLabel={card.name} />
           <Text fixed style={styles.kind}>{m.label}</Text>
         </View>
         <View style={[styles.art, { borderColor: m.dark }]}>

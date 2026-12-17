@@ -55,10 +55,13 @@ public class TournamentService {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final TournamentPushes pushes;
+    private final TitleRematches rematches;
 
     public TournamentService(TournamentRepository tournaments, TitleRepository titles, SeasonRepository seasons,
             LeagueMemberRepository members, LeagueAccess access, TitleDraw draw, TournamentEngine engine,
-            RandomGenerator random, EventLog events, JdbcClient jdbc, Clock clock, TournamentPushes pushes, CardService cards) {
+            RandomGenerator random, EventLog events, JdbcClient jdbc, Clock clock, TournamentPushes pushes, CardService cards,
+            TitleRematches rematches) {
+        this.rematches = rematches;
         this.pushes = pushes;
         this.cards = cards;
         this.tournaments = tournaments;
@@ -135,7 +138,7 @@ public class TournamentService {
     public void announceNext(Long leagueId, Long endedId) {
         Tournament ended = tournaments.findById(endedId).orElse(null);
         if (ended == null || ended.isOpen() || tournaments.hasOpen(leagueId) || seasons.findByLeagueIdAndCurrentTrue(leagueId).isEmpty()) return;
-        boolean newer = jdbc.sql("select exists (select 1 from tournaments where league_id = :l and id > :t)")
+        boolean newer = jdbc.sql("select exists (select 1 from tournaments where league_id = :l and id > :t and format <> 'challenge')")
                 .param("l", leagueId).param("t", endedId).query(Boolean.class).single();
         if (newer) return;
         List<Long> again = jdbc.sql("""
@@ -163,7 +166,7 @@ public class TournamentService {
         Long titleId = draw.draw(pool, heldByWait(leagueId), playedFor, fightTurn(leagueId));
         if (titleId == null) throw ApiException.conflict("NO_TITLES", "This game has no titles to play for.");
         // Always a surprise, and never the format just played.
-        String last = jdbc.sql("select format from tournaments where league_id = :l order by created_at desc, id desc limit 1")
+        String last = jdbc.sql("select format from tournaments where league_id = :l and format <> 'challenge' order by created_at desc, id desc limit 1")
                 .param("l", leagueId).query(String.class).optional().orElse(null);
         List<String> formats = Bracket.FORMATS.stream().filter(f -> !f.equals(last)).toList();
         String format = formats.get(random.nextInt(formats.size()));
@@ -229,9 +232,84 @@ public class TournamentService {
         if (!t.isOpen()) throw ApiException.conflict("TOURNAMENT_CLOSED", "This tournament is already over.");
         t.setStatus(Tournament.CANCELLED);
         t.setEndedAt(clock.instant());
+        if (Bracket.CHALLENGE.equals(t.getFormat())) {
+            // Called off: the Challenge card is ready again, a rematch can be called again.
+            jdbc.sql("delete from card_plays where tournament_id = :t and effect = 'challenge'").param("t", t.getId()).update();
+            rematches.cancelled(t);
+        }
         record(t, admin, "tournament.cancelled");
         pushes.cancelled(t, entrants(t.getId()), admin.id());
         engine.scheduleNext(t);
+        return dto(t);
+    }
+
+    // ------------------------------------------------------------------ challenges (PLAN.md 3.9, phase 5)
+
+    /**
+     * Why nobody can start a challenge or a rematch in the league now, or null: it needs a current
+     * season and no tournament announced or live.
+     */
+    public String whyNoChallenge(Long leagueId) {
+        if (seasons.findByLeagueIdAndCurrentTrue(leagueId).isEmpty()) return "There's no season on.";
+        if (tournaments.hasOpen(leagueId)) return "Wait until the tournament is over.";
+        return null;
+    }
+
+    /** The titles you could challenge for: each held now by another active member. */
+    public List<TitleHoldDto> challengeable(Long leagueId, Long userId) {
+        return holds(leagueId).stream().filter(h -> h.until() == null && !h.userId().equals(userId)
+                && members.existsByLeagueIdAndUserIdAndActiveTrue(leagueId, h.userId())).toList();
+    }
+
+    /**
+     * A challenge (the Challenge card, or a rematch after one): a tournament of its own format, live at
+     * once, the challenger against the title's holder in one best of 3. The holder defends and can't back
+     * out; nothing else is on the line. The caller checks the card. Returns it.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Tournament challenge(Long leagueId, Long titleId, Long challengerId, boolean rematch) {
+        access.requireLeague(leagueId);
+        Season season = seasons.lockCurrent(leagueId)
+                .orElseThrow(() -> ApiException.conflict("NO_SEASON", "There's no season on."));
+        if (tournaments.hasOpen(leagueId)) throw ApiException.conflict("TOURNAMENT_OPEN", "Wait until the tournament is over.");
+        Long holder = currentHolders(leagueId, true).get(titleId);
+        if (holder == null) throw ApiException.badRequest("NOT_HELD", "Nobody holds that title now.");
+        if (holder.equals(challengerId)) throw ApiException.badRequest("YOUR_TITLE", "That title is already yours.");
+        Instant now = clock.instant();
+        Tournament t = new Tournament();
+        t.setLeagueId(leagueId);
+        t.setSeasonId(season.getId());
+        t.setTitleId(titleId);
+        t.setDefenderUserId(holder);
+        t.setFormat(Bracket.CHALLENGE);
+        t.setStatus(Tournament.LIVE);
+        t.setCreatedBy(challengerId);
+        t.setCreatedAt(now);
+        t.setStartedAt(now);
+        tournaments.save(t);
+        addEntry(t.getId(), challengerId, now);
+        addEntry(t.getId(), holder, now.plusMillis(1));
+        engine.generate(t, List.of(challengerId, holder));
+        record(t, challengerId, "tournament.started");
+        pushes.challenged(t, challengerId, holder, rematch);
+        return t;
+    }
+
+    /** Your rematches after a title lost to a Challenge (only yours), and why none can be called now. */
+    @Transactional(readOnly = true)
+    public TournamentDtos.RematchesDto rematches(Long leagueId, Long userId) {
+        access.requireLeague(leagueId);
+        return new TournamentDtos.RematchesDto(whyNoChallenge(leagueId), rematches.open(leagueId, userId).stream()
+                .map(r -> new TournamentDtos.RematchDto(r.id(), r.titleId(), r.titleName(), r.holderId())).toList());
+    }
+
+    /** You lost a title to a Challenge: your one rematch for it this season. */
+    @Transactional
+    public TournamentDto rematch(Long leagueId, Long rematchId, AuthUser user) {
+        access.requireLeague(leagueId);
+        TitleRematches.Rematch r = rematches.requireOpen(leagueId, rematchId, user.id());
+        Tournament t = challenge(leagueId, r.titleId(), user.id(), true);
+        rematches.called(r.id(), t.getId());
         return dto(t);
     }
 
@@ -288,11 +366,11 @@ public class TournamentService {
     /** Title id -> current holder in the league; activeOnly keeps holders who are still active members. */
     /**
      * New titles and title fights take turns (PLAN.md 3.9): it's a title fight's turn when the league's
-     * last tournament (cancelled ones skipped) was for a new title, i.e. had no defender, or there was none.
+     * last tournament (cancelled ones and challenges skipped) was for a new title, i.e. had no defender, or there was none.
      */
     boolean fightTurn(Long leagueId) {
         return jdbc.sql("""
-                select defender_user_id is null from tournaments where league_id = :l and status <> 'cancelled'
+                select defender_user_id is null from tournaments where league_id = :l and status <> 'cancelled' and format <> 'challenge'
                 order by created_at desc, id desc limit 1""")
                 .param("l", leagueId).query(Boolean.class).optional().orElse(true);
     }

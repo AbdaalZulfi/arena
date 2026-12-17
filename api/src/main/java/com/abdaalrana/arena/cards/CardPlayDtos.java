@@ -23,9 +23,6 @@ public final class CardPlayDtos {
     public record RespondRequest(@NotBlank String key) {
     }
 
-    public record RechargeRequest(@NotNull Long cardId) {
-    }
-
     /** What happened, in one plain line. */
     public record PlayResultDto(Long playId, String state, String summary) {
     }
@@ -49,5 +46,24 @@ public final class CardPlayDtos {
     /** A card played in a tournament, for everyone (the feed). */
     public record CardPlayDto(Long id, String key, String name, String kind, Long userId, @ApiNullable Long targetUserId,
             @ApiNullable Long seriesId, @ApiNullable Integer game, String state, @ApiNullable String summary, Instant playedAt) {
+    }
+
+    /** Using a card outside a game: one of its choices. */
+    public record UseRequest(@NotNull Long choiceId) {
+    }
+
+    /** What it did, for you; tournamentId: where it's played now, to open (a Challenge). */
+    public record UseResultDto(String message, @ApiNullable Long tournamentId) {
+    }
+
+    /**
+     * One thing a card used outside a game can be used on. label: what it is; action: the button that uses
+     * it; userId: whose face goes with it; cardKey: the card shown with it.
+     */
+    public record ChoiceDto(Long id, String label, String action, @ApiNullable Long userId, @ApiNullable String cardKey) {
+    }
+
+    /** A card used outside a game (only yours): its question, why you can't use it now (null: you can), its choices. */
+    public record ChoicesDto(String prompt, @ApiNullable String reason, List<ChoiceDto> choices) {
     }
 }

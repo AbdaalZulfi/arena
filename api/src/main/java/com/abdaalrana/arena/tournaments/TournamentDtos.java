@@ -98,6 +98,14 @@ public final class TournamentDtos {
             @ApiNullable FrameDto frame) {
     }
 
+    /** Your rematch for a title you lost to a Challenge: one, this season, against its holder now. */
+    public record RematchDto(Long id, Long titleId, String title, Long holderId) {
+    }
+
+    /** Your rematches (only yours), and why none can be called now (null: they can). */
+    public record RematchesDto(@ApiNullable String reason, List<RematchDto> rematches) {
+    }
+
     /** Payload of the tournament.* events. */
     public record TournamentChanged(Long tournamentId, String status) {
     }
