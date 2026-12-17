@@ -1,39 +1,18 @@
-import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useRouter } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { KIND_ORDER, oneIn, useCards, useMyCards, type Card } from '@/src/core/cards/api';
+import { KIND_ORDER, useCards, useMyCards, type Card } from '@/src/core/cards/api';
+import { CardViewer } from '@/src/core/cards/CardViewer';
 import { KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
-import { Sheet } from '@/src/ui/Sheet';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
-
-/** One plain sentence on how a card is won (PLAN.md 3.9). Never who holds it. */
-export function howToGetIt(card: Card): string {
-  return `Win a tournament for ${card.title} when ${card.name} is on the line. Nobody holding it, that's about one tournament in ${oneIn(card)}; someone holding it, every time.`;
-}
-
-/** A card opened big, in a sheet: the card and how to get it. mine: where you won it. */
-export function CardSheet({ sheetRef, card, mine }: { sheetRef: React.RefObject<BottomSheetModal | null>; card: Card | null; mine?: string | null }) {
-  return (
-    <Sheet ref={sheetRef} title={card?.name ?? 'Card'}>
-      {card && (
-        <View style={styles.sheet}>
-          <PowerCard card={card} width={250} />
-          {mine !== undefined && <Text style={styles.center}>{mine ? `You won it in ${mine}.` : 'You have it.'}</Text>}
-          <Text muted style={styles.center}>{howToGetIt(card)}</Text>
-        </View>
-      )}
-    </Sheet>
-  );
-}
 
 /**
  * Every power card there is, by kind (PLAN.md 3.9; user decision 2026-12-17: the library never shows who
@@ -47,7 +26,6 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   const deck = useCards(leagueId);
   const mine = useMyCards(leagueId);
   const { pageWidth, gutter, wide } = useLayout();
-  const sheet = useRef<BottomSheetModal>(null);
   const [open, setOpen] = useState<Card | null>(null);
 
   const columns = wide ? Math.max(3, Math.floor((pageWidth - gutter * 2) / 200)) : 2;
@@ -62,7 +40,6 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
 
   const show = (c: Card) => {
     setOpen(c);
-    sheet.current?.present();
   };
 
   return (
@@ -106,7 +83,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
           )}
         </View>
       </ScrollView>
-      <CardSheet sheetRef={sheet} card={open} mine={mineOnly && open ? (myIds.get(open.id) ?? null) : undefined} />
+      <CardViewer card={open} mine={mineOnly && open ? (myIds.get(open.id) ?? null) : undefined} onClose={() => setOpen(null)} />
     </View>
   );
 }
@@ -122,8 +99,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   pressed: { opacity: 0.85 },
   caption: { marginTop: space.xs, textAlign: 'center' },
-  sheet: { alignItems: 'center', gap: space.md, paddingBottom: space.lg },
-  center: { textAlign: 'center' },
   allLink: { alignSelf: 'center', marginTop: space.section, minHeight: space.touch, justifyContent: 'center' },
   link: { fontFamily: fonts.bold, textDecorationLine: 'underline' },
 });

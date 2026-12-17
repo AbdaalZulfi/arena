@@ -28,7 +28,7 @@ const DRAW: Record<string, Draw> = {
 };
 
 /** The emblem's inner markup for a 48 × 48 viewBox. */
-export function emblemBody(key: string, colour: string): string {
-  const s = `fill="none" stroke="${colour}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"`;
+export function emblemBody(key: string, colour: string, width = 2.4): string {
+  const s = `fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"`;
   return (DRAW[key] ?? DRAW.reroll!)(s, colour);
 }

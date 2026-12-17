@@ -1,9 +1,8 @@
-import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { useRef } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useCards } from '@/src/core/cards/api';
-import { CardSheet } from '@/src/core/cards/CardsScreen';
+import { CardViewer } from '@/src/core/cards/CardViewer';
 import { PowerCard } from '@/src/core/cards/PowerCard';
 import { space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -14,12 +13,12 @@ import { Text } from '@/src/ui/Text';
  */
 export function OnTheLine({ leagueId, cardId }: { leagueId: number; cardId: number | null | undefined }) {
   const deck = useCards(leagueId);
-  const sheet = useRef<BottomSheetModal>(null);
+  const [open, setOpen] = useState<boolean>(false);
   const card = cardId == null ? null : (deck.data?.find((c) => c.id === cardId) ?? null);
   if (!card) return null;
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={`On the line: ${card.name}. Read the card`} onPress={() => sheet.current?.present()}
+      <Pressable accessibilityRole="button" accessibilityLabel={`On the line: ${card.name}. Read the card`} onPress={() => setOpen(true)}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <PowerCard card={card} width={44} />
         <View style={styles.words}>
@@ -27,7 +26,7 @@ export function OnTheLine({ leagueId, cardId }: { leagueId: number; cardId: numb
           <Text variant="subheading" numberOfLines={1}>{card.name}</Text>
         </View>
       </Pressable>
-      <CardSheet sheetRef={sheet} card={card} />
+      <CardViewer card={open ? card : null} onClose={() => setOpen(false)} />
     </>
   );
 }
