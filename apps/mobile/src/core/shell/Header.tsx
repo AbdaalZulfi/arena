@@ -11,11 +11,11 @@ import { Mark } from '@/src/ui/Mark';
 import { Text } from '@/src/ui/Text';
 
 /**
- * Slim header: the Arena mark and the league name, with an optional subtitle and actions from the
+ * On tablets and desktops it shows the page's title instead (`title`). Slim header: the Arena mark and the league name, with an optional subtitle and actions from the
  * screen in view (HeaderSlot). With more than one league the name opens a switcher. No sync dot; the
  * profile lives on Settings (PLAN.md 8).
  */
-export function Header() {
+export function Header({ title }: { title?: string } = {}) {
   const insets = useSafeAreaInsets();
   const { leagues, current, select } = useLeague();
   const [open, setOpen] = useState<boolean>(false);
@@ -24,18 +24,18 @@ export function Header() {
   const slot = useHeaderSlotValue();
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + space.sm }]}>
-      <Mark size={24} />
+    <View style={[styles.root, { paddingTop: insets.top + space.sm }, title ? styles.wide : null]}>
+      {!title && <Mark size={24} />}
       <Pressable
         accessibilityRole={canSwitch ? 'button' : 'text'}
-        accessibilityLabel={canSwitch ? `League ${current?.name ?? ''}, switch league` : current?.name}
-        disabled={!canSwitch}
+        accessibilityLabel={title ?? (canSwitch ? `League ${current?.name ?? ''}, switch league` : current?.name)}
+        disabled={!canSwitch || !!title}
         onPress={() => setOpen(true)}
         style={styles.league}>
         <View style={styles.titles}>
           <View style={styles.nameLine}>
-            <Text variant="subheading" numberOfLines={1}>
-              {current?.name ?? 'Arena'}
+            <Text variant={title ? 'heading' : 'subheading'} numberOfLines={1}>
+              {title ?? current?.name ?? 'Arena'}
             </Text>
             {canSwitch && <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />}
           </View>
@@ -81,6 +81,8 @@ const styles = StyleSheet.create({
     paddingBottom: space.sm,
     backgroundColor: colors.bg,
   },
+  /** Tablets and desktops: the page's title; the league is in the side panel. */
+  wide: { paddingHorizontal: 32, paddingTop: 20, paddingBottom: 4 },
   league: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: space.touch },
   titles: { flexShrink: 1 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

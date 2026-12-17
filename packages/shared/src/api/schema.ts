@@ -756,6 +756,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mlbb/portraits/{heroId}/art": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["art"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/portraits/{heroId}/art/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["artPrint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mlbb/portraits/{heroId}/print": {
         parameters: {
             query?: never;
@@ -951,6 +983,7 @@ export interface components {
         };
         HeroDto: {
             active: boolean;
+            hasArt: boolean;
             hasPortrait: boolean;
             /** Format: int64 */
             id: number;
@@ -959,6 +992,9 @@ export interface components {
             secondaryRole?: string | null;
         };
         HeroPrintDto: {
+            color: string;
+            /** Format: int32 */
+            colorSize: number;
             ink: string;
             /** Format: int32 */
             size: number;
@@ -2517,9 +2553,57 @@ export interface operations {
             };
         };
     };
-    print: {
+    art: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                heroId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+        };
+    };
+    artPrint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                heroId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeroPrintDto"];
+                };
+            };
+        };
+    };
+    print: {
+        parameters: {
+            query?: {
+                v?: number;
+            };
             header?: never;
             path: {
                 heroId: number;

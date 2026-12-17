@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { kv } from '@/src/core/storage/kv';
 
@@ -28,10 +28,18 @@ function load(leagueId: number): Tonight {
   return { offPlayers: [], offRoles: [], fair: false };
 }
 
+/** A whole new tonight (the sheet's Done), or a change to the latest one (a toggle beside the wheel). */
+export type TonightChange = Tonight | ((current: Tonight) => Tonight);
+
 export function useTonight(leagueId: number) {
   const [tonight, setTonight] = useState<Tonight>(() => load(leagueId));
+  // Toggles beside the wheel apply at once; two quick taps must both count, so a change builds on
+  // the last saved value rather than the one the screen last drew.
+  const latest = useRef<Tonight>(tonight);
   const save = useCallback(
-    (next: Tonight) => {
+    (change: TonightChange) => {
+      const next = typeof change === 'function' ? change(latest.current) : change;
+      latest.current = next;
       kv.set(key(leagueId), JSON.stringify(next));
       setTonight(next);
     },

@@ -11,13 +11,12 @@ import {
   formatKd,
   formatWinPct,
   headToHead,
-  headToHeadPairs,
-  mostPickedHeroes,
   netWins,
   playerHeroes,
+  rivalry,
+  type HeroPicks,
   signatureHero,
   winRateByRole,
-  type HeroPicks,
   type PlayerLine,
   type StatsMatch,
 } from '@arena/shared';
@@ -31,13 +30,14 @@ import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { NetWinsChart } from '@/src/games/mlbb/stats/NetWinsChart';
 import { faceOf } from '@/src/games/mlbb/faces';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
-import { RivalryRow } from '@/src/games/mlbb/stats/RivalryRow';
+import { RivalryView } from '@/src/games/mlbb/stats/RivalryView';
 import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { useSheetSide } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
-export type StatsSheetView = { kind: 'player'; userId: number } | { kind: 'rivalries' } | { kind: 'heroes' };
+export type StatsSheetView = { kind: 'player'; userId: number } | { kind: 'rivalry'; aId: number; bId: number };
 
 export interface SeasonStats {
   matches: StatsMatch[];
@@ -64,8 +64,8 @@ const ordinal = (n: number) => {
 };
 
 /**
- * The Stats detail sheet (PLAN.md 8.4): one player's season, every rivalry, or every picked hero.
- * One sheet; the overview card that was tapped decides what it shows.
+ * The Stats detail sheet on phones (PLAN.md 8.4): one player's season, or one rivalry. On tablets and
+ * desktops the same views open in a pane beside the list instead.
  */
 export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
   const insets = useSafeAreaInsets();
@@ -79,12 +79,14 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
   );
 
   const title =
-    view?.kind === 'player' ? nameOf(view.userId) : view?.kind === 'rivalries' ? 'Rivalries' : 'Most picked heroes';
+    view?.kind === 'player' ? nameOf(view.userId) : view ? `${nameOf(view.aId)} vs ${nameOf(view.bId)}` : '';
 
+  const side = useSheetSide();
   return (
     <BottomSheetModal
+      style={side}
       ref={ref}
-      snapPoints={view?.kind === 'player' ? ['92%'] : ['60%', '92%']}
+      snapPoints={['92%']}
       enableDynamicSizing={false}
       backdropComponent={backdrop}
       backgroundStyle={styles.sheet}
@@ -109,14 +111,15 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
       </View>
       <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section }]}>
         {view?.kind === 'player' && <PlayerView userId={view.userId} boot={boot} stats={stats} seasonName={seasonName} nameOf={nameOf} />}
-        {view?.kind === 'rivalries' && <RivalriesView stats={stats} nameOf={nameOf} />}
-        {view?.kind === 'heroes' && <HeroesView boot={boot} heroes={mostPickedHeroes(stats.matches, stats.heroNames, 999)} />}
+        {view?.kind === 'rivalry' && (
+          <RivalryView r={rivalry(stats.matches, view.aId, view.bId, nameOf)} boot={boot} nameOf={nameOf} faceOf={(id) => faceOf(boot, stats.matches, id)} />
+        )}
       </BottomSheetScrollView>
     </BottomSheetModal>
   );
 }
 
-function PlayerView({
+export function PlayerView({
   userId,
   boot,
   stats,
@@ -244,23 +247,6 @@ function PlayerView({
           <HeroesView boot={boot} heroes={heroes} />
         </>
       )}
-    </>
-  );
-}
-
-function RivalriesView({ stats, nameOf }: { stats: SeasonStats; nameOf: (id: number) => string }) {
-  const pairs = headToHeadPairs(stats.matches, stats.ids)
-    .filter((p) => p.played > 0)
-    .sort((a, b) => b.played - a.played);
-  if (pairs.length === 0) return <Text muted>No rivalries yet this season.</Text>;
-  return (
-    <>
-      <Text muted>Every pair that has played, most matches first.</Text>
-      {pairs.map((p, i) => (
-        <View key={`${p.aId}-${p.bId}`} style={i > 0 ? styles.divider : undefined}>
-          <RivalryRow {...p} memberIds={stats.ids} nameOf={nameOf} flush />
-        </View>
-      ))}
     </>
   );
 }

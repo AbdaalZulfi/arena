@@ -96,6 +96,7 @@ public class HeroSync {
             hero.setPrimaryRole(primary);
             hero.setSecondaryRole(second);
             hero.setRemoteImageUrl(h.portraitUrl());
+            hero.setRemoteArtUrl(h.artUrl());
             characters.save(hero);
         }
         Instant now = clock.instant();

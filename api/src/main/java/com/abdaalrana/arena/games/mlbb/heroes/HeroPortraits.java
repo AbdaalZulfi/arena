@@ -27,15 +27,17 @@ public class HeroPortraits {
     private final Optional<PortraitDownloader> downloader;
     private final CharacterRepository characters;
     private final PortraitRepository portraits;
+    private final ArtRepository art;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final Duration gap;
 
     public HeroPortraits(Optional<PortraitDownloader> downloader, CharacterRepository characters, PortraitRepository portraits,
-            TransactionTemplate tx, Clock clock, ArenaProperties props) {
+            ArtRepository art, TransactionTemplate tx, Clock clock, ArenaProperties props) {
         this.downloader = downloader;
         this.characters = characters;
         this.portraits = portraits;
+        this.art = art;
         this.tx = tx;
         this.clock = clock;
         Duration configured = props.connectors().mlbbHeroes().gap();
@@ -60,6 +62,44 @@ public class HeroPortraits {
         }
         if (saved > 0) log.info("Stored {} hero portraits.", saved);
         return saved;
+    }
+
+    /**
+     * Downloads every new or changed 500 px painting (user decision 2026-12-17), spaced like the
+     * portraits. Returns how many were stored. Call outside a transaction.
+     */
+    public int refreshArt() {
+        if (downloader.isEmpty()) return 0;
+        Map<Long, String> stored = art.sourceUrls();
+        int saved = 0;
+        boolean first = true;
+        for (CharacterEntity hero : characters.findByGameIdOrderByNameAsc(MlbbModule.GAME_ID)) {
+            String url = hero.getRemoteArtUrl();
+            if (url == null || Objects.equals(stored.get(hero.getId()), url)) continue;
+            if (!first) pause();
+            first = false;
+            Optional<PortraitDownloader.Image> image = downloader.get().download(url);
+            if (image.isEmpty()) continue;
+            tx.executeWithoutResult(s -> storeArt(hero.getId(), url, image.get()));
+            saved++;
+        }
+        if (saved > 0) log.info("Stored {} hero paintings.", saved);
+        return saved;
+    }
+
+    private void storeArt(Long heroId, String url, PortraitDownloader.Image image) {
+        var now = clock.instant();
+        ArtEntity a = art.findById(heroId).orElseGet(ArtEntity::new);
+        a.setCharacterId(heroId);
+        a.setContentType(image.contentType());
+        a.setBytes(image.bytes());
+        a.setSourceUrl(url);
+        a.setFetchedAt(now);
+        art.save(a);
+        characters.findById(heroId).ifPresent(c -> {
+            c.setArtAt(now);
+            characters.save(c);
+        });
     }
 
     private void store(Long heroId, String url, PortraitDownloader.Image image) {

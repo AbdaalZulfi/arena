@@ -71,6 +71,9 @@ export const rect = (x: number, y: number, w: number, h: number) => `M${round(x)
 export interface InkGrid {
   size: number;
   ink: Uint8Array;
+  /** The portrait's colours, colorSize × colorSize points of red, green, blue (to tint the dots). */
+  color?: Uint8Array;
+  colorSize?: number;
 }
 
 const SIZES = 10;
@@ -83,11 +86,45 @@ const SIZES = 10;
  */
 export function halftone(
   grid: InkGrid,
-  { x, y, size, ink, fadeFrom = 0.6, fadeIn = 0, fadeSides = 0, negative = false, crumble = false }: { x: number; y: number; size: number; ink: string; fadeFrom?: number; fadeIn?: number; fadeSides?: number; negative?: boolean; crumble?: boolean },
+  { x, y, size, ink, fadeFrom = 0.6, fadeIn = 0, fadeSides = 0, negative = false, crumble = false, cell: spacing, tint = 0 }: { x: number; y: number; size: number; ink: string; fadeFrom?: number; fadeIn?: number; fadeSides?: number; negative?: boolean; crumble?: boolean; cell?: number; tint?: number },
 ): { still: Shape[]; loose: Shape[] } {
-  const cell = (size / grid.size) * 1.08;
+  // One dot per grid point, or (`cell`) finer, blending between the points so a big print stays sharp.
+  const cell = spacing ?? (size / grid.size) * 1.08;
+  const fine = spacing !== undefined;
+  const at = (gx: number, gy: number) => grid.ink[Math.min(grid.size - 1, gy) * grid.size + Math.min(grid.size - 1, gx)]! / 255;
+  const blend = (fx: number, fy: number) => {
+    const gx = Math.max(0, fx * grid.size - 0.5);
+    const gy = Math.max(0, fy * grid.size - 0.5);
+    const x0 = Math.floor(gx);
+    const y0 = Math.floor(gy);
+    const tx = gx - x0;
+    const ty = gy - y0;
+    return (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
+  };
   const still: string[] = Array.from({ length: SIZES }, () => '');
   const loose: string[] = Array.from({ length: SIZES }, () => '');
+  // Tinted (user request 2026-12-17): each dot takes `tint` of the portrait's colour under it, in
+  // steps of 16 per channel, so dots of one size and colour still draw as one shape.
+  const colored = new Map<string, string>();
+  const base = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+  const tinting = tint > 0 && !!grid.color && !!grid.colorSize && /^#[0-9a-f]{6}$/i.test(ink);
+  const hue = (fx: number, fy: number): string => {
+    const n = grid.colorSize!;
+    const gx = Math.max(0, Math.min(n - 1.001, fx * n - 0.5));
+    const gy = Math.max(0, Math.min(n - 1.001, fy * n - 0.5));
+    const x0 = Math.floor(gx);
+    const y0 = Math.floor(gy);
+    const tx = gx - x0;
+    const ty = gy - y0;
+    const c = (xx: number, yy: number, k: number) => grid.color![(Math.min(n - 1, yy) * n + Math.min(n - 1, xx)) * 3 + k]!;
+    return '#' + [0, 1, 2]
+      .map((k) => {
+        const v = (c(x0, y0, k) * (1 - tx) + c(x0 + 1, y0, k) * tx) * (1 - ty) + (c(x0, y0 + 1, k) * (1 - tx) + c(x0 + 1, y0 + 1, k) * tx) * ty;
+        const mixed = Math.round((base[k]! * (1 - tint) + v * tint) / 16) * 16;
+        return Math.min(255, mixed).toString(16).padStart(2, '0');
+      })
+      .join('');
+  };
   const biggest = cell * 1.12;
   // The same scatter every time it's drawn.
   let seed = 7;
@@ -102,7 +139,7 @@ export function halftone(
       const down = py / size;
       const side = Math.min(px / size, 1 - px / size);
       const fade = (down > fadeFrom ? (1 - down) / (1 - fadeFrom) : down < fadeIn ? down / fadeIn : 1) * (side < fadeSides ? Math.max(0, side) / fadeSides : 1);
-      const light = grid.ink[gy * grid.size + gx]! / 255;
+      const light = fine ? blend(px / size, py / size) : grid.ink[gy * grid.size + gx]! / 255;
       let dot = biggest * Math.pow((negative ? 1 - light : light) * fade, 0.8);
       let dx = 0;
       let dy = 0;
@@ -117,13 +154,20 @@ export function halftone(
       if (level < 0 || dot < size * 0.0016) continue;
       // A hair of a line with round ends is a dot.
       const d = `M${round(x + px + dx)} ${round(y + py + dy)}h.01`;
-      if (dx > cell) loose[level] += d;
+      if (tinting && dx <= cell) {
+        const key = `${level}${hue(px / size, py / size)}`;
+        colored.set(key, (colored.get(key) ?? '') + d);
+      } else if (dx > cell) loose[level] += d;
       else still[level] += d;
     }
   }
   const shapes = (list: string[]): Shape[] =>
     list.flatMap((d, i) => (d ? [{ d, ink, width: round(((i + 0.6) / SIZES) * biggest) }] : []));
-  return { still: shapes(still), loose: shapes(loose) };
+  const tinted: Shape[] = [...colored].map(([key, d]) => {
+    const level = Number(key.slice(0, key.indexOf('#')));
+    return { d, ink: key.slice(key.indexOf('#')), width: round(((level + 0.6) / SIZES) * biggest) };
+  });
+  return { still: [...shapes(still), ...tinted], loose: shapes(loose) };
 }
 
 /** The shapes as a standalone SVG picture (the web turns it into a PNG). */

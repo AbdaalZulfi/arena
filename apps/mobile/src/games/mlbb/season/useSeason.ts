@@ -80,22 +80,35 @@ export function useSeason(leagueId: number, seasonId: number | null, userId: num
 }
 
 /** A hero as ink dots (signed-in users only); null while loading, or when the hero has no portrait. */
-export function useInk(heroId: number | null): { grid: InkGrid | null; settled: boolean } {
+export function useInk(heroId: number | null, source: 'face' | 'art' = 'face'): { grid: InkGrid | null; settled: boolean } {
   const api = useApi();
   const print = useQuery({
-    queryKey: ['mlbb', 'print', heroId],
+    // 2: with colours (2026-12-17). 'artprint' (the painting's finer grid) is never saved to the phone: too big.
+    queryKey: source === 'art' ? ['mlbb', 'artprint', heroId] : ['mlbb', 'print', heroId, 2],
     enabled: heroId !== null,
+    gcTime: source === 'art' ? 10 * 60 * 1000 : undefined,
     staleTime: Infinity,
     retry: 1,
     queryFn: async () => {
-      const { data, response } = await api.GET('/v1/mlbb/portraits/{heroId}/print', { params: { path: { heroId: heroId! } } });
+      const { data, response } =
+        source === 'art'
+          ? await api.GET('/v1/mlbb/portraits/{heroId}/art/print', { params: { path: { heroId: heroId! } } })
+          : await api.GET('/v1/mlbb/portraits/{heroId}/print', { params: { path: { heroId: heroId! }, query: { v: 2 } } });
       if (response.status === 404) return null;
       if (!data) throw new Error('Could not load the print');
       return data;
     },
   });
   const grid = useMemo<InkGrid | null>(
-    () => (print.data ? { size: print.data.size, ink: Uint8Array.from(atob(print.data.ink), (c) => c.charCodeAt(0)) } : null),
+    () =>
+      print.data
+        ? {
+            size: print.data.size,
+            ink: Uint8Array.from(atob(print.data.ink), (c) => c.charCodeAt(0)),
+            color: print.data.color ? Uint8Array.from(atob(print.data.color), (c) => c.charCodeAt(0)) : undefined,
+            colorSize: print.data.colorSize,
+          }
+        : null,
     [print.data],
   );
   return { grid, settled: heroId === null || !print.isPending };

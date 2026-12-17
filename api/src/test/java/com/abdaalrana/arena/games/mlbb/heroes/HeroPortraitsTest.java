@@ -26,6 +26,9 @@ class HeroPortraitsTest extends IntegrationTest {
     private PortraitRepository portraits;
 
     @Autowired
+    private ArtRepository art;
+
+    @Autowired
     private TransactionTemplate tx;
 
     @Autowired
@@ -39,7 +42,7 @@ class HeroPortraitsTest extends IntegrationTest {
     };
 
     private HeroPortraits portraitsWith(PortraitDownloader d) {
-        return new HeroPortraits(Optional.ofNullable(d), characters, portraits, tx, clock, props);
+        return new HeroPortraits(Optional.ofNullable(d), characters, portraits, art, tx, clock, props);
     }
 
     private CharacterEntity hero(String name, String url) {
@@ -107,6 +110,34 @@ class HeroPortraitsTest extends IntegrationTest {
         var heroes = bootstrap(newLeague().id()).get("heroes");
         boolean flagged = false;
         for (var h : heroes) if (h.get("id").asLong() == xavier.getId()) flagged = h.get("hasPortrait").asBoolean();
+        assertThat(flagged).isTrue();
+    }
+
+    @Test
+    void paintingsAreStoredOnceServedToSignedInUsersAndFlagged() {
+        CharacterEntity xavier = hero("Xavier", "https://cdn.test/xavier.png");
+        xavier.setRemoteArtUrl("https://cdn.test/xavier-big.jpg");
+        characters.saveAndFlush(xavier);
+        HeroPortraits store = portraitsWith(fake);
+
+        assertThat(store.refreshArt()).isGreaterThanOrEqualTo(1);
+        assertThat(art.findById(xavier.getId()).orElseThrow().getBytes()).isEqualTo(PNG);
+        assertThat(characters.findById(xavier.getId()).orElseThrow().getArtAt()).isNotNull();
+        asked.clear();
+        store.refreshArt();
+        assertThat(asked).doesNotContain("https://cdn.test/xavier-big.jpg"); // unchanged: not fetched again
+
+        String path = "/v1/mlbb/portraits/" + xavier.getId() + "/art";
+        assertError(get(path, null), 401, "UNAUTHORIZED");
+        MvcTestResult ok = get(path, accessToken(createUser(UserRole.PLAYER)));
+        assertThat(ok).hasStatusOk();
+        assertThat(ok.getResponse().getContentAsByteArray()).isEqualTo(PNG);
+        assertThat(ok.getResponse().getHeader("Cache-Control")).contains("private");
+        assertError(get(path + "/print", null), 401, "UNAUTHORIZED");
+
+        var heroes = bootstrap(newLeague().id()).get("heroes");
+        boolean flagged = false;
+        for (var h : heroes) if (h.get("id").asLong() == xavier.getId()) flagged = h.get("hasArt").asBoolean();
         assertThat(flagged).isTrue();
     }
 }

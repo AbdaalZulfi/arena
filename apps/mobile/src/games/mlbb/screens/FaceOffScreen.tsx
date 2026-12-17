@@ -3,25 +3,28 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Redirect, useRouter } from 'expo-router';
-import { ChevronLeft, Dices, Play, Plus, Save } from 'lucide-react-native';
+import { ChevronLeft, Dices, Minus, Play, Plus, Save } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
+import { HeroPickerPanel } from '@/src/games/mlbb/heroes/HeroPickerPanel';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes } from '@/src/games/mlbb/tournaments/api';
-import { MatchPoster, RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/MatchPoster';
+import { RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/MatchPoster';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
+import { HeroInk } from '@/src/games/mlbb/HeroInk';
+import { useLayout } from '@/src/theme/layout';
 import { useAnnounceMatch } from '@/src/games/mlbb/live';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
 import type { FaceOffProps } from '@/src/games/registry';
-import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
-import { roleFill } from '@/src/ui/roleIcons';
+import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
@@ -31,7 +34,7 @@ type Side = 'left' | 'right';
 
 const UNDO_MS = 10_000;
 
-/** MLBB Face-off (PLAN.md 8.2): two plates facing each other, then Save match. */
+/** MLBB Face-off (PLAN.md 8.2): the match as a fight poster, two halves, then Save match. */
 export function FaceOffScreen({ leagueId, params }: FaceOffProps) {
   const boot = useMlbbBootstrap(leagueId);
   const router = useRouter();
@@ -121,9 +124,11 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   // One way everywhere (user decision 2026-12-12): pick heroes, Start, tap a card for a kill (hold to
   // take one back), tap a name to crown the winner, save from the middle. Small windows (narrow plates,
   // or a short pop-up / split screen) only drop the record line and shrink the portrait.
-  const { plateWidth, compact } = useMatchLayout();
-  // The portrait also shrinks with a short window, so the plates never climb over the header.
-  const slot = Math.max(64, Math.min(128, plateWidth - space.lg * 2, height - insets.top - insets.bottom - 200));
+  const { compact } = useMatchLayout();
+  const { wide, desktop } = useLayout();
+  const [box, setBox] = useState<{ width: number; height: number; y: number }>({ width: 0, height: 0, y: 0 });
+  // Tablets and desktops: the picker opens inside the half it's for (PLAN.md 8.2).
+  const [panel, setPanel] = useState<Side | null>(null);
   const addKill = (side: Side, delta: 1 | -1) => {
     setKills((k) => ({ ...k, [side]: Math.max(0, Math.min(scoreMax, k[side] + delta)) }));
     if (delta > 0) Haptics.selectionAsync().catch(() => undefined);
@@ -143,7 +148,8 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   const openPicker = (side: Side) => {
     if (seriesId !== null) return; // a tournament match plays the dealt heroes
     setPicking(side);
-    picker.current?.present();
+    if (wide) setPanel(side);
+    else picker.current?.present();
   };
 
   const onPick = (hero: Hero) => {
@@ -151,7 +157,12 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
     setHeroes(next);
     if (started) goLive(next);
     const other: Side = picking === 'left' ? 'right' : 'left';
-    // PLAN.md 8.3: reopen for the other player once this sheet has closed.
+    // PLAN.md 8.3: reopen for the other player once this sheet has closed (big screens: move to their half).
+    if (wide) {
+      setPanel(next[other] ? null : other);
+      if (!next[other]) setPicking(other);
+      return;
+    }
     reopenFor.current = next[other] ? null : other;
   };
 
@@ -231,7 +242,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
   if (seriesId !== null && !revealed) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
-        <View style={styles.top}>
+        <View style={styles.bar}>
           <IconButton icon={ChevronLeft} label="Back" onPress={leave} />
         </View>
         <StateView
@@ -244,28 +255,155 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
     );
   }
 
-  return (
-    <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
-      {/* The round's role colour on the diagonal, as on the Rounds cards (user decision 2026-12-14). */}
-      <RoleSlice fill={roleFillColor} width={width} height={height} />
-      <View style={styles.top}>
-        <IconButton icon={ChevronLeft} label="Back to the draw" onPress={leave} />
-        <View style={styles.flex}>
-          <View style={styles.titleRow} accessible accessibilityLabel={tournament ? `${tournament.title}, Match ${nextNo}, ${roleName} round` : `${roleName} round`}>
-            <Text variant="heading" numberOfLines={1} style={styles.shrink}>
-              {tournament ? (compact ? tournament.title : `Match ${nextNo}`) : `${roleName} round`}
+  // The fight poster (PLAN.md 8.2, 2026-12-17): two halves, each a hero in ink with the player's name on
+  // top; after Start the kill count stands in front, and the whole half is the button.
+  const nameSize = desktop ? 68 : wide ? 52 : compact ? 28 : 38;
+  const hw = box.width / 2;
+  const nameBlock = nameSize + (compact ? 22 : 40);
+  const printSize = Math.round(Math.max(0, Math.min(box.height - nameBlock * 0.6, hw * (wide ? 1.45 : 2.9))));
+  // The role's diagonal (RoleSlice: from 64% of the width at the top of the window to 22% at its
+  // bottom), in the stage's own coordinates: each hero is cut along it (user request 2026-12-17).
+  const lineX = (y: number) => width * 0.64 - width * 0.42 * ((y + box.y) / Math.max(1, height));
+  const midX = lineX(box.height * 0.45);
+  const printAt: Record<Side, { left: number; top: number }> = {
+    left: { left: midX / 2 - printSize / 2, top: nameBlock * 0.55 },
+    right: { left: (midX + box.width) / 2 - printSize / 2, top: nameBlock * 0.55 },
+  };
+  const clipFor = (side: Side) => {
+    const { left: px, top: py } = printAt[side];
+    const pts = side === 'left'
+      ? [[0, 0], [lineX(0), 0], [lineX(box.height), box.height], [0, box.height]]
+      : [[lineX(0), 0], [box.width, 0], [box.width, box.height], [lineX(box.height), box.height]];
+    return pts.map(([x, y]) => `${Math.round(x! - px)},${Math.round(y! - py)}`).join(' ');
+  };
+  // "Choose hero" set as big as the half allows (Bebas is about 0.4 of its size per letter).
+  const emptySize = Math.round(Math.max(36, Math.min((hw - space.lg * 2) / (wide ? 2.5 : 2.9), box.height * 0.16, 96)));
+  const killSize = Math.round(Math.max(64, Math.min(desktop ? 300 : wide ? 240 : 190, box.height * 0.36)));
+  const inkFor = (side: Side) => (!started ? colors.text : winner === side ? colors.winnerEdge : colors.textMuted);
+  // The heroes' own colours come through the ink (user request 2026-12-17); the winner stays pure gold.
+  const tintFor = (side: Side) => (!started ? 0.5 : winner === side ? 0 : 0.3);
+  const RoleIcon = roleIcon(role?.icon);
+  // The title as big as its line allows (Bebas is about 0.42 of its size per letter), then two lines.
+  const words = tournament ? tournament.title : `Match ${nextNo}`;
+  const titleSize = Math.round(Math.max(30, Math.min(desktop ? 84 : wide ? 64 : 46, (Math.min(box.width, 760) - space.lg * 2) / (words.length * 0.42))));
+
+  const half = (side: Side) => {
+    const id = ids[side];
+    const line = playerLine(matches, id);
+    const hero = heroes[side];
+    const right = side === 'right';
+    const isWinner = winner === side;
+    const lost = winner !== null && !isWinner;
+    const tone = isWinner ? colors.winner : lost ? colors.textMuted : colors.text;
+    return (
+      <View key={side} style={styles.half}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          started
+            ? `${nameOf(id)}: ${kills[side]} kills. Tap for one more, hold to take one back`
+            : hero
+              ? `${nameOf(id)}'s hero: ${hero.name}. Change hero`
+              : `Choose ${nameOf(id)}'s hero`
+        }
+        onPress={() => (started ? addKill(side, 1) : openPicker(side))}
+        onLongPress={started ? () => addKill(side, -1) : undefined}
+        delayLongPress={350}
+        style={({ pressed }) => [styles.hit, pressed && styles.halfPressed]}>
+        {!hero && panel !== side && (
+          // Under the VS in the middle, so the two never touch.
+          <View style={[styles.empty, { paddingTop: box.height * (wide ? 0.08 : 0.3) }]} pointerEvents="none">
+            {/* The whole half is the button (user decision 2026-12-17): just the words, big. */}
+            <Text fixed style={[styles.emptyText, { fontSize: emptySize, lineHeight: Math.round(emptySize * 0.92) }]}>
+              {'Choose\nhero'}
             </Text>
           </View>
-          {/* The next step, changing as you go (errors in red). */}
-          <Text
-            variant="label"
-            numberOfLines={1}
-            muted={!error}
-            color={error ? colors.danger : undefined}
-            accessibilityLiveRegion="polite">
-            {error ?? status}
-          </Text>
+        )}
+      </Pressable>
+
+        <View pointerEvents="box-none" style={[styles.who, right && styles.end]}>
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ checked: isWinner }}
+            accessibilityLabel={`${nameOf(id)} won`}
+            accessibilityHint="Tap to pick the winner"
+            onPress={() => setWinner(isWinner ? null : side)}
+            hitSlop={8}>
+            <Text fixed numberOfLines={1} style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.02) }]} color={tone}>
+              {isWinner ? '♛ ' : ''}
+              {nameOf(id)}
+            </Text>
+          </Pressable>
+          {!compact && (
+            <Text variant="small" numeric style={styles.lit} pointerEvents="none">
+              {line.wins}–{line.losses} · {formatWinPct(line.wins, line.played)}
+            </Text>
+          )}
         </View>
+
+        {panel === side && (
+          <HeroPickerPanel
+            heroes={boot.heroes}
+            roles={boot.roles}
+            roundRole={roleName}
+            playerName={nameOf(id)}
+            selectedId={hero?.id ?? null}
+            onPick={onPick}
+            onClose={() => setPanel(null)}
+          />
+        )}
+        {panel !== side && (
+        <View pointerEvents="box-none" style={[styles.low, right && styles.end]}>
+          {started ? (
+            <>
+              {hero && (
+                <Pressable accessibilityRole="button" accessibilityLabel={`${nameOf(id)}'s hero: ${hero.name}. Change hero`} onPress={() => openPicker(side)} hitSlop={6}>
+                  <Text variant="label" muted numberOfLines={1} style={styles.lit}>
+                    {hero.name}
+                  </Text>
+                </Pressable>
+              )}
+              <View pointerEvents="box-none" style={[styles.killRow, right && styles.killRowEnd]}>
+                <Text pointerEvents="none" fixed style={[styles.kills, { fontSize: killSize, lineHeight: Math.round(killSize * 0.84) }]} color={tone}>
+                  {kills[side]}
+                </Text>
+                {wide && (
+                  <View style={styles.steps}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`One more kill for ${nameOf(id)}`} onPress={() => addKill(side, 1)} style={({ pressed }) => [styles.step, pressed && styles.halfPressed]}>
+                      <Plus size={iconSize.lg} strokeWidth={iconStroke} color={colors.text} />
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`One kill less for ${nameOf(id)}`} onPress={() => addKill(side, -1)} style={({ pressed }) => [styles.step, pressed && styles.halfPressed]}>
+                      <Minus size={iconSize.lg} strokeWidth={iconStroke} color={colors.text} />
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            </>
+          ) : hero ? (
+            <>
+              <Text pointerEvents="none" fixed numberOfLines={1} style={[styles.heroName, compact && styles.heroNameSmall]}>
+                {hero.name}
+              </Text>
+              {seriesId === null && (
+                <Text variant="small" muted style={styles.lit} pointerEvents="none">
+                  Tap to change
+                </Text>
+              )}
+            </>
+          ) : null}
+        </View>
+        )}
+      </View>
+    );
+  };
+
+  return (
+    <View style={styles.root}>
+      {/* The round's role colour on the diagonal, as on the Rounds cards (user decision 2026-12-14). */}
+      <RoleSlice fill={roleFillColor} width={width} height={height} opacity={0.24} />
+      <View style={[styles.bar, { paddingTop: insets.top + space.xs }]}>
+        <IconButton icon={ChevronLeft} label="Back to the draw" onPress={leave} />
+        <View style={styles.flex} />
         {/* Small windows: the action is a round button up here. Bigger screens: a full-width one at the bottom. */}
         {compact && heroes.left && heroes.right ? (
           <Pressable
@@ -290,118 +428,76 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         )}
       </View>
 
-      <View style={styles.arena}>
-      {/* The match as a poster: the role, and the tournament when it's one (user decision 2026-12-14). */}
-      {!compact && (
-        <MatchPoster role={roleName} look={role} matchNo={nextNo} title={tournament?.title} stage={posterStage} />
-      )}
-      <View style={styles.plates}>
-        {(['left', 'right'] as const).map((side, i) => {
-          const id = ids[side];
-          const line = playerLine(matches, id);
-          const hero = heroes[side];
-          const heroStyle = hero ? boot.roles.find((r) => r.name === hero.primaryRole) : undefined;
-          const isWinner = winner === side;
-          const dimmed = winner !== null && !isWinner;
-          const plate = (
-            <View
-              key={side}
-              style={[styles.plate, { width: plateWidth }, isWinner && styles.plateWinner, dimmed && styles.dimmed]}>
-              <Pressable
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: isWinner }}
-                  accessibilityLabel={`${nameOf(id)} won`}
-                  accessibilityHint="Tap to pick the winner"
-                  onPress={() => setWinner(isWinner ? null : side)}
-                  hitSlop={8}
-                  style={styles.nameButton}>
-                  <Text variant="subheading" numberOfLines={1} color={isWinner ? colors.winner : undefined}>
-                    {isWinner ? '♛ ' : ''}
-                    {nameOf(id)}
-                  </Text>
-                </Pressable>
-              {!compact && (
-                <Text variant="small" muted numeric numberOfLines={1}>
-                  {line.wins}W {line.losses}L · {formatWinPct(line.wins, line.played)}
-                </Text>
-              )}
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  started
-                    ? `${nameOf(id)}: ${kills[side]} kills. Tap for one more, hold to take one back`
-                    : hero
-                      ? `${nameOf(id)}'s hero: ${hero.name}. Change hero`
-                      : `Choose ${nameOf(id)}'s hero`
-                }
-                onPress={() => (started ? addKill(side, 1) : openPicker(side))}
-                onLongPress={started ? () => addKill(side, -1) : undefined}
-                delayLongPress={350}
-                style={({ pressed }) => [styles.slot, { width: slot, height: slot }, !hero && styles.slotEmpty, pressed && started && styles.slotPressed]}>
-                {hero ? (
-                  <>
-                    <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, heroStyle?.color)} icon={heroStyle?.icon} size={slot} portraitId={hero.hasPortrait ? hero.id : null} />
-                    {started && (
-                      <View style={styles.killBadge} pointerEvents="none">
-                        <Text numeric style={styles.killBadgeText} fixed>
-                          {kills[side]}
-                        </Text>
-                      </View>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <Plus size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
-                    <Text variant={slot < 96 ? "small" : "label"} muted numberOfLines={1} style={styles.slotLabel}>
-                      {slot < 96 ? "Hero" : "Choose hero"}
-                    </Text>
-                  </>
-                )}
-              </Pressable>
-              {started && hero ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={`${nameOf(id)}'s hero: ${hero.name}. Change hero`} onPress={() => openPicker(side)} hitSlop={6}>
-                  <Text variant="label" numberOfLines={1} style={styles.heroLink}>
-                    {hero.name}
-                  </Text>
-                </Pressable>
-              ) : (
-                <Text variant="label" numberOfLines={1} muted={!hero}>
-                  {hero?.name ?? '\u00A0'}
-                </Text>
-              )}
-
-
+      <View style={styles.halves} onLayout={(e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height, y: e.nativeEvent.layout.y })}>
+        {box.width > 0 && printSize > 0 &&
+          (['left', 'right'] as const).map((side) => {
+            const hero = heroes[side];
+            if (!(hero?.hasPortrait || hero?.hasArt) || panel === side) return null;
+            const lost = winner !== null && winner !== side;
+            return (
+              <View key={`ink-${side}`} pointerEvents="none" style={[styles.print, { width: printSize, height: printSize, ...printAt[side] }, lost && styles.lostPrint]}>
+                {/* The hero's 500 px painting printed in ink, big, faded at its edges (user decision 2026-12-17:
+                    "bigger portraits with faded edges, with the ink"); from the small face until it loads. */}
+                <HeroInk
+                  heroId={hero.id}
+                  source={hero.hasArt ? 'art' : 'face'}
+                  width={printSize}
+                  height={printSize}
+                  ink={inkFor(side)}
+                  tint={tintFor(side)}
+                  focusY={0.5}
+                  fadeFrom={0.6}
+                  fadeIn={0.16}
+                  fadeSides={0.16}
+                  cell={wide ? 5 : 3.8}
+                  clip={clipFor(side)}
+                  press
+                />
+              </View>
+            );
+          })}
+        {box.width > 0 && half('left')}
+        {box.width > 0 && half('right')}
+        {panel === null && (
+        <View pointerEvents="none" style={styles.mid}>
+          {/* What's being played for, above the VS like a fight poster (user decision 2026-12-17: not in the header). */}
+          <View style={[styles.poster, { width: Math.min(box.width - space.lg * 2, wide ? 760 : box.width) }]} accessible accessibilityLabel={tournament ? `${tournament.title}, Match ${nextNo}, ${posterStage ?? `${roleName} round`}` : `Match ${nextNo}, ${roleName} round`}>
+            <Text fixed numberOfLines={2} style={[styles.title, { fontSize: titleSize, lineHeight: Math.round(titleSize * 0.96) }]}>
+              {words}
+            </Text>
+            <View style={styles.roleLine}>
+              <RoleIcon size={14} strokeWidth={2} color={roleLine(roleFillColor)} />
+              <Text variant="label" numberOfLines={1} style={[styles.bold, styles.lit]}>
+                {posterStage ?? `${roleName} round`}
+              </Text>
             </View>
-          );
-          return i === 0 ? (
-            [
-              plate,
-              <View key="vs" style={styles.vs}>
-                <Text fixed style={styles.vsText} accessibilityLabel="versus">
-                  VS
-                </Text>
-                <Text variant="small" muted numeric accessibilityLabel={`Head to head ${h2h.aWins} to ${h2h.bWins}`}>
-                  {h2h.aWins}–{h2h.bWins}
-                </Text>
-              </View>,
-            ]
-          ) : (
-            plate
-          );
-        })}
-      </View>
+          </View>
+          <Text fixed style={[styles.vs, wide && styles.vsWide]} accessibilityLabel="versus">
+            VS
+          </Text>
+          <Text variant="label" numeric style={[styles.bold, styles.lit]} accessibilityLabel={`Head to head ${h2h.aWins} to ${h2h.bWins}`}>
+            {h2h.aWins}–{h2h.bWins}
+          </Text>
+        </View>
+        )}
       </View>
 
-
-      {!compact && (
-        <Button
-          title={started ? 'Save match' : 'Start'}
-          onPress={() => (started ? void save() : start())}
-          disabled={started ? !ready : !heroes.left || !heroes.right}
-          busy={saving}
-        />
-      )}
+      <View style={[styles.foot, { paddingBottom: insets.bottom + (compact ? space.sm : space.lg) }]}>
+        {/* The next step, changing as you go (errors in red). */}
+        <Text variant="label" numberOfLines={1} muted={!error} color={error ? colors.danger : undefined} style={styles.center} accessibilityLiveRegion="polite">
+          {error ?? status}
+        </Text>
+        {!compact && (
+          <View style={wide ? styles.footButton : undefined}>
+            <Button
+              title={started ? 'Save match' : 'Start'}
+              onPress={() => (started ? void save() : start())}
+              disabled={started ? !ready : !heroes.left || !heroes.right}
+              busy={saving}
+            />
+          </View>
+        )}
+      </View>
 
       <HeroPickerSheet
         ref={picker}
@@ -422,47 +518,42 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: space.edge },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: -space.sm },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  root: { flex: 1, backgroundColor: colors.bg },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm, zIndex: 3 },
+  title: { fontFamily: fonts.display, color: colors.text, textAlign: 'center', letterSpacing: 0.5, textShadowColor: colors.bg, textShadowRadius: 16 },
+  roleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  bold: { fontFamily: fonts.bold },
   headerAction: { width: space.touch, height: space.touch, borderRadius: space.touch / 2, alignItems: 'center', justifyContent: 'center' },
   headerActionOn: { backgroundColor: colors.accent },
   headerActionOff: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
-  arena: { flex: 1, justifyContent: 'center', gap: space.section * 1.5 },
-  plates: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  plate: {
-    alignItems: 'center',
-    gap: space.sm,
-    paddingVertical: space.lg,
-    paddingHorizontal: space.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  plateWinner: { borderColor: colors.winnerEdge, backgroundColor: colors.surface },
-  dimmed: { opacity: 0.55 },
-  slot: { borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', gap: space.xs },
-  slotEmpty: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.track, backgroundColor: colors.bg },
-  slotLabel: { textAlign: 'center' },
-  nameButton: { minHeight: 32, justifyContent: 'center', alignSelf: 'stretch', alignItems: 'center' },
-  vs: { width: 44, alignItems: 'center', gap: space.xs },
-  // Bebas Neue, the launch wordmark's face (user decision 2026-12-12), as on History's edit sheet.
-  vsText: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 3, color: colors.textMuted },
+  halves: { flex: 1, flexDirection: 'row', marginTop: space.sm },
+  half: { flex: 1, overflow: 'hidden', paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md },
+  hit: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  halfPressed: { opacity: 0.88 },
+  print: { position: 'absolute' },
+  lostPrint: { opacity: 0.45 },
+  empty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: space.md },
+  emptyText: { fontFamily: fonts.display, color: colors.text, letterSpacing: 0.5, textAlign: 'center', textShadowColor: colors.bg, textShadowRadius: 12 },
+  who: { alignItems: 'flex-start' },
+  end: { alignItems: 'flex-end' },
+  name: { fontFamily: fonts.display, letterSpacing: 0.5, textShadowColor: colors.bg, textShadowRadius: 14 },
+  // Text standing on the ink keeps a soft halo of the page behind it.
+  lit: { textShadowColor: colors.bg, textShadowRadius: 6 },
+  low: { marginTop: 'auto', alignItems: 'flex-start' },
+  heroName: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, textShadowColor: colors.bg, textShadowRadius: 14 },
+  heroNameSmall: { fontSize: 22, lineHeight: 24 },
+  killRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.lg },
+  killRowEnd: { flexDirection: 'row-reverse' },
+  kills: { fontFamily: fonts.display, letterSpacing: -4, paddingTop: 12, textShadowColor: colors.bg, textShadowRadius: 20 },
+  steps: { gap: space.sm, marginBottom: space.md },
+  step: { width: 56, height: 56, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  mid: { position: 'absolute', left: 0, right: 0, top: 0, bottom: '30%', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  poster: { alignItems: 'center', gap: 2, marginBottom: space.sm },
+  vs: { fontFamily: fonts.display, fontSize: 56, lineHeight: 56, color: colors.text, fontStyle: 'italic', textShadowColor: colors.bg, textShadowRadius: 18 },
+  vsWide: { fontSize: 92, lineHeight: 92 },
+  foot: { paddingHorizontal: space.edge, paddingTop: space.sm, gap: space.sm, zIndex: 3 },
+  footButton: { width: 340, alignSelf: 'center' },
+  center: { textAlign: 'center' },
   pressed: { opacity: 0.75 },
-  slotPressed: { transform: [{ scale: 0.96 }] },
-  // The count sits along the top of the portrait, clear of the hero's role icon in the corner.
-  killBadge: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    alignItems: 'center',
-    paddingVertical: 2,
-    backgroundColor: colors.overlay,
-  },
-  killBadgeText: { fontFamily: fonts.extraBold, fontSize: 24, lineHeight: 30, color: colors.onOverlay },
-  heroLink: { textDecorationLine: 'underline', color: colors.textMuted },
   flex: { flex: 1 },
-  shrink: { flexShrink: 1 },
 });

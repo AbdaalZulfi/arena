@@ -476,6 +476,9 @@
           "active" : {
             "type" : "boolean"
           },
+          "hasArt" : {
+            "type" : "boolean"
+          },
           "hasPortrait" : {
             "type" : "boolean"
           },
@@ -493,11 +496,18 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "active", "hasPortrait", "id", "name", "primaryRole" ],
+        "required" : [ "active", "hasArt", "hasPortrait", "id", "name", "primaryRole" ],
         "type" : "object"
       },
       "HeroPrintDto" : {
         "properties" : {
+          "color" : {
+            "type" : "string"
+          },
+          "colorSize" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "ink" : {
             "type" : "string"
           },
@@ -506,7 +516,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "ink", "size" ],
+        "required" : [ "color", "colorSize", "ink", "size" ],
         "type" : "object"
       },
       "LeagueCoreDto" : {
@@ -3041,6 +3051,73 @@
         "tags" : [ "portrait-controller" ]
       }
     },
+    "/v1/mlbb/portraits/{heroId}/art" : {
+      "get" : {
+        "operationId" : "art",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "heroId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/png" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/webp" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
+      }
+    },
+    "/v1/mlbb/portraits/{heroId}/art/print" : {
+      "get" : {
+        "operationId" : "artPrint",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "heroId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeroPrintDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
+      }
+    },
     "/v1/mlbb/portraits/{heroId}/print" : {
       "get" : {
         "operationId" : "print",
@@ -3050,6 +3127,14 @@
           "required" : true,
           "schema" : {
             "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "v",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
             "type" : "integer"
           }
         } ],

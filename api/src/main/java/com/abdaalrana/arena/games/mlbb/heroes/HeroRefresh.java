@@ -28,21 +28,23 @@ public class HeroRefresh {
     private final EventLog events;
     private final TransactionTemplate tx;
     private final PortraitRepository stored;
+    private final ArtRepository art;
     private final JobScheduler jobs;
 
     public HeroRefresh(HeroSync sync, HeroPortraits portraits, EventLog events, TransactionTemplate tx,
-            PortraitRepository stored, JobScheduler jobs) {
+            PortraitRepository stored, ArtRepository art, JobScheduler jobs) {
         this.sync = sync;
         this.portraits = portraits;
         this.events = events;
         this.tx = tx;
         this.stored = stored;
+        this.art = art;
         this.jobs = jobs;
     }
 
     private HeroSyncResult run() {
         HeroSyncResult list = sync.sync(null);
-        int stored = portraits.refresh();
+        int stored = portraits.refresh() + portraits.refreshArt();
         HeroSyncResult result = new HeroSyncResult(list.added(), list.updated(), stored, list.syncedAt());
         if (stored > 0) tx.executeWithoutResult(s -> events.record(null, null, "characters.updated", result));
         return result;
@@ -54,7 +56,8 @@ public class HeroRefresh {
      */
     @EventListener(ApplicationReadyEvent.class)
     public void firstRun() {
-        if (!sync.available() || stored.count() > 0) return;
+        // Paintings came later (2026-12-17): a server with portraits but none of them also fills itself once.
+        if (!sync.available() || (stored.count() > 0 && art.count() > 0)) return;
         jobs.<HeroRefresh>enqueue(h -> h.refresh());
     }
 

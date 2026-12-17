@@ -22,6 +22,8 @@ interface Props {
   roles: RoleLook[];
   /** Whose way up is drawn bright. */
   myId: number | null;
+  /** Tablets and desktops: how wide to draw the picture (phones: the window less its edges). */
+  width?: number;
 }
 
 const useNoLive = (_leagueId: number): number[] => [];
@@ -31,7 +33,7 @@ const useNoLive = (_leagueId: number): number[] => [];
  * The Climb as a climb to the throne, a round robin as its table climbing to the same throne. The numbers behind it (the
  * table, a match's details) open in bottom sheets. Everything follows the results.
  */
-export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, roles, myId }: Props) {
+export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, roles, myId, width }: Props) {
   const [detailsOf, setDetailsOf] = useState<Series | null>(null);
   const tableSheet = useRef<BottomSheetModal>(null);
   const module = gameId ? gameModules[gameId] : undefined;
@@ -52,13 +54,13 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
   const openTable = () => tableSheet.current?.present();
   const openMatch = Details ? setDetailsOf : undefined;
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, width !== undefined && { width, alignSelf: 'center' }]}>
       {rungs.length > 0 ? (
         <ClimbTower tournament={t} rungs={rungs} rows={rows} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
-          face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} />
+          face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} width={width} />
       ) : (
         <RobinTower tournament={t} games={group} rows={rows} decider={decider} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
-          face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} />
+          face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} width={width} />
       )}
       {/* The round robin has them on its lines. */}
       {stage === 'qualifier' && reasons.length > 0 && (

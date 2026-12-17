@@ -15,6 +15,7 @@ import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
+import { useSheetSide } from '@/src/ui/Sheet';
 import { Toggle } from '@/src/ui/Toggle';
 
 /** React Native Web ignores trackColor.true and needs its own props for the on state. */
@@ -63,8 +64,10 @@ export function SpinSetupSheet({ ref, players, roles, tonight, onDone }: Props) 
     [],
   );
 
+  const side = useSheetSide();
   return (
     <BottomSheetModal
+      style={side}
       ref={ref}
       snapPoints={['80%']}
       enableDynamicSizing={false}

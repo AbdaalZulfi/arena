@@ -6,6 +6,7 @@ import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
 import { invitePassword, readInvite } from '@/src/core/session/invite';
 import { useSession } from '@/src/core/session/SessionProvider';
+import { AuthFrame } from '@/src/core/settings/AuthFrame';
 import { colors, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Mark } from '@/src/ui/Mark';
@@ -56,23 +57,25 @@ export default function WelcomeScreen() {
   }, [url, session, router]);
 
   return (
-    <View style={styles.root}>
-      <Mark size={56} />
-      <Text variant="title">Welcome to Arena</Text>
-      {error ? (
-        <>
-          <Text muted style={styles.center}>
-            {error}
-          </Text>
-          <Button title="Sign in" onPress={() => router.replace('/sign-in')} />
-        </>
-      ) : (
-        <>
-          <Text muted>Signing you in…</Text>
-          <ActivityIndicator color={colors.textMuted} />
-        </>
-      )}
-    </View>
+    <AuthFrame>
+      <View style={styles.root}>
+        <Mark size={56} />
+        <Text variant="title">Welcome to Arena</Text>
+        {error ? (
+          <>
+            <Text muted style={styles.center}>
+              {error}
+            </Text>
+            <Button title="Sign in" onPress={() => router.replace('/sign-in')} />
+          </>
+        ) : (
+          <>
+            <Text muted>Signing you in…</Text>
+            <ActivityIndicator color={colors.textMuted} />
+          </>
+        )}
+      </View>
+    </AuthFrame>
   );
 }
 

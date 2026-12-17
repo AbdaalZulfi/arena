@@ -12,7 +12,7 @@ import { useLiveSeries } from '@/src/games/mlbb/live';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
 import { FacePrint } from '@/src/games/mlbb/FacePrint';
 import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
-import { SeasonPoster } from '@/src/games/mlbb/season/SeasonPoster';
+import { SeasonPoster, SeasonPosterPreview } from '@/src/games/mlbb/season/SeasonPoster';
 import { SeasonRecap } from '@/src/games/mlbb/season/SeasonRecap';
 import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
 import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
@@ -20,6 +20,7 @@ import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
 import { PickForSheet } from '@/src/games/mlbb/tournaments/PickForSheet';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
 import { PlayedHeroes, PlayedMatchSheet } from '@/src/games/mlbb/tournaments/PlayedMatch';
+import { PlayerInk } from '@/src/games/mlbb/tournaments/PlayerInk';
 import { SeriesPanel } from '@/src/games/mlbb/tournaments/SeriesPanel';
 
 export interface ModuleScreenProps {
@@ -44,10 +45,14 @@ export interface GameModuleScreens {
   SeasonRecap?: ComponentType<{ leagueId: number; seasonId: number; userId: number; onClose: () => void }>;
   /** A player's season as a poster to share: this one, or the last while this one has hardly begun. */
   SeasonPoster?: ComponentType<{ leagueId: number; userId: number; onClose: () => void }>;
+  /** That poster small, width wide, for the profile on a desktop (it opens /poster to share). */
+  PosterPreview?: ComponentType<{ leagueId: number; userId: number; width: number }>;
   /** A player's avatar on the profile card and sheet (MLBB: their hero face). */
   ProfileAvatar?: ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
   /** A player's face printed in ink on the page, size × size (MLBB: their hero in halftone). */
   FacePrint?: ComponentType<{ leagueId: number; userId: number; size: number; ink: string; style?: StyleProp<ViewStyle> }>;
+  /** A player's face printed in ink, filling a width × height box (MLBB: their hero in halftone): the Events card on wide screens. */
+  PlayerInk?: ComponentType<{ leagueId: number; userId: number; width: number; height: number; ink: string; fadeSides?: number; style?: StyleProp<ViewStyle> }>;
   /** The top of the profile sheet: the big face (MLBB: tap to pick any hero), name, the season at a glance. */
   ProfileHero?: ComponentType<{ leagueId: number; userId: number; name: string; subtitle: string }>;
   /** Extra choices on the new-tournament page (MLBB: banned heroes), saved after it's announced. */
@@ -80,17 +85,21 @@ export interface GameModuleScreens {
     useReady: (leagueId: number, tournamentId: number | null) => Record<number, [boolean, boolean]> | undefined;
     verb: string;
     done: string;
+    /** The step as a big button's label ("Pick your hero"); the Events card on wide screens. */
+    call?: string;
   };
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
   mlbb: { Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, SeasonPoster,
+    PosterPreview: SeasonPosterPreview,
     ProfileAvatar,
     ProfileHero,
     FacePrint,
+    PlayerInk,
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,
-    tournamentReadiness: { useReady: useSeriesPicks, verb: 'Pick', done: 'picked' },
+    tournamentReadiness: { useReady: useSeriesPicks, verb: 'Pick', done: 'picked', call: 'Pick your hero' },
     tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes, Details: PlayedMatchSheet, useLive: useLiveSeries, ReadyFor: PickForSheet },
   },
 };

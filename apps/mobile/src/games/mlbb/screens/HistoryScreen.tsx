@@ -2,7 +2,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useRouter } from 'expo-router';
 import { CloudOff, History as HistoryIcon, ListFilter } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, SectionList, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
@@ -10,9 +10,12 @@ import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, useSeasonMatches, type MlbbBootstrap, type MlbbMatch } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { EditMatchSheet } from '@/src/games/mlbb/history/EditMatchSheet';
+import { FilterPanel } from '@/src/games/mlbb/history/FilterPanel';
+import { MatchDetail } from '@/src/games/mlbb/history/MatchDetail';
 import { ActiveChip, applyFilter, filterCount, HistoryFilterSheet, NO_FILTER, withoutPlayer, type HistoryFilter } from '@/src/games/mlbb/history/HistoryFilter';
 import { usePendingSaves } from '@/src/games/mlbb/saves';
 import type { ModuleScreenProps } from '@/src/games/registry';
+import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
@@ -20,6 +23,7 @@ import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
+import type { PressState } from '@/src/ui/pressState';
 
 interface Section {
   title: string;
@@ -59,6 +63,10 @@ function group(matches: MlbbMatch[]): Section[] {
  * MLBB History (PLAN.md 8.5): newest first, grouped by day, filtered by players, the round's role or a
  * hero (header filter button; active filters as chips), season picker. Admins tap a row to edit or delete it.
  * Queued offline saves sit at the top.
+ *
+ * Tablets and desktops (PLAN.md 8, user decision 2026-12-17): the list and the selected match side by
+ * side (a row tap selects it; the admin's edit and delete are its icon buttons), and on a desktop the
+ * filters always in view on the left instead of behind the filter button.
  */
 export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const boot = useMlbbBootstrap(leagueId);
@@ -70,6 +78,12 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const filterSheet = useRef<BottomSheetModal>(null);
   const [editing, setEditing] = useState<{ match: MlbbMatch; confirmDelete: boolean } | null>(null);
   const sheet = useRef<BottomSheetModal>(null);
+  const { wide, desktop, gutter } = useLayout();
+  const { width } = useWindowDimensions();
+  const slim = width < PANEL_MIN;
+  // The match beside the list on big screens: the newest until one is picked, and the newest again
+  // when a filter leaves the picked one out.
+  const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const selectedSeason = seasonId ?? boot.data?.core.season?.id ?? null;
   const season = useSeasonMatches(leagueId, boot.data, selectedSeason);
@@ -90,15 +104,18 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
       subtitle: boot.data ? seasonLabel(boot.data.core.seasons, selectedSeason) : null,
       actions: (
         <>
-          <View>
-            <IconButton icon={ListFilter} label={active ? `Filter matches, ${active} on` : 'Filter matches'} onPress={() => filterSheet.current?.present()} />
-            {active > 0 && <View style={styles.filterDot} pointerEvents="none" />}
-          </View>
+          {/* A desktop has the filters in view on the left. */}
+          {!desktop && (
+            <View>
+              <IconButton icon={ListFilter} label={active ? `Filter matches, ${active} on` : 'Filter matches'} onPress={() => filterSheet.current?.present()} />
+              {active > 0 && <View style={styles.filterDot} pointerEvents="none" />}
+            </View>
+          )}
           {boot.data && <SeasonPicker variant="icon" seasons={boot.data.core.seasons} selectedId={selectedSeason ?? 0} onSelect={setSeasonId} />}
         </>
       ),
     },
-    [selectedSeason, active, boot.data?.core.seasons.length],
+    [selectedSeason, active, boot.data?.core.seasons.length, desktop],
   );
 
   if (boot.isPending) return <StateView loading />;
@@ -111,113 +128,164 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
     sheet.current?.present();
   };
 
-  return (
-    <>
-      <SectionList
-        sections={sections}
-        keyExtractor={(m) => String(m.id)}
-        contentContainerStyle={[styles.root, sections.length === 0 && styles.grow]}
-        stickySectionHeadersEnabled={false}
-        keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={
-          <View style={styles.header}>
-            {active > 0 && (
-              <View style={styles.activeRow}>
-                {filter.players.map((id) => (
-                  <ActiveChip key={id} label={nameOf(id)} onRemove={() => setFilter(withoutPlayer(filter, id))} />
-                ))}
-                {filter.result && (
-                  <ActiveChip
-                    label={filter.players.length === 1 ? (filter.result.won ? 'Won' : 'Lost') : `${nameOf(filter.result.playerId)} ${filter.result.won ? 'won' : 'lost'}`}
-                    onRemove={() => setFilter({ ...filter, result: null })}
-                  />
-                )}
-                {filter.role && <ActiveChip label={filter.role} onRemove={() => setFilter({ ...filter, role: null })} />}
-                {filter.heroId !== null && (
-                  <ActiveChip label={data.heroes.find((h) => h.id === filter.heroId)?.name ?? 'Hero'} onRemove={() => setFilter({ ...filter, heroId: null })} />
-                )}
+  const shown = sections.flatMap((sec) => sec.data);
+  const selected = wide ? (shown.find((m) => m.id === selectedId) ?? shown[0] ?? null) : null;
+
+  const list = (
+    <SectionList
+      sections={sections}
+      keyExtractor={(m) => String(m.id)}
+      contentContainerStyle={[styles.root, wide && styles.rootWide, sections.length === 0 && styles.grow]}
+      stickySectionHeadersEnabled={false}
+      keyboardShouldPersistTaps="handled"
+      ListHeaderComponent={
+        <View style={[styles.header, wide && styles.flush]}>
+          {active > 0 && !desktop && (
+            <View style={styles.activeRow}>
+              {filter.players.map((id) => (
+                <ActiveChip key={id} label={nameOf(id)} onRemove={() => setFilter(withoutPlayer(filter, id))} />
+              ))}
+              {filter.result && (
+                <ActiveChip
+                  label={filter.players.length === 1 ? (filter.result.won ? 'Won' : 'Lost') : `${nameOf(filter.result.playerId)} ${filter.result.won ? 'won' : 'lost'}`}
+                  onRemove={() => setFilter({ ...filter, result: null })}
+                />
+              )}
+              {filter.role && <ActiveChip label={filter.role} onRemove={() => setFilter({ ...filter, role: null })} />}
+              {filter.heroId !== null && (
+                <ActiveChip label={data.heroes.find((h) => h.id === filter.heroId)?.name ?? 'Hero'} onRemove={() => setFilter({ ...filter, heroId: null })} />
+              )}
+            </View>
+          )}
+          {viewingCurrent && pending.length > 0 && (
+            <>
+              <View style={styles.offline}>
+                <CloudOff size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+                <Text variant="label" muted>
+                  {pending.some((p) => p.error) ? 'A match could not be saved.' : 'Offline: matches will sync.'}
+                </Text>
               </View>
-            )}
-            {viewingCurrent && pending.length > 0 && (
-              <>
-                <View style={styles.offline}>
-                  <CloudOff size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-                  <Text variant="label" muted>
-                    {pending.some((p) => p.error) ? 'A match could not be saved.' : 'Offline: matches will sync.'}
-                  </Text>
-                </View>
-                {pending.map((p) => (
-                  <MatchLine
-                    key={p.key}
-                    boot={data}
-                    label="Unsent match"
-                    status={p.error ? 'Not saved' : 'Waiting'}
-                    note={p.error?.message ?? null}
-                    match={{ ...p.body, character1Id: p.body.character1Id ?? null, character2Id: p.body.character2Id ?? null }}
-                    nameOf={nameOf}
-                  />
-                ))}
-              </>
-            )}
-          </View>
-        }
-        renderSectionHeader={({ section }) =>
-          section.title === SEEDED ? null : (
-          <View style={styles.dayRow} accessibilityRole="header">
-            <Text variant="label" muted style={styles.flex}>
-              {section.title}
-            </Text>
-            <Text variant="small" muted numeric>
-              {section.data.length} {section.data.length === 1 ? 'match' : 'matches'}
-            </Text>
-          </View>
-        )
-        }
-        renderItem={({ item: m }) => {
-          const line = (
-            <MatchLine
-              boot={data}
-              label={`Match ${m.matchNo}`}
-              time={m.source === 'seed' ? undefined : timeFormat.format(new Date(m.createdAt))}
-              match={m}
-              nameOf={nameOf}
-              actions={
-                isAdmin
-                  ? [
-                      { name: 'edit', label: 'Edit match' },
-                      { name: 'delete', label: 'Delete match' },
-                    ]
-                  : undefined
-              }
-              onAction={(name) => openSheet(m, name === 'delete')}
-            />
-          );
-          if (!isAdmin) return line;
-          // Tap a row to edit it (delete is in the sheet's header).
+              {pending.map((p) => (
+                <MatchLine
+                  key={p.key}
+                  boot={data}
+                  label="Unsent match"
+                  status={p.error ? 'Not saved' : 'Waiting'}
+                  note={p.error?.message ?? null}
+                  match={{ ...p.body, character1Id: p.body.character1Id ?? null, character2Id: p.body.character2Id ?? null }}
+                  nameOf={nameOf}
+                  wide={wide}
+                  roomy={desktop && !slim}
+                />
+              ))}
+            </>
+          )}
+        </View>
+      }
+      renderSectionHeader={({ section }) =>
+        section.title === SEEDED ? null : (
+        <View style={[styles.dayRow, wide && styles.flush]} accessibilityRole="header">
+          <Text variant="label" muted style={styles.flex}>
+            {section.title}
+          </Text>
+          <Text variant="small" muted numeric>
+            {section.data.length} {section.data.length === 1 ? 'match' : 'matches'}
+          </Text>
+        </View>
+      )
+      }
+      renderItem={({ item: m }) => {
+        const line = (
+          <MatchLine
+            boot={data}
+            label={`Match ${m.matchNo}`}
+            time={m.source === 'seed' ? undefined : timeFormat.format(new Date(m.createdAt))}
+            match={m}
+            nameOf={nameOf}
+            actions={
+              isAdmin
+                ? [
+                    { name: 'edit', label: 'Edit match' },
+                    { name: 'delete', label: 'Delete match' },
+                  ]
+                : undefined
+            }
+            onAction={(name) => openSheet(m, name === 'delete')}
+            wide={wide}
+            roomy={desktop && !slim}
+            selected={selected?.id === m.id}
+          />
+        );
+        // Big screens: a tap shows the match beside the list, for everyone.
+        if (wide) {
           return (
             <Pressable
               accessibilityRole="button"
-              accessibilityHint="Opens the match to edit or delete it"
-              onPress={() => openSheet(m, false)}
-              style={({ pressed }) => pressed && styles.rowPressed}>
+              accessibilityState={{ selected: selected?.id === m.id }}
+              accessibilityHint="Shows the match beside the list"
+              onPress={() => setSelectedId(m.id)}
+              style={({ pressed, hovered }: PressState) => (pressed || hovered) && selected?.id !== m.id && styles.rowHover}>
               {line}
             </Pressable>
           );
-        }}
-        ListEmptyComponent={
-          season.loading ? (
-            <StateView loading />
-          ) : (
-            <View style={styles.empty}>
-              {active > 0 ? (
-                <EmptyState fill icon={ListFilter} title="No matches for these filters" body="Try fewer filters." action={{ label: 'Clear filters', onPress: () => setFilter(NO_FILTER) }} />
-              ) : (
-                <EmptyState fill actionLargeOnly icon={HistoryIcon} title="No matches this season yet" body="Saved matches show up here." action={{ label: 'Go to the wheel', onPress: () => router.navigate('/') }} />
-              )}
-            </View>
-          )
         }
-      />
+        if (!isAdmin) return line;
+        // Tap a row to edit it (delete is in the sheet's header).
+        return (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Opens the match to edit or delete it"
+            onPress={() => openSheet(m, false)}
+            style={({ pressed }) => pressed && styles.rowPressed}>
+            {line}
+          </Pressable>
+        );
+      }}
+      ListEmptyComponent={
+        season.loading ? (
+          <StateView loading />
+        ) : (
+          <View style={styles.empty}>
+            {active > 0 ? (
+              <EmptyState fill icon={ListFilter} title="No matches for these filters" body="Try fewer filters." action={{ label: 'Clear filters', onPress: () => setFilter(NO_FILTER) }} />
+            ) : (
+              <EmptyState fill actionLargeOnly icon={HistoryIcon} title="No matches this season yet" body="Saved matches show up here." action={{ label: 'Go to the wheel', onPress: () => router.navigate('/') }} />
+            )}
+          </View>
+        )
+      }
+    />
+  );
+
+  return (
+    <>
+      {wide ? (
+        <View style={[styles.columns, { paddingHorizontal: gutter, gap: desktop ? (slim ? 22 : 32) : 24 }]}>
+          {desktop && (
+            <ScrollView style={{ width: slim ? 156 : 176, flexGrow: 0 }} contentContainerStyle={styles.sideTop} keyboardShouldPersistTaps="handled">
+              <FilterPanel boot={data} filter={filter} onChange={setFilter} slim={slim} />
+            </ScrollView>
+          )}
+          <View style={{ flex: desktop ? 1.12 : 1.04 }}>{list}</View>
+          {/* The selected match stays in view while the list scrolls. */}
+          <ScrollView style={{ flex: desktop ? 0.84 : 1 }} contentContainerStyle={styles.sideTop}>
+            {selected && season.matches && (
+              <MatchDetail
+                key={selected.id}
+                boot={data}
+                match={selected}
+                season={season.matches}
+                nameOf={nameOf}
+                height={desktop ? 320 : 280}
+                onEdit={isAdmin ? () => openSheet(selected, false) : undefined}
+                onDelete={isAdmin ? () => openSheet(selected, true) : undefined}
+              />
+            )}
+          </ScrollView>
+        </View>
+      ) : (
+        list
+      )}
       <HistoryFilterSheet ref={filterSheet} boot={data} filter={filter} onChange={setFilter} count={shownCount} />
       <EditMatchSheet
         ref={sheet}
@@ -253,6 +321,11 @@ interface LineProps {
   note?: string | null;
   actions?: { name: string; label: string }[];
   onAction?: (name: string) => void;
+  /** Tablets and desktops: bigger faces, the score in Bebas, and the selected row raised. */
+  wide?: boolean;
+  /** A full desktop's list column has room for 44 px faces; tablets and 960-1279 px keep 36. */
+  roomy?: boolean;
+  selected?: boolean;
 }
 
 /**
@@ -260,9 +333,9 @@ interface LineProps {
  * in a fixed centre column so scores line up down the list, the winner amber with the crown and the
  * loser muted. The round's role is the coloured edge (read out, and filterable). Small screens drop the avatars.
  */
-function MatchLine({ boot, label, match: m, nameOf, time, status, note, actions, onAction }: LineProps) {
+function MatchLine({ boot, label, match: m, nameOf, time, status, note, actions, onAction, wide, roomy, selected }: LineProps) {
   const scale = useUiScale();
-  const compact = scale < 0.9;
+  const compact = scale < 0.9 && !wide;
   const role = boot.roles.find((r) => r.name === m.role);
   const edge = role ? roleFill(role.name, role.color) : colors.border;
   const p1Won = m.winnerId === m.player1Id;
@@ -279,26 +352,27 @@ function MatchLine({ boot, label, match: m, nameOf, time, status, note, actions,
   ]
     .filter(Boolean)
     .join('. ');
-  const tile = 36;
+  const tile = roomy ? 44 : 36;
+  const score = wide ? styles.scoreWide : styles.score;
   return (
     <View
-      style={[styles.row, compact && styles.rowCompact]}
+      style={[styles.row, compact && styles.rowCompact, wide && styles.rowWide, selected && styles.rowSelected]}
       accessible
       accessibilityLabel={summary}
       accessibilityActions={actions}
       onAccessibilityAction={(e) => onAction?.(e.nativeEvent.actionName)}>
       {/* The round's role, as a coloured edge (also read out, and filterable). */}
-      <View style={[styles.edge, { backgroundColor: edge }]} />
+      <View style={[styles.edge, wide && styles.edgeWide, { backgroundColor: edge }]} />
       <Side boot={boot} name={nameOf(m.player1Id)} hero={h1} won={p1Won} tile={tile} compact={compact} />
-      <View style={[styles.center, compact && styles.centerCompact]}>
-        <Text numeric style={styles.score}>
-          <Text numeric style={styles.score} color={p1Won ? colors.winner : colors.textMuted}>
+      <View style={[styles.center, (compact || (wide && !roomy)) && styles.centerCompact]}>
+        <Text numeric style={score}>
+          <Text numeric style={score} color={p1Won ? colors.winner : colors.textMuted}>
             {m.score1}
           </Text>
-          <Text numeric style={styles.score} color={colors.track}>
-            {' – '}
+          <Text numeric style={score} color={colors.track}>
+            {wide ? '–' : ' – '}
           </Text>
-          <Text numeric style={styles.score} color={!p1Won ? colors.winner : colors.textMuted}>
+          <Text numeric style={score} color={!p1Won ? colors.winner : colors.textMuted}>
             {m.score2}
           </Text>
         </Text>
@@ -356,6 +430,15 @@ function Side({
 const styles = StyleSheet.create({
   rowPressed: { opacity: 0.7 },
   root: { paddingBottom: space.section },
+  rootWide: { paddingTop: 0 },
+  flush: { paddingHorizontal: 0, marginBottom: 0 },
+  columns: { flex: 1, flexDirection: 'row', alignItems: 'stretch', width: '100%', maxWidth: 1360, alignSelf: 'center' },
+  sideTop: { paddingTop: space.lg, paddingBottom: space.section },
+  rowWide: { minHeight: 68, paddingLeft: space.md + 4, paddingRight: space.md, borderBottomWidth: 0, marginTop: 2, borderRadius: 2 },
+  rowSelected: { backgroundColor: colors.surface },
+  edgeWide: { top: 0, bottom: 0, width: 4, borderRadius: 0 },
+  rowHover: { opacity: 0.85 },
+  scoreWide: { fontFamily: fonts.display, fontSize: 30, lineHeight: 34 },
   grow: { flexGrow: 1 },
   header: { paddingHorizontal: space.edge, gap: space.xs, marginBottom: space.sm },
   titleRow: { flexDirection: 'row', alignItems: 'center', marginRight: -space.sm },

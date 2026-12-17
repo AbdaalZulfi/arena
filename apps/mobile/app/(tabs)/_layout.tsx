@@ -5,28 +5,38 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRecapOnce } from '@/src/core/season/useRecapOnce';
 import { Header } from '@/src/core/shell/Header';
 import { HeaderSlotProvider } from '@/src/core/shell/HeaderSlot';
+import { SideNav } from '@/src/core/shell/SideNav';
 import { UpdateBanner } from '@/src/core/shell/UpdateBanner';
+import { useLayout } from '@/src/theme/layout';
 import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke } from '@/src/theme/tokens';
+
+const ICONS: Record<string, LucideIcon> = { index: Dices, events: Trophy, stats: ChartColumn, history: History, settings: Settings };
 
 const icon =
   (Icon: LucideIcon) =>
   ({ color }: { color: unknown }) => <Icon size={iconSize.lg} strokeWidth={iconStroke} color={String(color)} />;
 
-/** Bottom tabs Play, Events, Stats, History, Settings (PLAN.md 8, 8.7). */
+/**
+ * Play, Events, Stats, History, Settings (PLAN.md 8, 8.7): bottom tabs on phones; on tablets and
+ * desktops a rail or side panel on the left, with Settings as you at the bottom.
+ */
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   useRecapOnce();
   const scale = useUiScale();
+  const { wide } = useLayout();
   // Small windows (split screen, pop-ups, small phones): icons only; the titles stay as accessibility labels.
   const compact = scale < 0.9;
   return (
     <HeaderSlotProvider>
     <Tabs
+      tabBar={wide ? (props) => <SideNav {...props} icons={ICONS} /> : undefined}
       screenOptions={{
-        header: () => (
+        tabBarPosition: wide ? 'left' : 'bottom',
+        header: ({ options }) => (
           <>
-            <Header />
+            <Header title={wide ? options.title : undefined} />
             <UpdateBanner />
           </>
         ),

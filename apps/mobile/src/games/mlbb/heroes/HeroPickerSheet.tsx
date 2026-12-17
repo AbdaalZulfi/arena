@@ -18,6 +18,7 @@ import { IconButton } from '@/src/ui/IconButton';
 import { SheetTextInput, type SheetTextInputRef } from '@/src/ui/SheetTextInput';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { EmptyState } from '@/src/ui/EmptyState';
+import { useSheetSide } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
@@ -55,6 +56,7 @@ interface Props {
 export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, title, subtitle, selectedId, onPick, onDismissed }: Props) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const side = useSheetSide();
   const [query, setQuery] = useState<string>('');
   const searchSize = useScaled(15);
   const [focused, setFocused] = useState<boolean>(false);
@@ -91,7 +93,8 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, tit
   }, [active, roundRole, query]);
 
   // Fixed columns with an even gap, so a short last row lines up from the left (not spread out).
-  const available = width - space.edge * 2;
+  // On tablets and desktops the sheet is at most 560 wide (useSheetSide).
+  const available = (side ? Math.min(width, 560) : width) - space.edge * 2;
   const columns = Math.max(4, Math.floor((available + GAP) / (TILE + 16 + GAP)));
   const cellWidth = Math.floor((available - GAP * (columns - 1)) / columns);
   const close = () => (ref && 'current' in ref ? ref.current?.dismiss() : undefined);
@@ -120,6 +123,7 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, tit
 
   return (
     <BottomSheetModal
+      style={side}
       ref={ref}
       snapPoints={['88%']}
       enableDynamicSizing={false}
