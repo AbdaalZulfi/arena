@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.abdaalrana.arena.auth.AuthUser;
 import com.abdaalrana.arena.tournaments.TournamentDtos.CrownRequest;
+import com.abdaalrana.arena.tournaments.TournamentDtos.NextTournamentDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TitleHoldDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
 
@@ -35,6 +36,12 @@ public class TournamentController {
     @GetMapping("/v1/leagues/{leagueId}/tournaments")
     public List<TournamentDto> list(@PathVariable Long leagueId) {
         return service.list(leagueId);
+    }
+
+    /** Whether the next tournament announced will be a title fight or for a new title (PLAN.md 3.9). */
+    @GetMapping("/v1/leagues/{leagueId}/tournaments/next")
+    public NextTournamentDto next(@PathVariable Long leagueId) {
+        return service.next(leagueId);
     }
 
     @GetMapping("/v1/leagues/{leagueId}/tournaments/{id}")

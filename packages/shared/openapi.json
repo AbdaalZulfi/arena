@@ -389,13 +389,6 @@
           "score" : {
             "$ref" : "#/components/schemas/Score"
           },
-          "seasonCycle" : {
-            "anyOf" : [ {
-              "$ref" : "#/components/schemas/SeasonCycle"
-            }, {
-              "type" : "null"
-            } ]
-          },
           "seedCharacters" : {
             "type" : "string"
           },
@@ -804,6 +797,15 @@
         "required" : [ "name" ],
         "type" : "object"
       },
+      "NextTournamentDto" : {
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind" ],
+        "type" : "object"
+      },
       "Noun" : {
         "properties" : {
           "many" : {
@@ -965,24 +967,6 @@
           }
         },
         "required" : [ "label", "max", "min" ],
-        "type" : "object"
-      },
-      "SeasonCycle" : {
-        "properties" : {
-          "days" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "parts" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "start" : {
-            "format" : "date-time",
-            "type" : "string"
-          }
-        },
-        "required" : [ "days", "parts", "start" ],
         "type" : "object"
       },
       "SeasonDto" : {
@@ -2033,6 +2017,33 @@
               }
             },
             "description" : "Created"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments/next" : {
+      "get" : {
+        "operationId" : "next",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NextTournamentDto"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "tournament-controller" ]

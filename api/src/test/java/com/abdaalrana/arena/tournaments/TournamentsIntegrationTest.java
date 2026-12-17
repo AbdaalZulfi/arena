@@ -265,4 +265,12 @@ class TournamentsIntegrationTest extends IntegrationTest {
                     .query(Boolean.class).single()).isTrue();
         }
     }
+
+    @Test
+    void theNextKindIsAFightAfterANewTitle() {
+        League league = newLeague();
+        assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("new");
+        playOut(league, announce(league), league.a());
+        assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("fight");
+    }
 }

@@ -27,6 +27,7 @@ import com.abdaalrana.arena.leagues.Season;
 import com.abdaalrana.arena.leagues.SeasonRepository;
 import com.abdaalrana.arena.tournaments.TournamentEngine.SeriesView;
 import com.abdaalrana.arena.tournaments.TournamentDtos.EntryDto;
+import com.abdaalrana.arena.tournaments.TournamentDtos.NextTournamentDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.SeriesGameDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.SeriesDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TitleHoldDto;
@@ -74,6 +75,14 @@ public class TournamentService {
     public List<TournamentDto> list(Long leagueId) {
         access.requireLeague(leagueId);
         return dtos(tournaments.findTop50ByLeagueIdOrderByIdDesc(leagueId));
+    }
+
+    /** What comes next: a title fight when it's the fight's turn and someone active holds a title. */
+    @Transactional(readOnly = true)
+    public NextTournamentDto next(Long leagueId) {
+        access.requireLeague(leagueId);
+        boolean fight = fightTurn(leagueId) && !heldByWait(leagueId).isEmpty();
+        return new NextTournamentDto(fight ? "fight" : "new");
     }
 
     @Transactional(readOnly = true)

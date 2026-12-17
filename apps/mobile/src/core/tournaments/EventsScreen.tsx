@@ -12,6 +12,8 @@ import {
   FORMAT_NAMES,
   isOpen,
   nextSeries,
+  nextUpLine,
+  useNextTournament,
   useTitleHolds,
   useTournamentAction,
   useTournaments,
@@ -41,6 +43,7 @@ export function EventsScreen() {
   const leagueId = current?.id ?? null;
   const core = useLeagueCore(leagueId);
   const list = useTournaments(leagueId);
+  const next = useNextTournament(leagueId);
   const holds = useTitleHolds(leagueId);
   const admin = me?.role === 'ADMIN';
   const [tab, setTab] = useState<'tournament' | 'hall'>('tournament');
@@ -62,6 +65,7 @@ export function EventsScreen() {
 
   const nameOf = (id: number | null | undefined) => core.data?.members.find((m) => m.userId === id)?.name ?? 'A player';
   const open = list.data.find(isOpen) ?? null;
+  const nextUp = open ? null : nextUpLine(next.data?.kind);
   // For a few days after it ends, Events celebrates the champion (user decision 2026-12-14).
   const champion =
     list.data
@@ -73,7 +77,7 @@ export function EventsScreen() {
   if (wide) {
     return (
       <EventsWide leagueId={leagueId} gameId={current?.gameId} tournaments={list.data} holds={holds.data ?? []} members={core.data?.members ?? []}
-        roles={core.data?.game.definition.defaultRoles ?? []} open={open} champion={champion} myId={me?.id ?? null} isAdmin={admin}
+        roles={core.data?.game.definition.defaultRoles ?? []} open={open} champion={champion} nextUp={nextUp} myId={me?.id ?? null} isAdmin={admin}
         canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} closesIn={closesIn} />
     );
   }
@@ -110,6 +114,7 @@ export function EventsScreen() {
           onRounds={() => router.push(`/tournaments/${open.id}`)}
         />
       ) : champion ? (
+        <>
         <ChampionCard
           tournament={champion}
           leagueId={leagueId}
@@ -119,13 +124,18 @@ export function EventsScreen() {
           onOpen={() => router.push(`/tournaments/${champion.id}`)}
           onNew={() => router.push('/tournaments/new')}
         />
+        {nextUp && <Text variant="small" muted style={styles.nextUp}>{nextUp}</Text>}
+        </>
       ) : (
+        <>
         <EmptyState
           icon={Trophy}
           title="No tournament on"
           body={admin ? 'Announce one and the app draws the title you all play for.' : 'When one is announced, the title you play for shows up here.'}
           action={admin ? { label: 'New tournament', onPress: () => router.push('/tournaments/new') } : undefined}
         />
+        {nextUp && <Text variant="small" muted style={styles.nextUp}>{nextUp}</Text>}
+        </>
       )}
 
     </ScrollView>
@@ -329,6 +339,7 @@ function Pill({ label, onPress, primary, busy }: { label: string; onPress: () =>
 }
 
 const styles = StyleSheet.create({
+  nextUp: { textAlign: 'center', marginTop: space.md },
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: space.edge, gap: space.section, paddingBottom: space.section * 2 },
   flex: { flex: 1 },

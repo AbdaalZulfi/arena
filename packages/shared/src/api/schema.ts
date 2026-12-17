@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/leagues/{leagueId}/tournaments/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["next"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/leagues/{leagueId}/tournaments/{id}": {
         parameters: {
             query?: never;
@@ -952,7 +968,6 @@ export interface components {
             matchRef?: components["schemas"]["MatchRef"] | null;
             name: string;
             score: components["schemas"]["Score"];
-            seasonCycle?: components["schemas"]["SeasonCycle"] | null;
             seedCharacters: string;
             seedTitles?: string | null;
             shortName: string;
@@ -1105,6 +1120,9 @@ export interface components {
         NameRequest: {
             name: string;
         };
+        NextTournamentDto: {
+            kind: string;
+        };
         Noun: {
             many: string;
             one: string;
@@ -1158,14 +1176,6 @@ export interface components {
             max: number;
             /** Format: int32 */
             min: number;
-        };
-        SeasonCycle: {
-            /** Format: int32 */
-            days: number;
-            /** Format: int32 */
-            parts: number;
-            /** Format: date-time */
-            start: string;
         };
         SeasonDto: {
             /** Format: int64 */
@@ -1840,6 +1850,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TournamentDto"];
+                };
+            };
+        };
+    };
+    next: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NextTournamentDto"];
                 };
             };
         };

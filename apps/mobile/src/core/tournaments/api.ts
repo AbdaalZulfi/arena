@@ -51,6 +51,28 @@ export function useTournaments(leagueId: number | null) {
   });
 }
 
+/**
+ * Whether the next tournament will be a title fight or for a new title (PLAN.md 3.9: they take turns).
+ * Under the tournaments key, so anything that refreshes the list refreshes this too.
+ */
+export function useNextTournament(leagueId: number | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'next'],
+    enabled: leagueId !== null,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/leagues/{leagueId}/tournaments/next', { params: { path: { leagueId: leagueId! } } });
+      if (error || !data) throw new Error('Could not load what comes next');
+      return data;
+    },
+  });
+}
+
+/** One muted line while no tournament is on: what the next one will be. */
+export function nextUpLine(kind: string | undefined): string | null {
+  return kind === 'fight' ? 'Next up: a title fight' : kind === 'new' ? 'Next up: a new title' : null;
+}
+
 /** Every hold of every title in the league, current holders first. */
 export function useTitleHolds(leagueId: number | null) {
   const api = useApi();
