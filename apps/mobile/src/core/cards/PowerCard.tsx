@@ -35,7 +35,6 @@ const W = 250;
 const H = 350;
 const ART_W = 220;
 const ART_H = 140;
-export const RAINBOW = ['#FF5E7E', '#FFB547', '#FFF36B', '#5BFFA0', '#4DC9FF', '#9B7BFF', '#FF6BD6'];
 
 const sparklePath = (x: number, y: number, s: number, fill: string) =>
   `<path transform="translate(${x - s / 2} ${y - s / 2}) scale(${s / 10})" d="M5 0C5.4 3.6 6.4 4.6 10 5 6.4 5.4 5.4 6.4 5 10 4.6 6.4 3.6 5.4 0 5 3.6 4.6 4.6 3.6 5 0Z" fill="${fill}"/>`;
@@ -76,73 +75,94 @@ function artXml(card: CardFace, uid: string): string {
 }
 
 /** Diagonal etched lines across a w × h layer (the foil's grain). */
-function etched(w: number, h: number, opacity: number): string {
+function etched(w: number, h: number, colour: string, opacity: number): string {
   let d = '';
   for (let x = -h; x < w + h; x += 6) d += `M${x} 0L${x - h * 0.55} ${h}`;
-  return `<path d="${d}" stroke="#FFFFFF" stroke-width="0.8" stroke-opacity="${opacity}" fill="none"/>`;
+  return `<path d="${d}" stroke="${colour}" stroke-width="0.8" stroke-opacity="${opacity}" fill="none"/>`;
+}
+
+/** Metal foils by rarity (user decision 2026-12-17: no rainbow): rare silver, epic the kind's own colour, legendary gold. */
+const METAL: Record<string, (m: { light: string; mid: string }) => { grain: string; grainA: number; band: string; core: string; bandA: number; tint?: string }> = {
+  rare: () => ({ grain: '#E5E7EB', grainA: 0.1, band: '#E5E7EB', core: '#FFFFFF', bandA: 0.42 }),
+  epic: (m) => ({ grain: m.light, grainA: 0.12, band: m.mid, core: m.light, bandA: 0.5 }),
+  legendary: () => ({ grain: '#FCD34D', grainA: 0.17, band: '#F59E0B', core: '#FEF3C7', bandA: 0.62, tint: '#F59E0B' }),
+  ghost: () => ({ grain: '#F8FAFC', grainA: 0.16, band: '#E0F2FE', core: '#FFFFFF', bandA: 0.6, tint: '#E2E8F0' }),
+};
+
+/**
+ * A card's finish, the way trading cards show rarity: common plain, rare silver, epic the kind's colour,
+ * legendary gold; Challenge, the rarest (1 in 10), a pale ghost finish.
+ */
+export function finishOf(card: Pick<CardFace, 'key' | 'rarity'>): string {
+  return card.key === 'challenge' ? 'ghost' : card.rarity;
+}
+
+/** The name's foil: [top, middle, bottom] colours of its gradient. */
+function nameFoil(finish: string, m: { light: string; mid: string }): [string, string, string] {
+  switch (finish) {
+    case 'rare': return ['#FFFFFF', '#9CA3AF', '#E5E7EB'];
+    case 'epic': return ['#FFFFFF', m.light, m.mid];
+    case 'legendary': return ['#FEF3C7', '#FBBF24', '#B45309'];
+    case 'ghost': return ['#FFFFFF', '#E0F2FE', '#94A3B8'];
+    default: return ['#F9FAFB', '#F9FAFB', '#F9FAFB'];
+  }
+}
+
+const xmlText = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function nameXml(card: CardFace, finish: string, uid: string): string {
+  const [a, b, c] = nameFoil(finish, KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!);
+  return `<svg width="196" height="34" viewBox="0 0 196 34"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><text x="0" y="29" font-family="${fonts.display}" font-size="30" letter-spacing="0.5" fill="url(#n${uid})">${xmlText(card.name.toUpperCase())}</text></svg>`;
 }
 
 /**
- * The foil over the art, twice its width so it can slide: its brightest part is in the middle. Null for
- * a common card (no foil, only the gleam).
+ * The foil over the art, twice its width so it can slide: etched grain all over, and a bright band in
+ * the middle that catches the light. Null for a common card (no foil, only the gleam).
  */
-function foilXml(rarity: string, uid: string): string | null {
+function foilXml(rarity: string, kind: string, uid: string): string | null {
+  const metal = METAL[rarity];
+  const ghost = rarity === 'ghost';
+  if (!metal) return null;
+  const f = metal(KIND_COLOURS[kind] ?? KIND_COLOURS.luck!);
   const fw = ART_W * 2;
-  const stops = (list: [number, string, number][]) => list.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('');
-  let body: string;
-  if (rarity === 'rare') {
-    body = `<linearGradient id="f${uid}" x1="0" y1="0" x2="1" y2="0.25">${stops([[0.3, '#FFFFFF', 0], [0.46, '#E5E7EB', 0.32], [0.5, '#FFFFFF', 0.5], [0.54, '#E5E7EB', 0.32], [0.7, '#FFFFFF', 0]])}</linearGradient>`;
-    return `<svg width="${fw}" height="${ART_H}" viewBox="0 0 ${fw} ${ART_H}"><defs>${body}</defs>${etched(fw, ART_H, 0.1)}<rect width="${fw}" height="${ART_H}" fill="url(#f${uid})"/></svg>`;
-  }
-  if (rarity === 'epic') {
-    const band: [number, string, number][] = [[0.28, RAINBOW[0]!, 0]];
-    RAINBOW.forEach((c, i) => band.push([0.33 + (i / (RAINBOW.length - 1)) * 0.34, c, 0.42]));
-    band.push([0.72, RAINBOW[6]!, 0]);
-    body = `<linearGradient id="f${uid}" x1="0" y1="0" x2="1" y2="0.3">${stops(band)}</linearGradient>
-<linearGradient id="w${uid}" x1="0" y1="0" x2="1" y2="0.3">${stops([[0.44, '#FFFFFF', 0], [0.5, '#FFFFFF', 0.35], [0.56, '#FFFFFF', 0]])}</linearGradient>`;
-    return `<svg width="${fw}" height="${ART_H}" viewBox="0 0 ${fw} ${ART_H}"><defs>${body}</defs>${etched(fw, ART_H, 0.07)}<rect width="${fw}" height="${ART_H}" fill="url(#f${uid})"/><rect width="${fw}" height="${ART_H}" fill="url(#w${uid})"/></svg>`;
-  }
-  if (rarity === 'legendary') {
-    const holo: [number, string, number][] = [];
-    const n = 21;
-    for (let i = 0; i <= n; i++) holo.push([i / n, RAINBOW[i % RAINBOW.length]!, 0.36]);
-    body = `<linearGradient id="f${uid}" x1="0" y1="0" x2="1" y2="0.4">${stops(holo)}</linearGradient>
-<linearGradient id="w${uid}" x1="0" y1="0" x2="1" y2="0.4">${stops([[0.38, '#FFFFFF', 0], [0.5, '#FFFFFF', 0.55], [0.62, '#FFFFFF', 0]])}</linearGradient>`;
-    return `<svg width="${fw}" height="${ART_H}" viewBox="0 0 ${fw} ${ART_H}"><defs>${body}</defs><rect width="${fw}" height="${ART_H}" fill="url(#f${uid})"/>${etched(fw, ART_H, 0.14)}<rect width="${fw}" height="${ART_H}" fill="url(#w${uid})"/></svg>`;
-  }
-  return null;
+  const wide = rarity === 'legendary' || ghost ? 0.2 : 0.14;
+  const stop = (o: number, c: string, a: number) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`;
+  const band = `<linearGradient id="f${uid}" x1="0" y1="0" x2="1" y2="0.3">${stop(0.5 - wide, f.band, 0)}${stop(0.5 - wide / 3, f.band, f.bandA * 0.6)}${stop(0.5, f.core, f.bandA)}${stop(0.5 + wide / 3, f.band, f.bandA * 0.6)}${stop(0.5 + wide, f.band, 0)}</linearGradient>`;
+  const tint = f.tint ? `<rect width="${fw}" height="${ART_H}" fill="${f.tint}" opacity="${ghost ? 0.2 : 0.08}"/>` : '';
+  return `<svg width="${fw}" height="${ART_H}" viewBox="0 0 ${fw} ${ART_H}"><defs>${band}</defs>${tint}${etched(fw, ART_H, f.grain, f.grainA)}<rect width="${fw}" height="${ART_H}" fill="url(#f${uid})"/></svg>`;
 }
 
 /** Two sets of sparkles over the art (epic, legendary) that twinkle in turn. */
 function sparklesXml(rarity: string, kind: string, set: 0 | 1): string | null {
   const m = KIND_COLOURS[kind] ?? KIND_COLOURS.luck!;
-  const epic: [number, number, number][][] = [[[30, 26, 13], [186, 104, 10]], [[170, 30, 9], [48, 108, 7]]];
+  const epic: [number, number, number][][] = [[[30, 26, 12], [186, 104, 9]], [[170, 30, 8], [48, 108, 7]]];
   const legendary: [number, number, number][][] = [
-    [[26, 24, 15], [190, 34, 11], [58, 112, 9], [150, 120, 8]],
-    [[176, 98, 15], [108, 14, 8], [204, 70, 7], [18, 78, 8]],
+    [[26, 24, 14], [190, 34, 10], [58, 112, 8], [150, 120, 7]],
+    [[176, 98, 14], [108, 14, 7], [204, 70, 7], [18, 78, 8]],
   ];
-  const list = rarity === 'epic' ? epic[set] : rarity === 'legendary' ? legendary[set] : null;
+  const list = rarity === 'epic' ? epic[set] : rarity === 'legendary' || rarity === 'ghost' ? legendary[set] : null;
   if (!list) return null;
-  const body = list.map(([x, y, s], i) => sparklePath(x, y, s, i % 2 ? m.light : '#FFFFFF')).join('');
+  const tone = rarity === 'legendary' ? '#FCD34D' : rarity === 'ghost' ? '#E0F2FE' : m.light;
+  const body = list.map(([x, y, sz], i) => sparklePath(x, y, sz, i % 2 ? tone : '#FFFFFF')).join('');
   return `<svg width="${ART_W}" height="${ART_H}" viewBox="0 0 ${ART_W} ${ART_H}">${body}</svg>`;
 }
 
 /** The gleam that crosses the whole card, twice its width; stronger the rarer the card. */
 function glareXml(rarity: string, uid: string): string {
-  const a = rarity === 'legendary' ? 0.3 : rarity === 'epic' ? 0.22 : rarity === 'rare' ? 0.17 : 0.13;
+  const a = rarity === 'legendary' || rarity === 'ghost' ? 0.3 : rarity === 'epic' ? 0.22 : rarity === 'rare' ? 0.17 : 0.13;
   return `<svg width="${W * 2}" height="${H}" viewBox="0 0 ${W * 2} ${H}"><defs><linearGradient id="g${uid}" x1="0" y1="0" x2="1" y2="0.5"><stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="0.48" stop-color="#FFFFFF" stop-opacity="${a * 0.6}"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="${a}"/><stop offset="0.52" stop-color="#FFFFFF" stop-opacity="${a * 0.6}"/><stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs><rect width="${W * 2}" height="${H}" fill="url(#g${uid})"/></svg>`;
 }
 
 function edgeXml(kind: string, uid: string): string {
   const m = KIND_COLOURS[kind] ?? KIND_COLOURS.luck!;
-  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="ed${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m.light}"/><stop offset="0.38" stop-color="${m.mid}"/><stop offset="1" stop-color="${m.dark}"/></linearGradient></defs><rect width="${W}" height="${H}" rx="12" fill="url(#ed${uid})"/></svg>`;
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="ed${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m.light}"/><stop offset="0.38" stop-color="${m.mid}"/><stop offset="1" stop-color="${m.dark}"/></linearGradient></defs><rect width="${W}" height="${H}" rx="11" fill="url(#ed${uid})"/></svg>`;
 }
 
 /** Scales a 250 × 350 layout to `width`, clipped to the card's rounded corners. */
 function Scaled({ width, children }: { width: number; children: React.ReactNode }) {
   const s = width / W;
   return (
-    <View style={{ width, height: width * 1.4, borderRadius: 12 * s, overflow: 'hidden' }}>
+    <View style={{ width, height: width * 1.4, borderRadius: 11 * s, overflow: 'hidden' }}>
       <View style={[styles.base, { transform: [{ scale: s }], transformOrigin: 'top left' }]}>{children}</View>
     </View>
   );
@@ -171,10 +191,12 @@ export function PowerCard({ card, width = W, light, twinkle }: {
   const t = twinkle ?? half;
   const edge = useMemo(() => edgeXml(card.kind, uid), [card.kind, uid]);
   const art = useMemo(() => artXml(card, uid), [card, uid]);
-  const foil = useMemo(() => foilXml(card.rarity, uid), [card.rarity, uid]);
-  const glare = useMemo(() => glareXml(card.rarity, uid), [card.rarity, uid]);
-  const sparkA = useMemo(() => sparklesXml(card.rarity, card.kind, 0), [card.rarity, card.kind]);
-  const sparkB = useMemo(() => sparklesXml(card.rarity, card.kind, 1), [card.rarity, card.kind]);
+  const finish = finishOf(card);
+  const name = useMemo(() => nameXml(card, finish, uid), [card, finish, uid]);
+  const foil = useMemo(() => foilXml(finish, card.kind, uid), [finish, card.kind, uid]);
+  const glare = useMemo(() => glareXml(finish, uid), [finish, uid]);
+  const sparkA = useMemo(() => sparklesXml(finish, card.kind, 0), [finish, card.kind]);
+  const sparkB = useMemo(() => sparklesXml(finish, card.kind, 1), [finish, card.kind]);
   const m = KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!;
 
   const foilStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -ART_W / 2 - l.value * ART_W * 0.5 }] }));
@@ -186,7 +208,7 @@ export function PowerCard({ card, width = W, light, twinkle }: {
       <SvgXml xml={edge} width={W} height={H} style={StyleSheet.absoluteFill} />
       <View style={[styles.inner, { borderColor: m.dark }]}>
         <View style={styles.head}>
-          <Text fixed style={styles.name} numberOfLines={1}>{card.name}</Text>
+          <SvgXml xml={name} width={196} height={34} accessibilityLabel={card.name} />
           <Text fixed style={styles.kind}>{m.label}</Text>
         </View>
         <View style={[styles.art, { borderColor: m.dark }]}>
@@ -246,11 +268,11 @@ function backXml(uid: string): string {
 <radialGradient id="bg${uid}" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#1E293B"/><stop offset="1" stop-color="#070B16"/></radialGradient>
 <radialGradient id="md${uid}" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#1F2937"/><stop offset="1" stop-color="#0B1120"/></radialGradient>
 </defs>
-<rect width="${W}" height="${H}" rx="12" fill="url(#bk${uid})"/>
-<rect x="5" y="5" width="${W - 10}" height="${H - 10}" rx="8" fill="url(#bg${uid})"/>
+<rect width="${W}" height="${H}" rx="11" fill="url(#bk${uid})"/>
+<rect x="5" y="5" width="${W - 10}" height="${H - 10}" rx="6" fill="url(#bg${uid})"/>
 <path d="${lattice}" stroke="#CBD5E1" stroke-opacity="0.06" stroke-width="1" fill="none"/>
-<rect x="14" y="14" width="${W - 28}" height="${H - 28}" rx="6" fill="none" stroke="#9CA3AF" stroke-opacity="0.35" stroke-width="1"/>
-<rect x="19" y="19" width="${W - 38}" height="${H - 38}" rx="4" fill="none" stroke="#9CA3AF" stroke-opacity="0.15" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="14" y="14" width="${W - 28}" height="${H - 28}" rx="1" fill="none" stroke="#9CA3AF" stroke-opacity="0.35" stroke-width="1"/>
+<rect x="19" y="19" width="${W - 38}" height="${H - 38}" rx="0" fill="none" stroke="#9CA3AF" stroke-opacity="0.15" stroke-width="1" stroke-dasharray="2 4"/>
 <g transform="translate(${cx} ${cy})">${rays}</g>
 <circle cx="${cx}" cy="${cy}" r="62" fill="url(#md${uid})" stroke="#D1D5DB" stroke-opacity="0.7" stroke-width="2"/>
 <circle cx="${cx}" cy="${cy}" r="54" fill="none" stroke="#FBBF24" stroke-opacity="0.45" stroke-width="1"/>
@@ -262,11 +284,10 @@ ${sparklePath(cx, 52, 10, '#FBBF24')}
 
 const styles = StyleSheet.create({
   base: { position: 'absolute', left: 0, top: 0, width: W, height: H },
-  inner: { position: 'absolute', left: 5, top: 5, right: 5, bottom: 5, borderRadius: 8, backgroundColor: '#111827', padding: 10, gap: 8 },
+  inner: { position: 'absolute', left: 5, top: 5, right: 5, bottom: 5, borderRadius: 6, backgroundColor: '#111827', padding: 10, gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  name: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: 0.5, color: '#F9FAFB', flexShrink: 1 },
   kind: { fontSize: 11, color: '#6B7280' },
-  art: { width: ART_W + 2, height: ART_H + 2, borderRadius: 6, borderWidth: 1, overflow: 'hidden' },
+  art: { width: ART_W + 2, height: ART_H + 2, borderRadius: 1, borderWidth: 1, overflow: 'hidden' },
   foil: { position: 'absolute', left: 0, top: 0, width: ART_W * 2, height: ART_H },
   layer: { position: 'absolute', left: 0, top: 0, width: ART_W, height: ART_H },
   glare: { position: 'absolute', left: 0, top: 0, width: W * 2, height: H },

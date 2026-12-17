@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 
 import { type Card, oneIn } from '@/src/core/cards/api';
-import { CardBack, KIND_COLOURS, PowerCard, RAINBOW } from '@/src/core/cards/PowerCard';
+import { CardBack, finishOf, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
@@ -183,7 +183,7 @@ function PhoneTilt({ x, y, dragging }: { x: SharedValue<number>; y: SharedValue<
   return null;
 }
 
-/** The light behind the card: rarer, brighter. Legendary gets turning rainbow rays. */
+/** The light behind the card: rarer, brighter. Legendary gets turning gold rays. */
 function haloXml(card: Card, size: number): string {
   const m = KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!;
   const c = size / 2;
@@ -200,10 +200,14 @@ function haloXml(card: Card, size: number): string {
   const fade = `<radialGradient id="f" cx="50%" cy="50%" r="50%"><stop offset="0.25" stop-color="#03050A" stop-opacity="0"/><stop offset="1" stop-color="#03050A" stop-opacity="1"/></radialGradient>`;
   let body: string;
   let defs: string;
-  switch (card.rarity) {
+  switch (finishOf(card)) {
+    case 'ghost':
+      defs = glow('#E0F2FE', 0.36) + fade;
+      body = rays(28, (i) => (i % 2 ? '#F8FAFC' : '#94A3B8'), 0.22, 0.05) + `<rect width="${size}" height="${size}" fill="url(#h)"/>`;
+      break;
     case 'legendary':
-      defs = glow('#FFFFFF', 0.32) + fade;
-      body = rays(28, (i) => RAINBOW[i % RAINBOW.length]!, 0.28, 0.05) + `<rect width="${size}" height="${size}" fill="url(#h)"/>`;
+      defs = glow('#F59E0B', 0.42) + fade;
+      body = rays(28, (i) => (i % 2 ? '#FCD34D' : '#B45309'), 0.3, 0.05) + `<rect width="${size}" height="${size}" fill="url(#h)"/>`;
       break;
     case 'epic':
       defs = glow(m.mid, 0.5) + fade;
