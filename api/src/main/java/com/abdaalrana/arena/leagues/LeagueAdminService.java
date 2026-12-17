@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.leagues;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -20,21 +21,20 @@ import com.abdaalrana.arena.games.GameDefinition;
 import com.abdaalrana.arena.games.GameModule;
 import com.abdaalrana.arena.games.GameModules;
 import com.abdaalrana.arena.games.GameRegistry;
-import com.abdaalrana.arena.leagues.LeagueAdminDtos.CloseSeasonRequest;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.CreateLeagueRequest;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.ListsUpdated;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.MemberInput;
 import com.abdaalrana.arena.leagues.LeagueAdminDtos.SeasonClosed;
+import com.abdaalrana.arena.leagues.LeagueAdminDtos.SeasonEndRequest;
 import com.abdaalrana.arena.leagues.ReadDtos.LeagueDto;
 import com.abdaalrana.arena.leagues.ReadDtos.MemberDto;
+import com.abdaalrana.arena.leagues.ReadDtos.SeasonDto;
 import com.abdaalrana.arena.users.UserAccount;
 import com.abdaalrana.arena.users.UserRepository;
 
-/** Core admin league management: players, new leagues, closing a season. */
+/** Core admin league management: players, new leagues, when the season ends. */
 @Service
 public class LeagueAdminService {
-
-    private static final java.util.regex.Pattern SEASON_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9 .'&-]{1,40}");
 
     private final LeagueAccess access;
     private final LeagueRepository leagues;
@@ -119,6 +119,7 @@ public class LeagueAdminService {
         League league = leagues.save(new League(game.id(), name));
         Season first = new Season(league.getId(), "Season 1", true);
         first.setStartedAt(clock.instant());
+        first.setEndsAt(gameSeasonEnd(league, clock.instant()));
         seasons.save(first);
         module.onLeagueCreated(league);
         LeagueDto dto = LeagueReadService.toDto(league);
@@ -127,34 +128,48 @@ public class LeagueAdminService {
     }
 
     /**
-     * Ends the current season and starts a new one in one transaction (PLAN.md 3.6). Players and
-     * module data (roles, heroes) carry over; nothing is deleted.
+     * Closes the current season (already locked) and starts the next, in the caller's transaction
+     * (PLAN.md 3.6). Players and module data (roles, heroes) carry over; nothing is deleted.
      */
-    @Transactional
-    public SeasonClosed closeSeason(Long leagueId, CloseSeasonRequest req, AuthUser actor) {
-        access.requireLeague(leagueId);
-        if (!"CLOSE".equals(req.confirm())) {
-            throw ApiException.badRequest("CONFIRM_REQUIRED", "Type CLOSE to confirm.");
-        }
-        String name = req.newName().trim();
-        if (!SEASON_NAME.matcher(name).matches()) {
-            throw ApiException.badRequest("BAD_SEASON_NAME", "Use letters, digits, spaces and .'&- only.");
-        }
-        Season current = seasons.lockCurrent(leagueId)
-                .orElseThrow(() -> ApiException.conflict("NO_CURRENT_SEASON", "This league has no current season."));
-        if (seasons.existsByLeagueIdAndNameIgnoreCase(leagueId, name)) {
-            throw ApiException.conflict("SEASON_EXISTS", "There is already a season called " + name + ".");
-        }
+    void roll(League league, Season current, String name, Instant nextEndsAt) {
+        Long leagueId = league.getId();
         Instant now = clock.instant();
         current.setCurrent(false);
         current.setEndedAt(now);
+        current.setChampionUserId(modules.find(league.getGameId()).flatMap(m -> m.seasonChampion(current.getId())).orElse(null));
         seasons.saveAndFlush(current); // free the one-current-season index before inserting the next
         Season next = new Season(leagueId, name, true);
         next.setStartedAt(now);
+        next.setEndsAt(nextEndsAt);
         seasons.saveAndFlush(next);
-        SeasonClosed result = new SeasonClosed(current.getId(), LeagueReadService.toDto(next));
-        events.record(leagueId, actor.id(), "season.closed", result);
-        return result;
+        events.record(leagueId, null, "season.closed", new SeasonClosed(current.getId(), LeagueReadService.toDto(next)));
+    }
+
+    static final Duration LONGEST_SEASON = Duration.ofDays(366);
+    /** A corrected end is at least a day away, so nobody's season stops without warning. */
+    static final Duration SHORTEST_NOTICE = Duration.ofDays(1);
+
+    /** Corrects when the current season ends (the game announces its real date late). */
+    @Transactional
+    public SeasonDto setSeasonEnd(Long leagueId, SeasonEndRequest req, AuthUser actor) {
+        access.requireLeague(leagueId);
+        Season current = seasons.lockCurrent(leagueId)
+                .orElseThrow(() -> ApiException.conflict("NO_CURRENT_SEASON", "This league has no current season."));
+        Instant now = clock.instant();
+        if (req.endsAt().isBefore(now.plus(SHORTEST_NOTICE)) || req.endsAt().isAfter(now.plus(LONGEST_SEASON))) {
+            throw ApiException.badRequest("BAD_SEASON_END", "Pick a date from tomorrow up to a year from now.");
+        }
+        current.setEndsAt(req.endsAt());
+        current.setEndNoticeAt(null);
+        seasons.saveAndFlush(current);
+        SeasonDto dto = LeagueReadService.toDto(current);
+        events.record(leagueId, actor.id(), "season.updated", dto);
+        return dto;
+    }
+
+    /** When the game's own season should end, for one starting at that moment; null: the game has no such rhythm. */
+    Instant gameSeasonEnd(League league, Instant from) {
+        return games.find(league.getGameId()).map(GameDefinition::seasonCycle).map(c -> c.endAfter(from)).orElse(null);
     }
 
     private static void requireUniqueNames(List<String> names) {

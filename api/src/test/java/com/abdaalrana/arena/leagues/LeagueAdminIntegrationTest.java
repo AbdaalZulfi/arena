@@ -94,35 +94,6 @@ class LeagueAdminIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void closingASeasonStartsANewOneAtMatchOneAndKeepsTheOld() {
-        League league = newLeague();
-        saveOk(league, league.a());
-        saveOk(league, league.a());
-        String uri = "/v1/leagues/" + league.id() + "/seasons/close";
-
-        assertError(postJson(uri, Map.of("confirm", "close", "newName", "Season 2"), league.adminToken()), 400,
-                "CONFIRM_REQUIRED");
-        assertError(postJson(uri, Map.of("confirm", "CLOSE", "newName", "season 1"), league.adminToken()), 409,
-                "SEASON_EXISTS");
-        assertError(postJson(uri, Map.of("confirm", "CLOSE", "newName", "Season <2>"), league.adminToken()), 400,
-                "BAD_SEASON_NAME");
-        assertError(postJson(uri, Map.of("confirm", "CLOSE", "newName", "Season 2"), league.a().token()), 403,
-                "FORBIDDEN");
-
-        MvcTestResult closed = postJson(uri, Map.of("confirm", "CLOSE", "newName", "Season 2"), league.adminToken());
-        assertThat(closed).hasStatusOk();
-        long oldSeason = read(closed).get("closedSeasonId").asLong();
-
-        JsonNode boot = bootstrap(league.id());
-        assertThat(boot.get("core").get("season").get("name").asString()).isEqualTo("Season 2");
-        assertThat(boot.get("matches")).isEmpty();
-        assertThat(boot.get("core").get("seasons")).hasSize(2);
-        assertThat(saveOk(league, league.a()).get("matchNo").asInt()).isEqualTo(1);
-        assertThat(read(get("/v1/mlbb/leagues/" + league.id() + "/seasons/" + oldSeason + "/matches", null))).hasSize(2);
-        assertThat(boot.get("core").get("seasons").get(1).get("endedAt").isNull()).isFalse();
-    }
-
-    @Test
     void theAdminAddsAndEditsHeroes() {
         League league = newLeague();
         String name = unique("Hero");

@@ -156,6 +156,7 @@ public class TournamentService {
         }
         t.setStatus(Tournament.LIVE);
         t.setStartedAt(clock.instant());
+        playInCurrentSeason(t);
         engine.generate(t, players);
         record(t, admin, "tournament.started");
         pushes.started(t, players, admin.id());
@@ -181,6 +182,7 @@ public class TournamentService {
             if (players.size() >= 2) {
                 t.setStatus(Tournament.LIVE);
                 t.setStartedAt(now);
+                playInCurrentSeason(t);
                 engine.generate(t, players);
                 record(t, (Long) null, "tournament.started");
                 pushes.started(t, players, null);
@@ -193,6 +195,11 @@ public class TournamentService {
             changed++;
         }
         return changed;
+    }
+
+    /** A season may have ended since it was announced; its matches count for the one it's played in. */
+    private void playInCurrentSeason(Tournament t) {
+        seasons.findByLeagueIdAndCurrentTrue(t.getLeagueId()).ifPresent(s -> t.setSeasonId(s.getId()));
     }
 
     /** How long before entries close the last call goes out. */

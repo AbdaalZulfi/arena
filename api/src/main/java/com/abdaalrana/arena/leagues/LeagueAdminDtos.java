@@ -1,6 +1,9 @@
 package com.abdaalrana.arena.leagues;
 
+import java.time.Instant;
+
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -26,9 +29,11 @@ public final class LeagueAdminDtos {
     public record CreateLeagueRequest(@NotBlank @Size(max = 40) String gameId, @NotBlank @Size(max = 40) String name) {
     }
 
-    public record CloseSeasonRequest(@NotBlank String confirm, @NotBlank @Size(max = 40) String newName) {
+    /** The game's real season end, once it's announced (Arena's date is an estimate until then). */
+    public record SeasonEndRequest(@NotNull Instant endsAt) {
     }
 
+    /** Payload of season.closed. */
     public record SeasonClosed(Long closedSeasonId, SeasonDto season) {
     }
 

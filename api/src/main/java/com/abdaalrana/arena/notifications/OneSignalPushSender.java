@@ -2,11 +2,13 @@ package com.abdaalrana.arena.notifications;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -45,6 +47,11 @@ public class OneSignalPushSender implements PushSender {
         return new Outcome(!body.path("id").asString("").isBlank(), problem);
     }
 
+    /** Busy or broken on their side; any other refusal would be refused again. */
+    static boolean worthRetrying(int status) {
+        return status == 408 || status == 429 || status >= 500;
+    }
+
     private void report(String answer, int users) {
         Outcome o = read(json, answer);
         if (!o.reached()) log.warn("A push for {} user(s) reached nobody: {}", users, o.problem());
@@ -62,7 +69,7 @@ public class OneSignalPushSender implements PushSender {
     }
 
     @Override
-    public void send(PushMessage m) {
+    public void send(PushMessage m, UUID key) {
         if (!props.configured()) {
             log.debug("Push is off (no OneSignal keys): skipped one for {} user(s)", m.userIds().size());
             return;
@@ -70,6 +77,7 @@ public class OneSignalPushSender implements PushSender {
         Map<String, Object> body = new HashMap<>();
         body.put("app_id", props.onesignalAppId());
         body.put("target_channel", "push");
+        body.put("idempotency_key", key.toString());
         body.put("include_aliases", Map.of("external_id", m.userIds().stream().map(OneSignalPushSender::externalId).toList()));
         body.put("headings", Map.of("en", m.heading()));
         body.put("contents", Map.of("en", m.body()));
@@ -88,9 +96,12 @@ public class OneSignalPushSender implements PushSender {
                     .body(String.class);
             report(answer, m.userIds().size());
         } catch (RestClientResponseException e) {
-            log.warn("OneSignal refused a push: HTTP {}", e.getStatusCode().value());
-        } catch (RuntimeException e) {
-            log.warn("Push failed: {}", e.getClass().getSimpleName());
+            int status = e.getStatusCode().value();
+            if (worthRetrying(status)) throw new PushFailedException("OneSignal answered HTTP " + status);
+            log.warn("OneSignal refused a push: HTTP {}", status);
+        } catch (ResourceAccessException e) {
+            // The class only: the message can carry the request.
+            throw new PushFailedException("OneSignal unreachable: " + e.getMostSpecificCause().getClass().getSimpleName());
         }
     }
 

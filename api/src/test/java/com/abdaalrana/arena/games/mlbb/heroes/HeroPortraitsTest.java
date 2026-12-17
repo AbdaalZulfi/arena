@@ -87,6 +87,7 @@ class HeroPortraitsTest extends IntegrationTest {
         String path = "/v1/mlbb/portraits/" + xavier.getId();
 
         assertError(get(path, null), 401, "UNAUTHORIZED");
+        assertError(get(path + "/print", null), 401, "UNAUTHORIZED");
 
         String token = accessToken(createUser(UserRole.PLAYER));
         MvcTestResult ok = get(path, token);

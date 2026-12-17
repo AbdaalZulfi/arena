@@ -276,7 +276,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/leagues/{leagueId}/seasons/close": {
+    "/v1/leagues/{leagueId}/seasons/current/end": {
         parameters: {
             query?: never;
             header?: never;
@@ -284,8 +284,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        post: operations["closeSeason"];
+        put: operations["setSeasonEnd"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -494,22 +494,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["create_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/mlbb/heroes/sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["syncNow"];
         delete?: never;
         options?: never;
         head?: never;
@@ -772,6 +756,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mlbb/portraits/{heroId}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["print"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/players": {
         parameters: {
             query?: never;
@@ -855,10 +855,6 @@ export interface components {
             matches: components["schemas"]["MatchDto"][];
             roles: components["schemas"]["RoleDto"][];
         };
-        CloseSeasonRequest: {
-            confirm: string;
-            newName: string;
-        };
         CreateHeroRequest: {
             name: string;
             primaryRole: string;
@@ -927,6 +923,7 @@ export interface components {
             matchRef?: components["schemas"]["MatchRef"] | null;
             name: string;
             score: components["schemas"]["Score"];
+            seasonCycle?: components["schemas"]["SeasonCycle"] | null;
             seedCharacters: string;
             seedTitles?: string | null;
             shortName: string;
@@ -961,15 +958,10 @@ export interface components {
             primaryRole: string;
             secondaryRole?: string | null;
         };
-        HeroSyncResult: {
+        HeroPrintDto: {
+            ink: string;
             /** Format: int32 */
-            added: number;
-            /** Format: int32 */
-            portraits: number;
-            /** Format: date-time */
-            syncedAt: string;
-            /** Format: int32 */
-            updated: number;
+            size: number;
         };
         LeagueCoreDto: {
             game: components["schemas"]["GameDto"];
@@ -1129,20 +1121,31 @@ export interface components {
             /** Format: int32 */
             min: number;
         };
-        SeasonClosed: {
-            /** Format: int64 */
-            closedSeasonId: number;
-            season: components["schemas"]["SeasonDto"];
+        SeasonCycle: {
+            /** Format: int32 */
+            days: number;
+            /** Format: int32 */
+            parts: number;
+            /** Format: date-time */
+            start: string;
         };
         SeasonDto: {
+            /** Format: int64 */
+            championUserId?: number | null;
             current: boolean;
             /** Format: date-time */
             endedAt?: string | null;
+            /** Format: date-time */
+            endsAt?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
             /** Format: date-time */
             startedAt: string;
+        };
+        SeasonEndRequest: {
+            /** Format: date-time */
+            endsAt: string;
         };
         SeriesDto: {
             /** Format: int32 */
@@ -1703,7 +1706,7 @@ export interface operations {
             };
         };
     };
-    closeSeason: {
+    setSeasonEnd: {
         parameters: {
             query?: never;
             header?: never;
@@ -1714,7 +1717,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CloseSeasonRequest"];
+                "application/json": components["schemas"]["SeasonEndRequest"];
             };
         };
         responses: {
@@ -1724,7 +1727,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["SeasonClosed"];
+                    "*/*": components["schemas"]["SeasonDto"];
                 };
             };
         };
@@ -2049,26 +2052,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["HeroDto"];
-                };
-            };
-        };
-    };
-    syncNow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["HeroSyncResult"];
                 };
             };
         };
@@ -2530,6 +2513,28 @@ export interface operations {
                     "image/jpeg": string;
                     "image/png": string;
                     "image/webp": string;
+                };
+            };
+        };
+    };
+    print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                heroId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeroPrintDto"];
                 };
             };
         };

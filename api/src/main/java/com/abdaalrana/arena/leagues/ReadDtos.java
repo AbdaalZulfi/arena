@@ -15,7 +15,12 @@ public final class ReadDtos {
     public record LeagueDto(Long id, String name, String gameId) {
     }
 
-    public record SeasonDto(Long id, String name, boolean current, Instant startedAt, @ApiNullable Instant endedAt) {
+    /**
+     * endsAt: when the current season closes and the next one starts; null for an ended one, or with no
+     * end set. championUserId: who finished first, once it has ended.
+     */
+    public record SeasonDto(Long id, String name, boolean current, Instant startedAt, @ApiNullable Instant endedAt,
+            @ApiNullable Instant endsAt, @ApiNullable Long championUserId) {
     }
 
     /** A player in a league. userId is the player everywhere (matches, stats). */

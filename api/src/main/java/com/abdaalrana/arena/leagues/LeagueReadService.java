@@ -109,6 +109,7 @@ public class LeagueReadService {
     }
 
     public static SeasonDto toDto(Season s) {
-        return new SeasonDto(s.getId(), s.getName(), s.isCurrent(), s.getStartedAt(), s.getEndedAt());
+        return new SeasonDto(s.getId(), s.getName(), s.isCurrent(), s.getStartedAt(), s.getEndedAt(),
+                s.isCurrent() ? s.getEndsAt() : null, s.getChampionUserId());
     }
 }

@@ -83,7 +83,7 @@ export function EventsScreen() {
 
       {tab === 'hall' ? (
         <HallOfFame leagueId={leagueId} gameId={current?.gameId} members={core.data?.members ?? []} holds={holds.data ?? []}
-          tournaments={list.data} />
+          tournaments={list.data} myId={me?.id ?? null} />
       ) : open ? (
         <OpenCard
           tournament={open}

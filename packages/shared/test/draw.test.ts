@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawSpin, sliceAtPointer, targetAngle, unorderedPairs } from "../src";
+import { drawSpin, fairWeights, sliceAtPointer, targetAngle, unorderedPairs } from "../src";
 
 /** A tiny seeded generator (mulberry32) so the distribution tests are repeatable. */
 function seeded(seed: number) {
@@ -55,6 +55,22 @@ describe("drawSpin", () => {
     for (const count of pairs.values()) expect(count / n).toBeCloseTo(1 / 3, 1);
     // "A" is in 2 of 3 pairs and on the left half the time: 1/3 of all draws.
     expect(lefts / n).toBeCloseTo(1 / 3, 1);
+  });
+
+  it("the fair draw favours pairs who have met less, without ruling anyone out", () => {
+    const met: Record<string, number> = { ab: 17, ac: 14, bc: 15 };
+    const key = (x: string, y: string) => [x, y].sort().join("");
+    expect(fairWeights([17, 14, 15])).toEqual([1 / 16, 1, 1 / 4]);
+    expect(fairWeights([3, 3, 3])).toEqual([1, 1, 1]);
+    const seen: Record<string, number> = { ab: 0, ac: 0, bc: 0 };
+    const spins = 13_000;
+    for (let i = 0; i < spins; i++) {
+      const d = drawSpin(["r"], ["a", "b", "c"], () => ((i * 0.61803398875) % 1), (x, y) => met[key(x, y)]!);
+      seen[key(d.pair.left, d.pair.right)]!++;
+    }
+    expect(seen.ac! / spins).toBeCloseTo(16 / 21, 1);
+    expect(seen.bc! / spins).toBeCloseTo(4 / 21, 1);
+    expect(seen.ab).toBeGreaterThan(0);
   });
 
   it("refuses a wheel it can't spin", () => {

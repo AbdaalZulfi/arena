@@ -16,6 +16,14 @@ class OneSignalPushSenderTest {
     }
 
     @Test
+    void onlyATroubleThatMayPassIsRetried() {
+        assertThat(OneSignalPushSender.worthRetrying(503)).isTrue();
+        assertThat(OneSignalPushSender.worthRetrying(429)).isTrue();
+        assertThat(OneSignalPushSender.worthRetrying(400)).isFalse();
+        assertThat(OneSignalPushSender.worthRetrying(401)).isFalse();
+    }
+
+    @Test
     void a200WithAnEmptyIdReachedNobody() {
         JsonMapper json = JsonMapper.builder().build();
         var none = OneSignalPushSender.read(json, "{\"id\":\"\",\"errors\":[\"All included players are not subscribed\"]}");

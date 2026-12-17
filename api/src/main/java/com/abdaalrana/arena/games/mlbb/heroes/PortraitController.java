@@ -1,6 +1,8 @@
 package com.abdaalrana.arena.games.mlbb.heroes;
 
+import java.io.IOException;
 import java.time.Duration;
+import java.util.Base64;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 
 import com.abdaalrana.arena.common.ApiException;
+import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroPrintDto;
 
 /**
  * A hero's portrait from our database (PLAN.md 10). Signed-in users only, so Moonton's artwork is
@@ -40,5 +43,20 @@ public class PortraitController {
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
                 .eTag(etag)
                 .body(p.getBytes());
+    }
+
+    /** The portrait as ink dots for the season posters (InkPrint). Signed-in users only, like the portrait. */
+    @GetMapping(path = PATH + "{heroId}/print", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Transactional(readOnly = true)
+    public ResponseEntity<HeroPrintDto> print(@PathVariable Long heroId, WebRequest request) throws IOException {
+        PortraitEntity p = portraits.findById(heroId).orElseThrow(() -> ApiException.notFound("Portrait"));
+        String etag = "\"p" + p.getFetchedAt().toEpochMilli() + "\"";
+        if (request.checkNotModified(etag)) return null;
+        byte[] ink = InkPrint.of(p.getBytes());
+        if (ink == null) throw ApiException.notFound("Portrait"); // a format Java can't read (WebP)
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
+                .eTag(etag)
+                .body(new HeroPrintDto(InkPrint.SIZE, Base64.getEncoder().encodeToString(ink)));
     }
 }

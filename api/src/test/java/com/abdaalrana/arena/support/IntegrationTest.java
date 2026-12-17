@@ -44,6 +44,9 @@ import com.abdaalrana.arena.users.UserRole;
         // Tests call TournamentService.autoStartDue themselves, so the clock they move stays theirs.
         "arena.tournaments.auto-start=false",
         "arena.reminders.enabled=false",
+        "arena.seasons.auto-close=false",
+        // Jobs are only run by the tests that are about them (JobsIntegrationTest).
+        "jobrunr.background-job-server.enabled=false",
         // Pushes are recorded (RecordingPushSender) and sent on the test's own thread.
         "arena.push.async=false"})
 @AutoConfigureMockMvc

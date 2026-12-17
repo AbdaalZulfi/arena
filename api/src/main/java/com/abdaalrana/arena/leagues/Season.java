@@ -38,6 +38,18 @@ public class Season {
     @Column(name = "ended_at")
     private Instant endedAt;
 
+    /** When it closes and the next one starts (PLAN.md 3.6); null: no end set (a game without a season rhythm). */
+    @Column(name = "ends_at")
+    private Instant endsAt;
+
+    /** When the "ends in two days" push went out. */
+    @Column(name = "end_notice_at")
+    private Instant endNoticeAt;
+
+    /** Who finished first, set when it closed; null: still going, or nobody did. */
+    @Column(name = "champion_user_id")
+    private Long championUserId;
+
     public Season(Long leagueId, String name, boolean current) {
         this.leagueId = leagueId;
         this.name = name;

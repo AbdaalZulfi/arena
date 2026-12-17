@@ -41,15 +41,39 @@ function pick(random: Random, count: number): number {
 }
 
 /**
- * One spin: a role uniformly at random, independently a pair uniformly at random, then a coin flip
- * for who stands on the left. Needs at least one role and two players.
+ * The fair draw's weights (PLAN.md 3.7): the pair that has met least gets 1, and each extra match a
+ * pair has played makes it less likely (1/4, 1/9, 1/16…). Never 0, so any pair can still come up.
  */
-export function drawSpin<R, P>(roles: readonly R[], players: readonly P[], random: Random = Math.random): Draw<R, P> {
+export function fairWeights(met: readonly number[]): number[] {
+  const least = Math.min(...met);
+  return met.map((n) => 1 / (n - least + 1) ** 2);
+}
+
+function pickWeighted(random: Random, weights: readonly number[]): number {
+  let left = random() * weights.reduce((sum, w) => sum + w, 0);
+  for (let i = 0; i < weights.length; i++) {
+    left -= weights[i]!;
+    if (left < 0) return i;
+  }
+  return weights.length - 1;
+}
+
+/**
+ * One spin: a role uniformly at random, independently a pair, then a coin flip for who stands on the
+ * left. Every pair is equally likely, unless `met` says how often two players have met: then it's the
+ * fair draw. Needs at least one role and two players.
+ */
+export function drawSpin<R, P>(
+  roles: readonly R[],
+  players: readonly P[],
+  random: Random = Math.random,
+  met?: (a: P, b: P) => number,
+): Draw<R, P> {
   if (roles.length === 0) throw new Error("The wheel needs at least one role");
   const pairs = unorderedPairs(players);
   if (pairs.length === 0) throw new Error("The wheel needs at least two players");
   const roleIndex = pick(random, roles.length);
-  const pairIndex = pick(random, pairs.length);
+  const pairIndex = met ? pickWeighted(random, fairWeights(pairs.map(([a, b]) => met(a, b)))) : pick(random, pairs.length);
   const [a, b] = pairs[pairIndex]!;
   const swap = random() < 0.5;
   return { role: roles[roleIndex]!, roleIndex, pair: swap ? { left: b, right: a } : { left: a, right: b }, pairIndex };

@@ -104,6 +104,9 @@ function Shell() {
       <Stack.Screen name="change-password" options={{ gestureEnabled: false }} />
       {/* A fade, not a slide: it opens under the reveal's smoke (Stage). */}
       <Stack.Screen name="face-off" options={{ animation: 'fade' }} />
+      {/* Posters: a fade, so the print comes up by itself. */}
+      <Stack.Screen name="recap/[seasonId]" options={{ animation: 'fade' }} />
+      <Stack.Screen name="poster" options={{ animation: 'fade' }} />
       <Stack.Screen name="tournaments/new" />
       <Stack.Screen name="tournaments/past" />
       <Stack.Screen name="tournaments/[id]" />

@@ -1,9 +1,10 @@
 package com.abdaalrana.arena.tournaments;
 
+import org.jobrunr.jobs.annotations.Job;
+import org.jobrunr.jobs.annotations.Recurring;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,14 +24,12 @@ public class TournamentAutoStart {
         this.tournaments = tournaments;
     }
 
-    @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
+    /** No retry: the next minute looks again. */
+    @Recurring(id = "tournament-entries", cron = "* * * * *", zoneId = "UTC")
+    @Job(name = "Tournament entries: last call and start", retries = 0)
     public void run() {
-        try {
-            tournaments.remindClosing();
-            int changed = tournaments.autoStartDue();
-            if (changed > 0) log.info("Auto-started or cancelled {} tournament(s) whose entries closed", changed);
-        } catch (RuntimeException e) {
-            log.warn("Tournament auto-start failed: {}", e.getMessage());
-        }
+        tournaments.remindClosing();
+        int changed = tournaments.autoStartDue();
+        if (changed > 0) log.info("Auto-started or cancelled {} tournament(s) whose entries closed", changed);
     }
 }

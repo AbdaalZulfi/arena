@@ -93,6 +93,10 @@ public final class MlbbDtos {
     }
 
     /** One sync: heroes added and updated from Moonton's list, portraits downloaded (new or changed). */
+    /** A hero as ink: size × size bytes row by row, Base64; 0 no ink, 255 full. */
+    public record HeroPrintDto(int size, String ink) {
+    }
+
     public record HeroSyncResult(int added, int updated, int portraits, Instant syncedAt) {
     }
 }
