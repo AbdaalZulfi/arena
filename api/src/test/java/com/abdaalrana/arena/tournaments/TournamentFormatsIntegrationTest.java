@@ -24,10 +24,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
 
     /** Announces the format with a, b and c in (in that order), and starts it. */
     private JsonNode startWithThree(League league, String format) {
-        MvcTestResult r = postJson(base(league), Map.of("joinBy", clock.instant().plus(Duration.ofDays(1)).toString(), "format", format),
-                league.adminToken());
-        assertThat(r).hasStatus(201);
-        long id = read(r).get("id").asLong();
+        long id = announceTournament(league, format);
         for (Player p : List.of(league.a(), league.b(), league.c())) {
             assertThat(postJson(base(league) + "/" + id + "/join", Map.of(), p.token())).hasStatusOk();
         }
@@ -82,8 +79,18 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         return hero;
     }
 
+    /** The next game of the series, as it stands now (every game is its own round: its role changes). */
     private MvcTestResult play(League league, JsonNode s, long winner) {
-        return saveMatch(league, body(league, s, winner), league.adminToken(), UUID.randomUUID());
+        return saveMatch(league, body(league, fresh(league, s), winner), league.adminToken(), UUID.randomUUID());
+    }
+
+    /** The series as the league's tournaments show it now. */
+    private JsonNode fresh(League league, JsonNode s) {
+        long id = s.get("id").asLong();
+        for (JsonNode t : read(get(base(league), null))) {
+            for (JsonNode x : t.get("series")) if (x.get("id").asLong() == id) return x;
+        }
+        throw new IllegalStateException("no series " + id);
     }
 
     private long playOk(League league, JsonNode s, long winner) {
@@ -96,11 +103,8 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
     void theListShowsEachTournamentJustAsFetchingItAloneDoes() {
         League league = newLeague();
         // An empty cancelled one, a finished round robin with every match played, a live climb part way.
-        MvcTestResult empty = postJson(base(league), Map.of("joinBy", clock.instant().plus(Duration.ofDays(1)).toString()),
-                league.adminToken());
-        assertThat(empty).hasStatus(201);
-        assertThat(postJson(base(league) + "/" + read(empty).get("id").asLong() + "/cancel", Map.of(), league.adminToken()))
-                .hasStatusOk();
+        long empty = announceTournament(league, null);
+        assertThat(postJson(base(league) + "/" + empty + "/cancel", Map.of(), league.adminToken())).hasStatusOk();
         long a = league.a().userId();
         for (JsonNode s : series(startWithThree(league, "round_robin"), "round_robin")) {
             boolean hasA = s.get("player1Id").asLong() == a || s.get("player2Id").asLong() == a;
@@ -178,7 +182,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void theClimbSeedsTheLadderAndSeedOneStartsTheFinalAGameUp() {
+    void theClimbSeedsTheLadderAndSeedOneStartsTheBestOfFiveFinalAGameUp() {
         League league = newLeague();
         JsonNode t = startWithThree(league, "climb");
         long id = t.get("id").asLong();
@@ -223,9 +227,23 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         assertThat(top.get("player1Id").asLong()).isEqualTo(b);
         assertThat(top.get("player2Id").asLong()).isEqualTo(c);
         assertThat(top.get("wins2").asInt()).isEqualTo(1); // the head start
-        assertError(play(league, rung1, b), 409, "SERIES_DECIDED");
+        // A decided series takes no more games (nor picks for one).
+        Map<String, Object> late = new HashMap<>();
+        late.put("role", fresh(league, rung1).get("role").asString());
+        late.put("player1Id", b);
+        late.put("player2Id", a);
+        late.put("character1Id", league.hero("Brody"));
+        late.put("character2Id", league.hero("Layla"));
+        late.put("winnerId", b);
+        late.put("score1", 3);
+        late.put("score2", 1);
+        late.put("seriesId", rung1.get("id").asLong());
+        assertError(saveMatch(league, late, league.adminToken(), UUID.randomUUID()), 409, "SERIES_DECIDED");
 
-        // One more win for seed 1 is the title.
+        // The final is best of 5 (first to 3): two more wins for seed 1 is the title.
+        assertThat(top.get("winsNeeded").asInt()).isEqualTo(3);
+        playOk(league, top, c);
+        assertThat(tournament(league, id).get("status").asString()).isEqualTo("live");
         long finalMatch = playOk(league, top, c);
         JsonNode done = tournament(league, id);
         assertThat(done.get("status").asString()).isEqualTo("finished");
@@ -324,12 +342,114 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void surpriseDrawsAFormatAndUnknownOnesAreRefused() {
+    void theFormatIsAlwaysASurpriseAndNeverTheOneJustPlayed() {
         League league = newLeague();
-        assertError(postJson(base(league), Map.of("joinBy", clock.instant().plus(Duration.ofDays(1)).toString(), "format", "swiss"),
-                league.adminToken()), 400, "BAD_FORMAT");
-        MvcTestResult r = postJson(base(league), Map.of("joinBy", clock.instant().plus(Duration.ofDays(1)).toString()), league.adminToken());
-        assertThat(r).hasStatus(201);
-        assertThat(read(r).get("format").asString()).isIn("round_robin", "climb");
+        String last = null;
+        for (int i = 0; i < 6; i++) {
+            MvcTestResult r = postJson(base(league), Map.of(), league.adminToken());
+            assertThat(r).hasStatus(201);
+            JsonNode t = read(r);
+            String format = t.get("format").asString();
+            assertThat(format).isIn("round_robin", "climb", "double_elim").isNotEqualTo(last);
+            assertThat(t.get("joinBy").isNull()).as("no entry deadline").isTrue();
+            last = format;
+            assertThat(postJson(base(league) + "/" + t.get("id").asLong() + "/cancel", Map.of(), league.adminToken())).hasStatusOk();
+        }
+    }
+
+    /** This player's hand for the series' current game. */
+    private JsonNode hand(League league, JsonNode s, long playerId) {
+        String token = java.util.stream.Stream.of(league.a(), league.b(), league.c()).filter(p -> p.userId() == playerId)
+                .findFirst().orElseThrow().token();
+        return read(get("/v1/mlbb/leagues/" + league.id() + "/series/" + s.get("id").asLong() + "/hand", token));
+    }
+
+    @Test
+    void everyGameOfASeriesIsItsOwnRoundWithItsOwnRoleAndHand() {
+        League league = newLeague();
+        JsonNode t = startWithThree(league, "double_elim");
+        long id = t.get("id").asLong();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        // Group: a beats both, b beats c. Seeds a, b, c: the upper semi is b vs c.
+        for (JsonNode s : series(t, "group")) {
+            boolean hasA = s.get("player1Id").asLong() == a || s.get("player2Id").asLong() == a;
+            playOk(league, s, hasA ? a : b);
+        }
+        JsonNode semi = series(tournament(league, id), "upper").get(0);
+        assertThat(List.of(semi.get("player1Id").asLong(), semi.get("player2Id").asLong())).containsExactlyInAnyOrder(b, c);
+        assertThat(semi.get("games")).hasSize(1);
+        String role1 = semi.get("role").asString();
+        long game1Hero = hand(league, semi, b).get("heroIds").get(0).asLong();
+        long game1 = playOk(league, semi, b);
+
+        // Game 2: its own role, never game 1's, and a new hand without the hero b just played.
+        JsonNode now = fresh(league, semi);
+        assertThat(now.get("games")).hasSize(2);
+        assertThat(now.get("games").get(0).get("matchId").asLong()).isEqualTo(game1);
+        assertThat(now.get("games").get(1).get("matchId").isNull()).isTrue();
+        assertThat(now.get("role").asString()).isNotEqualTo(role1);
+        JsonNode hand2 = hand(league, now, b);
+        assertThat(hand2.get("game").asInt()).isEqualTo(2);
+        assertThat(hand2.get("role").asString()).isEqualTo(now.get("role").asString());
+        assertThat(hand2.get("pickedHeroId").isNull()).as("a new pick for a new game").isTrue();
+        hand2.get("heroIds").forEach(h -> assertThat(h.asLong()).isNotEqualTo(game1Hero));
+        // Game 1's role is refused now.
+        Map<String, Object> old = body(league, now, b);
+        old.put("role", role1);
+        assertError(saveMatch(league, old, league.adminToken(), UUID.randomUUID()), 400, "WRONG_ROLE");
+
+        playOk(league, semi, c);
+        // Game 1 can't be fixed once a later game of the series is played.
+        assertError(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + game1, league.adminToken()), 409, "LATER_GAMES_PLAYED");
+        assertThat(fresh(league, semi).get("games")).hasSize(3);
+    }
+
+    @Test
+    void doubleEliminationGivesEveryoneASecondLife() {
+        League league = newLeague();
+        JsonNode t = startWithThree(league, "double_elim");
+        long id = t.get("id").asLong();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        assertThat(series(t, "group")).hasSize(3);
+        assertThat(series(t, "upper")).hasSize(2);
+        assertThat(series(t, "lower")).hasSize(1);
+        assertThat(series(t, "grand")).singleElement().satisfies(g -> assertThat(g.get("winsNeeded").asInt()).isEqualTo(3));
+        assertThat(series(t, "upper").get(0).get("winsNeeded").asInt()).isEqualTo(2);
+
+        // Group: a beats both, b beats c. Seeds: a, b, c.
+        for (JsonNode s : series(t, "group")) {
+            boolean hasA = s.get("player1Id").asLong() == a || s.get("player2Id").asLong() == a;
+            playOk(league, s, hasA ? a : b);
+        }
+        // Upper semi (seed 2 vs 3): c beats b, 2–0. b isn't out: he drops to the lower bracket.
+        JsonNode semi = series(tournament(league, id), "upper").get(0);
+        playOk(league, semi, c);
+        playOk(league, semi, c);
+        // Upper final: seed 1 a vs c. a wins 2–0 and goes straight to the grand final; c drops.
+        JsonNode upperFinal = series(tournament(league, id), "upper").get(1);
+        assertThat(List.of(upperFinal.get("player1Id").asLong(), upperFinal.get("player2Id").asLong())).containsExactly(a, c);
+        playOk(league, upperFinal, a);
+        playOk(league, upperFinal, a);
+        // Lower final: the two who lost once, b and c. b wins: c has lost twice and is out.
+        JsonNode lowerFinal = series(tournament(league, id), "lower").get(0);
+        assertThat(List.of(lowerFinal.get("player1Id").asLong(), lowerFinal.get("player2Id").asLong())).containsExactly(b, c);
+        playOk(league, lowerFinal, b);
+        playOk(league, lowerFinal, b);
+        // Grand final, best of 5, both at 0–0: b (who lost the first series) comes back and wins it 3–1.
+        JsonNode grand = series(tournament(league, id), "grand").get(0);
+        assertThat(List.of(grand.get("player1Id").asLong(), grand.get("player2Id").asLong())).containsExactly(a, b);
+        assertThat(grand.get("wins1").asInt() + grand.get("wins2").asInt()).isZero();
+        playOk(league, grand, b);
+        playOk(league, grand, a);
+        playOk(league, grand, b);
+        assertThat(tournament(league, id).get("status").asString()).isEqualTo("live");
+        playOk(league, grand, b);
+        JsonNode done = tournament(league, id);
+        assertThat(done.get("status").asString()).isEqualTo("finished");
+        assertThat(done.get("championUserId").asLong()).isEqualTo(b);
     }
 }

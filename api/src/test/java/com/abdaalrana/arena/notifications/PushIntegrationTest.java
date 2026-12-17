@@ -38,11 +38,8 @@ class PushIntegrationTest extends IntegrationTest {
         return "/v1/leagues/" + league.id() + "/tournaments";
     }
 
-    private JsonNode announce(League league, String format, Duration closesIn) {
-        MvcTestResult r = postJson(base(league), Map.of("joinBy", clock.instant().plus(closesIn).toString(), "format", format),
-                league.adminToken());
-        assertThat(r).hasStatus(201);
-        return read(r);
+    private JsonNode announce(League league, String format) {
+        return tournament(league, announceTournament(league, format));
     }
 
     private JsonNode act(League league, JsonNode t, String action, String token) {
@@ -67,18 +64,18 @@ class PushIntegrationTest extends IntegrationTest {
         return hero;
     }
 
-    /** Both pick, then the match is saved with player 1 winning (best-of series: until it's decided). */
+    /** Each game: both pick from that game's hand, then it's saved with player 1 winning, until the series is decided. */
     private void playOut(League league, long tournamentId, JsonNode s) {
         Player p1 = player(league, s.get("player1Id").asLong());
         Player p2 = player(league, s.get("player2Id").asLong());
-        long h1 = pickFirst(league, s, p1);
-        long h2 = pickFirst(league, s, p2);
-        for (int g = 0; g < 3; g++) {
+        for (int g = 0; g < 5; g++) {
             JsonNode now = null;
             for (JsonNode x : tournament(league, tournamentId).get("series")) if (x.get("id").asLong() == s.get("id").asLong()) now = x;
             if (now == null || now.hasNonNull("winnerId")) break;
+            long h1 = pickFirst(league, now, p1);
+            long h2 = pickFirst(league, now, p2);
             Map<String, Object> body = new HashMap<>();
-            body.put("role", s.get("role").asString());
+            body.put("role", now.get("role").asString());
             body.put("player1Id", p1.userId());
             body.put("player2Id", p2.userId());
             body.put("character1Id", h1);
@@ -98,32 +95,23 @@ class PushIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void announcingTellsEveryoneButTheAdminAndTheLastCallGoesOutOnce() {
+    void announcingTellsEveryoneButTheAdmin() {
         League league = newLeague();
-        JsonNode t = announce(league, "round_robin", Duration.ofHours(5));
+        JsonNode t = announce(league, "round_robin");
         String title = t.get("title").asString();
         for (Player p : List.of(league.a(), league.b(), league.c())) {
             assertThat(headings(pushes.to(p.userId()))).containsExactly("New title up for grabs: " + title);
         }
         assertThat(pushes.to(read(get("/v1/me", league.adminToken())).get("id").asLong())).isEmpty();
-        assertThat(pushes.all().get(0).body()).isEqualTo("Nobody holds it yet. Entries close in 5h.");
+        assertThat(pushes.all().get(0).body()).isEqualTo("Nobody holds it yet. Join in.");
         assertThat(pushes.all().get(0).path()).isEqualTo("/tournaments/" + t.get("id").asLong());
-
-        act(league, t, "join", league.a().token());
-        pushes.clear();
-        assertThat(service.remindClosing()).isZero(); // not within the hour yet
-        clock.advance(Duration.ofHours(4).plusMinutes(10));
-        assertThat(service.remindClosing()).isEqualTo(1);
-        assertThat(pushes.to(league.a().userId())).isEmpty(); // already in
-        assertThat(headings(pushes.to(league.b().userId()))).containsExactly("Last call: " + title);
-        assertThat(service.remindClosing()).isZero(); // once
     }
 
     @Test
     void aPlayerWithoutALoginGetsNothing() {
         League league = newLeague();
         jdbc.sql("update users set username = null, password_hash = null where id = :u").param("u", league.c().userId()).update();
-        announce(league, "round_robin", Duration.ofDays(1));
+        announce(league, "round_robin");
         assertThat(pushes.to(league.c().userId())).isEmpty();
         assertThat(pushes.to(league.a().userId())).hasSize(1);
     }
@@ -131,7 +119,7 @@ class PushIntegrationTest extends IntegrationTest {
     @Test
     void picksTellTheOpponentWhoPickedButNeverWhat() {
         League league = newLeague();
-        JsonNode t = announce(league, "round_robin", Duration.ofDays(1));
+        JsonNode t = announce(league, "round_robin");
         for (Player p : List.of(league.a(), league.b(), league.c())) act(league, t, "join", p.token());
         pushes.clear();
         JsonNode live = act(league, t, "start", league.adminToken());
@@ -162,7 +150,7 @@ class PushIntegrationTest extends IntegrationTest {
     @Test
     void theClimbTellsTheNextPlayersTheyreUpAndTheChampionTakesItFromTheHolder() {
         League league = newLeague();
-        JsonNode t = announce(league, "climb", Duration.ofDays(1));
+        JsonNode t = announce(league, "climb");
         long id = t.get("id").asLong();
         for (Player p : List.of(league.a(), league.b(), league.c())) act(league, t, "join", p.token());
         act(league, t, "start", league.adminToken());
@@ -182,6 +170,8 @@ class PushIntegrationTest extends IntegrationTest {
 
         pushes.clear();
         playOut(league, id, rung);
+        // Between games both hear the next one is on, with its own role (every game is its own round).
+        assertThat(headings(pushes.to(rung.get("player1Id").asLong()))).anyMatch(h -> h.startsWith("Game 2"));
         JsonNode fin = null;
         for (JsonNode s : tournament(league, id).get("series")) if (s.get("stage").asString().equals("climb")) fin = s;
         assertThat(headings(pushes.to(fin.get("player1Id").asLong()))).contains("You're up: the final");
@@ -201,13 +191,12 @@ class PushIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void autoStartTellsThePlayersAndAnEmptyOneIsCalledOff() {
+    void cancellingTellsThePlayers() {
         League league = newLeague();
-        JsonNode t = announce(league, "round_robin", Duration.ofHours(2));
+        JsonNode t = announce(league, "round_robin");
         act(league, t, "join", league.a().token());
         pushes.clear();
-        clock.advance(Duration.ofHours(3));
-        service.autoStartDue();
+        act(league, t, "cancel", league.adminToken());
         assertThat(headings(pushes.to(league.a().userId()))).containsExactly(t.get("title").asString() + " is off");
         assertThat(pushes.to(league.b().userId())).isEmpty();
     }
@@ -221,7 +210,7 @@ class PushIntegrationTest extends IntegrationTest {
         assertThat(on).hasStatusOk();
         assertThat(read(on).get("inApp").asBoolean()).isTrue();
 
-        announce(league, "round_robin", Duration.ofDays(1));
+        announce(league, "round_robin");
         assertThat(pushes.to(league.a().userId())).singleElement().satisfies(m -> assertThat(m.appOnly()).isTrue());
         assertThat(pushes.to(league.b().userId())).singleElement().satisfies(m -> assertThat(m.appOnly()).isFalse());
 

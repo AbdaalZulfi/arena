@@ -37,7 +37,7 @@ interface Props {
   canJoin: boolean;
   nameOf: (id: number | null | undefined) => string;
   howWon: (t: Tournament) => string;
-  closesIn: (iso: string) => string;
+  closesIn: (iso: string | null | undefined) => string;
 }
 
 /**
