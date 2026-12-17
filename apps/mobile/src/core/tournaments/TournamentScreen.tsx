@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronLeft, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -24,6 +24,7 @@ import { IconButton } from '@/src/ui/IconButton';
 import { Sheet } from '@/src/ui/Sheet';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
+import { IconPlate } from '@/src/ui/IconPlate';
 import { useToast } from '@/src/ui/Toast';
 
 const FADE_H = 56;
@@ -206,7 +207,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
     </Group>
   );
   const actions = (
-    <Actions tournament={t} leagueId={leagueId} nameOf={nameOf} isAdmin={isAdmin} myId={me?.id ?? null}
+    <Actions tournament={t} leagueId={leagueId} myId={me?.id ?? null}
       isMember={!!me && !!core.data?.members.some((m) => m.userId === me.id && m.active)} />
   );
 
@@ -460,9 +461,7 @@ function MenuRow({ icon: Icon, title, summary, onPress, danger, divider, disable
     <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${summary}`} accessibilityState={{ disabled: !!disabled, busy: !!busy }}
       disabled={disabled || busy} onPress={onPress}
       style={({ pressed }) => [styles.menuRow, divider && styles.divider, (disabled || busy) && styles.dim, pressed && styles.pressed]}>
-      <View style={styles.menuIcon}>
-        <Icon size={iconSize.sm} strokeWidth={iconStroke} color={tint} />
-      </View>
+      <IconPlate icon={Icon} color={tint} />
       <View style={styles.flex}>
         <Text color={danger ? colors.danger : undefined}>{busy ? 'Working…' : title}</Text>
         <Text variant="small" muted numberOfLines={1}>
@@ -476,20 +475,14 @@ function MenuRow({ icon: Icon, title, summary, onPress, danger, divider, disable
 function Actions({
   tournament: t,
   leagueId,
-  nameOf,
-  isAdmin,
   myId,
   isMember,
 }: {
   tournament: Tournament;
   leagueId: number;
-  nameOf: (id: number | null | undefined) => string;
-  isAdmin: boolean;
   myId: number | null;
   isMember: boolean;
 }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const toast = useToast();
   const act = useTournamentAction(leagueId);
   const [busy, setBusy] = useState<string | null>(null);
@@ -554,7 +547,6 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceRaised },
   menu: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  menuIcon: { width: 32, height: 32, borderRadius: radius.control, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   dim: { opacity: 0.5 },
   howHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm },
   howRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: colors.border },

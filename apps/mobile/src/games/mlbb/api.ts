@@ -40,14 +40,16 @@ export function useSeasonMatches(leagueId: number, boot: MlbbBootstrap | undefin
       return data;
     },
   });
-  if (!boot) return { matches: undefined, loading: true };
-  if (isCurrent) return { matches: boot.matches, loading: false };
-  return { matches: past.data, loading: past.isPending };
+  if (!boot) return { matches: undefined, loading: true, failed: false, retry: () => undefined };
+  if (isCurrent) return { matches: boot.matches, loading: false, failed: false, retry: () => undefined };
+  // failed: it couldn't be loaded (offline, a season that's gone), so the screen can say so and retry.
+  return { matches: past.data, loading: past.isPending, failed: past.isError, retry: () => void past.refetch() };
 }
 
 /**
  * Every season's matches in one list (the record book, PLAN.md 3.8): the current season from the
- * bootstrap, ended ones fetched and cached as useSeasonMatches does. `matches` is undefined until all are in.
+ * bootstrap, ended ones fetched and cached as useSeasonMatches does. `matches` is undefined until all are
+ * in; `failed` when one of them couldn't be loaded.
  */
 export function useAllMatches(leagueId: number, boot: MlbbBootstrap | undefined) {
   const api = useApi();
@@ -64,6 +66,7 @@ export function useAllMatches(leagueId: number, boot: MlbbBootstrap | undefined)
       },
     })),
   });
-  if (!boot || pasts.some((p) => !p.data)) return { matches: undefined };
-  return { matches: [...pasts.flatMap((p) => p.data ?? []), ...boot.matches] };
+  const failed = pasts.some((p) => p.isError);
+  if (!boot || pasts.some((p) => !p.data)) return { matches: undefined, failed };
+  return { matches: [...pasts.flatMap((p) => p.data ?? []), ...boot.matches], failed: false };
 }

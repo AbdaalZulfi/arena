@@ -75,7 +75,7 @@ export function Poster({ t, series: s, width: w, leagueId, nameOf, scoreLabel, r
         <Polygon points={`0,0 ${w * 0.62},0 ${w * 0.38},${POSTER_H} 0,${POSTER_H}`} fill={fill} fillOpacity={a.firm && b.firm ? 0.36 : 0.18} />
       </Svg>
       <View style={styles.head}>
-        <View style={[styles.roleDot, { backgroundColor: fill }]}><Icon size={12} strokeWidth={2.5} color="#FFFFFF" /></View>
+        <View style={[styles.roleDot, { backgroundColor: fill }]}><Icon size={12} strokeWidth={2.5} color={colors.onColor} /></View>
         <Text variant="small" numberOfLines={1} style={styles.flex}>{[seriesLabel(t, s), s.role].filter(Boolean).join(' · ')}</Text>
         {live && (
           <>

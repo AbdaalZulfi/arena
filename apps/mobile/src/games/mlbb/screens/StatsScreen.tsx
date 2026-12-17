@@ -1,5 +1,5 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { leader, recordBook, rivalries, standings, winsToMoveUp, type StatsMatch } from '@arena/shared';
+import { leader, recordBook, rivalries, standings, winsToMoveUp } from '@arena/shared';
 import { useRouter } from 'expo-router';
 import { Trophy } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
@@ -7,8 +7,9 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
 import { SeasonBand } from '@/src/core/season/SeasonBand';
+import { useTournaments } from '@/src/core/tournaments/api';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
-import { useAllMatches, useMlbbBootstrap, useSeasonMatches, type MlbbMatch } from '@/src/games/mlbb/api';
+import { useAllMatches, useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
 import { faceOf as heroFace } from '@/src/games/mlbb/faces';
 import { Board } from '@/src/games/mlbb/stats/Board';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
@@ -20,10 +21,9 @@ import { useLayout } from '@/src/theme/layout';
 import { colors, radius, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
+import { asStats } from '@/src/games/mlbb/asStats';
 import { Text } from '@/src/ui/Text';
 
-const asStats = (ms: MlbbMatch[]): StatsMatch[] =>
-  ms.map((m) => ({ ...m, role: m.role ?? null, character1Id: m.character1Id ?? null, character2Id: m.character2Id ?? null }));
 
 /**
  * MLBB Stats (PLAN.md 8.4, redone 2026-12-17): the board (the leader, then what it takes each player to
@@ -40,6 +40,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const selectedSeason = seasonId ?? boot.data?.core.season?.id ?? null;
   const season = useSeasonMatches(leagueId, boot.data, selectedSeason);
   const every = useAllMatches(leagueId, boot.data);
+  const tournaments = useTournaments(leagueId);
 
   const stats = useMemo<SeasonStats | null>(() => {
     const data = boot.data;
@@ -81,11 +82,12 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   if (boot.isPending) return <StateView loading />;
   if (!boot.data) return <StateView title="Couldn't load the league" message="Check your connection." action={{ label: 'Try again', onPress: () => void boot.refetch() }} />;
   const data = boot.data;
-  const seasonName = data.core.seasons.find((s) => s.id === selectedSeason)?.name ?? 'this season';
-  const champion = data.core.seasons.find((s) => s.id === selectedSeason)?.championUserId ?? null;
+  const picked = data.core.seasons.find((s) => s.id === selectedSeason);
+  const seasonName = picked?.name ?? 'this season';
+  const champion = picked?.championUserId ?? null;
   // When the current season ends, with a live countdown (user decision 2026-12-17); its last week adds
   // what second place needs to take it.
-  const picked = data.core.seasons.find((s) => s.id === selectedSeason);
+  const liveTitle = tournaments.data?.find((t) => t.status === 'live')?.title ?? null;
   const [first1, second] = stats?.rows ?? [];
   const need = first1 && second && stats ? winsToMoveUp(stats.matches, second.userId, first1.userId) : 0;
   const band = picked?.current ? (
@@ -93,6 +95,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
       name={picked.name}
       endsAt={picked.endsAt}
       endedAt={picked.endedAt}
+      heldBy={liveTitle}
       bleed={wide ? 0 : gutter}
       race={need > 0 && second && first1 ? `${nameOf(second.userId)} needs ${need} ${need === 1 ? 'win' : 'wins'} over ${nameOf(first1.userId)} to take it.` : null}
     />
@@ -100,15 +103,18 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   // A player's face: the hero they picked, else the one they've won with most this season.
   const faceOf = (userId: number) => (stats ? heroFace(data, stats.matches, userId) : null);
 
-  // Big screens: what's open sits beside the list, the first rivalry until something is picked.
+  // Big screens: what's open sits beside the list, the first rivalry until something is picked, and again
+  // when the pick isn't in the season on screen (another season was picked since).
   const first = pairs[0];
-  const shown: StatsSheetView | null = view ?? (wide && first ? { kind: 'rivalry', aId: first.aId, bId: first.bId } : null);
+  const stillHere = (v: StatsSheetView) =>
+    v.kind === 'rivalry' ? pairs.some((p) => p.aId === v.aId && p.bId === v.bId) : !!stats?.rows.some((r) => r.userId === v.userId);
+  const shown: StatsSheetView | null = view && (!wide || stillHere(view)) ? view : wide && first ? { kind: 'rivalry', aId: first.aId, bId: first.bId } : null;
   const open = (v: StatsSheetView) => {
     setView(v);
     if (!wide) sheet.current?.present();
   };
   const isOn = (v: StatsSheetView) =>
-    wide && !!shown && shown.kind === v.kind && JSON.stringify(shown) === JSON.stringify(v);
+    wide && !!shown && (shown.kind === 'rivalry' && v.kind === 'rivalry' ? shown.aId === v.aId && shown.bId === v.bId : shown.kind === 'player' && v.kind === 'player' && shown.userId === v.userId);
 
   const book = <RecordBook records={records} nameOf={nameOf} faceOf={faceOf} roles={data.roles} columns={size === 'tablet' ? 2 : 1} />;
   const cards = size === 'tablet' && pairs.length <= 3;
@@ -153,7 +159,9 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
     <>
       <ScrollView contentContainerStyle={[styles.root, { paddingHorizontal: gutter }, wide && styles.rootWide]}>
         {band}
-        {!stats ? (
+        {!stats && season.failed ? (
+          <StateView title="Couldn't load that season" message="Check your connection." action={{ label: 'Try again', onPress: season.retry }} />
+        ) : !stats ? (
           <StateView loading />
         ) : stats.matches.length === 0 ? (
           <>

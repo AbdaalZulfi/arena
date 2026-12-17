@@ -26,6 +26,8 @@ const dark = {
   onOverlay: '#F9FAFB',
   /** The toggle's knob when off. */
   knobOff: '#F9FAFB',
+  /** Icons and text on a role colour or another strong fill (the wheel, role badges). */
+  onColor: '#FFFFFF',
 } as const;
 
 /**
@@ -55,6 +57,8 @@ const light = {
   overlay: 'rgba(255,255,255,0.84)',
   onOverlay: '#111827',
   knobOff: '#FFFFFF',
+  /** Icons and text on a role colour or another strong fill (the wheel, role badges). */
+  onColor: '#FFFFFF',
 } as const;
 
 /**

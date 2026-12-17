@@ -1,4 +1,4 @@
-import { formatWinPct, headToHead, playerHeroes, playerLine, winRateByRole, type StatsMatch } from '@arena/shared';
+import { formatWinPct, headToHead, playerHeroes, playerLine, winRateByRole } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -10,6 +10,7 @@ import { RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Sheet } from '@/src/ui/Sheet';
+import { asStats } from '@/src/games/mlbb/asStats';
 import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
@@ -187,7 +188,7 @@ function WinRates({ boot, season, match, left, right, seasonName }: {
   right: Side;
   seasonName: string;
 }) {
-  const all: StatsMatch[] = season.map((m) => ({ ...m, role: m.role ?? null, character1Id: m.character1Id ?? null, character2Id: m.character2Id ?? null }));
+  const all = asStats(season);
   const names = new Map(boot.heroes.map((h) => [h.id, h.name]));
   const none: Rate = { wins: 0, played: 0 };
   const met = headToHead(all, left.userId, right.userId);

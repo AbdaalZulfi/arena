@@ -51,12 +51,16 @@ function spotlight(size: number, cx: number, cy: number, r: number): InkGrid {
   return { size, ink };
 }
 
+/** Made once: the same grid object each time lets halftone() hand back the print it already drew. */
+let desktopSpot: InkGrid | undefined;
+let tabletSpot: InkGrid | undefined;
+
 function Wordmark({ width, height, desktop }: { width: number; height: number; desktop: boolean }) {
   const edge = desktop ? 40 : 48;
   const shapes = useMemo(() => {
     // Desktop: brightest low on the left, running off the page; tablet: a round spot inside the art.
     const size = desktop ? Math.max(width, height) * 1.1 : height;
-    const grid = desktop ? spotlight(64, 0.3, 0.62, 0.72) : spotlight(64, 0.5, 0.5, 0.5);
+    const grid = desktop ? (desktopSpot ??= spotlight(64, 0.3, 0.62, 0.72)) : (tabletSpot ??= spotlight(64, 0.5, 0.5, 0.5));
     return halftone(grid, { x: (width - size) / 2, y: (height - size) / 2, size, ink: colors.track, fadeFrom: 0.8, fadeIn: 0.05, fadeSides: 0.05 }).still;
   }, [width, height, desktop]);
   // As wide as the art, unless that's taller than most of it.

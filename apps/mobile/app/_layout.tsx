@@ -11,7 +11,7 @@ import 'react-native-reanimated';
 
 import { LeagueProvider } from '@/src/core/league/LeagueProvider';
 import { usePush } from '@/src/core/push/usePush';
-import { queryClient, queryPersister } from '@/src/core/query/client';
+import { persistOptions, queryClient } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
 import { LaunchSplash } from '@/src/core/shell/LaunchSplash';
 import { StageProvider } from '@/src/core/shell/Stage';
@@ -70,11 +70,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <PersistQueryClientProvider client={queryClient} persistOptions={{
-          persister: queryPersister,
-          // The paintings' fine ink grids stay in memory only: 133 of them would overflow the browser's storage.
-          dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && q.queryKey[1] !== 'artprint' },
-        }}>
+      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
         <SessionProvider>
           <LeagueProvider>
             <ThemeProvider value={theme}>

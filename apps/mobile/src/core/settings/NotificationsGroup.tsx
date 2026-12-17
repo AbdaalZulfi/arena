@@ -7,9 +7,10 @@ import { pushState, turnOff, turnOn } from '@/src/core/push/push';
 import { reportAppPush } from '@/src/core/push/report';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import type { PushState } from '@/src/core/push/config';
-import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { space } from '@/src/theme/tokens';
 import { Group, Row } from '@/src/ui/List';
 import { Text } from '@/src/ui/Text';
+import { IconPlate } from '@/src/ui/IconPlate';
 import { Toggle } from '@/src/ui/Toggle';
 
 const NOTE: Record<PushState, string | null> = {
@@ -63,9 +64,7 @@ export function NotificationsGroup({ bare }: { bare?: boolean } = {}) {
     <Group small title={bare ? undefined : 'Notifications'}>
       <Row>
         <View style={[styles.inner, !usable && styles.dim]}>
-          <View style={styles.icon}>
-            <Bell size={iconSize.sm} strokeWidth={iconStroke} color={colors.text} />
-          </View>
+          <IconPlate icon={Bell} />
           <View style={styles.flex}>
             <Text>Push notifications</Text>
             <Text variant="small" muted numberOfLines={1}>
@@ -87,6 +86,5 @@ export function NotificationsGroup({ bare }: { bare?: boolean } = {}) {
 const styles = StyleSheet.create({
   inner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
   dim: { opacity: 0.55 },
-  icon: { width: 32, height: 32, borderRadius: radius.control, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
 });

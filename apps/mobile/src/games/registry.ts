@@ -1,4 +1,5 @@
 import type { ArenaClient } from '@arena/shared';
+import type { QueryKey } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
@@ -18,6 +19,8 @@ import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
 import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
 import { ArtStyleRow } from '@/src/games/mlbb/settings/ArtStyleRow';
+import { mlbbEventKeys } from '@/src/games/mlbb/events';
+import { forgetArt } from '@/src/games/mlbb/heroes/useArt';
 import { PickForSheet } from '@/src/games/mlbb/tournaments/PickForSheet';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
 import { PlayedHeroes, PlayedMatchSheet } from '@/src/games/mlbb/tournaments/PlayedMatch';
@@ -40,6 +43,10 @@ export interface GameModuleScreens {
   History: ComponentType<ModuleScreenProps>;
   /** Where a drawn match is played and saved (MLBB: Face-off). */
   FaceOff: ComponentType<FaceOffProps>;
+  /** Drops what the module keeps on the device for a signed-in user, on sign-out (MLBB: the paintings). */
+  forget?: () => void;
+  /** What a league event changes in the module's cached data ('*': everything of that league). */
+  eventKeys?: (kind: string, leagueId: number) => QueryKey[];
   /** The module's own rows in Settings › Manage, admin only (MLBB: ink over the paintings). */
   AdminRows?: ComponentType<{ leagueId: number; divider?: boolean }>;
   /** The way into a match, played over the app while the match screen opens under it (MLBB: the smoke). */
@@ -94,7 +101,7 @@ export interface GameModuleScreens {
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { AdminRows: ArtStyleRow, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, SeasonPoster,
+  mlbb: { AdminRows: ArtStyleRow, eventKeys: mlbbEventKeys, forget: forgetArt, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, SeasonPoster,
     PosterPreview: SeasonPosterPreview,
     ProfileAvatar,
     ProfileHero,

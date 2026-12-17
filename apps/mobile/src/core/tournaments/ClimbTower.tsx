@@ -5,7 +5,7 @@ import { Path } from 'react-native-svg';
 import { signed, type Series, type TableRow, type Tournament } from '@/src/core/tournaments/api';
 import { FACE_AT, Poster, POSTER_H, type FaceOf } from '@/src/core/tournaments/Poster';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
-import { DASH, Flowing, GAP, Sky, Throne, THRONE_H, useFlow, WonLine } from '@/src/core/tournaments/Throne';
+import { DASHES, Flowing, GAP, Sky, Throne, THRONE_H, useFlow, WonLine } from '@/src/core/tournaments/Throne';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
@@ -89,13 +89,17 @@ export function ClimbTower({ tournament: t, rungs, rows, leagueId, nameOf, score
   const champion = t.championUserId;
   return (
     <View style={{ height }}>
-      <Sky width={W} height={height} won={!!champion}>
+      {/* Settled lines are drawn with the light, under the moving ones (they meet the open rungs only end to end). */}
+      <Sky width={W} height={height} won={!!champion}
+        still={lines.filter((l) => l.kind === 'set').map((l) => (
+          <Path key={l.key} d={l.d} fill="none" stroke={l.mine ? colors.text : colors.textMuted} strokeWidth={l.mine ? 2.5 : 2} strokeDasharray={DASHES} />
+        ))}>
         {lines.map((l) =>
           l.kind === 'open'
             ? <Flowing key={l.key} d={l.d} flow={flow} color={l.mine ? colors.text : colors.textMuted} width={l.mine ? 2.5 : 2} />
             : l.kind === 'won'
               ? <WonLine key={l.key} d={l.d} flow={flow} delay={still ? null : 200 + l.step * 350} />
-              : <Path key={l.key} d={l.d} fill="none" stroke={l.mine ? colors.text : colors.textMuted} strokeWidth={l.mine ? 2.5 : 2} strokeDasharray={[...DASH]} />,
+              : null,
         )}
       </Sky>
 

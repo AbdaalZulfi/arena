@@ -179,9 +179,7 @@ function ProfileBody({ go, posterRow = true, signIn }: { go: (path: Href) => voi
           </View>
           <Text variant="title">Welcome to Arena</Text>
           <Text muted style={styles.center}>
-            {signIn
-              ? 'Sign in to record matches. Everything else works without an account.'
-              : 'Sign in (at the bottom of Settings) to record matches. Everything else works without an account.'}
+            {signIn ? 'Sign in to record matches; the rest works without one.' : 'Sign in at the bottom of Settings to record matches.'}
           </Text>
           {signIn && (
             <View style={styles.signIn}>

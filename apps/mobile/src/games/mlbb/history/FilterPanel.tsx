@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
-import { asStats, faceOf } from '@/src/games/mlbb/faces';
+import { faceOf } from '@/src/games/mlbb/faces';
+import { asStats } from '@/src/games/mlbb/asStats';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { NO_FILTER, filterCount, type HistoryFilter } from '@/src/games/mlbb/history/HistoryFilter';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
@@ -31,7 +32,7 @@ export function FilterPanel({ boot, filter, onChange, slim }: Props) {
   const [query, setQuery] = useState<string>('');
   const members = useMemo(() => [...boot.core.members].filter((m) => m.active).sort((a, b) => a.sortOrder - b.sortOrder), [boot.core.members]);
   const faces = useMemo(() => {
-    const matches = asStats(boot);
+    const matches = asStats(boot.matches);
     return new Map(members.map((m) => [m.userId, faceOf(boot, matches, m.userId)]));
   }, [boot, members]);
   const roles = boot.roles.filter((r) => r.active);
@@ -128,7 +129,7 @@ export function FilterPanel({ boot, filter, onChange, slim }: Props) {
                 accessibilityLabel={`${r.name} round`}
                 onPress={() => onChange({ ...filter, role: on ? null : r.name })}
                 style={({ pressed }) => [styles.tile, { width: ((slim ? 156 : 176) - space.sm * 2) / 3, height: slim ? 46 : 52 }, on && { backgroundColor: fill }, pressed && styles.pressed]}>
-                <Icon size={22} strokeWidth={on ? 2.25 : iconStroke} color={on ? '#FFFFFF' : roleLine(fill)} />
+                <Icon size={22} strokeWidth={on ? 2.25 : iconStroke} color={on ? colors.onColor : roleLine(fill)} />
               </Pressable>
             );
           })}
@@ -155,7 +156,7 @@ export function FilterPanel({ boot, filter, onChange, slim }: Props) {
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Any"
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={colors.placeholder}
                 autoCorrect={false}
                 accessibilityLabel="Find a hero"
                 style={styles.input}
@@ -215,7 +216,7 @@ const styles = StyleSheet.create({
   },
   picked: { paddingRight: 0 },
   input: { flex: 1, minWidth: 0, minHeight: 44, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
-  found: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 40, paddingHorizontal: space.sm, borderRadius: radius.control },
+  found: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, paddingHorizontal: space.sm, borderRadius: radius.control },
   foundOn: { backgroundColor: colors.surface },
   clear: { alignSelf: 'flex-start', minHeight: space.touch, justifyContent: 'center' },
   flex: { flex: 1 },

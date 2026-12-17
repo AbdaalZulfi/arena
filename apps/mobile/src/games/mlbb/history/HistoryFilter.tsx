@@ -135,7 +135,7 @@ export function HistoryFilterSheet({ ref, boot, filter, onChange, count }: Sheet
               hitSlop={4}
               onPress={() => onChange({ ...filter, role: on ? null : r.name })}
               style={({ pressed }) => [styles.role, on && { backgroundColor: fill, borderColor: fill }, pressed && styles.rolePressed]}>
-              <Icon size={20} strokeWidth={on ? 2.25 : iconStroke} color={on ? '#FFFFFF' : roleLine(fill)} />
+              <Icon size={20} strokeWidth={on ? 2.25 : iconStroke} color={on ? colors.onColor : roleLine(fill)} />
             </Pressable>
           );
         })}

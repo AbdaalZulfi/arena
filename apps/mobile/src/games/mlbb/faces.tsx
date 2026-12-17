@@ -1,4 +1,4 @@
-import { currentStreak, faceHero, formatWinPct, leader, standings, type StatsMatch } from '@arena/shared';
+import { currentStreak, faceHero, formatWinPct, leader, ordinal, standings, type StatsMatch } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import { Flame, Pencil } from 'lucide-react-native';
@@ -14,6 +14,7 @@ import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
+import { asStats } from '@/src/games/mlbb/asStats';
 import { useToast } from '@/src/ui/Toast';
 
 type Hero = MlbbBootstrap['heroes'][number];
@@ -37,23 +38,15 @@ export function faceOf(boot: MlbbBootstrap, matches: StatsMatch[], userId: numbe
   return pick ? (boot.heroes.find((h) => h.id === pick.characterId) ?? null) : null;
 }
 
-export const asStats = (boot: MlbbBootstrap): StatsMatch[] =>
-  boot.matches.map((m) => ({ ...m, role: m.role ?? null, character1Id: m.character1Id ?? null, character2Id: m.character2Id ?? null }));
 
 /** The glow is a wide, flat ellipse centred on the face, so it never runs off the top of the sheet. */
 const GLOW_W = 340;
 const GLOW_H = 2 * (space.sm + 56);
 
-const ordinal = (n: number) => {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
-};
-
 /** A player's avatar on core screens (the profile card): their face this season. */
 export function ProfileAvatar({ leagueId, userId, name, size }: { leagueId: number; userId: number; name: string; size: number }) {
   const boot = useMlbbBootstrap(leagueId);
-  const hero = useMemo(() => (boot.data ? faceOf(boot.data, asStats(boot.data), userId) : null), [boot.data, userId]);
+  const hero = useMemo(() => (boot.data ? faceOf(boot.data, asStats(boot.data.matches), userId) : null), [boot.data, userId]);
   return <PlayerFace name={name} hero={hero} roles={boot.data?.roles ?? []} size={size} />;
 }
 
@@ -73,7 +66,7 @@ export function ProfileHero({ leagueId, userId, name, subtitle }: { leagueId: nu
   const view = useMemo(() => {
     const data = boot.data;
     if (!data) return null;
-    const matches = asStats(data);
+    const matches = asStats(data.matches);
     const ids = data.core.members.filter((m) => m.active).map((m) => m.userId);
     const rows = standings(matches, ids);
     const rank = rows.findIndex((r) => r.userId === userId);
@@ -94,7 +87,7 @@ export function ProfileHero({ leagueId, userId, name, subtitle }: { leagueId: nu
     try {
       const { error, response } = await session.client.PUT('/v1/mlbb/me/avatar', { body: { heroId } });
       if (!response.ok) return toast.show({ message: apiMessage(error, "Couldn't change your face.") });
-      await queryClient.invalidateQueries({ queryKey: ['mlbb'] });
+      await queryClient.invalidateQueries({ queryKey: ['mlbb', 'bootstrap'] });
     } catch {
       toast.show({ message: "Couldn't reach the server. Try again." });
     } finally {

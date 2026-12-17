@@ -1,5 +1,5 @@
 import type { Rivalry } from '@arena/shared';
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -7,7 +7,7 @@ import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroArt } from '@/src/games/mlbb/HeroArt';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
-import { colors, fonts, roleLine, space } from '@/src/theme/tokens';
+import { colors, fonts, radius, roleLine, space } from '@/src/theme/tokens';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
@@ -78,10 +78,12 @@ export function RivalryView({ r, boot, nameOf, faceOf, wide }: {
   // The tower and the last six side by side only when the pane has room for both.
   const split = !!wide && w >= 620;
   const duelH = wide ? 290 : 230;
-  const aLeads = r.aWins >= r.bWins;
+  // Who's ahead: amber for the leader only; level, neither is amber nor dimmed.
+  const standing = (mine: number, theirs: number): 'ahead' | 'level' | 'behind' => (mine > theirs ? 'ahead' : mine === theirs ? 'level' : 'behind');
+  const fadeId = `duel${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const onLayout = (e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width);
 
-  const side = (id: number, wins: number, ahead: boolean, right: boolean) => {
+  const side = (id: number, wins: number, place: 'ahead' | 'level' | 'behind', right: boolean) => {
     const hero = faceOf(id);
     const role = hero ? boot.roles.find((x) => x.name === hero.primaryRole) : undefined;
     return (
@@ -89,7 +91,7 @@ export function RivalryView({ r, boot, nameOf, faceOf, wide }: {
         {hero && half > 0 && (
           // The hero's 500 px painting, faded at its edges (user decision 2026-12-17); the portrait until it loads.
           <HeroArt
-            heroId={hero.hasArt ? hero.id : null}
+            hero={hero}
             width={half}
             height={duelH}
             centerY={0.3}
@@ -97,19 +99,19 @@ export function RivalryView({ r, boot, nameOf, faceOf, wide }: {
             fallback={<HeroTile name={hero.name} fill={roleFill(hero.primaryRole, role?.color)} size={Math.max(half, duelH)} portraitId={hero.hasPortrait ? hero.id : null} bare />}
           />
         )}
-        {!ahead && <View style={styles.dim} />}
+        {place === 'behind' && <View style={styles.dim} />}
         <Svg style={styles.fade} width="100%" height="100%" pointerEvents="none">
           <Defs>
-            <LinearGradient id="duelFade" x1="0" y1="0" x2="0" y2="1">
+            <LinearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0.3" stopColor={colors.bg} stopOpacity={0} />
               <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
             </LinearGradient>
           </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill="url(#duelFade)" />
+          <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${fadeId})`} />
         </Svg>
         <View style={[styles.duelText, right && styles.right]}>
           <Text style={styles.duelName}>{nameOf(id)}</Text>
-          <Text fixed style={[styles.big, wide && styles.bigWide]} color={ahead ? colors.winner : colors.textMuted}>
+          <Text fixed style={[styles.big, wide && styles.bigWide]} color={place === 'ahead' ? colors.winner : place === 'level' ? colors.text : colors.textMuted}>
             {wins}
           </Text>
         </View>
@@ -120,8 +122,8 @@ export function RivalryView({ r, boot, nameOf, faceOf, wide }: {
   return (
     <View onLayout={onLayout} accessible={false}>
       <View style={[styles.duel, { height: duelH }]} accessible accessibilityLabel={`${a} ${r.aWins}, ${b} ${r.bWins}`}>
-        {w > 0 && side(r.aId, r.aWins, aLeads, false)}
-        {w > 0 && side(r.bId, r.bWins, !aLeads || r.aWins === r.bWins, true)}
+        {w > 0 && side(r.aId, r.aWins, standing(r.aWins, r.bWins), false)}
+        {w > 0 && side(r.bId, r.bWins, standing(r.bWins, r.aWins), true)}
       </View>
       <View style={[styles.body, wide && styles.bodyWide]}>
         <Text style={styles.say}>{r.say}.</Text>
@@ -199,7 +201,7 @@ export function RivalryView({ r, boot, nameOf, faceOf, wide }: {
 const styles = StyleSheet.create({
   row: { paddingVertical: 13, paddingHorizontal: 14, gap: space.sm },
   rule: { borderTopWidth: 1, borderTopColor: colors.border },
-  card: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 6, paddingHorizontal: 12 },
+  card: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.surface, paddingHorizontal: 12 },
   on: { backgroundColor: colors.surface },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   score: { fontFamily: fonts.display, fontSize: 42, lineHeight: 42, textAlign: 'center', paddingTop: 4 },

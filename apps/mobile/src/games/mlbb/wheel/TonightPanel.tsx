@@ -94,7 +94,7 @@ export function TonightPanel({ players, roles, allRoles, tonight, onChange, disa
                   if (!r) return <View key={`gap${ci}`} style={styles.flex} />;
                   const on = !tonight.offRoles.includes(r.id);
                   const Icon = roleIcon(r.icon);
-                  const fg = on ? '#FFFFFF' : colors.textMuted;
+                  const fg = on ? colors.onColor : colors.textMuted;
                   return (
                     <Pressable
                       key={r.id}

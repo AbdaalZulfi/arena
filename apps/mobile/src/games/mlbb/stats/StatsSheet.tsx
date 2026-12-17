@@ -4,8 +4,7 @@ import {
   BottomSheetScrollView,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet';
-import {
-  bestStreak,
+import { bestStreak,
   currentStreak,
   form,
   formatKd,
@@ -18,6 +17,7 @@ import {
   signatureHero,
   winRateByRole,
   type PlayerLine,
+  ordinal,
   type StatsMatch,
 } from '@arena/shared';
 import { Flame, X } from 'lucide-react-native';
@@ -56,12 +56,6 @@ interface Props {
   stats: SeasonStats;
   seasonName: string;
 }
-
-const ordinal = (n: number) => {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
-};
 
 /**
  * The Stats detail sheet on phones (PLAN.md 8.4): one player's season, or one rivalry. On tablets and

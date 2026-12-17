@@ -3,6 +3,8 @@ package com.abdaalrana.arena.tournaments;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +25,7 @@ import com.abdaalrana.arena.leagues.LeagueAccess;
 import com.abdaalrana.arena.leagues.LeagueMemberRepository;
 import com.abdaalrana.arena.leagues.Season;
 import com.abdaalrana.arena.leagues.SeasonRepository;
+import com.abdaalrana.arena.tournaments.TournamentEngine.SeriesView;
 import com.abdaalrana.arena.tournaments.TournamentDtos.AnnounceRequest;
 import com.abdaalrana.arena.tournaments.TournamentDtos.EntryDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.SeriesDto;
@@ -72,7 +75,7 @@ public class TournamentService {
     @Transactional(readOnly = true)
     public List<TournamentDto> list(Long leagueId) {
         access.requireLeague(leagueId);
-        return tournaments.findTop50ByLeagueIdOrderByIdDesc(leagueId).stream().map(this::dto).toList();
+        return dtos(tournaments.findTop50ByLeagueIdOrderByIdDesc(leagueId));
     }
 
     @Transactional(readOnly = true)
@@ -330,10 +333,22 @@ public class TournamentService {
     }
 
     private List<EntryDto> entries(Long tournamentId) {
-        return jdbc.sql("select user_id, joined_at from tournament_entries where tournament_id = :t order by joined_at, user_id")
-                .param("t", tournamentId)
-                .query((rs, n) -> new EntryDto(rs.getLong(1), rs.getTimestamp(2).toInstant()))
-                .list();
+        return entries(List.of(tournamentId)).getOrDefault(tournamentId, List.of());
+    }
+
+    /** Tournament id -> its entries in the order they joined (absent if none). */
+    private Map<Long, List<EntryDto>> entries(Collection<Long> tournamentIds) {
+        Map<Long, List<EntryDto>> out = new HashMap<>();
+        if (tournamentIds.isEmpty()) return out;
+        jdbc.sql("""
+                select tournament_id, user_id, joined_at from tournament_entries
+                where tournament_id in (:t) order by joined_at, user_id""")
+                .param("t", tournamentIds)
+                .query(rs -> {
+                    out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
+                            .add(new EntryDto(rs.getLong(2), rs.getTimestamp(3).toInstant()));
+                });
+        return out;
     }
 
     private void record(Tournament t, AuthUser actor, String kind) {
@@ -345,15 +360,32 @@ public class TournamentService {
     }
 
     private TournamentDto dto(Tournament t) {
-        String title = titles.findById(t.getTitleId()).map(Title::getName).orElse("");
-        List<SeriesDto> series = engine.view(t.getId()).stream().map(v -> {
-            TournamentSeries s = v.series();
-            return new SeriesDto(s.getId(), s.getStage(), s.getRound(), s.getSlot(), s.getRole(), s.getPlayer1Id(),
-                    s.getPlayer2Id(), s.getWinsNeeded(), s.getHeadStart1(), s.getHeadStart2(), v.wins1(), v.wins2(),
-                    v.score1(), v.score2(), v.winnerId(), v.matchIds());
+        return dtos(List.of(t)).get(0);
+    }
+
+    /**
+     * The DTOs for many tournaments in four queries whatever their number (titles, series, played
+     * matches, entries), in the given order.
+     */
+    private List<TournamentDto> dtos(List<Tournament> list) {
+        if (list.isEmpty()) return List.of();
+        List<Long> ids = list.stream().map(Tournament::getId).toList();
+        Map<Long, String> titleNames = new HashMap<>();
+        titles.findAllById(list.stream().map(Tournament::getTitleId).distinct().toList())
+                .forEach(title -> titleNames.put(title.getId(), title.getName()));
+        Map<Long, List<SeriesView>> views = engine.viewAll(ids);
+        Map<Long, List<EntryDto>> entries = entries(ids);
+        return list.stream().map(t -> {
+            List<SeriesDto> series = views.getOrDefault(t.getId(), List.of()).stream().map(v -> {
+                TournamentSeries s = v.series();
+                return new SeriesDto(s.getId(), s.getStage(), s.getRound(), s.getSlot(), s.getRole(), s.getPlayer1Id(),
+                        s.getPlayer2Id(), s.getWinsNeeded(), s.getHeadStart1(), s.getHeadStart2(), v.wins1(), v.wins2(),
+                        v.score1(), v.score2(), v.winnerId(), v.matchIds());
+            }).toList();
+            return new TournamentDto(t.getId(), t.getLeagueId(), t.getSeasonId(), t.getTitleId(),
+                    titleNames.getOrDefault(t.getTitleId(), ""), t.getDefenderUserId(), t.getFormat(), t.getStatus(),
+                    t.getJoinBy(), t.getStartsAt(), t.getChampionUserId(), entries.getOrDefault(t.getId(), List.of()),
+                    t.getCreatedAt(), t.getStartedAt(), t.getEndedAt(), series);
         }).toList();
-        return new TournamentDto(t.getId(), t.getLeagueId(), t.getSeasonId(), t.getTitleId(), title,
-                t.getDefenderUserId(), t.getFormat(), t.getStatus(), t.getJoinBy(), t.getStartsAt(),
-                t.getChampionUserId(), entries(t.getId()), t.getCreatedAt(), t.getStartedAt(), t.getEndedAt(), series);
     }
 }

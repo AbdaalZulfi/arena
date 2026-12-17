@@ -1,17 +1,15 @@
 import { Tabs } from 'expo-router';
-import { ChartColumn, Dices, History, Settings, Trophy, type LucideIcon } from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useRecapOnce } from '@/src/core/season/useRecapOnce';
 import { Header } from '@/src/core/shell/Header';
 import { HeaderSlotProvider } from '@/src/core/shell/HeaderSlot';
-import { SideNav } from '@/src/core/shell/SideNav';
+import { APP_TABS, SideNav } from '@/src/core/shell/SideNav';
 import { UpdateBanner } from '@/src/core/shell/UpdateBanner';
 import { useLayout } from '@/src/theme/layout';
 import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke } from '@/src/theme/tokens';
-
-const ICONS: Record<string, LucideIcon> = { index: Dices, events: Trophy, stats: ChartColumn, history: History, settings: Settings };
 
 const icon =
   (Icon: LucideIcon) =>
@@ -31,7 +29,7 @@ export default function TabLayout() {
   return (
     <HeaderSlotProvider>
     <Tabs
-      tabBar={wide ? (props) => <SideNav {...props} icons={ICONS} /> : undefined}
+      tabBar={wide ? (props) => <SideNav {...props} /> : undefined}
       screenOptions={{
         tabBarPosition: wide ? 'left' : 'bottom',
         header: ({ options }) => (
@@ -53,11 +51,9 @@ export default function TabLayout() {
         tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 },
         sceneStyle: { backgroundColor: colors.bg },
       }}>
-      <Tabs.Screen name="index" options={{ title: 'Play', tabBarIcon: icon(Dices) }} />
-      <Tabs.Screen name="events" options={{ title: 'Events', tabBarIcon: icon(Trophy) }} />
-      <Tabs.Screen name="stats" options={{ title: 'Stats', tabBarIcon: icon(ChartColumn) }} />
-      <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: icon(History) }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon(Settings) }} />
+      {APP_TABS.map((t) => (
+        <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, tabBarIcon: icon(t.icon) }} />
+      ))}
     </Tabs>
     </HeaderSlotProvider>
   );

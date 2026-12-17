@@ -3,3 +3,4 @@ export * from "./stats";
 export * from "./format";
 export * from "./season";
 export * from "./rivals";
+export { ordinal } from "./ordinal";

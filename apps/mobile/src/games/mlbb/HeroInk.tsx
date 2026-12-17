@@ -18,11 +18,6 @@ interface Props {
   fadeFrom?: number;
   fadeIn?: number;
   fadeSides?: number;
-  /**
-   * 'art': print the 500 px painting (its finer grid, user decision 2026-12-17), from the face until it
-   * has loaded or when the hero has none.
-   */
-  source?: 'face' | 'art';
   /** Dot spacing in px; by default one dot per point of the ink grid. */
   cell?: number;
   /** The light page: ink where it's dark (defaults to the theme). */
@@ -41,10 +36,8 @@ interface Props {
  * only 100 to 150 px, and as a halftone they stay sharp at any size. The square portrait covers the box
  * like a photo would; the box clips it. Portraits need a sign-in, so a guest gets nothing here.
  */
-export const HeroInk = memo(function HeroInk({ heroId, width, height, ink, focusY = 0.3, fadeFrom = 0.6, fadeIn = 0, fadeSides = 0, cell, negative, press, clip, tint, source = 'face', style }: Props) {
-  const face = useInk(heroId);
-  const art = useInk(source === 'art' ? heroId : null, 'art');
-  const grid = art.grid ?? face.grid;
+export const HeroInk = memo(function HeroInk({ heroId, width, height, ink, focusY = 0.3, fadeFrom = 0.6, fadeIn = 0, fadeSides = 0, cell, negative, press, clip, tint, style }: Props) {
+  const { grid } = useInk(heroId);
   const size = Math.max(width, height);
   const x = (width - size) / 2;
   const y = (height - size) * focusY;
@@ -57,7 +50,8 @@ export const HeroInk = memo(function HeroInk({ heroId, width, height, ink, focus
   );
   return (
     <View style={[styles.root, { width, height }, style]} pointerEvents="none">
-      {shapes && <Print key={`${heroId}-${ink}-${art.grid ? 'art' : 'face'}`} box={{ width, height }} shapes={shapes} press={press} clip={clip} />}
+      {/* Keyed by the hero only: a new ink (Start, a winner crowned) redraws in place, it doesn't press in again. */}
+      {shapes && <Print key={heroId ?? undefined} box={{ width, height }} shapes={shapes} press={press} clip={clip} />}
     </View>
   );
 });

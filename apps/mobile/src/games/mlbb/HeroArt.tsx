@@ -1,11 +1,16 @@
 import { memo, useId } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { ClipPath, Defs, G, Image, Mask, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { useArt } from '@/src/games/mlbb/heroes/useArt';
+import Animated, { FadeIn } from 'react-native-reanimated';
+
+import { useArt, type ArtHero, type ArtInk } from '@/src/games/mlbb/heroes/useArt';
 
 interface Props {
-  heroId: number | null;
+  /** The hero (its painting's version comes with it); null or one without a painting draws the fallback. */
+  hero: ArtHero | null | undefined;
+  /** The version with its ink printed on it (the match page's "C"); none for the painting as it is. */
+  ink?: ArtInk;
   width: number;
   height: number;
   /** Only inside this polygon ("x,y x,y ...", in the box's own px): the match page cuts along the role's diagonal. */
@@ -25,13 +30,14 @@ interface Props {
  * A hero's 500 px painting in full colour, filling a box like a photo and fading into the page at its
  * edges (user decision 2026-12-17: "the faded one, fading on the edges"). Optionally cut to a polygon.
  */
-export const HeroArt = memo(function HeroArt({ heroId, width, height, clip, centerX = 0.5, centerY = 0.42, hold = 0.45, opacity = 1, style, fallback }: Props) {
-  const uri = useArt(heroId);
+export const HeroArt = memo(function HeroArt({ hero, ink = null, width, height, clip, centerX = 0.5, centerY = 0.42, hold = 0.45, opacity = 1, style, fallback }: Props) {
+  const uri = useArt(hero, ink);
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   if (!uri) return fallback ? <>{fallback}</> : null;
   const side = Math.max(width, height);
   return (
-    <View style={[styles.root, { width, height }, style]} pointerEvents="none">
+    // Fades in once when it arrives; nothing stands in for it before.
+    <Animated.View entering={FadeIn.duration(220)} style={[styles.root, { width, height }, style]} pointerEvents="none">
       <Svg width={width} height={height}>
         <Defs>
           {/* An ellipse as big as the box: the painting is gone at every edge, never cut off in a line. */}
@@ -61,7 +67,7 @@ export const HeroArt = memo(function HeroArt({ heroId, width, height, clip, cent
           />
         </G>
       </Svg>
-    </View>
+    </Animated.View>
   );
 });
 

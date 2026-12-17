@@ -8,9 +8,16 @@ const EDGE = 48;
 const WIDTH = POSTER.width - EDGE * 2;
 const GAP = 24;
 
-interface Line {
+export interface PosterLine {
   text: string;
   bar?: boolean;
+  ink: string;
+}
+
+/** What the poster says, as plain data: a screen memoises the drawing on it, not on the live season view. */
+export interface PosterSpec {
+  lines: PosterLine[];
+  /** The face's ink. */
   ink: string;
 }
 
@@ -37,11 +44,11 @@ export function brags({ story, heroName }: Pick<SeasonView, 'story' | 'heroName'
  * The share poster (PLAN.md 8.8, user pick 2026-12-16): a boxing poster. The hero in ink dots on top,
  * then lines of wood type, each as wide as the sheet. Gold is for the season's champion, and for titles.
  */
-export function posterShapes(view: SeasonView, grid: InkGrid | null): Shape[] {
+export function posterSpec(view: SeasonView): PosterSpec {
   const { champion } = view;
   const ink = champion ? INK.gold : INK.paper;
   const titles = view.held.slice(0, 2);
-  const lines: Line[] = [
+  const lines: PosterLine[] = [
     { text: champion ? `${view.season.name} champion` : `${view.league} ${view.season.name}`, bar: true, ink },
     { text: view.name, ink },
     ...brags(view, champion).map((text) => ({ text, ink })),
@@ -49,7 +56,11 @@ export function posterShapes(view: SeasonView, grid: InkGrid | null): Shape[] {
       text: `♛ ${t}${i === 1 && view.held.length > 2 ? ` +${view.held.length - 2}` : ''}`, bar: true, ink: INK.gold,
     })),
   ];
+  return { lines, ink };
+}
 
+/** The poster drawn from its spec (posterSpec), with the face in ink when there's a grid. */
+export function posterShapes({ lines, ink }: PosterSpec, grid: InkGrid | null): Shape[] {
   // From the bottom up, the last line first. No name or logo at the foot (user decision 2026-12-16).
   const shapes: Shape[] = [];
   let y = POSTER.height - EDGE;

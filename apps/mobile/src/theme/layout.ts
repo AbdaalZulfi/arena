@@ -8,13 +8,13 @@ import { useWindowDimensions } from 'react-native';
 export type LayoutSize = 'phone' | 'tablet' | 'desktop';
 
 export const TABLET_MIN = 700;
-export const DESKTOP_MIN = 960;
+const DESKTOP_MIN = 960;
 export const PANEL_MIN = 1280;
 /** The icon rail and the full side panel. */
 export const RAIL_WIDTH = 84;
 export const PANEL_WIDTH = 240;
 
-export function layoutOf(width: number): LayoutSize {
+function layoutOf(width: number): LayoutSize {
   return width >= DESKTOP_MIN ? 'desktop' : width >= TABLET_MIN ? 'tablet' : 'phone';
 }
 
@@ -23,8 +23,6 @@ export interface Layout {
   /** Not a phone: the side rail or panel, and pages that use the width. */
   wide: boolean;
   desktop: boolean;
-  /** Width of the navigation on the left (0 on phones). */
-  navWidth: number;
   /** What's left for the page. */
   pageWidth: number;
   /** Page padding left and right. */
@@ -36,5 +34,5 @@ export function useLayout(): Layout {
   const size = layoutOf(width);
   const navWidth = size === 'phone' ? 0 : size === 'desktop' && width >= PANEL_MIN ? PANEL_WIDTH : RAIL_WIDTH;
   const gutter = size === 'desktop' ? 32 : size === 'tablet' ? 24 : 20;
-  return { size, wide: size !== 'phone', desktop: size === 'desktop', navWidth, pageWidth: width - navWidth, gutter };
+  return { size, wide: size !== 'phone', desktop: size === 'desktop', pageWidth: width - navWidth, gutter };
 }

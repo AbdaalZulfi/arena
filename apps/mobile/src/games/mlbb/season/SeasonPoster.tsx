@@ -6,12 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type Svg from 'react-native-svg';
 
 import { preparePicture, sharePicture, type Picture } from '@/src/core/share/sharePicture';
-import { useMlbbBootstrap } from '@/src/games/mlbb/api';
-import { POSTER, posterFile, posterShapes } from '@/src/games/mlbb/season/poster';
+import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
+import { POSTER, posterFile, posterShapes, posterSpec, type PosterSpec } from '@/src/games/mlbb/season/poster';
 import { useInk, useSeason, type SeasonView } from '@/src/games/mlbb/season/useSeason';
 import { useLayout } from '@/src/theme/layout';
 import { colors, iconSize, radius, space } from '@/src/theme/tokens';
-import { INK, toSvg } from '@/src/ui/press/press';
+import { INK, toSvg, type InkGrid } from '@/src/ui/press/press';
 import { Print } from '@/src/ui/press/Print';
 import { PressButton } from '@/src/ui/press/PressButton';
 import { StateView } from '@/src/ui/StateView';
@@ -23,6 +23,22 @@ import type { PressState } from '@/src/ui/pressState';
 /** Matches before a new season has anything to show off; until then the poster is last season's. */
 const ENOUGH = 3;
 
+/** The season a poster shows: this one (null), or the last that ended while they're under ENOUGH matches into this one. */
+function posterSeason(boot: MlbbBootstrap | undefined, userId: number): number | null {
+  const played = boot?.matches.filter((m) => m.player1Id === userId || m.player2Id === userId).length ?? ENOUGH;
+  const last = boot?.core.seasons.find((s) => s.endedAt);
+  return played < ENOUGH && last ? last.id : null;
+}
+
+/**
+ * The poster's shapes, redrawn only when what it says or the face changes: the season view is a new
+ * object on every live update, its words mostly aren't.
+ */
+function usePosterShapes(view: SeasonView | null, grid: InkGrid | null) {
+  const spec = view ? JSON.stringify(posterSpec(view)) : null;
+  return useMemo(() => (spec ? posterShapes(JSON.parse(spec) as PosterSpec, grid) : []), [spec, grid]);
+}
+
 /** The actions column beside the poster on a desktop. */
 const ACTIONS = 280;
 
@@ -33,9 +49,7 @@ export function SeasonPoster({ leagueId, userId, onClose }: { leagueId: number; 
   const { wide } = useLayout();
   const { height } = useWindowDimensions();
   const boot = useMlbbBootstrap(leagueId).data;
-  const played = boot?.matches.filter((m) => m.player1Id === userId || m.player2Id === userId).length ?? ENOUGH;
-  const last = boot?.core.seasons.find((s) => s.endedAt);
-  const season = useSeason(leagueId, played < ENOUGH && last ? last.id : null, userId);
+  const season = useSeason(leagueId, posterSeason(boot, userId), userId);
   return (
     <View style={[styles.page, !season.view && styles.plain, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
       {/* The sheet is dark in every theme. */}
@@ -60,14 +74,14 @@ export function SeasonPoster({ leagueId, userId, onClose }: { leagueId: number; 
  */
 export function SeasonPosterPreview({ leagueId, userId, width }: { leagueId: number; userId: number; width: number }) {
   const boot = useMlbbBootstrap(leagueId).data;
-  const played = boot?.matches.filter((m) => m.player1Id === userId || m.player2Id === userId).length ?? ENOUGH;
-  const last = boot?.core.seasons.find((s) => s.endedAt);
-  const { view } = useSeason(leagueId, played < ENOUGH && last ? last.id : null, userId);
+  const { view } = useSeason(leagueId, posterSeason(boot, userId), userId);
   const { grid, settled } = useInk(view?.posterHero ?? null);
-  const shapes = useMemo(() => (view ? posterShapes(view, grid) : []), [view, grid]);
+  const shapes = usePosterShapes(view, grid);
+  // Nothing to show (no season, or not drawn yet): no empty sheet on the profile.
+  if (!view || !settled) return null;
   return (
     <View style={[styles.poster, { width, height: (width * POSTER.height) / POSTER.width }]}>
-      {view && settled && <Print key={grid ? 'ink' : 'type'} box={POSTER} shapes={shapes} sheet label={`${view.name}'s ${view.season.name} poster`} />}
+      <Print key={grid ? 'ink' : 'type'} box={POSTER} shapes={shapes} sheet label={`${view.name}'s ${view.season.name} poster`} />
     </View>
   );
 }
@@ -80,15 +94,16 @@ export function PosterWithShare({ view, maxHeight, press = true }: { view: Seaso
   const svg = useRef<Svg>(null);
   const { grid, settled } = useInk(view.posterHero);
   const [busy, setBusy] = useState<boolean>(false);
-  const shapes = useMemo(() => posterShapes(view, grid), [view, grid]);
+  const shapes = usePosterShapes(view, grid);
+  const file = posterFile(view);
   const picture = useMemo<Picture>(
     () => ({
       svg: toSvg(POSTER.width, POSTER.height, shapes),
       ...POSTER,
-      name: posterFile(view),
+      name: file,
       capture: () => new Promise((resolve) => svg.current!.toDataURL(resolve, { ...POSTER })),
     }),
-    [shapes, view],
+    [shapes, file],
   );
   useEffect(() => {
     if (settled) preparePicture(picture);
@@ -151,7 +166,7 @@ const styles = StyleSheet.create({
   plain: { backgroundColor: colors.bg },
   top: { alignItems: 'flex-end', paddingHorizontal: space.sm },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg },
-  poster: { borderRadius: radius.control, overflow: 'hidden', backgroundColor: INK.sheet, borderWidth: 1, borderColor: '#243044' },
+  poster: { borderRadius: radius.control, overflow: 'hidden', backgroundColor: INK.sheet, borderWidth: 1, borderColor: INK.edge },
   action: { zIndex: 1 },
   beside: { flexDirection: 'row', gap: 56 },
   below: { gap: 28 },
@@ -213,6 +228,6 @@ async function downloadPicture(picture: Picture): Promise<void> {
 const actionStyles = StyleSheet.create({
   root: { minHeight: 52, borderRadius: radius.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingHorizontal: space.lg },
   filled: { backgroundColor: INK.paper },
-  outline: { borderWidth: 1, borderColor: '#3B475A' },
+  outline: { borderWidth: 1, borderColor: INK.loss },
   dim: { opacity: 0.8 },
 });

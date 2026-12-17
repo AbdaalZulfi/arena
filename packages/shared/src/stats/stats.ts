@@ -5,7 +5,6 @@
  */
 import type {
   HeadToHead,
-  HeadToHeadRow,
   HeroPicks,
   PlayerLine,
   Result,
@@ -148,15 +147,6 @@ export function headToHead(matches: readonly StatsMatch[], aId: number, bId: num
   return { aWins, bWins, played: aWins + bWins };
 }
 
-/** Every unordered pair of `userIds`, in list order (A before B as listed). */
-export function headToHeadPairs(matches: readonly StatsMatch[], userIds: readonly number[]): HeadToHeadRow[] {
-  const rows: HeadToHeadRow[] = [];
-  userIds.forEach((aId, i) => {
-    for (const bId of userIds.slice(i + 1)) rows.push({ aId, bId, ...headToHead(matches, aId, bId) });
-  });
-  return rows;
-}
-
 // ---------------------------------------------------------------- roles
 
 /** Per role: matches and wins for one player. Matches without a role are skipped. */
@@ -178,28 +168,6 @@ export function winRateByRole(matches: readonly StatsMatch[], userId: number): M
 function byPicksThenName(names: ReadonlyMap<number, string>) {
   return (a: { characterId: number; picks: number }, b: { characterId: number; picks: number }): number =>
     b.picks - a.picks || (names.get(a.characterId) ?? "").localeCompare(names.get(b.characterId) ?? "");
-}
-
-/**
- * Picks counted across both sides (a mirror match counts twice); wins = picks where that side won.
- * Top `limit` by picks, ties alphabetical by name. Unknown heroes are skipped.
- */
-export function mostPickedHeroes(
-  matches: readonly StatsMatch[],
-  names: ReadonlyMap<number, string>,
-  limit = 8,
-): HeroPicks[] {
-  const tally = new Map<number, HeroPicks>();
-  const add = (characterId: number | null, won: boolean): void => {
-    if (characterId === null) return;
-    const row = tally.get(characterId) ?? { characterId, picks: 0, wins: 0 };
-    tally.set(characterId, { characterId, picks: row.picks + 1, wins: row.wins + (won ? 1 : 0) });
-  };
-  for (const match of matches) {
-    add(match.character1Id, match.winnerId === match.player1Id);
-    add(match.character2Id, match.winnerId === match.player2Id);
-  }
-  return [...tally.values()].sort(byPicksThenName(names)).slice(0, limit);
 }
 
 /**

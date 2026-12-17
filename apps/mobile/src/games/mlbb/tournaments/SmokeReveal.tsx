@@ -8,7 +8,8 @@ import Svg, { Polygon } from 'react-native-svg';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroArt } from '@/src/games/mlbb/HeroArt';
-import { RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
+import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
+import { DIAGONAL, RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
@@ -172,9 +173,9 @@ export function SmokeReveal({ boot, left, right, leftName, rightName, roleName, 
   const role = boot.roles.find((r) => r.name === roleName);
   const fill = roleFill(roleName, role?.color);
   const heroesIn = !!left && !!right;
-  // The diagonal (RoleSlice): from 64% of the width at the top to 22% at the bottom.
-  const top = width * 0.64;
-  const bottom = width * 0.22;
+  // The diagonal (DIAGONAL), as on the match page.
+  const top = width * DIAGONAL.top;
+  const bottom = width * DIAGONAL.bottom;
   const leftShape = `0,0 ${top},0 ${bottom},${height} 0,${height}`;
   const rightShape = `${top},0 ${width},0 ${width},${height} ${bottom},${height}`;
   // Each painting: a big square in the middle of its half, cut along the diagonal.
@@ -195,7 +196,7 @@ export function SmokeReveal({ boot, left, right, leftName, rightName, roleName, 
           {side === 'left' && <Polygon points={shape} fill={fill} fillOpacity={0.24} />}
         </Svg>
         {hero?.hasArt && (
-          <HeroArt heroId={hero.id} width={art} height={art} centerY={0.5} hold={0.35} clip={local(shape, x)} style={{ position: 'absolute', left: x, top: artTop }} />
+          <HeroArt hero={hero} ink={matchArtInk(boot.artStyle)} width={art} height={art} centerY={0.5} hold={0.35} opacity={matchArtInk(boot.artStyle) ? 0.9 : 1} clip={local(shape, x)} style={{ position: 'absolute', left: x, top: artTop }} />
         )}
         <Text fixed numberOfLines={1} style={[styles.name, { top: barHeight + space.md }, side === 'left' ? { left: space.edge } : { right: space.edge, textAlign: 'right' }]}>
           {name}

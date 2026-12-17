@@ -1,3 +1,4 @@
+import { ordinal } from '@arena/shared';
 import type { components } from '@arena/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
@@ -259,7 +260,6 @@ export function ladderPlaces(t: Tournament, s: Series, nameOf: (id: number | nul
   return [{ label: named ? `${pair[0].label} or ${pair[1].label}` : `Rung ${j} winner`, ids: named ? [...pair[0].ids, ...pair[1].ids] : [], tag: null, firm: false }, upper];
 }
 
-const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
 /** Who plays in each slot, or who will: "3rd place", "Rung 1 winner" (matches TournamentEngine.progress). */
 export function placeholders(t: Tournament, s: Series, nameOf: (id: number | null | undefined) => string): { a: string; b: string } {

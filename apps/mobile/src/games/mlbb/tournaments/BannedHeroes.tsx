@@ -40,7 +40,7 @@ export function BannedHeroes({
             <View>
               <HeroTile name={hero.name} fill={roleFill(hero.primaryRole, role?.color)} size={SIZE} round portraitId={hero.hasPortrait ? hero.id : null} />
               <View style={styles.badge}>
-                <Ban size={14} strokeWidth={2.5} color="#FFFFFF" />
+                <Ban size={14} strokeWidth={2.5} color={colors.onColor} />
               </View>
             </View>
             <Text variant="small" numberOfLines={1} style={styles.name}>

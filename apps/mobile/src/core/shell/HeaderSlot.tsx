@@ -8,12 +8,12 @@ export interface HeaderSlotValue {
   actions?: ReactNode;
 }
 
-interface Ctx {
-  slot: HeaderSlotValue | null;
-  set: (slot: HeaderSlotValue | null) => void;
-}
+type Setter = (slot: HeaderSlotValue | null) => void;
 
-const HeaderSlotContext = createContext<Ctx>({ slot: null, set: () => undefined });
+// Two contexts: screens only write (the setter never changes, so they never render again for it), and
+// only the header reads what's in the slot.
+const SlotContext = createContext<HeaderSlotValue | null>(null);
+const SetterContext = createContext<Setter>(() => undefined);
 
 /**
  * Lets the screen in view put a subtitle and actions in the shared header (PLAN.md 8), so modules
@@ -21,16 +21,20 @@ const HeaderSlotContext = createContext<Ctx>({ slot: null, set: () => undefined 
  */
 export function HeaderSlotProvider({ children }: { children: ReactNode }) {
   const [slot, set] = useState<HeaderSlotValue | null>(null);
-  return <HeaderSlotContext.Provider value={{ slot, set }}>{children}</HeaderSlotContext.Provider>;
+  return (
+    <SetterContext.Provider value={set}>
+      <SlotContext.Provider value={slot}>{children}</SlotContext.Provider>
+    </SetterContext.Provider>
+  );
 }
 
 export function useHeaderSlotValue(): HeaderSlotValue | null {
-  return useContext(HeaderSlotContext).slot;
+  return useContext(SlotContext);
 }
 
 /** Fill the header while this screen is focused; `deps` say when the slot's content changes. */
 export function useHeaderSlot(slot: HeaderSlotValue, deps: DependencyList) {
-  const { set } = useContext(HeaderSlotContext);
+  const set = useContext(SetterContext);
   useFocusEffect(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useCallback(() => {

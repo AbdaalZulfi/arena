@@ -1,12 +1,13 @@
 import { useRouter, type Href } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { ChartColumn, ChevronDown, Dices, History, Settings, Trophy, type LucideIcon } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
+import { LeagueSwitcher } from '@/src/core/shell/Header';
 import { MyAvatar } from '@/src/core/shell/Profile';
 import { PANEL_MIN, PANEL_WIDTH, RAIL_WIDTH, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -22,16 +23,21 @@ interface NavItem {
   onPress: () => void;
 }
 
-/** The tabs, in order (the tab layout uses the same names and titles). */
-const TABS: { name: string; title: string; icon: LucideIcon; href: Href }[] = [
+export type TabName = 'index' | 'events' | 'stats' | 'history' | 'settings';
+
+/** The app's tabs, in order: the one list the tab bar, the side panel and pages outside the tabs use. */
+export const APP_TABS: { name: TabName; title: string; icon: LucideIcon; href: Href }[] = [
   { name: 'index', title: 'Play', icon: Dices, href: '/' },
   { name: 'events', title: 'Events', icon: Trophy, href: '/events' },
   { name: 'stats', title: 'Stats', icon: ChartColumn, href: '/stats' },
   { name: 'history', title: 'History', icon: History, href: '/history' },
+  { name: 'settings', title: 'Settings', icon: Settings, href: '/settings' },
 ];
+// Settings is you, at the bottom of the panel: the rest are the panel's list.
+const LISTED = APP_TABS.filter((t) => t.name !== 'settings');
 
 /** The tab bar on tablets and desktops: the tabs' own state drives the panel. */
-export function SideNav({ state, descriptors, emitter, navigateToTab, icons }: BottomTabBarProps & { icons: Record<string, LucideIcon> }) {
+export function SideNav({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const go = (key: string, focused: boolean) => {
     const event = emitter.emit({ type: 'tabPress', target: key, canPreventDefault: true });
     if (!focused && !event.defaultPrevented) navigateToTab(key);
@@ -42,7 +48,7 @@ export function SideNav({ state, descriptors, emitter, navigateToTab, icons }: B
     .filter((r) => r.name !== 'settings')
     .map((route) => {
       const focused = state.routes[state.index]?.key === route.key;
-      return { key: route.key, title: descriptors[route.key]?.options.title ?? route.name, icon: icons[route.name] ?? ChevronDown, focused, onPress: () => go(route.key, focused) };
+      return { key: route.key, title: descriptors[route.key]?.options.title ?? route.name, icon: APP_TABS.find((t) => t.name === route.name)?.icon ?? ChevronDown, focused, onPress: () => go(route.key, focused) };
     });
   return <NavPanel items={items} settingsOn={onSettings} onSettings={settings ? () => go(settings.key, onSettings) : undefined} />;
 }
@@ -51,11 +57,11 @@ export function SideNav({ state, descriptors, emitter, navigateToTab, icons }: B
  * Pages outside the tabs (a tournament, a new tournament, past tournaments) keep the panel on tablets
  * and desktops, with the tab they belong to lit (PLAN.md 8). Phones: the page alone.
  */
-export function WithNav({ tab, children }: { tab: 'index' | 'events' | 'stats' | 'history' | 'settings'; children: ReactNode }) {
+export function WithNav({ tab, children }: { tab: TabName; children: ReactNode }) {
   const { wide } = useLayout();
   const router = useRouter();
   if (!wide) return <>{children}</>;
-  const items: NavItem[] = TABS.map((t) => ({ key: t.name, title: t.title, icon: t.icon, focused: t.name === tab, onPress: () => router.navigate(t.href) }));
+  const items: NavItem[] = LISTED.map((t) => ({ key: t.name, title: t.title, icon: t.icon, focused: t.name === tab, onPress: () => router.navigate(t.href) }));
   return (
     <View style={styles.page}>
       <NavPanel items={items} settingsOn={tab === 'settings'} onSettings={() => router.navigate('/settings')} />
@@ -71,21 +77,30 @@ export function WithNav({ tab, children }: { tab: 'index' | 'events' | 'stats' |
 function NavPanel({ items, settingsOn, onSettings }: { items: NavItem[]; settingsOn: boolean; onSettings?: () => void }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { current } = useLeague();
+  const { current, leagues } = useLeague();
   const { me } = useSession();
   const full = width >= PANEL_MIN;
+  const canSwitch = leagues.length > 1;
+  const [switching, setSwitching] = useState<boolean>(false);
   return (
     <View style={[styles.root, { width: full ? PANEL_WIDTH : RAIL_WIDTH, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 14 }, !full && styles.rail]}>
-      <View style={[styles.league, !full && styles.leagueRail]} accessible accessibilityLabel={current?.name ?? 'Arena'}>
+      <Pressable
+        accessibilityRole={canSwitch ? 'button' : 'header'}
+        accessibilityLabel={canSwitch ? `League ${current?.name ?? ''}, switch league` : (current?.name ?? 'Arena')}
+        disabled={!canSwitch}
+        onPress={() => setSwitching(true)}
+        style={[styles.league, !full && styles.leagueRail]}>
         <Mark size={30} />
         {full && (
-          <View style={styles.flex}>
+          <View style={[styles.flex, styles.leagueLine]}>
             <Text style={styles.leagueName} numberOfLines={1}>
               {current?.name ?? 'Arena'}
             </Text>
+            {canSwitch && <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />}
           </View>
         )}
-      </View>
+      </Pressable>
+      <LeagueSwitcher open={switching} onClose={() => setSwitching(false)} top={insets.top + 72} />
       {items.map(({ key, title, icon: Icon, focused, onPress }) => (
         <Pressable
           key={key}
@@ -133,6 +148,7 @@ const styles = StyleSheet.create({
   rail: { alignItems: 'center', paddingHorizontal: 8 },
   league: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: 10, paddingBottom: 22 },
   leagueRail: { paddingHorizontal: 0, paddingBottom: 20 },
+  leagueLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   leagueName: { fontFamily: fonts.extraBold, fontSize: 17, lineHeight: 21 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 14, height: 48, paddingHorizontal: 12, borderRadius: radius.control, alignSelf: 'stretch' },
   itemRail: { flexDirection: 'column', justifyContent: 'center', gap: 4, height: 62, paddingHorizontal: 0 },
