@@ -33,6 +33,9 @@ public class Title {
     @Column(name = "created_at")
     private Instant createdAt;
 
+    /** Its frame, "ornament/colour" (PLAN.md 9.3d); null for retired titles. */
+    private String frame;
+
     /** Retired: never drawn again, still shown in history (PLAN.md 3.9). */
     @Column(name = "retired_at")
     private Instant retiredAt;

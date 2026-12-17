@@ -39,10 +39,11 @@ public class LeagueReadService {
     private final GamesController gamesController;
 
     private final PhotoService photos;
+    private final FrameService frames;
 
     public LeagueReadService(LeagueRepository leagues, LeagueMemberRepository members, SeasonRepository seasons,
             UserRepository users, GameAccountRepository gameAccounts, EventsLogRepository events, GameRegistry games,
-            GamesController gamesController, PhotoService photos) {
+            GamesController gamesController, PhotoService photos, FrameService frames) {
         this.leagues = leagues;
         this.members = members;
         this.seasons = seasons;
@@ -52,6 +53,7 @@ public class LeagueReadService {
         this.games = games;
         this.gamesController = gamesController;
         this.photos = photos;
+        this.frames = frames;
     }
 
     public long version() {
@@ -80,9 +82,10 @@ public class LeagueReadService {
         Map<Long, UserAccount> byId = users.findAll().stream()
                 .collect(Collectors.toMap(UserAccount::getId, Function.identity()));
         Map<Long, Integer> photoVersions = photos.versions();
+        Map<Long, ReadDtos.FrameDto> frameOf = frames.frames(leagueId);
         return members.findByLeagueIdOrderByActiveDescSortOrderAsc(leagueId).stream()
                 .map(m -> new MemberDto(m.getUserId(), byId.get(m.getUserId()).getName(), m.getSortOrder(), m.isActive(),
-                        photoVersions.get(m.getUserId())))
+                        photoVersions.get(m.getUserId()), frameOf.get(m.getUserId())))
                 .toList();
     }
 

@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/users/{userId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set"];
+        post?: never;
+        delete: operations["clear"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/app/android": {
         parameters: {
             query?: never;
@@ -244,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/leagues/{leagueId}/me/wears": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["wear"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/leagues/{leagueId}/members": {
         parameters: {
             query?: never;
@@ -347,7 +379,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get"];
+        get: operations["get_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -463,6 +495,22 @@ export interface paths {
         put: operations["rename"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setMine"];
+        post?: never;
+        delete: operations["clearMine"];
         options?: never;
         head?: never;
         patch?: never;
@@ -820,6 +868,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/photos/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/players": {
         parameters: {
             query?: never;
@@ -951,6 +1015,11 @@ export interface components {
             player2Id: number;
             /** Format: int64 */
             seriesId: number;
+        };
+        FrameDto: {
+            colour: string;
+            label: string;
+            ornament: string;
         };
         GameAccountDto: {
             avatarUrl?: string | null;
@@ -1103,7 +1172,10 @@ export interface components {
         };
         MemberDto: {
             active: boolean;
+            frame?: components["schemas"]["FrameDto"] | null;
             name: string;
+            /** Format: int32 */
+            photo?: number | null;
             /** Format: int32 */
             sortOrder: number;
             /** Format: int64 */
@@ -1131,6 +1203,12 @@ export interface components {
             currentPassword: string;
             deviceName?: string | null;
             newPassword: string;
+        };
+        PhotoDto: {
+            /** Format: int64 */
+            userId: number;
+            /** Format: int32 */
+            version?: number | null;
         };
         PlayerDto: {
             gameAccounts: components["schemas"]["GameAccountDto"][];
@@ -1263,6 +1341,7 @@ export interface components {
         TitleHoldDto: {
             /** Format: int32 */
             defences: number;
+            frame?: components["schemas"]["FrameDto"] | null;
             /** Format: date-time */
             since: string;
             title: string;
@@ -1340,6 +1419,11 @@ export interface components {
             name?: string | null;
             /** @enum {string|null} */
             role?: "ADMIN" | "PLAYER" | null;
+        };
+        WearRequest: {
+            /** Format: int64 */
+            titleId?: number | null;
+            wears: string;
         };
     };
     responses: never;
@@ -1485,6 +1569,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PhotoDto"];
+                };
+            };
+        };
+    };
+    clear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PhotoDto"];
+                };
             };
         };
     };
@@ -1714,6 +1849,32 @@ export interface operations {
             };
         };
     };
+    wear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WearRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MemberDto"];
+                };
+            };
+        };
+    };
     replaceMembers: {
         parameters: {
             query?: never;
@@ -1876,7 +2037,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -2058,6 +2219,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    setMine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PhotoDto"];
+                };
+            };
+        };
+    };
+    clearMine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PhotoDto"];
                 };
             };
         };
@@ -2664,6 +2872,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeroPrintDto"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: {
+                v?: number;
+            };
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
                 };
             };
         };

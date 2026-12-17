@@ -26,6 +26,7 @@ import com.abdaalrana.arena.leagues.LeagueMemberRepository;
 import com.abdaalrana.arena.leagues.Season;
 import com.abdaalrana.arena.leagues.SeasonRepository;
 import com.abdaalrana.arena.tournaments.TournamentEngine.SeriesView;
+import com.abdaalrana.arena.leagues.ReadDtos.FrameDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.EntryDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.NextTournamentDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.SeriesGameDto;
@@ -95,14 +96,15 @@ public class TournamentService {
     public List<TitleHoldDto> holds(Long leagueId) {
         access.requireLeague(leagueId);
         return jdbc.sql("""
-                select h.title_id, t.name, h.user_id, h.tournament_id, h.since, h.until, h.defences
+                select h.title_id, t.name, h.user_id, h.tournament_id, h.since, h.until, h.defences, t.frame
                 from title_holds h join titles t on t.id = h.title_id
                 where h.league_id = :league
                 order by (h.until is null) desc, h.since desc, h.id desc""")
                 .param("league", leagueId)
                 .query((rs, n) -> new TitleHoldDto(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4),
                         rs.getTimestamp(5).toInstant(),
-                        rs.getTimestamp(6) == null ? null : rs.getTimestamp(6).toInstant(), rs.getInt(7)))
+                        rs.getTimestamp(6) == null ? null : rs.getTimestamp(6).toInstant(), rs.getInt(7),
+                        FrameDto.of(rs.getString(2), rs.getString(8))))
                 .list();
     }
 
