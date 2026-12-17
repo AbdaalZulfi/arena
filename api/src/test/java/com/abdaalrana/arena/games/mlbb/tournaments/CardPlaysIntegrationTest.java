@@ -208,7 +208,7 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         assertThat(pick(g, g.p2(), theirPick)).hasStatusOk();
         assertThat(cards(g, g.p1()).get("opponentUnpicked").asInt()).isEqualTo(2);
         JsonNode r = played(g, g.p1(), "steal");
-        assertThat(r.get("summary").asString()).doesNotContain(String.valueOf(theirPick));
+        for (Long h : theirs) assertThat(r.get("summary").asString()).doesNotContain(characters.findById(h).orElseThrow().getName());
         List<Long> left = heroes(g, g.p2());
         assertThat(left).hasSize(2).contains(theirPick);
         Long taken = theirs.stream().filter(h -> !left.contains(h)).findFirst().orElseThrow();

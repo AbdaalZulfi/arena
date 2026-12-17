@@ -1,5 +1,7 @@
 import type { components } from '@arena/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { apiMessage } from '@/src/core/apiError';
 
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 
@@ -43,3 +45,86 @@ export function oneIn(card: Pick<Card, 'key' | 'rarity'>): number {
 }
 
 export const KIND_ORDER = ['luck', 'rival', 'role', 'guard'] as const;
+
+export type SeriesCards = components['schemas']['SeriesCardsDto'];
+export type CardPlay = components['schemas']['CardPlayDto'];
+export type PlayResult = components['schemas']['PlayResultDto'];
+
+/** Your cards in a tournament game: ready or why not, what you played, a card played on you (only yours). */
+export function useSeriesCards(leagueId: number | null, seriesId: number | null, enabled: boolean) {
+  const api = useApi();
+  const { me } = useSession();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'series-cards', seriesId, me?.id ?? null],
+    enabled: enabled && leagueId !== null && seriesId !== null && !!me,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/series/{seriesId}/cards', {
+        params: { path: { leagueId: leagueId!, seriesId: seriesId! } },
+      });
+      if (error || !data) throw new Error('Could not load your cards');
+      return data;
+    },
+  });
+}
+
+/** Every card played in a tournament (public): the feed. */
+export function useCardFeed(leagueId: number | null, tournamentId: number | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'card-feed', tournamentId],
+    enabled: leagueId !== null && tournamentId !== null,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/leagues/{leagueId}/tournaments/{tournamentId}/card-plays', {
+        params: { path: { leagueId: leagueId!, tournamentId: tournamentId! } },
+      });
+      if (error || !data) throw new Error('Could not load the cards played');
+      return data;
+    },
+  });
+}
+
+
+/** Playing a card, answering one, Recharge: each resolves to the result or throws its message. Everything refreshes after. */
+export function useCardActions(leagueId: number | null) {
+  const api = useApi();
+  const client = useQueryClient();
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ['tournaments', leagueId] });
+    void client.invalidateQueries({ queryKey: ['mlbb', 'hand', leagueId] });
+    void client.invalidateQueries({ queryKey: ['mlbb', 'picks', leagueId] });
+  };
+  const play = useMutation({
+    mutationFn: async (v: { seriesId: number; key: string; position?: number | null; role?: string | null }) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/series/{seriesId}/cards/{key}/play', {
+        params: { path: { leagueId: leagueId!, seriesId: v.seriesId, key: v.key } },
+        body: { position: v.position ?? null, role: v.role ?? null, heroId: null },
+      });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't play the card."));
+      return data;
+    },
+    onSettled: refresh,
+  });
+  const respond = useMutation({
+    mutationFn: async (v: { playId: number; key: string }) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/card-plays/{playId}/respond', {
+        params: { path: { leagueId: leagueId!, playId: v.playId } },
+        body: { key: v.key },
+      });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't answer the card."));
+      return data;
+    },
+    onSettled: refresh,
+  });
+  const recharge = useMutation({
+    mutationFn: async (cardId: number) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/cards/recharge', {
+        params: { path: { leagueId: leagueId! } },
+        body: { cardId },
+      });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't recharge it."));
+      return data;
+    },
+    onSettled: refresh,
+  });
+  return { play: play.mutateAsync, respond: respond.mutateAsync, recharge: recharge.mutateAsync };
+}

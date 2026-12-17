@@ -190,7 +190,8 @@ public class CardPlays {
         List<Card> held = held(leagueId, userId);
         for (Card c : held) {
             String why = "recharge".equals(c.key()) ? "Use it from your cards, outside a game."
-                    : "challenge".equals(c.key()) ? "Coming soon." : whyNot(g, c, userId);
+                    : "challenge".equals(c.key()) ? "Coming soon."
+                    : "freeze".equals(c.key()) || "mirror".equals(c.key()) ? answerOnly(g, c, userId) : whyNot(g, c, userId);
             mine.add(new CardStateDto(c.id(), c.key(), why == null, why));
         }
         PlayResultDto myPlay = jdbc.sql("""
@@ -209,9 +210,9 @@ public class CardPlays {
                     .param("s", seriesId).param("g", game).param("u", userId).query(CardPlays::play).optional().orElse(null);
             if (p != null && TARGETED.contains(p.effect())) {
                 List<String> answerable = new ArrayList<>();
-                for (CardStateDto c : mine) {
-                    if (!c.ready()) continue;
-                    if (c.key().equals("freeze") || (c.key().equals("mirror") && MIRRORABLE.contains(p.effect()))) answerable.add(c.key());
+                for (Card c : held) {
+                    boolean fits = c.key().equals("freeze") || (c.key().equals("mirror") && MIRRORABLE.contains(p.effect()));
+                    if (fits && whyNot(g, c, userId) == null) answerable.add(c.key());
                 }
                 Card pc = cardById(p.cardId());
                 incoming = new IncomingDto(p.id(), pc.id(), pc.key(), pc.name(), p.userId(), p.summary(), answerable);
@@ -250,6 +251,12 @@ public class CardPlays {
     }
 
     // ------------------------------------------------------------------ rules
+
+    /** Freeze and Mirror are played only as an answer: their reason in your cards is that, or why they couldn't be. */
+    private String answerOnly(Game g, Card c, Long userId) {
+        String why = whyNot(g, c, userId);
+        return why != null ? why : "Play it when a card lands on you.";
+    }
 
     /** Why you can't play this card in this game now, or null when you can. */
     private String whyNot(Game g, Card c, Long userId) {

@@ -1,17 +1,21 @@
 import { useRouter } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { KIND_ORDER, useCards, useMyCards, type Card } from '@/src/core/cards/api';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+
+import { KIND_ORDER, useCardActions, useCards, useMyCards, type Card } from '@/src/core/cards/api';
 import { CardViewer } from '@/src/core/cards/CardViewer';
 import { KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
+import { Sheet } from '@/src/ui/Sheet';
 import { StateView } from '@/src/ui/StateView';
+import { useToast } from '@/src/ui/Toast';
 import { Text } from '@/src/ui/Text';
 
 /**
@@ -27,6 +31,10 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   const mine = useMyCards(leagueId);
   const { pageWidth, gutter, wide } = useLayout();
   const [open, setOpen] = useState<Card | null>(null);
+  const actions = useCardActions(leagueId);
+  const toast = useToast();
+  const rechargeSheet = useRef<BottomSheetModal>(null);
+  const [recharging, setRecharging] = useState<number | null>(null);
 
   const columns = wide ? Math.max(3, Math.floor((pageWidth - gutter * 2) / 200)) : 2;
   const content = Math.min(pageWidth - gutter * 2, wide ? 1100 : 9999);
@@ -37,6 +45,19 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   if (deck.isError || !deck.data) return <StateView message="Couldn't load the cards." action={{ label: 'Try again', onPress: () => void deck.refetch() }} />;
   const myIds = new Map((mine.data ?? []).map((m) => [m.cardId, m.wonIn ?? null]));
   const shown = mineOnly ? deck.data.filter((c) => myIds.has(c.id)) : deck.data;
+  /** Recharge (outside a game): one of your other cards is ready again. */
+  const recharge = async (c: Card) => {
+    setRecharging(c.id);
+    try {
+      const r = await actions.recharge(c.id);
+      rechargeSheet.current?.dismiss();
+      toast.show({ message: r.summary ?? `${c.name} is ready again.` });
+    } catch (e) {
+      toast.show({ message: (e as Error).message });
+    } finally {
+      setRecharging(null);
+    }
+  };
 
   const show = (c: Card) => {
     setOpen(c);
@@ -83,7 +104,20 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
           )}
         </View>
       </ScrollView>
-      <CardViewer card={open} mine={mineOnly && open ? (myIds.get(open.id) ?? null) : undefined} onClose={() => setOpen(null)} />
+      <CardViewer card={open} mine={mineOnly && open ? (myIds.get(open.id) ?? null) : undefined} onClose={() => setOpen(null)}
+        action={mineOnly && open?.key === 'recharge' && shown.length > 1 ? { label: 'Use Recharge', onPress: () => {
+          setOpen(null);
+          setTimeout(() => rechargeSheet.current?.present(), 250);
+        } } : undefined} />
+      <Sheet ref={rechargeSheet} title="Recharge which card?">
+        {shown.filter((c) => c.key !== 'recharge').map((c) => (
+          <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Recharge ${c.name}`} disabled={recharging !== null}
+            onPress={() => void recharge(c)} style={({ pressed }) => [styles.pickRow, (pressed || recharging === c.id) && styles.pressed]}>
+            <PowerCard card={c} width={34} />
+            <Text variant="subheading" style={styles.flex}>{c.name}</Text>
+          </Pressable>
+        ))}
+      </Sheet>
     </View>
   );
 }
@@ -98,6 +132,8 @@ const styles = StyleSheet.create({
   kind: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: 0.5 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   pressed: { opacity: 0.85 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56 },
+  flex: { flex: 1 },
   caption: { marginTop: space.xs, textAlign: 'center' },
   allLink: { alignSelf: 'center', marginTop: space.section, minHeight: space.touch, justifyContent: 'center' },
   link: { fontFamily: fonts.bold, textDecorationLine: 'underline' },

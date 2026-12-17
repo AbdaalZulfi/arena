@@ -1,5 +1,5 @@
 import { Info, X } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -39,18 +39,53 @@ export function howToGetIt(card: Card): [string, string] {
  * over it; drag it or tilt the phone and the foil and the gleam follow; tap it to flip it over. The info
  * button says how to get it. mine: where you won it (My power cards).
  */
-export function CardViewer({ card, mine, onClose }: { card: Card | null; mine?: string | null; onClose: () => void }) {
+export function CardViewer({ card, mine, onClose, action }: { card: Card | null; mine?: string | null; onClose: () => void; action?: StageAction }) {
   return (
     <Modal visible={!!card} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <GestureHandlerRootView style={styles.root}>{card && <Stage key={card.id} card={card} mine={mine} onClose={onClose} />}</GestureHandlerRootView>
+      <GestureHandlerRootView style={styles.root}>
+        {card && <CardStage key={card.id} card={card} mine={mine} onClose={onClose} footer={action ? <StageButtons actions={[action]} /> : undefined} />}
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
-function Stage({ card, mine, onClose }: { card: Card; mine?: string | null; onClose: () => void }) {
+export interface StageAction {
+  label: string;
+  onPress: () => void;
+  quiet?: boolean;
+  busy?: boolean;
+}
+
+/** One or two buttons under a card on its stage: the first is the main one. */
+export function StageButtons({ actions }: { actions: StageAction[] }) {
+  return (
+    <View style={styles.buttons}>
+      {actions.map((a) => (
+        <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} accessibilityState={{ busy: !!a.busy }} disabled={a.busy}
+          onPress={a.onPress} style={({ pressed }) => [styles.button, a.quiet ? styles.buttonQuiet : styles.buttonMain, (pressed || a.busy) && styles.pressed]}>
+          <Text fixed style={[styles.buttonText, !a.quiet && styles.buttonTextMain]}>{a.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * A card on its stage, full screen. title: a line above it ("Rauf played"); line: one under it (what the
+ * card did); footer: buttons in place of the flip hint and the info button.
+ */
+export function CardStage({ card, mine, onClose, title, line, footer }: {
+  card: Card;
+  mine?: string | null;
+  onClose: () => void;
+  title?: string;
+  line?: string;
+  footer?: ReactNode;
+}) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const cardW = Math.floor(Math.min(width - 56, (height - insets.top - insets.bottom - 170) / CARD_RATIO, 400));
+  const room = 170 + (title ? 50 : 0) + (line ? 50 : 0) + (footer ? 70 : 0);
+  const cardW = Math.floor(Math.min(width - 56, (height - insets.top - insets.bottom - room) / CARD_RATIO, 400));
   const [info, setInfo] = useState<boolean>(false);
 
   const enter = useSharedValue<number>(0);
@@ -124,6 +159,8 @@ function Stage({ card, mine, onClose }: { card: Card; mine?: string | null; onCl
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
       {Platform.OS !== 'web' && <PhoneTilt x={tiltX} y={tiltY} dragging={dragging} />}
       <View pointerEvents="box-none" style={styles.centre}>
+        {title && <Animated.Text style={[styles.title, chromeStyle]}>{title}</Animated.Text>}
+        <View pointerEvents="box-none" style={styles.stage}>
         <Animated.View pointerEvents="none" style={[styles.halo, { width: haloSize, height: haloSize }, haloStyle]}>
           <SvgXml xml={halo} width={haloSize} height={haloSize} />
         </Animated.View>
@@ -138,6 +175,8 @@ function Stage({ card, mine, onClose }: { card: Card; mine?: string | null; onCl
             </Animated.View>
           </Animated.View>
         </GestureDetector>
+        </View>
+        {line && <Animated.Text style={[styles.line, chromeStyle]}>{line}</Animated.Text>}
       </View>
 
       <Animated.View pointerEvents="box-none" style={[styles.top, { top: insets.top + space.sm }, chromeStyle]}>
@@ -153,10 +192,12 @@ function Stage({ card, mine, onClose }: { card: Card; mine?: string | null; onCl
             <Text fixed style={styles.infoMuted}>{line2}</Text>
           </Pressable>
         )}
-        <View style={styles.bottomRow}>
-          <Text fixed style={styles.hint}>Tap to flip it</Text>
-          <IconButton icon={Info} label={info ? 'Hide how to get it' : 'How to get it'} onPress={() => setInfo((v) => !v)} color={info ? colors.accent : '#E5E7EB'} />
-        </View>
+        {footer ?? (
+          <View style={styles.bottomRow}>
+            <Text fixed style={styles.hint}>Tap to flip it</Text>
+            <IconButton icon={Info} label={info ? 'Hide how to get it' : 'How to get it'} onPress={() => setInfo((v) => !v)} color={info ? colors.accent : '#E5E7EB'} />
+          </View>
+        )}
       </Animated.View>
     </View>
   );
@@ -228,6 +269,16 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: 'rgba(3,5,10,0.96)' },
   centre: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   halo: { position: 'absolute' },
+  stage: { alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: fonts.display, fontSize: 34, lineHeight: 38, letterSpacing: 0.6, color: '#F9FAFB', textAlign: 'center', marginBottom: space.lg, paddingHorizontal: space.lg },
+  line: { fontSize: 15, lineHeight: 21, color: '#D1D5DB', textAlign: 'center', marginTop: space.lg, paddingHorizontal: space.section, maxWidth: 440 },
+  buttons: { flexDirection: 'row', gap: space.sm, alignSelf: 'stretch', maxWidth: 440, width: '100%', marginLeft: 'auto', marginRight: 'auto' },
+  button: { flex: 1, height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
+  buttonMain: { backgroundColor: colors.accent },
+  buttonQuiet: { borderWidth: 1, borderColor: '#374151' },
+  buttonText: { fontFamily: fonts.bold, fontSize: 16, color: '#E5E7EB' },
+  buttonTextMain: { color: colors.onAccent },
+  pressed: { opacity: 0.8 },
   mirrored: { transform: [{ rotateY: '180deg' }] },
   top: { position: 'absolute', right: space.md },
   bottom: { position: 'absolute', left: space.lg, right: space.md, gap: space.sm, alignItems: 'flex-end' },

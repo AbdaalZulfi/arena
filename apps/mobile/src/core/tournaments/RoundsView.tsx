@@ -8,6 +8,7 @@ import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/open
 import { gameModules } from '@/src/games/registry';
 import { readinessLine, seriesAction, useReadiness, type Readiness } from '@/src/core/tournaments/readiness';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
+import { MatchCards } from '@/src/core/cards/MatchCards';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
@@ -250,6 +251,9 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
         <Text variant="label" numeric style={styles.bold} accessibilityLabel={`${on.score} so far`}>
           {on.score}
         </Text>
+      )}
+      {p.myId != null && p.t.status === 'live' && (
+        <MatchCards leagueId={p.leagueId} seriesId={s.id} opponentName={p.nameOf(meFirst ? s.player2Id : s.player1Id)} />
       )}
     </View>
   );

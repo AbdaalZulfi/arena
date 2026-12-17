@@ -8,7 +8,7 @@ import { colors, radius, space } from '@/src/theme/tokens';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
-/** The three heroes of a hand, side by side; tap one to choose it. */
+/** The heroes of a hand (three; four or five with a power card), side by side; tap one to choose it. */
 export function HeroChoices({ boot, heroes, chosenId, onChoose }: {
   boot: MlbbBootstrap;
   heroes: MlbbBootstrap['heroes'];
@@ -27,7 +27,7 @@ export function HeroChoices({ boot, heroes, chosenId, onChoose }: {
               Haptics.selectionAsync().catch(() => undefined);
             }}
             style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && styles.pressed]}>
-            <HeroTile bare name={h.name} fill={roleFill(h.primaryRole, look?.color)} size={92} portraitId={h.hasPortrait ? h.id : null} />
+            <HeroTile bare name={h.name} fill={roleFill(h.primaryRole, look?.color)} size={heroes.length <= 3 ? 92 : heroes.length === 4 ? 68 : 52} portraitId={h.hasPortrait ? h.id : null} />
             <Text variant="label" numberOfLines={1} style={styles.center}>
               {h.name}
             </Text>
