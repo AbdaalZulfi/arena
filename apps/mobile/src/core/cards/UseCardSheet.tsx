@@ -74,7 +74,7 @@ export function UseCardSheet({ ref, card }: { ref: RefObject<BottomSheetModal | 
           );
         })}
       {!reason && list.length > 0 && (
-        <Button title={choice?.action ?? card?.play.prompt ?? 'Use'} onPress={() => void go()} busy={busy} disabled={!choice} />
+        <Button title={choice?.action ?? (card ? `Use ${card.name}` : 'Use')} onPress={() => void go()} busy={busy} disabled={!choice} />
       )}
     </Sheet>
   );
