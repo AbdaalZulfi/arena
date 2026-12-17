@@ -11,7 +11,7 @@
 - All timestamps are `timestamptz` / `Instant`, UTC. Never `LocalDateTime`.
 - Secrets only from env. Never log passwords, JWTs, refresh tokens, MLBB codes or session tokens.
 - Shared core + one module per game (PLAN.md 1.1). Core code (auth, users, leagues, seasons, events, app shell) never imports a game module; MLBB lives in its own module, and a new game gets its own module instead of bending MLBB's 1v1 model.
-- A user is the player; the login is optional. One game account per user per game. No uploads (initials avatars, synced hero portraits).
+- A user is the player; the login is optional. One game account per user per game. Player photos are the only upload (re-encoded on the server; initials otherwise); hero portraits come from the sync.
 
 ## API (api/)
 - Spring Boot 4.2.x (not 3.5: Boot 4 starters, Jackson 3, test annotations in `org.springframework.boot.<module>.test.autoconfigure`), Java 21, records for DTOs with Bean Validation, Lombok only on JPA entities.

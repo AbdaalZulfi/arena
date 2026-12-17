@@ -56,11 +56,19 @@ public class TitlePoolSync implements ApplicationRunner {
             }
             titles.flush();
             retire(game.id(), seed);
+            frames(game.id(), seed);
         }
     }
 
-    /** One row of a seed file: the title and whether it is retired ("yes" in the retired column). */
-    record SeedTitle(String name, boolean retired) {
+    /**
+     * One row of a seed file: the title, whether it is retired ("yes" in the retired column) and its frame
+     * ("ornament/colour", PLAN.md 9.3d; empty for retired ones).
+     */
+    record SeedTitle(String name, boolean retired, String frame) {
+
+        SeedTitle(String name, boolean retired) {
+            this(name, retired, null);
+        }
     }
 
     void retire(String gameId, List<SeedTitle> seed) {
@@ -75,6 +83,13 @@ public class TitlePoolSync implements ApplicationRunner {
         }
     }
 
+    private void frames(String gameId, List<SeedTitle> seed) {
+        for (SeedTitle t : seed) {
+            jdbc.sql("update titles set frame = :f where game_id = :g and lower(name) = lower(:n) and frame is distinct from :f")
+                    .param("f", t.frame()).param("g", gameId).param("n", t.name()).update();
+        }
+    }
+
     static List<SeedTitle> readSeed(String classpathLocation) {
         try (var in = new ClassPathResource(classpathLocation).getInputStream()) {
             return parse(classpathLocation, new String(in.readAllBytes(), StandardCharsets.UTF_8));
@@ -86,20 +101,22 @@ public class TitlePoolSync implements ApplicationRunner {
     static List<SeedTitle> parse(String where, String text) {
         List<String> lines = text.replace("\uFEFF", "").lines().toList();
         String header = lines.isEmpty() ? "" : lines.get(0).trim();
-        boolean withRetired = header.equals("name,retired");
-        if (!withRetired && !header.equals("name")) throw new IllegalStateException(where + " must start with a \"name\" header");
+        int columns = switch (header) {
+            case "name" -> 1;
+            case "name,retired" -> 2;
+            case "name,retired,frame" -> 3;
+            default -> throw new IllegalStateException(where + " must start with a \"name\" header");
+        };
         List<SeedTitle> out = new ArrayList<>();
         for (String line : lines.subList(1, lines.size())) {
             if (line.isBlank()) continue;
-            String name = line.trim();
-            boolean retired = false;
-            if (withRetired) {
-                int comma = name.lastIndexOf(',');
-                retired = comma >= 0 && name.substring(comma + 1).trim().equalsIgnoreCase("yes");
-                if (comma >= 0) name = name.substring(0, comma).trim();
-            }
+            String[] cells = line.split(",", -1);
+            String name = cells[0].trim();
+            boolean retired = columns >= 2 && cells.length > 1 && cells[1].trim().equalsIgnoreCase("yes");
+            String frame = columns >= 3 && cells.length > 2 && !cells[2].isBlank() ? cells[2].trim() : null;
             if (name.length() > 60) throw new IllegalStateException(where + ": title too long: " + name);
-            out.add(new SeedTitle(name, retired));
+            if (frame != null && !frame.matches("[a-z]+/[a-z]+")) throw new IllegalStateException(where + ": bad frame for " + name);
+            out.add(new SeedTitle(name, retired, frame));
         }
         return out;
     }

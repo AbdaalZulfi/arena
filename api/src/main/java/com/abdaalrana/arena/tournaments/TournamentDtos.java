@@ -1,5 +1,6 @@
 package com.abdaalrana.arena.tournaments;
 
+import com.abdaalrana.arena.leagues.ReadDtos.FrameDto;
 import java.time.Instant;
 import java.util.List;
 
@@ -90,7 +91,8 @@ public final class TournamentDtos {
             Long tournamentId,
             Instant since,
             @ApiNullable Instant until,
-            int defences) {
+            int defences,
+            @ApiNullable FrameDto frame) {
     }
 
     /** Payload of the tournament.* events. */

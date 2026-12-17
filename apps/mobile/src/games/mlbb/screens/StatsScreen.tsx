@@ -146,7 +146,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
       ) : (
         <View style={styles.playerPane}>
           <View style={styles.paneHead}>
-            <PlayerFace name={nameOf(shown.userId)} hero={faceOf(shown.userId)} roles={data.roles} size={44} crowned={shown.userId === stats.leaderId} />
+            <PlayerFace userId={shown.userId} name={nameOf(shown.userId)} size={44} crowned={shown.userId === stats.leaderId} />
             <Text variant="heading" numberOfLines={1}>
               {nameOf(shown.userId)}
             </Text>

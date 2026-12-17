@@ -332,6 +332,21 @@
         "required" : [ "picked1", "picked2", "player1Id", "player2Id", "seriesId" ],
         "type" : "object"
       },
+      "FrameDto" : {
+        "properties" : {
+          "colour" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "ornament" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "colour", "label", "ornament" ],
+        "type" : "object"
+      },
       "GameAccountDto" : {
         "properties" : {
           "avatarUrl" : {
@@ -749,8 +764,19 @@
           "active" : {
             "type" : "boolean"
           },
+          "frame" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FrameDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "name" : {
             "type" : "string"
+          },
+          "photo" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
           "sortOrder" : {
             "format" : "int32",
@@ -837,6 +863,20 @@
           }
         },
         "required" : [ "currentPassword", "newPassword" ],
+        "type" : "object"
+      },
+      "PhotoDto" : {
+        "properties" : {
+          "userId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "userId" ],
         "type" : "object"
       },
       "PlayerDto" : {
@@ -1177,6 +1217,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "frame" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FrameDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "since" : {
             "format" : "date-time",
             "type" : "string"
@@ -1379,6 +1426,20 @@
           }
         },
         "type" : "object"
+      },
+      "WearRequest" : {
+        "properties" : {
+          "titleId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "wears" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "wears" ],
+        "type" : "object"
       }
     },
     "securitySchemes" : {
@@ -1563,6 +1624,74 @@
           }
         },
         "tags" : [ "admin-user-controller" ]
+      }
+    },
+    "/v1/admin/users/{userId}/photo" : {
+      "delete" : {
+        "operationId" : "clear",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PhotoDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "photo-controller" ]
+      },
+      "put" : {
+        "operationId" : "set",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PhotoDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "photo-controller" ]
       }
     },
     "/v1/app/android" : {
@@ -1827,6 +1956,43 @@
         "tags" : [ "events-controller" ]
       }
     },
+    "/v1/leagues/{leagueId}/me/wears" : {
+      "put" : {
+        "operationId" : "wear",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WearRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemberDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "frame-controller" ]
+      }
+    },
     "/v1/leagues/{leagueId}/members" : {
       "put" : {
         "operationId" : "replaceMembers",
@@ -2051,7 +2217,7 @@
     },
     "/v1/leagues/{leagueId}/tournaments/{id}" : {
       "get" : {
-        "operationId" : "get",
+        "operationId" : "get_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "leagueId",
@@ -2313,6 +2479,56 @@
           }
         },
         "tags" : [ "me-controller" ]
+      }
+    },
+    "/v1/me/photo" : {
+      "delete" : {
+        "operationId" : "clearMine",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PhotoDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "photo-controller" ]
+      },
+      "put" : {
+        "operationId" : "setMine",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PhotoDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "photo-controller" ]
       }
     },
     "/v1/me/push" : {
@@ -3208,6 +3424,42 @@
           }
         },
         "tags" : [ "portrait-controller" ]
+      }
+    },
+    "/v1/photos/{userId}" : {
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "v",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "photo-controller" ]
       }
     },
     "/v1/players" : {

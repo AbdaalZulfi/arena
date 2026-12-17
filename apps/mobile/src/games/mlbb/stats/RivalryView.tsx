@@ -14,7 +14,7 @@ import { Text } from '@/src/ui/Text';
 type Hero = MlbbBootstrap['heroes'][number];
 
 /** A rivalry in the list (PLAN.md 8.4): both faces, the score (the leader's amber) and one line. */
-export function RivalryRow({ r, nameOf, faceOf, roles, onPress, selected, card }: {
+export function RivalryRow({ r, nameOf, onPress, selected, card }: {
   r: Rivalry;
   nameOf: (id: number) => string;
   faceOf: (id: number) => Hero | null;
@@ -34,7 +34,7 @@ export function RivalryRow({ r, nameOf, faceOf, roles, onPress, selected, card }
       onPress={onPress}
       style={({ pressed }) => [styles.row, card ? styles.card : styles.rule, (pressed || selected) && styles.on]}>
       <View style={styles.rowTop}>
-        <PlayerFace name={a} hero={faceOf(r.aId)} roles={roles} size={card ? 46 : 56} />
+        <PlayerFace userId={r.aId} name={a} size={card ? 46 : 56} />
         <View style={styles.flex}>
           <Text fixed style={[styles.score, card && styles.scoreCard]} color={colors.textMuted}>
             <Text fixed style={[styles.score, card && styles.scoreCard]} color={lead ? colors.winner : colors.textMuted}>{r.aWins}</Text>
@@ -47,7 +47,7 @@ export function RivalryRow({ r, nameOf, faceOf, roles, onPress, selected, card }
             </Text>
           )}
         </View>
-        <PlayerFace name={b} hero={faceOf(r.bId)} roles={roles} size={card ? 46 : 56} />
+        <PlayerFace userId={r.bId} name={b} size={card ? 46 : 56} />
       </View>
       {card && (
         <Text variant="small" muted style={styles.center} numberOfLines={1}>

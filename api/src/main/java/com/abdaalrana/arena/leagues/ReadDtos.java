@@ -23,8 +23,27 @@ public final class ReadDtos {
             @ApiNullable Instant endsAt, @ApiNullable Long championUserId) {
     }
 
-    /** A player in a league. userId is the player everywhere (matches, stats). */
-    public record MemberDto(Long userId, String name, int sortOrder, boolean active) {
+    /**
+     * A player in a league. userId is the player everywhere (matches, stats). photo: their profile photo's
+     * version (GET /v1/photos/{userId}?v=), null when they have none (initials).
+     */
+    public record MemberDto(Long userId, String name, int sortOrder, boolean active, @ApiNullable Integer photo,
+            @ApiNullable FrameDto frame) {
+    }
+
+    /**
+     * The frame around a player's face: the title they wear (PLAN.md 9.3d). label: the title (or "Season 2
+     * champion"); ornament: mane, turtle, thorns, sparks, crystals, aegis, wheel or laurel; colour: steel,
+     * amethyst, ruby, emerald, sapphire, or gold (the season champion alone).
+     */
+    public record FrameDto(String label, String ornament, String colour) {
+
+        /** From a title's "ornament/colour"; null when it has none. */
+        public static FrameDto of(String label, String frame) {
+            if (frame == null || !frame.contains("/")) return null;
+            int slash = frame.indexOf('/');
+            return new FrameDto(label, frame.substring(0, slash), frame.substring(slash + 1));
+        }
     }
 
     public record GameAccountDto(String gameId, @ApiNullable String displayName, @ApiNullable String rank,
