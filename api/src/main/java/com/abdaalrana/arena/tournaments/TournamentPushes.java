@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.tournaments;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -31,15 +32,16 @@ public class TournamentPushes {
 
     /** A new tournament: everyone but the admin who announced it. */
     void announced(Tournament t, Long actorId) {
-        String body = t.getDefenderUserId() != null ? name(t.getDefenderUserId()) + " defends it. Join in." : "Nobody holds it yet. Join in.";
-        notifier.toLeague(t.getLeagueId(), actorId == null ? List.of() : List.of(actorId), "New title up for grabs: " + title(t), body, path(t));
+        String closes = "Entries close in " + inWords(Duration.between(clock.instant(), t.getJoinBy())) + ".";
+        String body = t.getDefenderUserId() != null
+                ? name(t.getDefenderUserId()) + " defends it. " + closes
+                : "Nobody holds it yet. " + closes;
+        notifier.toLeague(t.getLeagueId(), List.of(actorId), "New title up for grabs: " + title(t), body, path(t));
     }
 
-    /** The next game of a series is on (user decision 2026-12-17: every game is its own round): both its players. */
-    void nextGame(Tournament t, TournamentSeries s, int game, String role, int wins1, int wins2) {
-        String score = name(s.getPlayer1Id()) + " " + wins1 + "–" + wins2 + " " + name(s.getPlayer2Id());
-        notifier.toUsers(List.of(s.getPlayer1Id(), s.getPlayer2Id()), "Game " + game + (role == null ? "" : ": " + role),
-                score + ". New hands are in: pick your hero.", path(t));
+    /** An hour before entries close: everyone who hasn't joined. */
+    void closingSoon(Tournament t, Collection<Long> entrants) {
+        notifier.toLeague(t.getLeagueId(), entrants, "Last call: " + title(t), "Entries close within the hour. Scared?", path(t));
     }
 
     /** It's live: its players. */
@@ -47,9 +49,10 @@ public class TournamentPushes {
         notifier.toUsers(without(entrants, actorId), title(t) + " is live", "Pick your hero for your first match.", path(t));
     }
 
-    /** Cancelled by the admin: its players. */
-    void cancelled(Tournament t, Collection<Long> entrants, Long actorId) {
-        notifier.toUsers(without(entrants, actorId), title(t) + " is off", "The admin called it off. Nobody wins it.", path(t));
+    /** Cancelled: its players. auto: fewer than two had joined when entries closed. */
+    void cancelled(Tournament t, Collection<Long> entrants, Long actorId, boolean auto) {
+        notifier.toUsers(without(entrants, actorId), title(t) + " is off",
+                auto ? "Fewer than two joined. Nobody wins it." : "The admin called it off. Nobody wins it.", path(t));
     }
 
     /** A later match now has both players (a rung, the final, a decider): tell them. */
@@ -93,6 +96,17 @@ public class TournamentPushes {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** "1d 4h", "5h", "20m": rounded to the nearest unit shown, so 4h59m59s reads 5h. */
+    static String inWords(Duration d) {
+        long minutes = Math.max(1, (d.getSeconds() + 30) / 60);
+        if (minutes >= 60) minutes = Math.round(minutes / 60.0) * 60;
+        long days = minutes / 1440;
+        long hours = (minutes % 1440) / 60;
+        if (days > 0) return days + "d" + (hours > 0 ? " " + hours + "h" : "");
+        if (hours > 0) return hours + "h";
+        return minutes + "m";
+    }
 
     private static List<Long> without(Collection<Long> ids, Long actorId) {
         return ids.stream().filter(id -> !Objects.equals(id, actorId)).toList();

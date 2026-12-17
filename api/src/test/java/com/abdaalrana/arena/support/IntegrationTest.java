@@ -41,6 +41,8 @@ import com.abdaalrana.arena.users.UserRole;
         "arena.upload-dir=target/test-uploads",
         // Every test signs in from 127.0.0.1; the per-IP limit has its own unit test.
         "arena.rate-limits.login-attempts-per-ip=100000",
+        // Tests call TournamentService.autoStartDue themselves, so the clock they move stays theirs.
+        "arena.tournaments.auto-start=false",
         "arena.reminders.enabled=false",
         "arena.seasons.auto-close=false",
         // Jobs are only run by the tests that are about them (JobsIntegrationTest).
@@ -61,9 +63,6 @@ public abstract class IntegrationTest {
 
     @Autowired
     protected MockMvcTester mvc;
-
-    @Autowired
-    protected org.springframework.jdbc.core.simple.JdbcClient sql;
 
     @Autowired
     protected JsonMapper json;
@@ -188,20 +187,6 @@ public abstract class IntegrationTest {
         public long hero(String name) {
             return heroes.get(name);
         }
-    }
-
-    /**
-     * Announces a tournament as the admin does (always a surprise, no deadline), then sets the format the
-     * test needs: the draw itself has its own test. Returns its id.
-     */
-    protected long announceTournament(League league, String format) {
-        MvcTestResult r = postJson("/v1/leagues/" + league.id() + "/tournaments", Map.of(), league.adminToken());
-        assertThat(r).hasStatus(201);
-        long id = read(r).get("id").asLong();
-        if (format != null) {
-            sql.sql("update tournaments set format = :f where id = :t").param("f", format).param("t", id).update();
-        }
-        return id;
     }
 
     protected League newLeague() {

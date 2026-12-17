@@ -23,7 +23,7 @@ import { mlbbEventKeys } from '@/src/games/mlbb/events';
 import { forgetArt } from '@/src/games/mlbb/heroes/useArt';
 import { PickForSheet } from '@/src/games/mlbb/tournaments/PickForSheet';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
-import { PlayedGames, PlayedHeroes, PlayedMatchSheet } from '@/src/games/mlbb/tournaments/PlayedMatch';
+import { PlayedHeroes, PlayedMatchSheet } from '@/src/games/mlbb/tournaments/PlayedMatch';
 import { PlayerInk } from '@/src/games/mlbb/tournaments/PlayerInk';
 import { SeriesPanel } from '@/src/games/mlbb/tournaments/SeriesPanel';
 
@@ -86,8 +86,6 @@ export interface GameModuleScreens {
     Panel: ComponentType<{ leagueId: number; series: Series; myId: number; opponentName: string; onPlay: () => void }>;
     Heroes: ComponentType<{ leagueId: number; tournament: Tournament; series: Series }>;
     Details?: ComponentType<{ leagueId: number; tournament: Tournament; series: Series; onClose: () => void }>;
-    /** A best-of match game by game, in the Played history (MLBB: each game's role, heroes, kills, winner). */
-    Games?: ComponentType<{ leagueId: number; tournament: Tournament; series: Series }>;
     /** The series being played right now (a hook), to mark them on the bracket. */
     useLive?: (leagueId: number) => number[];
     /** The admin's sheet for someone else's match that isn't ready: do the step for a player without a login. */
@@ -112,6 +110,6 @@ export const gameModules: Record<string, GameModuleScreens> = {
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,
     tournamentReadiness: { useReady: useSeriesPicks, verb: 'Pick', done: 'picked', call: 'Pick your hero' },
-    tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes, Details: PlayedMatchSheet, Games: PlayedGames, useLive: useLiveSeries, ReadyFor: PickForSheet },
+    tournamentSeries: { Panel: SeriesPanel, Heroes: PlayedHeroes, Details: PlayedMatchSheet, useLive: useLiveSeries, ReadyFor: PickForSheet },
   },
 };

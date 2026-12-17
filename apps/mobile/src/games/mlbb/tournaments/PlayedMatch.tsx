@@ -57,38 +57,6 @@ function Portrait({ boot, hero, size }: { boot: MlbbBootstrap; hero: Hero; size:
   );
 }
 
-/**
- * A best-of match game by game, under its row in the Played history (user request 2026-12-17: every game
- * is its own round): "Game 2 · Tank", each side's hero and kills, the game's winner in amber. The game
- * numbers count a head start, so a final that began 1–0 shows game 2 first.
- */
-export function PlayedGames({ leagueId, tournament, series }: { leagueId: number; tournament: Tournament; series: Series }) {
-  const { boot, games } = useSeriesGames(leagueId, tournament, series);
-  if (!boot || games.length === 0 || series.player1Id == null || series.player2Id == null) return null;
-  const head = series.headStart1 + series.headStart2;
-  return (
-    <View style={styles.games}>
-      {games.map(({ match }, i) => {
-        const a = sideOf(boot, match, series.player1Id!);
-        const b = sideOf(boot, match, series.player2Id!);
-        const role = series.games.find((g) => g.matchId === match.id)?.role ?? match.role;
-        const n = head + i + 1;
-        return (
-          <View key={match.id} style={styles.gameRow} accessible
-            accessibilityLabel={`Game ${n}${role ? `, ${role}` : ''}: ${a.name} as ${a.hero?.name ?? 'unknown'} ${a.kills}, ${b.name} as ${b.hero?.name ?? 'unknown'} ${b.kills}. ${a.won ? a.name : b.name} won`}>
-            <Text variant="small" muted numberOfLines={1} style={styles.gameNo}>{[`Game ${n}`, role].filter(Boolean).join(' · ')}</Text>
-            <Text variant="small" numberOfLines={1} style={styles.gameLine}>
-              <Text variant="small" color={a.won ? colors.winner : undefined} style={a.won ? styles.bold : undefined}>{a.hero?.name ?? '?'}</Text>
-              <Text variant="small" numeric>{` ${a.kills}–${b.kills} `}</Text>
-              <Text variant="small" color={b.won ? colors.winner : undefined} style={b.won ? styles.bold : undefined}>{b.hero?.name ?? '?'}</Text>
-            </Text>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
 /** A played match's two heroes (Played history): the winner's with ♛, the loser's greyed. */
 export function PlayedHeroes({ leagueId, tournament, series }: { leagueId: number; tournament: Tournament; series: Series }) {
   const { boot, games } = useSeriesGames(leagueId, tournament, series);
@@ -278,11 +246,6 @@ function RateRow({ label, a, b, left, right }: { label: string; a: Rate; b: Rate
 }
 
 const styles = StyleSheet.create({
-  games: { marginTop: space.xs, gap: 2 },
-  gameRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
-  gameNo: { width: 108 },
-  gameLine: { flex: 1 },
-  bold: { fontFamily: fonts.bold },
   pair: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   smallCrown: { color: colors.winner, fontFamily: fonts.bold, fontSize: 14, lineHeight: 16, textAlign: 'center', marginBottom: -2 },
   lost: { opacity: 0.4 },

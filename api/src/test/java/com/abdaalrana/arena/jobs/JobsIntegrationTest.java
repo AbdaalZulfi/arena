@@ -24,7 +24,8 @@ import com.abdaalrana.arena.support.IntegrationTest;
         "jobrunr.background-job-server.poll-interval-in-seconds=5",
         "arena.push.async=true",
         "arena.reminders.enabled=true",
-        "arena.seasons.auto-close=true"})
+        "arena.seasons.auto-close=true",
+        "arena.tournaments.auto-start=true"})
 @DirtiesContext
 class JobsIntegrationTest extends IntegrationTest {
 
@@ -37,8 +38,7 @@ class JobsIntegrationTest extends IntegrationTest {
     @Test
     void everyJobIsScheduledAndAFailedPushIsSentAgain() {
         assertThat(jobs.getRecurringJobs()).extracting(RecurringJob::getId)
-                .contains("reminders", "season-ends", "hero-refresh")
-                .doesNotContain("tournament-entries");
+                .contains("reminders", "tournament-entries", "season-ends", "hero-refresh");
 
         pushes.failNext(1);
         PushMessage message = new PushMessage(List.of(1L, 2L), "You're up", "Rauf vs Abdaal", "/tournaments/9", false);

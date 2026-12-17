@@ -23,11 +23,6 @@ public class TournamentSeries {
     public static final String QUALIFIER = "qualifier";
     public static final String CLIMB = "climb";
     public static final String DECIDER = "decider";
-    /** Double elimination (user decision 2026-12-17): everyone plays everyone once, which sets the seeds. */
-    public static final String GROUP = "group";
-    public static final String UPPER = "upper";
-    public static final String LOWER = "lower";
-    public static final String GRAND = "grand";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -71,8 +66,8 @@ public class TournamentSeries {
         this.winsNeeded = winsNeeded;
     }
 
-    /** Series whose players depend on earlier results: the ladder, the decider and the knockout. */
+    /** Series whose players depend on earlier results: the ladder and the decider. */
     public boolean isDependent() {
-        return CLIMB.equals(stage) || DECIDER.equals(stage) || UPPER.equals(stage) || LOWER.equals(stage) || GRAND.equals(stage);
+        return CLIMB.equals(stage) || DECIDER.equals(stage);
     }
 }

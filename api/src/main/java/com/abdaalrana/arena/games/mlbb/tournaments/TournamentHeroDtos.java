@@ -25,16 +25,11 @@ public final class TournamentHeroDtos {
     public record LockRequest(@ApiNullable Long heroId, @ApiNullable Long playerId) {
     }
 
-    /**
-     * One player's private hand for the game being played in a series (user decision 2026-12-17: every
-     * game is its own round, with its own role and hand), their pick, and whether the other side has
-     * picked (never what). game: which game; role: its role.
-     */
-    public record HandDto(Long seriesId, Long playerId, List<Long> heroIds, @ApiNullable Long pickedHeroId, boolean opponentPicked,
-            int game, @ApiNullable String role) {
+    /** One player's private hand for a series, their pick, and whether the other side has picked (never what). */
+    public record HandDto(Long seriesId, Long playerId, List<Long> heroIds, @ApiNullable Long pickedHeroId, boolean opponentPicked) {
     }
 
-    /** Whether each side of a series has picked for the game being played: booleans only, shown to everyone. */
+    /** Whether each side of a series has picked: booleans only, shown to everyone. */
     public record SeriesPicksDto(Long seriesId, boolean player1Picked, boolean player2Picked) {
     }
 
