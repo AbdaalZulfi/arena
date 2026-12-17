@@ -89,9 +89,8 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
         {view?.kind === 'player' && (
           <View style={styles.face}>
             <PlayerFace
+              userId={view.userId}
               name={nameOf(view.userId)}
-              hero={faceOf(boot, stats.matches, view.userId)}
-              roles={boot.roles}
               size={40}
               crowned={view.userId === stats.leaderId}
             />

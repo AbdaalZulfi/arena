@@ -3,8 +3,6 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
-import { faceOf } from '@/src/games/mlbb/faces';
-import { asStats } from '@/src/games/mlbb/asStats';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { NO_FILTER, filterCount, type HistoryFilter } from '@/src/games/mlbb/history/HistoryFilter';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
@@ -31,10 +29,6 @@ interface Props {
 export function FilterPanel({ boot, filter, onChange, slim }: Props) {
   const [query, setQuery] = useState<string>('');
   const members = useMemo(() => [...boot.core.members].filter((m) => m.active).sort((a, b) => a.sortOrder - b.sortOrder), [boot.core.members]);
-  const faces = useMemo(() => {
-    const matches = asStats(boot.matches);
-    return new Map(members.map((m) => [m.userId, faceOf(boot, matches, m.userId)]));
-  }, [boot, members]);
   const roles = boot.roles.filter((r) => r.active);
   const hero = boot.heroes.find((h) => h.id === filter.heroId) ?? null;
   const q = query.trim().toLowerCase();
@@ -79,7 +73,7 @@ export function FilterPanel({ boot, filter, onChange, slim }: Props) {
                   filter.players.length > 0 && !on && styles.faceOff,
                   pressed && styles.pressed,
                 ]}>
-                <PlayerFace name={m.name} hero={faces.get(m.userId) ?? null} roles={boot.roles} size={face} />
+                <PlayerFace userId={m.userId} name={m.name} size={face} />
               </Pressable>
             );
           })}

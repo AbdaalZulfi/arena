@@ -38,7 +38,7 @@ interface Props {
  * each change applies at once, so there's no Done: with fewer than two players or no role the wheel
  * can't spin and the sheet's line says why.
  */
-export function TonightPanel({ players, roles, allRoles, tonight, onChange, disabled, split }: Props) {
+export function TonightPanel({ players, roles, tonight, onChange, disabled, split }: Props) {
   // Each change flips the latest saved value, so quick taps in a row all count.
   const flip = (list: 'offPlayers' | 'offRoles', id: number) =>
     onChange((t) => ({ ...t, [list]: t[list].includes(id) ? t[list].filter((x) => x !== id) : [...t[list], id] }));
@@ -67,7 +67,7 @@ export function TonightPanel({ players, roles, allRoles, tonight, onChange, disa
             return (
               <View key={p.id} style={styles.player}>
                 <View style={!on && styles.off}>
-                  <PlayerFace name={p.name} hero={p.hero} roles={allRoles} size={44} />
+                  <PlayerFace userId={p.id} name={p.name} size={44} />
                 </View>
                 <Text variant="subheading" numberOfLines={1} muted={!on} style={styles.flex}>
                   {p.name}

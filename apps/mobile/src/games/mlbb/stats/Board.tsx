@@ -39,7 +39,7 @@ interface Props {
  * The top of Stats (PLAN.md 8.4, 2026-12-17): the leader big, their hero in ink behind, then one row
  * per player with what it takes to move up. Grows by one row per player.
  */
-export function Board({ rows, matches, champion, nameOf, faceOf, roles, onOpen, selectedId }: Props) {
+export function Board({ rows, matches, champion, nameOf, faceOf, onOpen, selectedId }: Props) {
   const { size, desktop } = useLayout();
   const phone = size === 'phone';
   const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
@@ -100,7 +100,7 @@ export function Board({ rows, matches, champion, nameOf, faceOf, roles, onOpen, 
               <Text fixed style={styles.place} color={colors.textMuted}>
                 {i + 2}
               </Text>
-              <PlayerFace name={name} hero={faceOf(r.userId)} roles={roles} size={phone ? 52 : 60} />
+              <PlayerFace userId={r.userId} name={name} size={phone ? 52 : 60} />
               <View style={styles.flex}>
                 <View style={styles.nameLine}>
                   <Text style={styles.name} numberOfLines={1}>

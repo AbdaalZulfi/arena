@@ -7,6 +7,8 @@ import { useRef, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
+import { PhotoCropper } from '@/src/core/faces/PhotoCropper';
+import { pickPhoto, uploadPhoto, type Picked, type Square } from '@/src/core/faces/photoUpload';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { inviteMessage } from '@/src/core/session/invite';
 import { NameSheet } from '@/src/core/settings/NameSheet';
@@ -87,6 +89,8 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
   const [username, setUsername] = useState<string>('');
   const [role, setRole] = useState<Role>('PLAYER');
   const [busy, setBusy] = useState<boolean>(false);
+  const [photoFor, setPhotoFor] = useState<{ person: Person; picked: Picked } | null>(null);
+  const [photoBusy, setPhotoBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
   const inputSize = useScaled(15);
@@ -179,6 +183,40 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
       "Couldn't set up their sign-in.",
     );
     if (result) setView({ kind: 'password', name: person.member.name, username: username.trim(), password: result.temporaryPassword });
+  };
+
+  // A photo for a player without a login: the admin picks, crops and uploads it for them.
+  const pickFor = async (person: Person) => {
+    sheet.current?.dismiss();
+    try {
+      const picked = await pickPhoto();
+      if (picked) setPhotoFor({ person, picked });
+    } catch {
+      toast.show({ message: "Couldn't open your photos." });
+    }
+  };
+  const useFor = async (square: Square) => {
+    if (!photoFor) return;
+    setPhotoBusy(true);
+    try {
+      const token = await session.accessToken();
+      if (!token) return toast.show({ message: 'Sign in again to change a photo.' });
+      const err = await uploadPhoto(photoFor.picked, square, token, photoFor.person.member.userId);
+      if (err) return toast.show({ message: err });
+      await refresh();
+      toast.show({ message: `${photoFor.person.member.name}'s photo is set.` });
+      setPhotoFor(null);
+    } catch {
+      toast.show({ message: "Couldn't save the photo. Try again." });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+  const removePhoto = async (person: Person) => {
+    sheet.current?.dismiss();
+    const { error, response } = await session.client.DELETE('/v1/admin/users/{userId}/photo', { params: { path: { userId: person.member.userId } } });
+    if (!response.ok) return toast.show({ message: apiMessage(error, "Couldn't remove the photo.") });
+    await refresh();
   };
 
   const resetPassword = async (person: Person) => {
@@ -278,6 +316,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
         onSave={rename}
         stack="push"
       />
+      {photoFor && <PhotoCropper picked={photoFor.picked} busy={photoBusy} onUse={(sq) => void useFor(sq)} onCancel={() => setPhotoFor(null)} />}
       <Sheet ref={sheet} title={title} stack="push" onDismiss={() => setView(null)}>
         {view?.kind === 'actions' && (
           <>
@@ -294,7 +333,12 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
                 }}
               />
               {!view.person.user?.hasLogin ? (
-                <Action label={`Let ${view.person.member.name} sign in`} hint="Gives them a username and a temporary password." onPress={() => open({ kind: 'login', person: view.person })} />
+                <>
+                  <Action label={`Let ${view.person.member.name} sign in`} hint="Gives them a username and a temporary password." onPress={() => open({ kind: 'login', person: view.person })} />
+                  {/* Without a login they can't set their own photo (PLAN.md 9.3d). */}
+                  <Action label={view.person.member.photo != null ? 'Change their photo' : 'Add a photo'} onPress={() => void pickFor(view.person)} />
+                  {view.person.member.photo != null && <Action label="Remove their photo" onPress={() => void removePhoto(view.person)} />}
+                </>
               ) : (
                 <>
                   <Action label="Reset password" hint="Gives them a new temporary password." onPress={() => resetPassword(view.person)} />

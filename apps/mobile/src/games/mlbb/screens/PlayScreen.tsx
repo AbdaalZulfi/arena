@@ -190,7 +190,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
         faces
           ? (pair, side, px) => {
               const m = pairs[pair]?.[side];
-              return m ? <PlayerFace name={m.name} hero={faces.get(m.userId) ?? null} roles={boot.roles} size={px} /> : null;
+              return m ? <PlayerFace userId={m.userId} name={m.name} size={px} /> : null;
             }
           : undefined
       }
