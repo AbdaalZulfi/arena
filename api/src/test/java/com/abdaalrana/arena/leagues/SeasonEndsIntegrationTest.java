@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-import com.abdaalrana.arena.games.GameDefinition.SeasonCycle;
 import com.abdaalrana.arena.support.IntegrationTest;
 
 import tools.jackson.databind.JsonNode;
@@ -117,16 +116,6 @@ class SeasonEndsIntegrationTest extends IntegrationTest {
         assertThat(season(league).get("endsAt").asString()).isEqualTo(good);
         assertThat(postJson("/v1/leagues/" + league.id() + "/seasons/close", Map.of("confirm", "CLOSE", "newName", "Season 2"),
                 league.adminToken()).getResponse().getStatus()).isEqualTo(404);
-    }
-
-    @Test
-    void theCycleNeverMakesATinySeason() {
-        // Two of ours to each of Mobile Legends' 13 weeks.
-        SeasonCycle mlbb = new SeasonCycle(Instant.parse("2026-12-16T08:00:00Z"), 91, 2);
-        assertThat(mlbb.endAfter(Instant.parse("2026-12-17T20:00:00Z"))).isEqualTo("2027-01-31T08:00:00Z");
-        assertThat(mlbb.endAfter(Instant.parse("2027-01-31T08:00:00Z"))).isEqualTo("2027-03-17T08:00:00Z");
-        assertThat(mlbb.endAfter(Instant.parse("2027-03-14T08:00:00Z"))).isEqualTo("2027-05-02T08:00:00Z");
-        assertThat(mlbb.endAfter(Instant.parse("2027-03-17T08:00:00Z"))).isEqualTo("2027-05-02T08:00:00Z");
     }
 
     @Test

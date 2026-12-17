@@ -67,7 +67,7 @@ public class SeasonEnds {
         }
         if (tournamentLive(leagueId)) return false;
         League league = leagues.findById(leagueId).orElseThrow();
-        Instant next = admin.gameSeasonEnd(league, now);
+        Instant next = admin.seasonEnd(now);
         if (!played(season.getId())) {
             season.setEndsAt(next);
             season.setEndNoticeAt(null);

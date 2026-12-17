@@ -3,6 +3,7 @@ package com.abdaalrana.arena.leagues;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -11,6 +12,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,10 +48,13 @@ public class LeagueAdminService {
     private final LeagueReadService reads;
     private final EventLog events;
     private final Clock clock;
+    /** The league's time zone: whose midnight a season ends at. */
+    private final ZoneId zone;
 
     public LeagueAdminService(LeagueAccess access, LeagueRepository leagues, LeagueMemberRepository members,
             SeasonRepository seasons, UserRepository users, GameRegistry games, GameModules modules,
-            LeagueReadService reads, EventLog events, Clock clock) {
+            LeagueReadService reads, EventLog events, Clock clock,
+            @Value("${arena.seasons.zone:Asia/Riyadh}") String zone) {
         this.access = access;
         this.leagues = leagues;
         this.members = members;
@@ -60,6 +65,7 @@ public class LeagueAdminService {
         this.reads = reads;
         this.events = events;
         this.clock = clock;
+        this.zone = ZoneId.of(zone);
     }
 
     /**
@@ -119,7 +125,7 @@ public class LeagueAdminService {
         League league = leagues.save(new League(game.id(), name));
         Season first = new Season(league.getId(), "Season 1", true);
         first.setStartedAt(clock.instant());
-        first.setEndsAt(gameSeasonEnd(league, clock.instant()));
+        first.setEndsAt(seasonEnd(clock.instant()));
         seasons.save(first);
         module.onLeagueCreated(league);
         LeagueDto dto = LeagueReadService.toDto(league);
@@ -167,9 +173,9 @@ public class LeagueAdminService {
         return dto;
     }
 
-    /** When the game's own season should end, for one starting at that moment; null: the game has no such rhythm. */
-    Instant gameSeasonEnd(League league, Instant from) {
-        return games.find(league.getGameId()).map(GameDefinition::seasonCycle).map(c -> c.endAfter(from)).orElse(null);
+    /** When a season starting at that moment ends: a calendar month in the league's time zone (PLAN.md 3.6). */
+    Instant seasonEnd(Instant from) {
+        return SeasonCalendar.endAfter(from, zone);
     }
 
     private static void requireUniqueNames(List<String> names) {

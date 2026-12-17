@@ -97,6 +97,8 @@ arena:
   # Seasons that end by themselves (PLAN.md 3.6): checked every minute.
   seasons:
     auto-close: true
+    # Seasons end at midnight starting the 1st of a month, in the league's time zone (PLAN.md 3.6).
+    zone: ${LEAGUE_ZONE:${REMINDERS_ZONE:Asia/Riyadh}}
   # Reminders by push (PLAN.md 3.10): checked every minute. zone: whose 8 PM it is.
   reminders:
     enabled: true
