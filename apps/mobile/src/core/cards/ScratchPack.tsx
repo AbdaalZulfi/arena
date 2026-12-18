@@ -130,7 +130,7 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
         <View style={styles.top}>
           <View style={styles.flex}>
             <Text variant="small" muted numberOfLines={1}>{pack.title}</Text>
-            <Text fixed style={styles.title} numberOfLines={1}>{revealed ? (won ? `${name} is yours` : 'A dud') : `Is ${name} inside?`}</Text>
+            <Text fixed style={styles.title} numberOfLines={1}>{revealed ? (won ? `${name} is yours` : 'A dud') : `${name} is inside`}</Text>
           </View>
           <IconButton icon={X} label="Close" onPress={onClose} />
         </View>

@@ -229,10 +229,6 @@
           "name" : {
             "type" : "string"
           },
-          "oneIn" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
           "play" : {
             "$ref" : "#/components/schemas/PlayDto"
           },
@@ -247,7 +243,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "cooldown", "description", "id", "key", "kind", "name", "oneIn", "play", "rarity", "title", "titleId" ],
+        "required" : [ "cooldown", "description", "id", "key", "kind", "name", "play", "rarity", "title", "titleId" ],
         "type" : "object"
       },
       "CardPlayDto" : {

@@ -1,6 +1,6 @@
 # Challenge with a stake, and packs that are never empty
 
-Owner, 2026-12-18, while testing the cards on his phone. Challenge is decided; the pack odds are a proposal waiting for his yes.
+Owner, 2026-12-18, while testing the cards on his phone. Challenge is decided and not built yet; the packs are decided and built.
 
 ## Challenge
 
@@ -36,18 +36,10 @@ Owner, 2026-12-18, while testing the cards on his phone. Challenge is decided; t
 - `TournamentService.challenge` and `whyNoChallenge` (stake, no "wait until the tournament is over"), `TournamentEngine` (best of 5; two titles change hands when it ends), `TitleRematches` and the rematch endpoint and screen (removed), `ChallengePower` (needs a title; the card leaves its holder), the events and tournament screens (two tournaments open at once), a step for the holder to choose the stake.
 - A migration for the stake on a tournament (the challenger's title on the line, and whether it has been chosen).
 
-## Packs: never empty (proposal)
+## Packs: no odds (decided and built 2026-12-18)
 
-**Today:** the champion's pack holds that tournament's title card if someone holds it, or by its odds when nobody does (common 1 in 2, rare 1 in 3, epic 1 in 4, legendary 1 in 6, Challenge 1 in 10). Otherwise it is empty.
+The proposal with weights was not taken. The owner: "We'll remove the odds. If you win a title, you get the power up that's linked to it. Later on, if we feel like a card is too broken, we'll start having more logic to it."
 
-**The owner:** it should never be that you don't get a power-up; and the Challenge card comes back from a normal tournament.
-
-**Proposed**
-
-1. **The title's own card**, as today: inside when someone else holds it (you take it), or by its odds when nobody does.
-2. **If it isn't: another card nobody holds**, drawn by weight so the plain ones come most: common 12, rare 6, epic 3, legendary 2, Challenge 1.
-3. **If every other card is held:** the title's own card after all.
-
-So a tournament pack always has a card. A Challenge still gives no pack.
-
-Not in this: copies of a card (two players holding the same common). Every card stays one of a kind.
+- A tournament's champion gets a pack, and the title's card is always inside. Scratching takes it from whoever holds it.
+- Rarity stays, as the card's look only.
+- A Challenge still gives no pack, so the Challenge card comes back when its title's tournament is won.

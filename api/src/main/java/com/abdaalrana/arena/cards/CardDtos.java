@@ -23,11 +23,10 @@ public final class CardDtos {
     /**
      * A power card of the deck (PLAN.md 3.9). Never who holds it (user decision 2026-12-17: nobody knows
      * your cards). kind: luck, rival, role or guard; rarity: common, rare, epic, legendary or ghost (its
-     * finish); cooldown: tournament, season, week, final or title_fight; oneIn: how often it's on the
-     * line when nobody holds it; play: how it's played.
+     * finish, only a look); cooldown: tournament, season, week, final or title_fight; play: how it's played.
      */
     public record CardDto(Long id, String key, String name, String kind, String rarity, Long titleId, String title,
-            String description, String cooldown, int oneIn, PlayDto play) {
+            String description, String cooldown, PlayDto play) {
     }
 
     /**

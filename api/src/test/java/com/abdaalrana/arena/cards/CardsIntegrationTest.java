@@ -45,10 +45,10 @@ class CardsIntegrationTest extends IntegrationTest {
     }
 
 /**
-     * Announce a tournament for that card's title, enter b and c, start it and crown the champion. inside:
-     * the draw that decides an unheld card's pack (0 puts it inside, 1 doesn't). Returns the tournament id.
+     * Announce a tournament for that card's title, enter b and c, start it and crown the champion. Returns
+     * the tournament id.
      */
-    private long playFor(League league, long card, long champion, List<Long> extraEntrants, int inside, Long promised) {
+    private long playFor(League league, long card, long champion, List<Long> extraEntrants, Long promised) {
         long t = announceTournament(league, null);
         sql.sql("update tournaments set card_on_line = :p, title_id = (select title_id from cards where id = :c) where id = :t")
                 .param("p", promised).param("c", card).param("t", t).update();
@@ -59,10 +59,7 @@ class CardsIntegrationTest extends IntegrationTest {
                     .param("t", t).param("u", u).param("at", Timestamp.from(clock.instant())).update();
         }
         assertThat(postJson(base + "/start", Map.of(), league.adminToken())).hasStatusOk();
-        random.reset();
-        random.nextInts(inside);
         assertThat(postJson(base + "/crown", Map.of("championId", champion), league.adminToken())).hasStatusOk();
-        random.reset();
         return t;
     }
 
@@ -97,7 +94,7 @@ class CardsIntegrationTest extends IntegrationTest {
     void theChampionScratchesAPackForTheTitlesCard() {
         League league = newLeague();
         long steal = cardId("steal");
-        long t = playFor(league, steal, league.b().userId(), List.of(), 0, null);
+        long t = playFor(league, steal, league.b().userId(), List.of(), null);
         JsonNode mine = packs(league, league.b());
         assertThat(mine.size()).isEqualTo(1);
         JsonNode pack = mine.get(0);
@@ -118,17 +115,19 @@ class CardsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void anUnheldCardIsADudByItsOddsAndAHeldOneIsAlwaysInsideAndTaken() {
+    void theTitlesCardIsAlwaysInsideAndTakenFromWhoeverHoldsIt() {
         League league = newLeague();
         long steal = cardId("steal");
-        playFor(league, steal, league.b().userId(), List.of(), 1, null);
-        JsonNode dud = scratch(league, league.b(), packs(league, league.b()).get(0).get("id").asLong());
-        assertThat(dud.get("won").asBoolean()).isFalse();
-        assertThat(mine(league, league.b())).isEmpty();
+        // Nobody holds it: it's inside all the same (owner 2026-12-18: no odds, win the title and its card is yours).
+        playFor(league, steal, league.b().userId(), List.of(), null);
+        JsonNode first = scratch(league, league.b(), packs(league, league.b()).get(0).get("id").asLong());
+        assertThat(first.get("won").asBoolean()).isTrue();
+        assertThat(mine(league, league.b())).containsExactly(steal);
 
+        sql.sql("update card_holds set until = now() where league_id = :l and until is null").param("l", league.id()).update();
         hold(league, league.c(), steal);
         pushes.clear();
-        playFor(league, steal, league.b().userId(), List.of(), 1, null);
+        playFor(league, steal, league.b().userId(), List.of(), null);
         JsonNode pack = packs(league, league.b()).get(0);
         // c still has it until b scratches.
         assertThat(mine(league, league.c())).containsExactly(steal);
@@ -142,14 +141,14 @@ class CardsIntegrationTest extends IntegrationTest {
     void aCardPutOnTheLineBeforePacksIsInsideItsPack() {
         League league = newLeague();
         long freeze = cardId("freeze");
-        playFor(league, freeze, league.c().userId(), List.of(), 1, freeze);
+        playFor(league, freeze, league.c().userId(), List.of(), freeze);
         assertThat(scratch(league, league.c(), packs(league, league.c()).get(0).get("id").asLong()).get("won").asBoolean()).isTrue();
     }
 
     @Test
     void onlyItsOwnerScratchesAPack() {
         League league = newLeague();
-        playFor(league, cardId("steal"), league.b().userId(), List.of(), 0, null);
+        playFor(league, cardId("steal"), league.b().userId(), List.of(), null);
         long pack = packs(league, league.b()).get(0).get("id").asLong();
         assertThat(postJson("/v1/me/leagues/" + league.id() + "/packs/" + pack + "/open", Map.of(), league.c().token())).hasStatus(403);
         assertThat(get("/v1/me/leagues/" + league.id() + "/packs", null)).hasStatus(401);
@@ -185,7 +184,7 @@ class CardsIntegrationTest extends IntegrationTest {
         UserAccount noLogin = createPlayerWithoutLogin();
         sql.sql("insert into league_members (league_id, user_id, sort_order, active) values (:l, :u, 9, true)")
                 .param("l", league.id()).param("u", noLogin.getId()).update();
-        playFor(league, cardId("freeze"), noLogin.getId(), List.of(noLogin.getId()), 0, null);
+        playFor(league, cardId("freeze"), noLogin.getId(), List.of(noLogin.getId()), null);
         Long owner = sql.sql("select user_id from card_packs where league_id = :l").param("l", league.id()).query(Long.class).single();
         assertThat(owner).isIn(league.b().userId(), league.c().userId());
     }

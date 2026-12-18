@@ -1232,8 +1232,6 @@ export interface components {
             key: string;
             kind: string;
             name: string;
-            /** Format: int32 */
-            oneIn: number;
             play: components["schemas"]["PlayDto"];
             rarity: string;
             title: string;

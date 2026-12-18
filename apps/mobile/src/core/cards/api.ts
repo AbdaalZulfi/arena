@@ -14,7 +14,7 @@ export type MyCard = components['schemas']['MyCardDto'];
 export function useCards(leagueId: number | null) {
   const api = useApi();
   return useQuery({
-    // v2: each card says how it's played (play, oneIn); a deck cached in the old shape is never read.
+    // v2: each card says how it's played (play); a deck cached in the old shape is never read.
     queryKey: ['cards', 'v2', leagueId],
     enabled: leagueId !== null,
     staleTime: 60 * 60 * 1000,

@@ -27,11 +27,14 @@ import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
 
-/** How to get a card, in two plain lines (owner 2026-12-18: where it comes from, and the odds; nothing more). */
+/**
+ * How to get a card, in two plain lines. No odds (owner 2026-12-18: "if you win a title, you get the power
+ * up that's linked to it"): the title's champion always gets it.
+ */
 export function howToGetIt(card: Card): [string, string] {
   return [
     `Win ${card.title} and scratch its pack.`,
-    `1 in ${card.oneIn} it's inside. Always, if someone holds it.`,
+    `It's always inside. If someone holds it, you take it.`,
   ];
 }
 
