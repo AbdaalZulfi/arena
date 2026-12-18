@@ -105,7 +105,7 @@ Suggested limits: once per tournament, epic. It never touches a card played on y
 
 ### Recharge needs a new idea (owner 2026-12-18)
 
-The owner doesn't like Recharge bringing a used power card back, and asked for more and different effects than the first three (Revive, Echo, Trade-in). Ideas for its title (Revitalize Regent), none decided:
+The owner doesn't like Recharge bringing a used power card back, and asked for more and different effects than the first three (Revive, Echo, Trade-in). **He chose Unbroken (2026-12-18), for a card stopped this tournament rather than this game, with the top look (legendary); it's built.** The other ideas for its title (Revitalize Regent), kept for later cards:
 
 **Coming back (revive)**
 

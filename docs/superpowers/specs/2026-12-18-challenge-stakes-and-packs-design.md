@@ -15,6 +15,7 @@ Owner, 2026-12-18, while testing the cards on his phone. Challenge is decided an
 - **It runs beside whatever is open.** A tournament being open no longer stops a Challenge; the Challenge is a second tournament.
 - **The card is used up.** Playing it takes it out of your cards and nobody holds it. It can come back out of a tournament pack.
 - **No rematch.** Both risked a title, so the result stands. (Today's free rematch for a dethroned holder goes.)
+- **No power cards (owner's idea 2026-12-18, my recommendation, waiting for his final word):** a Challenge is played raw. Nobody plays a card in it, so the Challenge card is the only power-up involved and it's a clean duel; tournaments stay where cards matter.
 
 **How it goes**
 

@@ -549,20 +549,35 @@ public class TournamentEngine {
      * (announceNext does nothing while anything is open) is announced now.
      */
     private void afterChallenge(Tournament t) {
+        announceOverdue(t.getLeagueId());
+    }
+
+    /**
+     * The league's last tournament, when the one after it fell due and nothing announced it: a challenge
+     * was live then, the server was down, or it ended before Arena announced the next one by itself.
+     * Empty while the last one is open, or its own job is still to come.
+     */
+    public java.util.Optional<Long> overdue(Long leagueId) {
         record Last(Long id, String status, Instant endedAt) {
         }
         Last last = jdbc.sql("""
                 select id, status, ended_at from tournaments where league_id = :l and format <> 'challenge'
                 order by created_at desc, id desc limit 1""")
-                .param("l", t.getLeagueId())
+                .param("l", leagueId)
                 .query((rs, n) -> new Last(rs.getLong(1), rs.getString(2),
                         rs.getTimestamp(3) == null ? null : rs.getTimestamp(3).toInstant()))
                 .optional().orElse(null);
-        if (last == null || last.endedAt() == null || Tournament.ANNOUNCED.equals(last.status()) || Tournament.LIVE.equals(last.status())) return;
-        if (last.endedAt().plus(NEXT_AFTER).isAfter(clock.instant())) return; // its own job is still to come
-        Long leagueId = t.getLeagueId();
-        Long endedId = last.id();
-        jobs.<TournamentService>schedule(clock.instant().plus(java.time.Duration.ofMinutes(1)), s -> s.announceNext(leagueId, endedId));
+        if (last == null || last.endedAt() == null || Tournament.ANNOUNCED.equals(last.status()) || Tournament.LIVE.equals(last.status())) {
+            return java.util.Optional.empty();
+        }
+        if (last.endedAt().plus(NEXT_AFTER).isAfter(clock.instant())) return java.util.Optional.empty(); // its own job is still to come
+        return java.util.Optional.of(last.id());
+    }
+
+    /** An overdue tournament is announced in a minute, by the same job as any other (it does nothing while one is open). */
+    public void announceOverdue(Long leagueId) {
+        overdue(leagueId).ifPresent(endedId ->
+                jobs.<TournamentService>schedule(clock.instant().plus(java.time.Duration.ofMinutes(1)), s -> s.announceNext(leagueId, endedId)));
     }
 
     // ------------------------------------------------------------------ the title

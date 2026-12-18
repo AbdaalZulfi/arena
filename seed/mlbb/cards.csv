@@ -4,7 +4,7 @@ fourth,Fourth card,luck,common,Crown of Gluttony,tournament,"Add a fourth hero t
 swap,Swap,luck,legendary,Crown of Greed,tournament,"Trade hands with your opponent without seeing theirs first. Once per tournament."
 clutch,Clutch,luck,common,The Clutch Crown,final,A free Reroll when it matters most: in any final.
 rampage,Rampage,luck,epic,Maniac Monarch,tournament,"Your hand grows to five heroes. Once per tournament."
-recharge,Recharge,luck,epic,Revitalize Regent,season,"Bring back a power you've already used. Any time outside a match, once per season."
+unbroken,Unbroken,luck,legendary,Revitalize Regent,season,Bring back a card of yours that was stopped this tournament. Once per season.
 peek,Peek,rival,rare,The Sharpshooter's Medal,tournament,"See your opponent's three heroes, never which one they picked. Once per tournament."
 steal,Steal,rival,legendary,Crown of Envy,tournament,"Take a hero from your opponent's hand into yours, so they can't play it. Once per tournament."
 sabotage,Sabotage,rival,epic,Retribution Royal,tournament,"Remove one hero from your opponent's hand. Once per tournament."

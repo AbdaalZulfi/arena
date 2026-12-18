@@ -39,10 +39,13 @@ class TitleRetirementIntegrationTest extends IntegrationTest {
         String playedName = sql.sql("select t.name from titles t join tournaments x on x.title_id = t.id where x.id = :id")
                 .param("id", played).query(String.class).single();
         sql.sql("update titles set retired_at = null where name = :n").param("n", playedName).update();
+        // A title nothing was ever played for. One the seed retired: tournaments only draw from the active
+        // ones, and the tests share a database, so every active title may have been played for by now.
         String spare = sql.sql("""
-                select name from titles where game_id = 'mlbb' and retired_at is null
+                select name from titles where game_id = 'mlbb' and retired_at is not null
                 and id not in (select title_id from tournaments) and id not in (select title_id from title_holds)
                 order by id limit 1""").query(String.class).single();
+        sql.sql("update titles set retired_at = null where name = :n").param("n", spare).update();
         try {
             invokeRetire(List.of(new SeedTitle(playedName, true), new SeedTitle(spare, true)));
             assertThat(retiredAt(playedName)).isNull();
@@ -51,7 +54,8 @@ class TitleRetirementIntegrationTest extends IntegrationTest {
             invokeRetire(List.of(new SeedTitle(spare, false)));
             assertThat(retiredAt(spare)).isNull();
         } finally {
-            sql.sql("update titles set retired_at = null where name = :n").param("n", spare).update();
+            // As the seed has it.
+            sql.sql("update titles set retired_at = now() where name = :n").param("n", spare).update();
         }
     }
 

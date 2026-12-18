@@ -679,19 +679,43 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void rechargeMakesAUsedCardReadyAgain() {
+    void unbrokenBringsBackACardADefenceStopped() {
         Game g = live();
-        give(g, g.p1(), "peek");
-        give(g, g.p1(), "recharge");
-        played(g, g.p1(), "peek");
+        give(g, g.p1(), "steal");
+        give(g, g.p1(), "unbroken");
+        give(g, g.p2(), "ward");
+        apart(g);
+        long steal = sql.sql("select id from cards where key = 'steal'").query(Long.class).single();
+        String base = "/v1/me/leagues/" + g.league().id() + "/cards/unbroken";
+        // Nothing of theirs was stopped yet: nothing to bring back.
+        assertThat(read(get(base + "/choices", g.p1().token())).get("choices")).isEmpty();
+        assertError(postJson(base + "/use", Map.of("choiceId", steal), g.p1().token()), 409, "CANT_PLAY");
+
+        played(g, g.p2(), "ward");
+        assertThat(played(g, g.p1(), "steal").get("state").asString()).isEqualTo("blocked");
         JsonNode other = g.all().stream().filter(x -> x != g.series()
                 && (x.get("player1Id").asLong() == g.p1().userId() || x.get("player2Id").asLong() == g.p1().userId())).findFirst().orElseThrow();
-        assertError(play(g, other.get("id").asLong(), g.p1(), "peek", Map.of()), 409, "CANT_PLAY");
+        // Stopped is still spent.
+        assertError(play(g, other.get("id").asLong(), g.p1(), "steal", Map.of()), 409, "CANT_PLAY");
+        JsonNode choices = read(get(base + "/choices", g.p1().token())).get("choices");
+        assertThat(choices).hasSize(1);
+        assertThat(choices.get(0).get("id").asLong()).isEqualTo(steal);
+        assertThat(postJson(base + "/use", Map.of("choiceId", steal), g.p1().token())).hasStatusOk();
+        assertThat(play(g, other.get("id").asLong(), g.p1(), "steal", Map.of())).hasStatusOk();
+        // Once a season, and the card it brought back isn't waiting to be brought back again.
+        assertError(postJson(base + "/use", Map.of("choiceId", steal), g.p1().token()), 409, "CANT_PLAY");
+    }
+
+    @Test
+    void unbrokenNeverBringsBackACardThatDidWhatItDoes() {
+        Game g = live();
+        give(g, g.p1(), "peek");
+        give(g, g.p1(), "unbroken");
+        played(g, g.p1(), "peek");
         long peek = sql.sql("select id from cards where key = 'peek'").query(Long.class).single();
-        String recharge = "/v1/me/leagues/" + g.league().id() + "/cards/recharge/use";
-        assertThat(postJson(recharge, Map.of("choiceId", peek), g.p1().token())).hasStatusOk();
-        assertThat(play(g, other.get("id").asLong(), g.p1(), "peek", Map.of())).hasStatusOk();
-        assertError(postJson(recharge, Map.of("choiceId", peek), g.p1().token()), 409, "CANT_PLAY");
+        String base = "/v1/me/leagues/" + g.league().id() + "/cards/unbroken";
+        assertThat(read(get(base + "/choices", g.p1().token())).get("choices")).isEmpty();
+        assertError(postJson(base + "/use", Map.of("choiceId", peek), g.p1().token()), 409, "CANT_PLAY");
     }
 
     @Test

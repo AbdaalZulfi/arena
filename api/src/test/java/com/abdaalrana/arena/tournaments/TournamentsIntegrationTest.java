@@ -233,7 +233,7 @@ class TournamentsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void aDayAfterOneEndsTheNextIsAnnouncedWithItsPlayersIn(@Autowired TournamentService service) {
+    void aDayAfterOneEndsTheNextIsAnnouncedWithItsPlayersIn(@Autowired TournamentService service, @Autowired TournamentEngine engine) {
         League league = newLeague();
         JsonNode t = announce(league);
         for (Player p : List.of(league.a(), league.b())) act(league, t, "join", p.token());
@@ -245,9 +245,12 @@ class TournamentsIntegrationTest extends IntegrationTest {
         JsonNode ended = read(get(base(league) + "/" + t.get("id").asLong(), null));
         assertThat(java.time.Instant.parse(read(get(base(league) + "/next", null)).get("at").asString()))
                 .isEqualTo(java.time.Instant.parse(ended.get("endedAt").asString()).plus(java.time.Duration.ofDays(1)));
-        // Overdue (the job couldn't announce it): no countdown.
+        // Its own job is still to come: nothing is overdue.
+        assertThat(engine.overdue(league.id())).isEmpty();
+        // Overdue (the job couldn't announce it): no countdown, and the server catches it up when it starts.
         clock.advance(java.time.Duration.ofHours(26));
         assertThat(read(get(base(league) + "/next", null)).get("at").isNull()).isTrue();
+        assertThat(engine.overdue(league.id())).contains(t.get("id").asLong());
 
         // The job that runs a day later (TournamentEngine.scheduleNext): a new surprise, the same players in.
         service.announceNext(league.id(), t.get("id").asLong());
@@ -258,8 +261,9 @@ class TournamentsIntegrationTest extends IntegrationTest {
         assertThat(next.get("format").asString()).isNotEqualTo(t.get("format").asString());
         assertThat(entrants(next)).contains(league.a().userId(), league.b().userId());
 
-        // While it's open there's nothing to count down to.
+        // While it's open there's nothing to count down to, and nothing overdue.
         assertThat(read(get(base(league) + "/next", null)).get("at").isNull()).isTrue();
+        assertThat(engine.overdue(league.id())).isEmpty();
 
         // Run twice (a retry), or with a tournament already open: nothing more.
         service.announceNext(league.id(), t.get("id").asLong());
