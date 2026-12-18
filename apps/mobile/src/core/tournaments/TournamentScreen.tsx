@@ -16,6 +16,7 @@ import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, type Tournament } from '@/src/core/tournaments/api';
 import { Bracket } from '@/src/core/tournaments/Bracket';
+import { MatchCards } from '@/src/core/cards/MatchCards';
 import { RoundsView, type Part } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
 import { PANEL_MIN, useLayout } from '@/src/theme/layout';
@@ -212,6 +213,13 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
 
   const sheets = (
     <>
+      {/* A card played on you in one of your open matches lands here, on any tab (owner 2026-12-18: the
+          notification opens this page, and the card waits for your answer). */}
+      {t.status === 'live' && me && t.series
+        .filter((s) => s.winnerId == null && s.player1Id != null && s.player2Id != null && (s.player1Id === me.id || s.player2Id === me.id))
+        .map((s) => (
+          <MatchCards key={s.id} button={false} leagueId={leagueId} seriesId={s.id} opponentName={nameOf(s.player1Id === me.id ? s.player2Id : s.player1Id)} />
+        ))}
         <Sheet ref={menuSheet} title={t.title} onDismiss={() => setMenuError(null)}>
           <View style={styles.menu}>
             {t.status === 'announced' && (

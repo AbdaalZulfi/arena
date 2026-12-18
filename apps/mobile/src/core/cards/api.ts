@@ -1,6 +1,7 @@
 import type { components } from '@arena/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
 
@@ -13,7 +14,7 @@ export type MyCard = components['schemas']['MyCardDto'];
 export function useCards(leagueId: number | null) {
   const api = useApi();
   return useQuery({
-    // v2: each card says how it's played (play, oneIn); a deck cached in the old shape is never read.
+    // v2: each card says how it's played (play); a deck cached in the old shape is never read.
     queryKey: ['cards', 'v2', leagueId],
     enabled: leagueId !== null,
     staleTime: 60 * 60 * 1000,
@@ -84,8 +85,9 @@ export function useSeriesCards(leagueId: number | null, seriesId: number | null,
   return useQuery({
     queryKey: ['tournaments', leagueId, 'series-cards', seriesId, me?.id ?? null],
     enabled: enabled && leagueId !== null && seriesId !== null && !!me,
-    // While your opponent is choosing a card, look again now and then: it lapses if their app closed.
-    refetchInterval: (q) => (q.state.data?.opponentChoosing != null ? 15_000 : false),
+    // While your opponent is choosing a card, look again every few seconds: it lapses if their app went away
+    // without saying so (killed, no signal), and nothing tells you when it does.
+    refetchInterval: (q) => (q.state.data?.opponentChoosing != null ? 5_000 : false),
     queryFn: async () => {
       const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/series/{seriesId}/cards', {
         params: { path: { leagueId: leagueId!, seriesId: seriesId! } },
@@ -146,10 +148,11 @@ export function useCardActions(leagueId: number | null) {
     void client.invalidateQueries({ queryKey: ['mlbb', 'picks', leagueId] });
   };
   const play = useMutation({
-    mutationFn: async (v: { seriesId: number; key: string; position?: number | null; role?: string | null }) => {
+    mutationFn: async (v: { seriesId: number; key: string }) => {
+      // Nothing is chosen with the play: a card that asks for a choice asks once it's through.
       const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/series/{seriesId}/cards/{key}/play', {
         params: { path: { leagueId: leagueId!, seriesId: v.seriesId, key: v.key } },
-        body: { position: v.position ?? null, role: v.role ?? null, heroId: null },
+        body: { position: null, role: null, heroId: null },
       });
       if (error || !data) throw new Error(apiMessage(error, "Couldn't play the card."));
       return data;
@@ -163,6 +166,27 @@ export function useCardActions(leagueId: number | null) {
         body: { key: v.key },
       });
       if (error || !data) throw new Error(apiMessage(error, "Couldn't answer the card."));
+      return data;
+    },
+    onSettled: refresh,
+  });
+  const letGo = useMutation({
+    mutationFn: async (v: { playId: number }) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/card-plays/{playId}/let-go', {
+        params: { path: { leagueId: leagueId!, playId: v.playId } },
+      });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't let the card go."));
+      return data;
+    },
+    onSettled: refresh,
+  });
+  const choose = useMutation({
+    mutationFn: async (v: { playId: number; position?: number | null; role?: string | null }) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/card-plays/{playId}/choose', {
+        params: { path: { leagueId: leagueId!, playId: v.playId } },
+        body: { position: v.position ?? null, role: v.role ?? null, heroId: null },
+      });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't choose."));
       return data;
     },
     onSettled: refresh,
@@ -181,13 +205,16 @@ export function useCardActions(leagueId: number | null) {
   return {
     play: play.mutateAsync,
     respond: respond.mutateAsync,
+    letGo: letGo.mutateAsync,
+    choose: choose.mutateAsync,
     use: use.mutateAsync,
   };
 }
 
 /**
  * While your cards are open in a game, your opponent sees you're choosing a card (how many you hold, never
- * which): tells Arena when they open, every 25 seconds while open, and when they close.
+ * which): tells Arena when they open, every 8 seconds while open, and when they close. Leaving the app or the
+ * page with your cards open counts as closing them (owner 2026-12-18: it showed for a minute after).
  */
 export function useBrowsing(leagueId: number | null, seriesId: number | null, open: boolean) {
   const api = useApi();
@@ -197,11 +224,21 @@ export function useBrowsing(leagueId: number | null, seriesId: number | null, op
       void api.PUT('/v1/me/leagues/{leagueId}/series/{seriesId}/cards/browsing', {
         params: { path: { leagueId, seriesId } },
         body: { open: on },
+        // Still sent when the page is on its way out.
+        keepalive: true,
       }).catch(() => undefined);
     send(true);
-    const renew = setInterval(() => send(true), 25_000);
+    const renew = setInterval(() => {
+      if (AppState.currentState === 'active') send(true);
+    }, 8_000);
+    // The app in the background, the phone locked, the tab hidden: not choosing any more.
+    const app = AppState.addEventListener('change', (s) => send(s === 'active'));
+    const leaving = () => send(false);
+    if (Platform.OS === 'web') window.addEventListener('pagehide', leaving);
     return () => {
       clearInterval(renew);
+      app.remove();
+      if (Platform.OS === 'web') window.removeEventListener('pagehide', leaving);
       send(false);
     };
   }, [api, leagueId, seriesId, open]);

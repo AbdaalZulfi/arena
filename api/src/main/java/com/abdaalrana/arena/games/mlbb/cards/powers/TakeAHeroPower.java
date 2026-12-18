@@ -76,6 +76,9 @@ public abstract class TakeAHeroPower extends MlbbGamePower {
             left.remove(hero);
             heroes.setHand(g.seriesId(), g.opponentId(), game, left);
             g.effects().hero(Kind.HERO_TAKEN, g.opponentId(), hero);
+        } else {
+            // Still theirs: written down so their hand can mark which one (owner 2026-12-18).
+            g.effects().hero(Kind.HERO_COPIED, g.opponentId(), hero);
         }
         List<Long> mine = heroes.handFor(g.seriesId(), g.userId(), game);
         if (keeps() && !mine.contains(hero)) {

@@ -4,7 +4,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
-import java.util.random.RandomGenerator;
 
 
 import org.springframework.http.HttpStatus;
@@ -21,8 +20,10 @@ import com.abdaalrana.arena.notifications.Notifier;
 /**
  * Packs (owner 2026-12-18): how power cards are won. Every tournament's power-up is its title's card;
  * when it ends the champion gets a pack for it (one without a login can't play cards: the runner-up). The
- * card is inside when someone holds it (scratching takes it from them), else by its rarity (Rarity.oneIn);
- * otherwise it's a dud. Decided when the pack is made. Later, maybe (owner): packs for every player.
+ * card is always inside (owner 2026-12-18: "if you win a title, you get the power up that's linked to
+ * it"; the odds by rarity are gone, rarity is only how a card looks); scratching takes it from whoever
+ * holds it. Packs made before that may have been duds and stay as they were. Later, maybe (owner): packs
+ * for every player.
  */
 @Service
 public class CardPacks {
@@ -30,22 +31,20 @@ public class CardPacks {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final CardService cards;
-    private final RandomGenerator random;
     private final EventLog events;
     private final Notifier notifier;
 
-    public CardPacks(JdbcClient jdbc, Clock clock, CardService cards, RandomGenerator random, EventLog events, Notifier notifier) {
+    public CardPacks(JdbcClient jdbc, Clock clock, CardService cards, EventLog events, Notifier notifier) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.cards = cards;
-        this.random = random;
         this.events = events;
         this.notifier = notifier;
     }
 
     /**
-     * A tournament ended: the champion's pack. promised: the card a tournament announced before packs put
-     * on the line (it's inside); null for every tournament since.
+     * A tournament ended: the champion's pack, with the title's card inside. promised: the card a
+     * tournament announced before packs put on the line; null for every tournament since.
      */
     @Transactional
     public void make(Long leagueId, Long tournamentId, Long titleId, Long championId, Long promised) {
@@ -53,13 +52,12 @@ public class CardPacks {
         var card = cards.ofTitle(leagueId, titleId).orElse(null);
         Long to = cards.receiver(tournamentId, championId);
         if (card == null || to == null) return;
-        boolean inside = promised != null || cards.activeHolder(leagueId, card.id()) != null || random.nextInt(card.oneIn()) == 0;
         int made = jdbc.sql("""
                 insert into card_packs (league_id, user_id, tournament_id, card_id, inside, created_at)
                 values (:l, :u, :t, :c, :in, :at) on conflict (tournament_id) do nothing""")
-                .param("l", leagueId).param("u", to).param("t", tournamentId).param("c", card.id()).param("in", inside)
+                .param("l", leagueId).param("u", to).param("t", tournamentId).param("c", card.id()).param("in", true)
                 .param("at", Timestamp.from(clock.instant())).update();
-        if (made > 0) notifier.toUsers(List.of(to), "You won a pack", "Scratch it: " + card.name() + " might be inside.", "/cards/mine");
+        if (made > 0) notifier.toUsers(List.of(to), "You won a pack", "Scratch it: " + card.name() + " is inside.", "/cards/mine");
     }
 
     /** Your packs, unopened first, then the ones you opened (newest first). What's inside shows once it's opened. */
@@ -84,7 +82,7 @@ public class CardPacks {
                 }).list();
     }
 
-    /** Scratches your pack: its card is yours (taken from whoever holds it), or it was a dud. Again: the same. */
+    /** Scratches your pack: its card is yours, taken from whoever holds it (an old pack may be a dud). Again: the same. */
     @Transactional
     public PackDto open(Long leagueId, Long packId, Long userId) {
         record Row(Long userId, Long tournamentId, Long cardId, boolean inside, boolean opened) {

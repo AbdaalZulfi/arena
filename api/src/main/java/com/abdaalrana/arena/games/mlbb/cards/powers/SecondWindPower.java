@@ -2,6 +2,7 @@ package com.abdaalrana.arena.games.mlbb.cards.powers;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.random.RandomGenerator;
 
 import org.springframework.stereotype.Component;
 
@@ -11,14 +12,27 @@ import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.games.mlbb.cards.MlbbGamePower;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
 
-/** Second wind: a hero you already played this tournament comes back into your hand (the latest, or the one you choose). */
+/**
+ * Second wind: a hero you already played this tournament comes back into your hand. Which one is drawn,
+ * never chosen (owner 2026-12-18): at random from the ones of this game's role, or from all of them when
+ * none is of that role.
+ */
 @Component
 public class SecondWindPower extends MlbbGamePower {
 
     private final TournamentHeroes heroes;
+    private final RandomGenerator random;
 
-    public SecondWindPower(TournamentHeroes heroes) {
+    public SecondWindPower(TournamentHeroes heroes, RandomGenerator random) {
         this.heroes = heroes;
+        this.random = random;
+    }
+
+    /** One of candidates at random: one that's also in ofRole when there is one. Null when there's none at all. */
+    public static Long pick(List<Long> candidates, List<Long> ofRole, RandomGenerator random) {
+        List<Long> first = candidates.stream().filter(ofRole::contains).toList();
+        List<Long> from = first.isEmpty() ? candidates : first;
+        return from.isEmpty() ? null : from.get(random.nextInt(from.size()));
     }
 
     @Override
@@ -36,9 +50,9 @@ public class SecondWindPower extends MlbbGamePower {
         int game = g.game();
         List<Long> mine = heroes.handFor(g.seriesId(), g.userId(), game);
         List<Long> played = heroes.playedInTournament(g.tournamentId(), g.userId());
-        Long back = g.heroId() != null ? g.heroId() : played.stream().filter(h -> !mine.contains(h)).findFirst().orElse(null);
-        if (back == null || !played.contains(back)) throw ApiException.conflict("CANT_PLAY", "You haven't played a hero in this tournament yet.");
-        if (mine.contains(back)) throw ApiException.conflict("CANT_PLAY", "That hero is in your hand already.");
+        List<Long> candidates = played.stream().distinct().filter(h -> !mine.contains(h)).toList();
+        Long back = pick(candidates, heroes.ofRole(candidates, heroes.cardGame(g.seriesId()).role()), random);
+        if (back == null) throw ApiException.conflict("CANT_PLAY", "Every hero you've played is in your hand already.");
         List<Long> next = new ArrayList<>(mine);
         next.add(back);
         heroes.setHand(g.seriesId(), g.userId(), game, next);

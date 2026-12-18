@@ -45,7 +45,7 @@ public class CardService {
                 .query((rs, n) -> {
                     Rarity rarity = Rarity.ofLevel(rs.getInt(5));
                     return new CardDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rarity.id(), rs.getLong(6),
-                            rs.getString(7), rs.getString(8), rs.getString(9), rarity.oneIn(),
+                            rs.getString(7), rs.getString(8), rs.getString(9),
                             PlayDto.of(powers.getObject().of(rs.getString(10), rs.getString(2))));
                 })
                 .list();
@@ -86,15 +86,15 @@ public class CardService {
     }
 
     /** A title's power card: the tournament's power-up. */
-    public record TitleCard(Long id, String name, int oneIn) {
+    public record TitleCard(Long id, String name) {
     }
 
     public Optional<TitleCard> ofTitle(Long leagueId, Long titleId) {
         return jdbc.sql("""
-                select c.id, c.name, c.rarity from cards c join leagues l on l.game_id = c.game_id
+                select c.id, c.name from cards c join leagues l on l.game_id = c.game_id
                 where l.id = :l and c.title_id = :t""")
                 .param("l", leagueId).param("t", titleId)
-                .query((rs, n) -> new TitleCard(rs.getLong(1), rs.getString(2), Rarity.ofLevel(rs.getInt(3)).oneIn())).optional();
+                .query((rs, n) -> new TitleCard(rs.getLong(1), rs.getString(2))).optional();
     }
 
     /** Who holds the card, if they're still in the league; one who left loses it here. */

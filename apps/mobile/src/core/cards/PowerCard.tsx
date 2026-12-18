@@ -1,6 +1,6 @@
 import { memo, useId, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { type SharedValue, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { type SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { parse, SvgAst, SvgXml } from 'react-native-svg';
 
 import { emblemBody } from '@/src/core/cards/emblems';
@@ -171,8 +171,8 @@ function Scaled({ width, children }: { width: number; children: React.ReactNode 
 }
 
 /** The gleam across the card, moved by the light. */
-function Glare({ xml, light }: { xml: string; light: SharedValue<number> }) {
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: -W / 2 - light.value * W * 0.62 }] }));
+function Glare({ xml, light, lit }: { xml: string; light: SharedValue<number>; lit?: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => ({ opacity: lit ? lit.value : 1, transform: [{ translateX: -W / 2 - light.value * W * 0.62 }] }));
   return (
     <Animated.View pointerEvents="none" style={[styles.glare, style]}>
       <SvgXml xml={xml} width={W * 2} height={H} />
@@ -180,17 +180,21 @@ function Glare({ xml, light }: { xml: string; light: SharedValue<number> }) {
   );
 }
 
-export function PowerCard({ card, width = W, light, twinkle }: {
+export function PowerCard({ card, width = W, light, twinkle, dead }: {
   card: CardFace;
   width?: number;
   light?: SharedValue<number>;
   twinkle?: SharedValue<number>;
+  /** 0 to 1 as the card is destroyed (owner 2026-12-18): its foil, sparkles and gleam go out with it. */
+  dead?: SharedValue<number>;
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const still = useSharedValue<number>(0.3);
   const half = useSharedValue<number>(0.5);
+  const alive = useSharedValue<number>(0);
   const l = light ?? still;
   const t = twinkle ?? half;
+  const d = dead ?? alive;
   const edge = useMemo(() => edgeXml(card.kind, uid), [card.kind, uid]);
   const art = useMemo(() => artXml(card, uid), [card, uid]);
   const finish = finishOf(card);
@@ -201,9 +205,10 @@ export function PowerCard({ card, width = W, light, twinkle }: {
   const sparkB = useMemo(() => sparklesXml(finish, card.kind, 1), [finish, card.kind]);
   const m = KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!;
 
-  const foilStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -ART_W / 2 - l.value * ART_W * 0.5 }] }));
-  const aStyle = useAnimatedStyle(() => ({ opacity: 0.25 + 0.75 * t.value }));
-  const bStyle = useAnimatedStyle(() => ({ opacity: 1 - 0.75 * t.value }));
+  const lit = useDerivedValue<number>(() => 1 - Math.min(1, Math.max(0, d.value)));
+  const foilStyle = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ translateX: -ART_W / 2 - l.value * ART_W * 0.5 }] }));
+  const aStyle = useAnimatedStyle(() => ({ opacity: (0.25 + 0.75 * t.value) * lit.value }));
+  const bStyle = useAnimatedStyle(() => ({ opacity: (1 - 0.75 * t.value) * lit.value }));
 
   return (
     <Scaled width={width}>
@@ -234,7 +239,7 @@ export function PowerCard({ card, width = W, light, twinkle }: {
         <Text fixed style={styles.text}>{card.description}</Text>
         <Text fixed style={styles.footer} numberOfLines={1}>♛ {card.title}</Text>
       </View>
-      <Glare xml={glare} light={l} />
+      <Glare xml={glare} light={l} lit={lit} />
     </Scaled>
   );
 }

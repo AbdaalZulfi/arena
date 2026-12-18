@@ -18,6 +18,7 @@ import com.abdaalrana.arena.cards.CardPlayDtos.CardStateDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.ChoiceDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.ChoicesDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.IncomingDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.OpponentPlayDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayResultDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.SeriesCardsDto;
@@ -103,33 +104,58 @@ public class CardPlays {
         GameContext ctx = context(g, req);
         String why = whyNot(g, card, ctx);
         if (why != null) throw ApiException.conflict("CANT_PLAY", why);
+        // A choice sent along is checked now; one still to come (the app asks after the card is through) is
+        // checked when it's made.
+        if (chosen(power, req)) power.check(ctx);
+        // Played after locking in: your pick comes back, and you pick again once the card is done (owner
+        // 2026-12-18: locking in doesn't close your cards). So a card of yours never hangs over set heroes.
+        CardGameState picks = state(leagueId);
+        if (picks.lockedIn(seriesId, userId, g.number())) picks.unlock(seriesId, userId, g.number());
         boolean onThem = power.target() == GamePower.Target.OPPONENT;
         Long target = onThem ? g.opponent() : null;
         if (onThem && guardUp(g)) {
             String summary = ctx.them() + "'s Ward stopped " + ctx.me() + "'s " + card.name() + ".";
             Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, g.number(), key, "blocked", null, null, summary, null);
             after(g, userId, target, ctx.me() + " played " + card.name(), summary);
-            return new PlayResultDto(id, "blocked", summary);
+            return new PlayResultDto(id, card.id(), "blocked", summary);
         }
-        String snapshot = onThem ? state(leagueId).snapshot(seriesId, g.number()) : null;
         int countsFor = power.countsFor(ctx);
+        // A card on the other player waits for their answer before it acts (owner 2026-12-18): they let it go,
+        // lock in their hero, or answer it. Always, whether or not they hold a card that can answer, so nobody
+        // learns what the other holds, and also when they've locked in (they can still answer). Not when
+        // they can't answer anyway: no login.
+        if (onThem && canAnswer(g)) {
+            String waiting = ctx.me() + " played " + card.name() + " on " + ctx.them() + ".";
+            Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "pending", null, null, waiting, null);
+            jdbc.sql("update card_plays set request = :r where id = :id").param("r", write(req)).param("id", id).update();
+            after(g, userId, target, ctx.me() + " played " + card.name(), "Answer it or let it go.");
+            return new PlayResultDto(id, card.id(), "pending", waiting);
+        }
+        // Nothing to wait for, but it asks for a choice that wasn't sent with it: it asks now, on the match page.
+        if (!chosen(power, req)) {
+            String asking = ctx.me() + " played " + card.name() + (onThem ? " on " + ctx.them() : "") + ".";
+            Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "choosing", null, null, asking, null);
+            after(g, userId, target, ctx.me() + " played " + card.name(), asking);
+            return new PlayResultDto(id, card.id(), "choosing", asking);
+        }
         String summary = power.apply(ctx);
-        Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "applied", null, null, summary, snapshot);
+        Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "applied", null, null, summary, null);
         saveEffects(id, ctx.effects());
         after(g, userId, target, ctx.me() + " played " + card.name(), summary);
-        return new PlayResultDto(id, "applied", summary);
+        return new PlayResultDto(id, card.id(), "applied", summary);
     }
 
-    /** Answers a card just played on you, before you pick (Freeze, Mirror): it's undone, then the answer's power acts. */
+    /** Answers a card waiting on you (Freeze, Mirror): it never acts, then the answer's power does. */
     @Transactional
     public PlayResultDto respond(Long leagueId, Long playId, String key, Long userId) {
         Card card = card(leagueId, key);
         if (!(card.power() instanceof AnswerPower power)) throw ApiException.badRequest("VALIDATION", card.name() + " doesn't answer a card.");
         Play p = playRow(leagueId, playId);
-        if (!userId.equals(p.target()) || !"applied".equals(p.state())) {
+        if (!userId.equals(p.target()) || !"pending".equals(p.state())) {
             throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
         }
         lockSeries(p.seriesId());
+        if (!"pending".equals(playRow(leagueId, playId).state())) throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
         Game g = game(leagueId, p.seriesId(), userId);
         if (g.number() != p.game()) throw ApiException.conflict("CANT_ANSWER", "That game is over.");
         Card played = cardById(p.cardId());
@@ -141,18 +167,134 @@ public class CardPlays {
         GameContext ctx = context(g, null);
         String why = whyNot(g, card, ctx);
         if (why != null) throw ApiException.conflict("CANT_PLAY", why);
-        state(leagueId).restore(p.seriesId(), p.game(), p.snapshot());
         jdbc.sql("update card_plays set state = 'cancelled' where id = :id").param("id", playId).update();
         Answer answer = power.answer(ctx, new Incoming(incoming, played.name(), p.userId()));
         Long id = insert(leagueId, card.id(), userId, p.userId(), g.t().getId(), p.seriesId(), g.number(), answer.effect(), "applied", playId,
                 null, answer.summary(), null);
         saveEffects(id, ctx.effects());
         after(g, userId, p.userId(), ctx.me() + " answered with " + card.name(), answer.summary());
-        return new PlayResultDto(id, "applied", answer.summary());
+        return new PlayResultDto(id, card.id(), "applied", answer.summary());
     }
 
-    /** How long "choosing a card" lasts without the app renewing it (it renews every 25 seconds). */
-    static final Duration BROWSING = Duration.ofSeconds(45);
+    /** Lets a card waiting on you through without answering it: it acts now. */
+    @Transactional
+    public PlayResultDto letGo(Long leagueId, Long playId, Long userId) {
+        Play p = playRow(leagueId, playId);
+        if (!userId.equals(p.target()) || !"pending".equals(p.state())) throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
+        lockSeries(p.seriesId());
+        p = playRow(leagueId, playId); // again, now nothing else can answer it
+        if (!"pending".equals(p.state())) throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
+        return through(leagueId, p);
+    }
+
+    /**
+     * A player is about to lock in their hero for this game (the game module asks, holding the match): not
+     * while a card of theirs waits for the other's answer; and a card waiting on them goes through first,
+     * since locking in is letting it go.
+     */
+    @Transactional
+    public void beforePick(Long leagueId, Long seriesId, Long userId) {
+        List<Play> waiting = jdbc.sql("""
+                select id, card_id, user_id, target_user_id, series_id, game, effect, state, snapshot, summary from card_plays
+                where series_id = :s and state in ('pending', 'choosing') order by id""")
+                .param("s", seriesId).query(CardPlays::play).list();
+        for (Play p : waiting) {
+            if (!userId.equals(p.userId())) continue;
+            if ("choosing".equals(p.state())) {
+                throw ApiException.conflict("CHOOSE_FIRST", "Choose for your " + cardById(p.cardId()).name() + " first.");
+            }
+            throw ApiException.conflict("WAIT_FOR_ANSWER", name(p.target()) + " hasn't answered your " + cardById(p.cardId()).name() + " yet.");
+        }
+        for (Play p : waiting) if (userId.equals(p.target()) && "pending".equals(p.state())) through(leagueId, p);
+    }
+
+    /** A waiting card acts: from the side of whoever played it, with what they chose then. */
+    private PlayResultDto through(Long leagueId, Play p) {
+        Game g = game(leagueId, p.seriesId(), p.userId());
+        Card card = cardById(p.cardId());
+        if (!(card.power() instanceof GamePower power) || g.number() != p.game()) {
+            throw ApiException.conflict("CANT_ANSWER", "That game is over.");
+        }
+        PlayRequest req = read(jdbc.sql("select request from card_plays where id = :id").param("id", p.id())
+                .query((rs, n) -> rs.getString(1)).single());
+        GameContext ctx = context(g, req);
+        if (!chosen(power, req)) {
+            // Through, and now it asks whoever played it (owner 2026-12-18: you choose on the match page, after).
+            jdbc.sql("update card_plays set state = 'choosing' where id = :id").param("id", p.id()).update();
+            after(g, p.target(), p.userId(), ctx.them() + " let your " + card.name() + " through", "Choose now.");
+            return new PlayResultDto(p.id(), card.id(), "choosing", p.summary());
+        }
+        String summary = power.apply(ctx);
+        jdbc.sql("update card_plays set state = 'applied', summary = :sum where id = :id").param("sum", summary).param("id", p.id()).update();
+        saveEffects(p.id(), ctx.effects());
+        after(g, p.target(), p.userId(), ctx.them() + " let your " + card.name() + " through", summary);
+        return new PlayResultDto(p.id(), card.id(), "applied", summary);
+    }
+
+    /** Whoever played a card that's through chooses what it asks for (a face-down hero, a role): it acts now. */
+    @Transactional
+    public PlayResultDto choose(Long leagueId, Long playId, PlayRequest req, Long userId) {
+        Play p = playRow(leagueId, playId);
+        if (!userId.equals(p.userId()) || !"choosing".equals(p.state())) throw ApiException.conflict("CANT_CHOOSE", "There's nothing to choose.");
+        lockSeries(p.seriesId());
+        if (!"choosing".equals(playRow(leagueId, playId).state())) throw ApiException.conflict("CANT_CHOOSE", "There's nothing to choose.");
+        Game g = game(leagueId, p.seriesId(), userId);
+        Card card = cardById(p.cardId());
+        if (!(card.power() instanceof GamePower power) || g.number() != p.game()) throw ApiException.conflict("CANT_CHOOSE", "That game is over.");
+        if (!chosen(power, req)) throw ApiException.badRequest("VALIDATION", "Choose one.");
+        GameContext ctx = context(g, req);
+        // What it would act on may be gone by now (they locked in their last hero): then it's over, used.
+        String gone = power.whyNot(ctx);
+        if (gone != null) {
+            jdbc.sql("update card_plays set state = 'cancelled', summary = :sum where id = :id").param("sum", gone).param("id", playId).update();
+            after(g, userId, p.target(), ctx.me() + "'s " + card.name() + " came to nothing", gone);
+            return new PlayResultDto(playId, card.id(), "cancelled", gone);
+        }
+        power.check(ctx);
+        String summary = power.apply(ctx);
+        jdbc.sql("update card_plays set state = 'applied', summary = :sum where id = :id").param("sum", summary).param("id", playId).update();
+        saveEffects(playId, ctx.effects());
+        after(g, userId, p.target(), ctx.me() + " played " + card.name(), summary);
+        return new PlayResultDto(playId, card.id(), "applied", summary);
+    }
+
+    /** What the card asks for was sent with it (nothing to ask: yes). */
+    private static boolean chosen(GamePower power, PlayRequest req) {
+        return switch (power.choose()) {
+            case NOTHING -> true;
+            case THEIR_HERO -> req != null && req.position() != null;
+            case ROLE -> req != null && req.role() != null;
+        };
+    }
+
+    /** The other player can answer a card: they have a login. Locked in or not (owner 2026-12-18). */
+    private boolean canAnswer(Game g) {
+        return jdbc.sql("select password_hash is not null from users where id = :u").param("u", g.opponent()).query(Boolean.class).single();
+    }
+
+    private boolean waitingOn(Long seriesId, int game, Long userId) {
+        return jdbc.sql("select exists (select 1 from card_plays where series_id = :s and game = :g and target_user_id = :u and state = 'pending')")
+                .param("s", seriesId).param("g", game).param("u", userId).query(Boolean.class).single();
+    }
+
+    /** What was chosen with a card (a face-down hero, a role, a hero), kept while it waits: "position|role|hero". */
+    private static String write(PlayRequest r) {
+        if (r == null) return null;
+        return (r.position() == null ? "" : r.position()) + "|" + (r.role() == null ? "" : r.role()) + "|" + (r.heroId() == null ? "" : r.heroId());
+    }
+
+    private static PlayRequest read(String s) {
+        if (s == null) return null;
+        String[] parts = s.split("\\|", -1);
+        return new PlayRequest(parts[0].isEmpty() ? null : Integer.valueOf(parts[0]), parts[1].isEmpty() ? null : parts[1],
+                parts[2].isEmpty() ? null : Long.valueOf(parts[2]));
+    }
+
+    /**
+     * How long "choosing a card" lasts without the app renewing it (it renews every 8 seconds). Short, so it
+     * doesn't linger when their app went away without closing the cards (owner 2026-12-18).
+     */
+    static final Duration BROWSING = Duration.ofSeconds(20);
 
     /**
      * You opened or closed your cards in a game: your opponent sees you're choosing a card (how many you
@@ -240,26 +382,33 @@ public class CardPlays {
             mine.add(new CardStateDto(c.id(), c.key(), why == null, why));
         }
         PlayResultDto myPlay = jdbc.sql("""
-                select id, state, summary from card_plays where series_id = :s and game = :g and user_id = :u
+                select id, card_id, state, summary from card_plays where series_id = :s and game = :g and user_id = :u
                 order by id desc limit 1""")
                 .param("s", seriesId).param("g", game).param("u", userId)
-                .query((rs, n) -> new PlayResultDto(rs.getLong(1), rs.getString(2), rs.getString(3))).optional().orElse(null);
+                .query((rs, n) -> new PlayResultDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4))).optional().orElse(null);
         CardGameState fx = state(leagueId);
-        IncomingDto incoming = myPlay != null || fx.lockedIn(seriesId, userId, game) ? null : incoming(g, held, ctx);
+        IncomingDto incoming = incoming(g, held, ctx);
         List<String> roles = new ArrayList<>(engine.activeRoles(leagueId));
         roles.removeAll(g.v().roles().stream().filter(Objects::nonNull).toList());
-        // Your opponent has their cards open and hasn't picked: how many they hold (never which).
-        Integer choosing = browsingNow(seriesId, g.opponent()) && !fx.lockedIn(seriesId, g.opponent(), game)
+        // Your opponent has their cards open, and the heroes aren't both in: how many they hold (never which).
+        Integer choosing = browsingNow(seriesId, g.opponent()) && !(fx.lockedIn(seriesId, g.opponent(), game) && fx.lockedIn(seriesId, userId, game))
                 ? held(leagueId, g.opponent()).size() : null;
-        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing);
+        // The card they played this game (not one you undid): you see every card played, also one on themselves.
+        OpponentPlayDto theirs = jdbc.sql("""
+                select p.id, c.id, c.key, c.name, p.state, p.summary from card_plays p join cards c on c.id = p.card_id
+                where p.series_id = :s and p.game = :g and p.user_id = :o and p.state in ('applied', 'blocked')
+                order by p.id desc limit 1""")
+                .param("s", seriesId).param("g", game).param("o", g.opponent())
+                .query((rs, n) -> new OpponentPlayDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)))
+                .optional().orElse(null);
+        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing, theirs);
     }
 
-    /** The card just played on you this game that you can still answer, with your cards that can. */
+    /** The card waiting on you this game (answer it or let it go), with your cards that can answer it. */
     private IncomingDto incoming(Game g, List<Card> held, GameContext ctx) {
         Play p = jdbc.sql("""
                 select id, card_id, user_id, target_user_id, series_id, game, effect, state, snapshot, summary from card_plays
-                where series_id = :s and game = :g and target_user_id = :u and state = 'applied' and response_to is null
-                  and not exists (select 1 from card_plays r where r.response_to = card_plays.id)
+                where series_id = :s and game = :g and target_user_id = :u and state = 'pending'
                 order by id desc limit 1""")
                 .param("s", g.s().getId()).param("g", g.number()).param("u", g.me()).query(CardPlays::play).optional().orElse(null);
         if (p == null) return null;
@@ -289,13 +438,16 @@ public class CardPlays {
     // ------------------------------------------------------------------ rules
 
     /**
-     * Why you can't play this card in this game now, or null when you can: the match is on, you haven't
-     * picked, it's your one card this game, then the card's own rule, then its cooldown.
+     * Why you can't play this card in this game now, or null when you can: the match is on, the heroes
+     * aren't both in yet, it's your one card this game, then the card's own rule, then its cooldown.
      */
     private String whyNot(Game g, Card c, GameContext ctx) {
         int game = g.number();
         if (g.v().decided()) return "This match is over.";
-        if (state(g.t().getLeagueId()).lockedIn(g.s().getId(), g.me(), game)) return "You've picked your hero for this game.";
+        // Cards are open until both heroes are in; then they're set and the game is on (owner 2026-12-18).
+        CardGameState picks = state(g.t().getLeagueId());
+        if (picks.lockedIn(g.s().getId(), g.me(), game) && picks.lockedIn(g.s().getId(), g.opponent(), game)) return "Both heroes are in.";
+        if (c.power() instanceof GamePower && waitingOn(g.s().getId(), game, g.me())) return "Answer the card played on you first.";
         if (playedThisGame(g.s().getId(), game, g.me())) return "One card a game.";
         String own = switch (c.power()) {
             case GamePower p -> p.whyNot(ctx);
@@ -345,7 +497,7 @@ public class CardPlays {
             }
         }
         boolean used = jdbc.sql("select exists (select 1 from card_plays where league_id = :l and user_id = :u and card_id = :c"
-                + " and state in ('applied', 'blocked', 'cancelled') and played_at > :since and " + scope + ")")
+                + " and state in ('applied', 'blocked', 'cancelled', 'pending', 'choosing') and played_at > :since and " + scope + ")")
                 .param("l", leagueId).param("u", userId).param("c", c.id()).param("since", Timestamp.from(since)).param("v", value)
                 .query(Boolean.class).single();
         return used ? why : null;
@@ -365,7 +517,7 @@ public class CardPlays {
     }
 
     private boolean playedThisGame(Long seriesId, int game, Long userId) {
-        return jdbc.sql("select exists (select 1 from card_plays where series_id = :s and game = :g and user_id = :u and state in ('applied', 'blocked'))")
+        return jdbc.sql("select exists (select 1 from card_plays where series_id = :s and game = :g and user_id = :u and state in ('applied', 'blocked', 'pending', 'choosing'))")
                 .param("s", seriesId).param("g", game).param("u", userId).query(Boolean.class).single();
     }
 

@@ -187,9 +187,16 @@
               "$ref" : "#/components/schemas/RoleDto"
             },
             "type" : "array"
+          },
+          "standingBanIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
           }
         },
-        "required" : [ "artStyle", "avatars", "core", "heroes", "live", "matches", "roles" ],
+        "required" : [ "artStyle", "avatars", "core", "heroes", "live", "matches", "roles", "standingBanIds" ],
         "type" : "object"
       },
       "BrowsingRequest" : {
@@ -222,10 +229,6 @@
           "name" : {
             "type" : "string"
           },
-          "oneIn" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
           "play" : {
             "$ref" : "#/components/schemas/PlayDto"
           },
@@ -240,7 +243,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "cooldown", "description", "id", "key", "kind", "name", "oneIn", "play", "rarity", "title", "titleId" ],
+        "required" : [ "cooldown", "description", "id", "key", "kind", "name", "play", "rarity", "title", "titleId" ],
         "type" : "object"
       },
       "CardPlayDto" : {
@@ -593,6 +596,13 @@
           },
           "shortName" : {
             "type" : "string"
+          },
+          "tournamentBans" : {
+            "items" : {
+              "type" : [ "string", "null" ],
+              "x-arena-nullable" : true
+            },
+            "type" : [ "array", "null" ]
           }
         },
         "required" : [ "accountFields", "characterNoun", "defaultRoles", "id", "name", "score", "seedCharacters", "shortName" ],
@@ -631,6 +641,13 @@
       },
       "HandDto" : {
         "properties" : {
+          "copiedHeroIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
           "game" : {
             "format" : "int32",
             "type" : "integer"
@@ -671,11 +688,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "taken" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TakenHeroDto"
+            },
+            "type" : "array"
+          },
           "waitForOpponent" : {
             "type" : "boolean"
           }
         },
-        "required" : [ "game", "heroIds", "opponentHeroIds", "opponentPicked", "playerId", "seriesId", "waitForOpponent" ],
+        "required" : [ "copiedHeroIds", "game", "heroIds", "opponentHeroIds", "opponentPicked", "playerId", "seriesId", "taken", "waitForOpponent" ],
         "type" : "object"
       },
       "HeroDto" : {
@@ -1097,6 +1120,32 @@
         "required" : [ "many", "one" ],
         "type" : "object"
       },
+      "OpponentPlayDto" : {
+        "properties" : {
+          "cardId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "playId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "cardId", "key", "name", "playId", "state", "summary" ],
+        "type" : "object"
+      },
       "PackDto" : {
         "properties" : {
           "card" : {
@@ -1202,6 +1251,10 @@
       },
       "PlayResultDto" : {
         "properties" : {
+          "cardId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "playId" : {
             "format" : "int64",
             "type" : "integer"
@@ -1213,7 +1266,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "playId", "state", "summary" ],
+        "required" : [ "cardId", "playId", "state", "summary" ],
         "type" : "object"
       },
       "PlayerDto" : {
@@ -1464,6 +1517,13 @@
             "format" : "int32",
             "type" : [ "integer", "null" ]
           },
+          "opponentPlay" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/OpponentPlayDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "opponentUnpicked" : {
             "format" : "int32",
             "type" : "integer"
@@ -1627,6 +1687,19 @@
           }
         },
         "required" : [ "character1Id", "character2Id", "player1Id", "player2Id", "role" ],
+        "type" : "object"
+      },
+      "TakenHeroDto" : {
+        "properties" : {
+          "by" : {
+            "type" : "string"
+          },
+          "heroId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "by", "heroId" ],
         "type" : "object"
       },
       "TemporaryPassword" : {
@@ -3006,6 +3079,86 @@
           }
         },
         "tags" : [ "card-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/card-plays/{playId}/choose" : {
+      "post" : {
+        "operationId" : "choose_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "playId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlayRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlayResultDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-play-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/card-plays/{playId}/let-go" : {
+      "post" : {
+        "operationId" : "letGo",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "playId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlayResultDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-play-controller" ]
       }
     },
     "/v1/me/leagues/{leagueId}/card-plays/{playId}/respond" : {

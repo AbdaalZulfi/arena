@@ -17,9 +17,10 @@ export function useMatchLayout() {
 
 /**
  * The role's diagonal, as fractions of the window's width: where it meets the top and the bottom. The
- * match page, its reveal and every role slice cut along this one line.
+ * match page, its reveal and every role slice cut along this one line. Even on both ends (owner
+ * 2026-12-18): as far from the right edge at the top as from the left edge at the bottom.
  */
-export const DIAGONAL = { top: 0.64, bottom: 0.22 } as const;
+export const DIAGONAL = { top: 0.64, bottom: 0.36 } as const;
 
 /** The round's role colour on one half, cut on the diagonal (as on the Rounds cards). */
 export function RoleSlice({ fill, width, height, opacity = 0.16 }: { fill: string; width: number; height: number; opacity?: number }) {

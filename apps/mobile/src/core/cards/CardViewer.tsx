@@ -21,16 +21,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 
 import { type Card } from '@/src/core/cards/api';
+import { BrokenCard } from '@/src/core/cards/BrokenCard';
 import { CARD_RATIO, CardBack, finishOf, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
 
-/** How to get a card, in two plain lines (owner 2026-12-18: where it comes from, and the odds; nothing more). */
+/**
+ * How to get a card, in two plain lines. No odds (owner 2026-12-18: "if you win a title, you get the power
+ * up that's linked to it"): the title's champion always gets it.
+ */
 export function howToGetIt(card: Card): [string, string] {
   return [
     `Win ${card.title} and scratch its pack.`,
-    `1 in ${card.oneIn} it's inside. Always, if someone holds it.`,
+    `It's always inside. If someone holds it, you take it.`,
   ];
 }
 
@@ -72,15 +76,18 @@ export function StageButtons({ actions }: { actions: StageAction[] }) {
 
 /**
  * A card on its stage, full screen. title: a line above it ("Rauf played"); line: one under it (what the
- * card did); footer: buttons in place of the flip hint and the info button.
+ * card did); footer: buttons in place of the flip hint and the info button. broken: a defence stopped it,
+ * so it cracks and comes apart in front of you (any defence, any card).
  */
-export function CardStage({ card, mine, onClose, title, line, footer }: {
+export function CardStage({ card, mine, onClose, title, line, footer, broken }: {
   card: Card;
   mine?: string | null;
-  onClose: () => void;
+  /** Left out: nothing closes it but its footer (a card waiting on you has to be answered or let go). */
+  onClose?: () => void;
   title?: string;
   line?: string;
   footer?: ReactNode;
+  broken?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -96,6 +103,7 @@ export function CardStage({ card, mine, onClose, title, line, footer }: {
   const sweep = useSharedValue<number>(-1.8);
   const twinkle = useSharedValue<number>(0);
   const spin = useSharedValue<number>(0);
+  const broke = useSharedValue<number>(0);
   const light = useDerivedValue<number>(() => sweep.value + tiltX.value * 1.3 + tiltY.value * 0.35);
 
   useEffect(() => {
@@ -124,7 +132,7 @@ export function CardStage({ card, mine, onClose, title, line, footer }: {
       tiltX.value = withSpring(0, { damping: 12 });
       tiltY.value = withSpring(0, { damping: 12 });
     });
-  const tap = Gesture.Tap().onEnd(() => {
+  const tap = Gesture.Tap().enabled(!broken).onEnd(() => {
     flip.value = withSpring(flip.value > 0.5 ? 0 : 1, { damping: 15, stiffness: 80 });
   });
   const gesture = Gesture.Race(pan, tap);
@@ -145,7 +153,8 @@ export function CardStage({ card, mine, onClose, title, line, footer }: {
   const frontStyle = useAnimatedStyle(() => ({ opacity: flip.value * 180 + tiltX.value * 16 < 90 ? 1 : 0 }));
   const backStyle = useAnimatedStyle(() => ({ opacity: flip.value * 180 + tiltX.value * 16 < 90 ? 0 : 1 }));
   const haloStyle = useAnimatedStyle(() => ({
-    opacity: enter.value * (0.75 + 0.25 * twinkle.value),
+    // The light behind a card goes out as it breaks.
+    opacity: enter.value * (0.75 + 0.25 * twinkle.value) * (1 - Math.min(1, Math.max(0, broke.value))),
     transform: [{ rotate: `${spin.value}deg` }, { scale: 0.6 + 0.4 * enter.value }],
   }));
   const chromeStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, enter.value - 0.4) / 0.6 }));
@@ -156,7 +165,7 @@ export function CardStage({ card, mine, onClose, title, line, footer }: {
 
   return (
     <View style={styles.root}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
+      {onClose && <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />}
       {Platform.OS !== 'web' && <PhoneTilt x={tiltX} y={tiltY} dragging={dragging} />}
       <View pointerEvents="box-none" style={styles.centre}>
         {title && <Animated.Text style={[styles.title, chromeStyle]}>{title}</Animated.Text>}
@@ -165,10 +174,16 @@ export function CardStage({ card, mine, onClose, title, line, footer }: {
           <SvgXml xml={halo} width={haloSize} height={haloSize} />
         </Animated.View>
         <GestureDetector gesture={gesture}>
-          <Animated.View accessible accessibilityRole="button" accessibilityLabel={`${card.name}. ${card.description} Tap to flip it over.`}
+          <Animated.View accessible accessibilityRole="button" accessibilityLabel={broken ? `${card.name}, stopped.` : `${card.name}. ${card.description} Tap to flip it over.`}
             style={[{ width: cardW, height: cardW * CARD_RATIO }, cardStyle]}>
             <Animated.View style={[StyleSheet.absoluteFill, frontStyle]}>
-              <PowerCard card={card} width={cardW} light={light} twinkle={twinkle} />
+              {broken ? (
+                <BrokenCard width={cardW} broke={broke}>
+                  <PowerCard card={card} width={cardW} light={light} twinkle={twinkle} dead={broke} />
+                </BrokenCard>
+              ) : (
+                <PowerCard card={card} width={cardW} light={light} twinkle={twinkle} />
+              )}
             </Animated.View>
             <Animated.View style={[StyleSheet.absoluteFill, styles.mirrored, backStyle]}>
               <CardBack width={cardW} light={light} />
@@ -180,7 +195,7 @@ export function CardStage({ card, mine, onClose, title, line, footer }: {
       </View>
 
       <Animated.View pointerEvents="box-none" style={[styles.top, { top: insets.top + space.sm }, chromeStyle]}>
-        <IconButton icon={X} label="Close" onPress={onClose} color="#E5E7EB" />
+        {onClose && <IconButton icon={X} label="Close" onPress={onClose} color="#E5E7EB" />}
       </Animated.View>
 
       <Animated.View pointerEvents="box-none" style={[styles.bottom, { bottom: insets.bottom + space.md }, chromeStyle]}>
@@ -192,12 +207,13 @@ export function CardStage({ card, mine, onClose, title, line, footer }: {
             <Text fixed style={styles.infoMuted}>{line2}</Text>
           </Pressable>
         )}
-        {footer ?? (
+        {/* A broken card can't be flipped or looked up: nothing under it but what's passed in. */}
+        {footer ?? (broken ? null : (
           <View style={styles.bottomRow}>
             <Text fixed style={styles.hint}>Tap to flip it</Text>
             <IconButton icon={Info} label={info ? 'Hide how to get it' : 'How to get it'} onPress={() => setInfo((v) => !v)} color={info ? colors.accent : '#E5E7EB'} />
           </View>
-        )}
+        ))}
       </Animated.View>
     </View>
   );

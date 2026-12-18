@@ -64,7 +64,8 @@ public class MlbbReadController {
         List<Long> memberIds = view.members().stream().map(m -> m.userId()).toList();
         List<AvatarDto> faces = avatars.findByUserIdIn(memberIds).stream()
                 .map(a -> new AvatarDto(a.getUserId(), a.getCharacterId())).toList();
-        return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos, faces, live.of(leagueId), settings.artStyle(leagueId)));
+        return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos, faces, live.of(leagueId), settings.artStyle(leagueId),
+                module.standingBans()));
     }
 
     @GetMapping("/v1/mlbb/leagues/{leagueId}/seasons/{seasonId}/matches")

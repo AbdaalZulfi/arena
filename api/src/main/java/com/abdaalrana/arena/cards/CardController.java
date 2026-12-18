@@ -49,7 +49,7 @@ public class CardController {
         return packs.mine(leagueId, user.id());
     }
 
-    /** Scratches your pack open: its card is yours, or it was a dud. */
+    /** Scratches your pack open: its card is yours (a pack from before 2026-12-18 may be a dud). */
     @PostMapping("/v1/me/leagues/{leagueId}/packs/{packId}/open")
     public PackDto open(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @PathVariable Long packId) {
         access.requireLeague(leagueId);

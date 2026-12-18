@@ -65,14 +65,14 @@ class CardPowersTest extends IntegrationTest {
         deck.forEach(c -> {
             String timing = c.get("play").get("timing").asString();
             assertThat(timing).isIn("game", "answer", "outside");
-            assertThat(c.get("oneIn").asInt()).isPositive();
+            // No odds any more: a title's champion always gets its card.
+            assertThat(c.has("oneIn")).isFalse();
             if (timing.equals("outside")) assertThat(c.get("play").get("prompt").asString()).isNotBlank();
         });
         assertThat(deck.findValues("key").stream().map(k -> k.asString())).contains("challenge");
         deck.forEach(c -> {
             if (c.get("key").asString().equals("challenge")) {
                 assertThat(c.get("rarity").asString()).isEqualTo("ghost");
-                assertThat(c.get("oneIn").asInt()).isEqualTo(10);
             }
         });
     }

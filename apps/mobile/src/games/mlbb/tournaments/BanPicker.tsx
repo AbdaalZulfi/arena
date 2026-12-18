@@ -10,13 +10,16 @@ import { Text } from '@/src/ui/Text';
 
 /**
  * Bans on the new-tournament page (user decision 2026-12-14): banned heroes as avatars, a + avatar
- * that opens the hero picker, tap a banned one to unban. Shown through the module registry.
+ * that opens the hero picker, tap a banned one to unban. Shown through the module registry. The game's
+ * own bans (owner 2026-12-18) come first and can't be taken off; the server puts them on every tournament.
  */
 export function BanPicker({ leagueId, value, onChange }: { leagueId: number; value: number[]; onChange: (ids: number[]) => void }) {
   const boot = useMlbbBootstrap(leagueId);
   const picker = useRef<BottomSheetModal>(null);
   const heroes = useMemo(() => boot.data?.heroes ?? [], [boot.data]);
-  const choices = useMemo(() => heroes.filter((h) => !value.includes(h.id)), [heroes, value]);
+  const standing = useMemo(() => boot.data?.standingBanIds ?? [], [boot.data]);
+  const chosen = useMemo(() => value.filter((id) => !standing.includes(id)), [value, standing]);
+  const choices = useMemo(() => heroes.filter((h) => !value.includes(h.id) && !standing.includes(h.id)), [heroes, value, standing]);
   if (!boot.data) return null;
 
   return (
@@ -25,7 +28,8 @@ export function BanPicker({ leagueId, value, onChange }: { leagueId: number; val
         Bans
       </Text>
       <BannedHeroes
-        heroIds={value}
+        heroIds={[...standing, ...chosen]}
+        locked={standing}
         heroes={heroes}
         roles={boot.data.roles}
         onRemove={(id) => onChange(value.filter((x) => x !== id))}

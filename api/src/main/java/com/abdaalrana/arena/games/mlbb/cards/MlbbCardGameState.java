@@ -45,6 +45,12 @@ public class MlbbCardGameState implements CardGameState {
     }
 
     @Override
+    public void unlock(Long seriesId, Long userId, int game) {
+        jdbc.sql("delete from mlbb_hand_picks where series_id = :s and user_id = :u and game = :g")
+                .param("s", seriesId).param("u", userId).param("g", game).update();
+    }
+
+    @Override
     public int unpicked(Long seriesId, Long userId, int game) {
         heroes.cardGame(seriesId);
         return unpickedOf(seriesId, userId, game).size();

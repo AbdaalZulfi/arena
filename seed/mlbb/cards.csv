@@ -1,21 +1,21 @@
 key,name,kind,rarity,title,cooldown,description
-reroll,Reroll,luck,common,The Wheel's Chosen,tournament,"Throw your hand back and get three new heroes. Before you lock in, once per tournament."
-fourth,Fourth card,luck,common,Crown of Gluttony,tournament,"Add a fourth hero to your hand. Before you lock in, once per tournament."
-swap,Swap,luck,legendary,Crown of Greed,tournament,"Trade hands with your opponent without seeing theirs first. Before you lock in, once per tournament."
-clutch,Clutch,luck,common,The Clutch Crown,final,"A free Reroll when it matters most: in any final, before you lock in."
-rampage,Rampage,luck,epic,Maniac Monarch,tournament,"Your hand grows to five heroes. Before you lock in, once per tournament."
-recharge,Recharge,luck,epic,Revitalize Regent,season,"Bring back a power you've already used. Any time outside a match, once per season."
-peek,Peek,rival,rare,The Sharpshooter's Medal,tournament,"See your opponent's three heroes, never which one they picked. Before you lock in, once per tournament."
-steal,Steal,rival,legendary,Crown of Envy,tournament,"Take a hero from your opponent's hand into yours, so they can't play it. Before you lock in, once per tournament."
-sabotage,Sabotage,rival,epic,Retribution Royal,tournament,"Strike one hero from your opponent's hand without them knowing which. Before you lock in, once per tournament."
-copycat,Copycat,rival,rare,Crown of Pride,tournament,"Copy one of your opponent's heroes into your hand; they keep it too. Before you lock in, once per tournament."
+reroll,Reroll,luck,common,The Wheel's Chosen,tournament,"Throw your hand back and get three new heroes. Once per tournament."
+fourth,Fourth card,luck,common,Crown of Gluttony,tournament,"Add a fourth hero to your hand. Once per tournament."
+swap,Swap,luck,legendary,Crown of Greed,tournament,"Trade hands with your opponent without seeing theirs first. Once per tournament."
+clutch,Clutch,luck,common,The Clutch Crown,final,A free Reroll when it matters most: in any final.
+rampage,Rampage,luck,epic,Maniac Monarch,tournament,"Your hand grows to five heroes. Once per tournament."
+unbroken,Unbroken,luck,legendary,Revitalize Regent,season,Bring back a card of yours that was stopped this tournament. Once per season.
+peek,Peek,rival,rare,The Sharpshooter's Medal,tournament,"See your opponent's three heroes, never which one they picked. Once per tournament."
+steal,Steal,rival,legendary,Crown of Envy,tournament,"Take a hero from your opponent's hand into yours, so they can't play it. Once per tournament."
+sabotage,Sabotage,rival,epic,Retribution Royal,tournament,"Remove one hero from your opponent's hand. Once per tournament."
+copycat,Copycat,rival,rare,Crown of Pride,tournament,"Copy one of your opponent's heroes into your hand; they keep it too. Once per tournament."
 mirror,Mirror,guard,legendary,Seven Sins Supreme,season,When a card is played on you: bounce it back at your opponent instead. Once per season.
 taunt,Taunt,rival,epic,Have a Nice Day,tournament,"Your opponent has to lock in first, and you see their hero before you pick yours. Once per tournament."
 challenge,Challenge,rival,ghost,The Clash Belt,season,"Call out a holder for a one-off best of 3, their title on the line. When no tournament is live, once per season."
-call,Call the role,role,epic,Arrival Ace,tournament,"Choose this game's role yourself; both hands are dealt again. Before you lock in, once per tournament."
-veto,Veto,role,rare,Flicker Lord,tournament,"Send the drawn role back for a new one; both hands are dealt again. Before you lock in, once per tournament."
-ward,Ward,guard,epic,Holy Crystal Diadem,tournament,"The next card your opponent plays on you this game fails. Before you lock in, once per tournament."
-redo,Redo,guard,legendary,The Comeback Crown,season,Before the next game of a match: wipe the last game you lost and play it again. Once per season.
+call,Call the role,role,epic,Arrival Ace,tournament,"Choose this game's role yourself; both hands are dealt again. Once per tournament."
+veto,Veto,role,rare,Flicker Lord,tournament,"Send the drawn role back for a new one; both hands are dealt again. Once per tournament."
+ward,Ward,guard,epic,Holy Crystal Diadem,tournament,"The next card your opponent plays on you this game fails. Once per tournament."
+redo,Redo,guard,legendary,The Comeback Crown,season,Replay the last game you lost. Win and the loss is gone; lose and it counts twice. Once per season.
 shield,Shield,guard,epic,Aegis Bearer,title_fight,At the start of a match where you defend your title: you start one win up. Every title fight.
-freeze,Freeze,guard,epic,The Winter Crown,tournament,"Cancel a power used on you, as long as you haven't locked in. Once per tournament."
-secondwind,Second wind,guard,rare,The Vengeance Vow,tournament,"Bring back a hero you already played this tournament, straight into your hand. Before you lock in, once per tournament."
+freeze,Freeze,guard,epic,The Winter Crown,tournament,Cancel a card played on you. Once per tournament.
+secondwind,Second wind,guard,rare,The Vengeance Vow,tournament,Bring back a random hero you already played this tournament. Once per tournament.

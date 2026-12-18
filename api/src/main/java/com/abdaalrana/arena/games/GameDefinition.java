@@ -21,6 +21,11 @@ public record GameDefinition(
         @ApiNullable String seedTitles,
         /** The power cards of the game (PLAN.md 3.9), seed/<id>/cards.csv; none: no cards. */
         @ApiNullable String seedCards,
+        /**
+         * Characters banned in every tournament of this game, by name (owner 2026-12-18; MLBB: the heroes its
+         * own 1v1 mode bans, so they can't be played in a match at all). The module puts them on each new one.
+         */
+        @ApiNullable List<String> tournamentBans,
         @ApiNullable String connector) {
 
     public record Noun(String one, String many) {

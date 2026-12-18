@@ -18,7 +18,8 @@ import com.abdaalrana.arena.tournaments.TournamentPlay;
 /**
  * Redo: before the next game of a best-of match, the last game, which you lost, is wiped and played
  * again (same role, new hands, none of its cards still in play). The match is removed, never re-derived;
- * the Redo is that game's card for whoever played it.
+ * the Redo is that game's card for whoever played it. Lose the replay and the wiped game counts again
+ * (RedoRule: a double-edged sword, owner 2026-12-18).
  */
 @Component
 public class RedoPower extends MlbbGamePower {

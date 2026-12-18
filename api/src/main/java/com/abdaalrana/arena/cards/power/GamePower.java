@@ -39,6 +39,13 @@ public interface GamePower extends CardPower {
     }
 
     /**
+     * Throws an ApiException when what was chosen with it is wrong. Asked when it's played: a card on the
+     * other player then waits for their answer, and only acts later.
+     */
+    default void check(GameContext g) {
+    }
+
+    /**
      * Does it. Returns one plain line for both players and the feed ("Abdaal took a hero from Rauf's
      * hand."), never which hero a blind card took. Throws an ApiException when the choice is wrong.
      */

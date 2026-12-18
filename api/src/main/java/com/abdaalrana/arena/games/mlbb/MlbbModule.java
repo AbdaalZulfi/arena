@@ -3,6 +3,7 @@ package com.abdaalrana.arena.games.mlbb;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -52,6 +53,26 @@ public class MlbbModule implements GameModule {
         for (int i = 0; i < game.defaultRoles().size(); i++) {
             GameDefinition.RoleDefault r = game.defaultRoles().get(i);
             roles.save(new LeagueRole(league.getId(), r.name(), i, r.color(), r.icon()));
+        }
+    }
+
+    /**
+     * The heroes banned in every tournament (games/mlbb.json, tournamentBans: the ones MLBB's own 1v1 mode
+     * bans; owner 2026-12-18), as ids. A name that isn't a hero is left out.
+     */
+    public List<Long> standingBans() {
+        List<String> names = definition().tournamentBans();
+        if (names == null || names.isEmpty()) return List.of();
+        return jdbc.sql("select id from characters where game_id = :g and name in (:names) order by id")
+                .param("g", GAME_ID).param("names", names).query(Long.class).list();
+    }
+
+    /** Every tournament starts with the game's own bans, also one Arena announces by itself. */
+    @Override
+    public void onTournamentCreated(Long tournamentId) {
+        for (Long hero : standingBans()) {
+            jdbc.sql("insert into mlbb_tournament_bans (tournament_id, character_id) values (:t, :c) on conflict do nothing")
+                    .param("t", tournamentId).param("c", hero).update();
         }
     }
 

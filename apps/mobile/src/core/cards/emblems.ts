@@ -23,7 +23,8 @@ const DRAW: Record<string, Draw> = {
   challenge: (s, _c) => `<path d="M10 38L34 14M34 14l4-6M38 38L14 14M14 14l-4-6" ${s}/><path d="M8 32l8 8M32 40l8-8" ${s}/>`,
   secondwind: (s, _c) => `<path d="M8 18h22a6 6 0 1 0-6-6M8 26h28a6 6 0 1 1-6 6M8 34h12" ${s}/>`,
   clutch: (s, c) => `<g transform="rotate(-10 24 28)"><rect x="12" y="16" width="24" height="24" rx="4" ${s}/><circle cx="24" cy="28" r="2.6" fill="${c}"/></g><path d="M15 12l3-6 6 4 6-4 3 6" ${s} stroke-width="2"/>`,
-  recharge: (s, _c) => `<path d="M38 24A14 14 0 1 1 30 11.5M31 5v7h7" ${s}/><path d="M25 16l-6 10h7l-3 8" ${s} stroke-width="2"/>`,
+  // A card torn down the middle and stitched whole again.
+  unbroken: (s, _c) => `<rect x="12" y="7" width="24" height="34" rx="3" ${s}/><path d="M25 7l-4 9 6 7-6 8 3 10" ${s} stroke-width="1.8"/><path d="M18 15h10M20 24h10M17 33h10" ${s} stroke-width="2"/>`,
   copycat: (s, _c) => `<rect x="7" y="12" width="16" height="24" rx="3" ${s}/><rect x="25" y="12" width="16" height="24" rx="3" ${s}/><path d="M15 21l-3 3 3 3M33 21l3 3-3 3" ${s} stroke-width="1.8"/>`,
 };
 

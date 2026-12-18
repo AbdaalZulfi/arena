@@ -532,6 +532,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/leagues/{leagueId}/card-plays/{playId}/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["choose_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/card-plays/{playId}/let-go": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["letGo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/leagues/{leagueId}/card-plays/{playId}/respond": {
         parameters: {
             query?: never;
@@ -1187,6 +1219,7 @@ export interface components {
             live: components["schemas"]["LiveMatchDto"][];
             matches: components["schemas"]["MatchDto"][];
             roles: components["schemas"]["RoleDto"][];
+            standingBanIds: number[];
         };
         BrowsingRequest: {
             open: boolean;
@@ -1199,8 +1232,6 @@ export interface components {
             key: string;
             kind: string;
             name: string;
-            /** Format: int32 */
-            oneIn: number;
             play: components["schemas"]["PlayDto"];
             rarity: string;
             title: string;
@@ -1332,6 +1363,7 @@ export interface components {
             seedCharacters: string;
             seedTitles?: string | null;
             shortName: string;
+            tournamentBans?: (string | null)[] | null;
         };
         GameDto: {
             /** Format: date-time */
@@ -1345,6 +1377,7 @@ export interface components {
             username: string;
         };
         HandDto: {
+            copiedHeroIds: number[];
             /** Format: int32 */
             game: number;
             heroIds: number[];
@@ -1359,6 +1392,7 @@ export interface components {
             role?: string | null;
             /** Format: int64 */
             seriesId: number;
+            taken: components["schemas"]["TakenHeroDto"][];
             waitForOpponent: boolean;
         };
         HeroDto: {
@@ -1518,6 +1552,16 @@ export interface components {
             many: string;
             one: string;
         };
+        OpponentPlayDto: {
+            /** Format: int64 */
+            cardId: number;
+            key: string;
+            name: string;
+            /** Format: int64 */
+            playId: number;
+            state: string;
+            summary: string;
+        };
         PackDto: {
             card: components["schemas"]["CardRefDto"];
             /** Format: date-time */
@@ -1557,6 +1601,8 @@ export interface components {
             role?: string | null;
         };
         PlayResultDto: {
+            /** Format: int64 */
+            cardId: number;
             /** Format: int64 */
             playId: number;
             state: string;
@@ -1649,6 +1695,7 @@ export interface components {
             myPlay?: components["schemas"]["PlayResultDto"] | null;
             /** Format: int32 */
             opponentChoosing?: number | null;
+            opponentPlay?: components["schemas"]["OpponentPlayDto"] | null;
             /** Format: int32 */
             opponentUnpicked: number;
             roles: string[];
@@ -1714,6 +1761,11 @@ export interface components {
             role: string;
             /** Format: int64 */
             seriesId?: number | null;
+        };
+        TakenHeroDto: {
+            by: string;
+            /** Format: int64 */
+            heroId: number;
         };
         TemporaryPassword: {
             temporaryPassword: string;
@@ -2652,6 +2704,56 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MyCardDto"][];
+                };
+            };
+        };
+    };
+    choose_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                playId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlayResultDto"];
+                };
+            };
+        };
+    };
+    letGo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                playId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlayResultDto"];
                 };
             };
         };

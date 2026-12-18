@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.abdaalrana.arena.auth.AuthUser;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.events.EventLog;
+import com.abdaalrana.arena.games.GameModules;
 import com.abdaalrana.arena.leagues.League;
 import com.abdaalrana.arena.leagues.LeagueAccess;
 import com.abdaalrana.arena.leagues.LeagueMemberRepository;
@@ -56,11 +57,13 @@ public class TournamentService {
     private final Clock clock;
     private final TournamentPushes pushes;
     private final TitleRematches rematches;
+    private final GameModules modules;
 
     public TournamentService(TournamentRepository tournaments, TitleRepository titles, SeasonRepository seasons,
             LeagueMemberRepository members, LeagueAccess access, TitleDraw draw, TournamentEngine engine,
             RandomGenerator random, EventLog events, JdbcClient jdbc, Clock clock, TournamentPushes pushes, CardService cards,
-            TitleRematches rematches) {
+            TitleRematches rematches, GameModules modules) {
+        this.modules = modules;
         this.rematches = rematches;
         this.pushes = pushes;
         this.cards = cards;
@@ -212,6 +215,7 @@ public class TournamentService {
         t.setCreatedAt(now);
         t.setStartsAt(startsAt);
         tournaments.save(t);
+        modules.find(league.getGameId()).ifPresent(m -> m.onTournamentCreated(t.getId()));
         if (startsAt != null) engine.scheduleStart(t);
         // The holder defends: they're in without asking. A tournament after another: its players again.
         Set<Long> in = new java.util.LinkedHashSet<>();
@@ -324,7 +328,7 @@ public class TournamentService {
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public Tournament challenge(Long leagueId, Long titleId, Long challengerId, boolean rematch) {
-        access.requireLeague(leagueId);
+        League league = access.requireLeague(leagueId);
         Season season = seasons.lockCurrent(leagueId)
                 .orElseThrow(() -> ApiException.conflict("NO_SEASON", "There's no season on."));
         if (tournaments.hasOpen(leagueId)) throw ApiException.conflict("TOURNAMENT_OPEN", "Wait until the tournament is over.");
@@ -343,6 +347,7 @@ public class TournamentService {
         t.setCreatedAt(now);
         t.setStartedAt(now);
         tournaments.save(t);
+        modules.find(league.getGameId()).ifPresent(m -> m.onTournamentCreated(t.getId()));
         addEntry(t.getId(), challengerId, now);
         addEntry(t.getId(), holder, now.plusMillis(1));
         engine.generate(t, List.of(challengerId, holder));
