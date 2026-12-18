@@ -39,7 +39,8 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const sheet = useRef<BottomSheetModal>(null);
   const [open, setOpen] = useState<boolean>(false);
   const [answering, setAnswering] = useState<Incoming | null>(null);
-  const [landing, setLanding] = useState<{ card: Card; title: string; line: string } | null>(null);
+  // broken: a defence stopped that card, so it comes apart on its stage (owner 2026-12-18: every defence).
+  const [landing, setLanding] = useState<{ card: Card; title: string; line?: string; broken?: boolean } | null>(null);
   const [, setTick] = useState<number>(0);
   const actions = useCardActions(leagueId);
   const toast = useToast();
@@ -62,7 +63,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   // What your card did shows for a moment and goes by itself (owner 2026-12-18: no OK button after you play).
   useEffect(() => {
     if (!landing) return;
-    const t = setTimeout(() => setLanding(null), 2600);
+    const t = setTimeout(() => setLanding(null), landing.broken ? 3800 : 2600);
     return () => clearTimeout(t);
   }, [landing]);
   const mine = state?.myPlay ?? null;
@@ -76,9 +77,10 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
     const was = waitedFor.current;
     if (!was || was.playId !== mine.playId) return;
     waitedFor.current = null;
-    // Through and done: what it did. Answered instead: their card lands, and says so.
+    // Through and done: what it did. Answered instead: yours breaks, then their card lands and says so.
     const card = byId.get(mine.cardId);
     if (mine.state === 'applied' && card) setLanding({ card, title: was.chose ? 'You played' : `${opponentName} let it go`, line: mine.summary });
+    else if (mine.state === 'cancelled' && card && !was.chose) setLanding({ card, title: `${opponentName} stopped it`, broken: true });
   }, [mine, byId, opponentName]);
   if (!state || !deck.data) return null;
   const ready = state.mine.filter((c) => c.ready).length;
@@ -162,7 +164,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         }}>
         <GestureHandlerRootView style={styles.root}>
           {theirs && theirCard && (
-            <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`}
+            <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`} broken={theirs.state === 'blocked'}
               line={theirs.state === 'blocked' || theirCard.play.choose === 'their_hero' || theirCard.play.choose === 'role' ? theirs.summary : undefined}
               footer={<StageButtons actions={[{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />} />
           )}
@@ -176,19 +178,23 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           setOpen(false);
           setAnswering(null);
         }}
-        onDone={(card, line, settled) => {
+        onDone={(card, line, state) => {
+          const stopped = answering ? (byId.get(answering.cardId) ?? null) : null;
           if (answering) seen.add(answering.playId);
           setOpen(false);
           setAnswering(null);
+          // Your answer stopped their card: theirs breaks, with what yours did under it.
+          if (stopped) setLanding({ card: stopped, title: 'You stopped it', line, broken: true });
           // A card on them waits for their answer, or for your choice: what it did shows once it has.
-          if (settled) setLanding({ card, title: 'You played', line });
+          // Stopped by a guard they had up (a Ward): yours breaks.
+          else if (state !== 'pending' && state !== 'choosing') setLanding({ card, title: 'You played', line, broken: state === 'blocked' });
         }} />
 
       {/* What your card did. */}
       <Modal visible={!!landing && focused} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setLanding(null)}>
         <GestureHandlerRootView style={styles.root}>
           {landing && (
-            <CardStage card={landing.card} onClose={() => setLanding(null)} title={landing.title} line={landing.line} />
+            <CardStage card={landing.card} onClose={() => setLanding(null)} title={landing.title} line={landing.line} broken={landing.broken} />
           )}
         </GestureHandlerRootView>
       </Modal>
@@ -211,8 +217,8 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
   byId: Map<number, Card>;
   answering: Incoming | null;
   onClosed: () => void;
-  /** settled: it did what it does at once; otherwise it waits (for their answer, or for your choice). */
-  onDone: (card: Card, line: string, settled: boolean) => void;
+  /** state: applied or blocked, it's done; pending or choosing, it waits (for their answer, or for your choice). */
+  onDone: (card: Card, line: string, state: string) => void;
 }) {
   const actions = useCardActions(leagueId);
   useBrowsing(leagueId, seriesId, open);
@@ -246,7 +252,7 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
         : await actions.play({ seriesId, key: current.card.key });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       clear();
-      onDone(current.card, r.summary ?? '', r.state !== 'pending' && r.state !== 'choosing');
+      onDone(current.card, r.summary ?? '', r.state);
     } catch (e) {
       setError((e as Error).message);
     } finally {

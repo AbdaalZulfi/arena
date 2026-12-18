@@ -55,7 +55,7 @@ Each card belongs to one title. Kind (colour): Luck (amethyst), Rival (ruby), Ro
 | Recharge | Luck | Epic | Revitalize Regent | Reset one of your cards' cooldowns (outside a match) | Once per season |
 | Peek | Rival | Rare | The Sharpshooter's Medal | See your opponent's three heroes, never their pick | Once per tournament |
 | Steal | Rival | Legendary | Crown of Envy | Pick one of their heroes (blind, from the backs of the ones they haven't picked) into your hand; they're down to two | Once per tournament |
-| Sabotage | Rival | Epic | Retribution Royal | Strike one hero from their hand, unseen (from the ones they haven't picked) | Once per tournament |
+| Sabotage | Rival | Epic | Retribution Royal | Remove one hero from their hand (you choose it face down, from the ones they haven't picked) | Once per tournament |
 | Copycat | Rival | Rare | Crown of Pride | Copy one of their heroes into your hand (blind, from the ones they haven't picked); they keep it | Once per tournament |
 | Taunt | Rival | Epic | Have a Nice Day | Your opponent has to lock in first, and you see their hero before you pick yours | Once per tournament |
 | Challenge | Rival | Legendary | The Clash Belt | Call out a holder: a one-off best of 3 for their title (no tournament live). The rarest card: on the line 1 in 10 when unheld | Once per season |

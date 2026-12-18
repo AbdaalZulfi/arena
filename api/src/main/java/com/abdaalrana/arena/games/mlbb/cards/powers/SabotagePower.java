@@ -8,7 +8,7 @@ import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.games.mlbb.cards.MlbbCardGameState;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
 
-/** Sabotage: one of their heroes struck from their hand, blind, from the ones they haven't picked. */
+/** Sabotage: one of their heroes removed from their hand, blind (you choose it face down), from the ones they haven't picked. */
 @Component
 public class SabotagePower extends TakeAHeroPower {
 
@@ -33,6 +33,6 @@ public class SabotagePower extends TakeAHeroPower {
 
     @Override
     protected String said(GameContext g) {
-        return g.me() + " struck a hero from " + g.them() + "'s hand.";
+        return g.me() + " removed a hero from " + g.them() + "'s hand.";
     }
 }

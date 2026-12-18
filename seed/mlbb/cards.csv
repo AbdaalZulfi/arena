@@ -7,7 +7,7 @@ rampage,Rampage,luck,epic,Maniac Monarch,tournament,"Your hand grows to five her
 recharge,Recharge,luck,epic,Revitalize Regent,season,"Bring back a power you've already used. Any time outside a match, once per season."
 peek,Peek,rival,rare,The Sharpshooter's Medal,tournament,"See your opponent's three heroes, never which one they picked. Before you lock in, once per tournament."
 steal,Steal,rival,legendary,Crown of Envy,tournament,"Take a hero from your opponent's hand into yours, so they can't play it. Before you lock in, once per tournament."
-sabotage,Sabotage,rival,epic,Retribution Royal,tournament,"Strike one hero from your opponent's hand without them knowing which. Before you lock in, once per tournament."
+sabotage,Sabotage,rival,epic,Retribution Royal,tournament,"Remove one hero from your opponent's hand. Before you lock in, once per tournament."
 copycat,Copycat,rival,rare,Crown of Pride,tournament,"Copy one of your opponent's heroes into your hand; they keep it too. Before you lock in, once per tournament."
 mirror,Mirror,guard,legendary,Seven Sins Supreme,season,When a card is played on you: bounce it back at your opponent instead. Once per season.
 taunt,Taunt,rival,epic,Have a Nice Day,tournament,"Your opponent has to lock in first, and you see their hero before you pick yours. Once per tournament."
