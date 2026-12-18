@@ -118,6 +118,7 @@ function Shell() {
       <Stack.Screen name="face-off" options={{ animation: 'fade' }} />
       {/* Posters: a fade, so the print comes up by itself. */}
       <Stack.Screen name="recap/[seasonId]" options={{ animation: 'fade' }} />
+      <Stack.Screen name="recap/tournament/[tournamentId]" options={{ animation: 'fade' }} />
       <Stack.Screen name="poster" options={{ animation: 'fade' }} />
       <Stack.Screen name="tournaments/new" />
       <Stack.Screen name="tournaments/past" />

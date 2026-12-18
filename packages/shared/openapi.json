@@ -192,6 +192,15 @@
         "required" : [ "artStyle", "avatars", "core", "heroes", "live", "matches", "roles" ],
         "type" : "object"
       },
+      "BrowsingRequest" : {
+        "properties" : {
+          "open" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "open" ],
+        "type" : "object"
+      },
       "CardDto" : {
         "properties" : {
           "cooldown" : {
@@ -1062,6 +1071,10 @@
       },
       "NextTournamentDto" : {
         "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "kind" : {
             "type" : "string"
           }
@@ -1079,6 +1092,37 @@
           }
         },
         "required" : [ "many", "one" ],
+        "type" : "object"
+      },
+      "PackDto" : {
+        "properties" : {
+          "card" : {
+            "$ref" : "#/components/schemas/CardRefDto"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "tournamentId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "won" : {
+            "type" : [ "boolean", "null" ]
+          }
+        },
+        "required" : [ "card", "createdAt", "id", "title", "tournamentId" ],
         "type" : "object"
       },
       "PasswordChangeRequest" : {
@@ -1412,6 +1456,10 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "opponentChoosing" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
           "opponentUnpicked" : {
             "format" : "int32",
@@ -3080,6 +3128,71 @@
         "tags" : [ "card-play-controller" ]
       }
     },
+    "/v1/me/leagues/{leagueId}/packs" : {
+      "get" : {
+        "operationId" : "packs",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PackDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/packs/{packId}/open" : {
+      "post" : {
+        "operationId" : "open",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "packId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PackDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-controller" ]
+      }
+    },
     "/v1/me/leagues/{leagueId}/rematches" : {
       "get" : {
         "operationId" : "rematches",
@@ -3172,6 +3285,44 @@
               }
             },
             "description" : "OK"
+          }
+        },
+        "tags" : [ "card-play-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/series/{seriesId}/cards/browsing" : {
+      "put" : {
+        "operationId" : "browsing",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "seriesId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BrowsingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
           }
         },
         "tags" : [ "card-play-controller" ]

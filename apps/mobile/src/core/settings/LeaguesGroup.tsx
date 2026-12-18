@@ -101,7 +101,7 @@ export function LeaguesGroup() {
         </View>
         <Field inSheet label="Name" value={name} onChangeText={setName} placeholder="Friday nights" />
         {error && <Text color={colors.danger}>{error}</Text>}
-        <Button title="Create league" onPress={create} busy={busy} />
+        <Button title="Create" onPress={create} busy={busy} />
       </Sheet>
     </>
   );

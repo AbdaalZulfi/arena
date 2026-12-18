@@ -58,7 +58,7 @@ export function PickForSheet({ leagueId, series, onClose }: { leagueId: number; 
         <View style={{ gap: space.lg }}>
           <HeroChoices boot={boot} heroes={heroes} chosenId={choice?.id ?? null} onChoose={setChosen} />
           {error && <Text color={colors.danger}>{error}</Text>}
-          <Button title={choice ? `Lock in ${choice.name}` : 'Pick one'} disabled={!choice} busy={busy} onPress={() => void lock()} />
+          <Button title='Lock in' disabled={!choice} busy={busy} onPress={() => void lock()} />
         </View>
       ) : (
         <Text muted>Waiting for them to pick on their own phones.</Text>

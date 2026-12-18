@@ -90,7 +90,22 @@ public class TournamentService {
     public NextTournamentDto next(Long leagueId) {
         access.requireLeague(leagueId);
         boolean fight = fightTurn(leagueId) && !heldByWait(leagueId).isEmpty();
-        return new NextTournamentDto(fight ? "fight" : "new");
+        return new NextTournamentDto(fight ? "fight" : "new", nextAt(leagueId));
+    }
+
+    /**
+     * When the next tournament is announced: a day after the last one ended, unless one is open (a Challenge
+     * too) or it's over an hour late.
+     */
+    private Instant nextAt(Long leagueId) {
+        if (tournaments.hasOpen(leagueId) || seasons.findByLeagueIdAndCurrentTrue(leagueId).isEmpty()) return null;
+        return jdbc.sql("""
+                select ended_at from tournaments where league_id = :l and format <> 'challenge'
+                order by created_at desc, id desc limit 1""")
+                .param("l", leagueId).query((rs, n) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant())
+                .optional().map(ended -> ended.plus(TournamentEngine.NEXT_AFTER))
+                // Long overdue (the job couldn't announce it): no countdown, the admin announces one.
+                .filter(at -> at.plus(java.time.Duration.ofHours(1)).isAfter(clock.instant())).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -176,8 +191,7 @@ public class TournamentService {
         t.setSeasonId(season.getId());
         t.setTitleId(titleId);
         t.setDefenderUserId(holders.get(titleId));
-        // Its power card (PLAN.md 3.9): always on the line when someone holds it, else by its rarity.
-        t.setCardOnLine(cards.drawOnLine(leagueId, titleId, random));
+        // No card on the line any more: cards come out of the packs its players get when it ends.
         t.setFormat(format);
         t.setCreatedBy(actorId);
         t.setCreatedAt(now);
@@ -189,6 +203,12 @@ public class TournamentService {
         for (Long user : in) addEntry(t.getId(), user, now);
         record(t, actorId, "tournament.announced");
         pushes.announced(t, actorId);
+        // Its power-up's holder, if they aren't in it already, is told so only they know (owner, 2026-12-18:
+        // nobody learns who holds a card, so they're never dragged in; skip it and the champion's pack has it).
+        cards.ofTitle(leagueId, titleId).ifPresent(card -> {
+            Long h = cards.activeHolder(leagueId, card.id());
+            if (h != null && !in.contains(h) && !h.equals(actorId)) pushes.cardAtStake(t, card.name(), h);
+        });
         return t;
     }
 
@@ -377,13 +397,17 @@ public class TournamentService {
 
     /**
      * Titles held now by active members, the one that has gone longest without being on the line first:
-     * since it was won, or since its latest tournament (cancelled ones skipped), whichever is later.
+     * since it was won, or since its latest tournament (cancelled ones skipped), whichever is later. A
+     * title won in the latest tournament isn't fought for in the very next one (owner 2026-12-18: its
+     * champion doesn't defend it straight away); with none left, the next one is a new title.
      */
     List<Long> heldByWait(Long leagueId) {
         return jdbc.sql("""
                 select h.title_id from title_holds h
                 where h.league_id = :l and h.until is null
                   and exists (select 1 from league_members m where m.league_id = h.league_id and m.user_id = h.user_id and m.active)
+                  and h.title_id is distinct from (select t.title_id from tournaments t where t.league_id = h.league_id
+                      and t.status = 'finished' and t.format <> 'challenge' order by t.ended_at desc, t.id desc limit 1)
                 order by greatest(h.since, coalesce((select max(t.created_at) from tournaments t
                     where t.league_id = h.league_id and t.title_id = h.title_id and t.status <> 'cancelled'), h.since)), h.title_id""")
                 .param("l", leagueId).query(Long.class).list();

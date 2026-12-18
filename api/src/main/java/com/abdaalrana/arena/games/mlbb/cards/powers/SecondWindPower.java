@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.games.mlbb.cards.MlbbGamePower;
@@ -41,6 +42,7 @@ public class SecondWindPower extends MlbbGamePower {
         List<Long> next = new ArrayList<>(mine);
         next.add(back);
         heroes.setHand(g.seriesId(), g.userId(), game, next);
+        g.effects().hero(Kind.HERO_ADDED, g.userId(), back);
         return g.me() + " brought back a hero they played.";
     }
 }

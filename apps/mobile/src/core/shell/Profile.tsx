@@ -1,9 +1,9 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
-import { Check, ChevronRight, CircleUserRound, Share2 } from 'lucide-react-native';
+import { Check, ChevronRight, CircleUserRound } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
 import { useLeague } from '@/src/core/league/LeagueProvider';
@@ -11,7 +11,6 @@ import { useSession } from '@/src/core/session/SessionProvider';
 import { AppearancePicker } from '@/src/core/settings/AppearancePicker';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { gameModules } from '@/src/games/registry';
-import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Sheet } from '@/src/ui/Sheet';
@@ -96,43 +95,25 @@ function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal
 
 /**
  * "You" in Settings on tablets and desktops (PLAN.md 8, user decision 2026-12-17): the profile
- * sheet's content in the pane beside the list. On a desktop your poster sits beside it as a
- * thumbnail with Share (it opens /poster) instead of the "Your poster" row. A guest gets Sign in here.
+ * sheet's content in the pane beside the list. A guest gets Sign in here.
  */
 export function ProfilePane() {
-  const { me } = useSession();
   const router = useRouter();
-  const { desktop } = useLayout();
-  const { width } = useWindowDimensions();
-  const { current } = useLeague();
-  const core = useLeagueCore(current?.id ?? null);
-  const Preview = current ? gameModules[current.gameId]?.PosterPreview : undefined;
-  const member = !!me && !!core.data?.members.some((m) => m.userId === me.id);
-  const poster = desktop && member && !!Preview && !!current && !!me;
-  const posterWidth = width >= PANEL_MIN ? 250 : 200;
   return (
-    <View style={[styles.pane, poster && styles.paneTwo]}>
+    <View style={styles.pane}>
       <View style={styles.paneMain}>
-        <ProfileBody go={(path) => router.push(path)} posterRow={!poster} signIn />
+        <ProfileBody go={(path) => router.push(path)} signIn />
       </View>
-      {poster && Preview && current && me && (
-        <View style={[styles.posterSide, { width: posterWidth }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Your poster, to share" onPress={() => router.push('/poster')} style={({ pressed }) => pressed && styles.pressed}>
-            <Preview leagueId={current.id} userId={me.id} width={posterWidth} />
-          </Pressable>
-          <Button title="Share poster" kind="quiet" onPress={() => router.push('/poster')} />
-        </View>
-      )}
     </View>
   );
 }
 
 /**
  * What the profile shows (the sheet on phones, Settings' pane on big screens): your face and season,
- * your poster and recaps, your name, change password, appearance. `posterRow`: false when the poster
- * is shown beside it. `signIn`: a guest gets the Sign in button here (the pane).
+ * your recaps (with your poster), your name, change password, appearance. `signIn`: a guest gets the
+ * Sign in button here (the pane).
  */
-function ProfileBody({ go, posterRow = true, signIn }: { go: (path: Href) => void; posterRow?: boolean; signIn?: boolean }) {
+function ProfileBody({ go, signIn }: { go: (path: Href) => void; signIn?: boolean }) {
   const { me, state, session } = useSession();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -141,8 +122,6 @@ function ProfileBody({ go, posterRow = true, signIn }: { go: (path: Href) => voi
   const Hero = module?.ProfileHero;
   const core = useLeagueCore(current?.id ?? null);
   const member = !!me && !!core.data?.members.some((m) => m.userId === me.id);
-  // The seasons that are over, newest first (the API's order).
-  const ended = (core.data?.seasons ?? []).filter((s) => s.endedAt);
 
   const saveName = async (name: string): Promise<string | null> => {
     const { data, error } = await session.client.PUT('/v1/me/name', { body: { name } });
@@ -154,7 +133,6 @@ function ProfileBody({ go, posterRow = true, signIn }: { go: (path: Href) => voi
   const subtitle = me
     ? [me.role === 'ADMIN' ? 'Admin' : 'Player', current?.name, state.status === 'offline' ? 'offline' : null].filter(Boolean).join(' · ')
     : '';
-  const recaps = module?.SeasonRecap ? ended.slice(0, 3) : [];
 
   return (
     <>
@@ -189,33 +167,15 @@ function ProfileBody({ go, posterRow = true, signIn }: { go: (path: Href) => voi
         </View>
       )}
 
-      {me && member && module?.SeasonPoster && (posterRow || recaps.length > 0) && (
+      {/* Your poster and every recap, in one place (owner 2026-12-18): nowhere else. */}
+      {me && member && (module?.SeasonPoster || module?.SeasonRecap) && (
         <View style={styles.section}>
-          <Text variant="label" muted>
-            Show off
-          </Text>
           <View style={styles.card}>
-            {posterRow && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Your poster, to share"
-                onPress={() => go('/poster')}
-                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-                <Text style={styles.flex}>Your poster</Text>
-                <Share2 size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-              </Pressable>
-            )}
-            {recaps.map((s, i) => (
-              <Pressable
-                key={s.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${s.name} recap`}
-                onPress={() => go({ pathname: '/recap/[seasonId]', params: { seasonId: String(s.id) } })}
-                style={({ pressed }) => [styles.row, (posterRow || i > 0) && styles.divider, pressed && styles.rowPressed]}>
-                <Text style={styles.flex}>{s.name} recap</Text>
-                <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-              </Pressable>
-            ))}
+            <Pressable accessibilityRole="button" accessibilityLabel="Recaps, and your poster to share" onPress={() => go('/recaps')}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+              <Text style={styles.flex}>Recaps</Text>
+              <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+            </Pressable>
           </View>
         </View>
       )}
@@ -353,8 +313,5 @@ const styles = StyleSheet.create({
   signIn: { alignSelf: 'stretch', marginVertical: space.sm },
   // Settings' pane on big screens: the profile, and on a desktop the poster beside it.
   pane: { gap: space.md },
-  paneTwo: { flexDirection: 'row', alignItems: 'flex-start', gap: 40 },
   paneMain: { flex: 1, minWidth: 0, maxWidth: 640, gap: space.md },
-  posterSide: { gap: 14 },
-  pressed: { opacity: 0.8 },
 });

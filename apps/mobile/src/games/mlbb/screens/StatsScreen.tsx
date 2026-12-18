@@ -9,7 +9,7 @@ import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
 import { SeasonBand } from '@/src/core/season/SeasonBand';
 import { useTournaments } from '@/src/core/tournaments/api';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
-import { useAllMatches, useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
+import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
 import { faceOf as heroFace } from '@/src/games/mlbb/faces';
 import { Board } from '@/src/games/mlbb/stats/Board';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
@@ -27,7 +27,7 @@ import { Text } from '@/src/ui/Text';
 
 /**
  * MLBB Stats (PLAN.md 8.4, redone 2026-12-17): the board (the leader, then what it takes each player to
- * move up), every rivalry, and the record book across every season. On phones a rivalry or player opens
+ * move up), every rivalry, and the season's record book. On phones a rivalry or player opens
  * in a sheet; on tablets and desktops in a pane beside the list.
  */
 export function StatsScreen({ leagueId }: ModuleScreenProps) {
@@ -39,7 +39,6 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const sheet = useRef<BottomSheetModal>(null);
   const selectedSeason = seasonId ?? boot.data?.core.season?.id ?? null;
   const season = useSeasonMatches(leagueId, boot.data, selectedSeason);
-  const every = useAllMatches(leagueId, boot.data);
   const tournaments = useTournaments(leagueId);
 
   const stats = useMemo<SeasonStats | null>(() => {
@@ -74,10 +73,8 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
 
   const nameOf = (id: number) => boot.data?.core.members.find((m) => m.userId === id)?.name ?? '?';
   const pairs = useMemo(() => (stats ? rivalries(stats.matches, stats.ids, nameOf) : []), [stats]); // eslint-disable-line react-hooks/exhaustive-deps
-  const records = useMemo(
-    () => (every.matches && stats ? recordBook(asStats(every.matches), stats.ids) : []),
-    [every.matches, stats],
-  );
+  // The season's own records (owner 2026-12-18: "it is supposed to be per season"), the season picked.
+  const records = useMemo(() => (stats ? recordBook(stats.matches, stats.ids) : []), [stats]);
 
   if (boot.isPending) return <StateView loading />;
   if (!boot.data) return <StateView title="Couldn't load the league" message="Check your connection." action={{ label: 'Try again', onPress: () => void boot.refetch() }} />;

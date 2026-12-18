@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 're
 
 import { useRouter } from 'expo-router';
 
+import { usePacks } from '@/src/core/cards/api';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { LeaguesGroup } from '@/src/core/settings/LeaguesGroup';
@@ -51,8 +52,7 @@ export function SettingsScreen() {
 
       {current && (
         <Group small title="Power cards">
-          {me && <NavRow icon={Layers} title="My power cards" summary="Only you see them" onPress={() => router.push('/cards/mine')} />}
-          <NavRow divider={!!me} icon={LibraryBig} title="All cards" summary="Every card and how to win it" onPress={() => router.push('/cards/all')} />
+          <CardsRow />
         </Group>
       )}
 
@@ -114,7 +114,6 @@ type Section = 'you' | 'notifications' | 'cards' | 'players' | 'leagues' | 'game
  */
 function SettingsWide() {
   const { me, session } = useSession();
-  const router = useRouter();
   const { current } = useLeague();
   const { desktop, gutter } = useLayout();
   const { width } = useWindowDimensions();
@@ -145,8 +144,7 @@ function SettingsWide() {
       case 'cards':
         return (
           <Group small>
-            {me && <NavRow icon={Layers} title="My power cards" summary="Only you see them" onPress={() => router.push('/cards/mine')} />}
-            <NavRow divider={!!me} icon={LibraryBig} title="All cards" summary="Every card and how to win it" onPress={() => router.push('/cards/all')} />
+            <CardsRow />
           </Group>
         );
       case 'players':
@@ -226,6 +224,23 @@ function SettingsWide() {
 }
 
 /** A settings row that opens a sheet: icon, title, a line under it or a value, chevron. */
+/**
+ * Power cards in one row (owner 2026-12-18): My packs (your packs to scratch and your cards; every card
+ * is a sheet there). A guest sees every card.
+ */
+function CardsRow() {
+  const router = useRouter();
+  const { me } = useSession();
+  const { current } = useLeague();
+  const packs = usePacks(me ? (current?.id ?? null) : null);
+  const sealed = (packs.data ?? []).filter((p) => p.openedAt == null).length;
+  if (!me) return <NavRow icon={LibraryBig} title="Power cards" summary="Every card and how to win it" onPress={() => router.push('/cards/all')} />;
+  return (
+    <NavRow icon={Layers} title="My packs" summary={sealed > 0 ? (sealed === 1 ? '1 pack to scratch' : `${sealed} packs to scratch`) : 'Your power cards'}
+      onPress={() => router.push('/cards/mine')} />
+  );
+}
+
 function NavRow({
   icon: Icon,
   title,

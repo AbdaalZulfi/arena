@@ -9,7 +9,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
-import { CardFeed } from '@/src/core/cards/CardFeed';
 import { Rematches } from '@/src/core/tournaments/Rematches';
 import { OnTheLine } from '@/src/core/cards/OnTheLine';
 import { useLeague } from '@/src/core/league/LeagueProvider';
@@ -216,13 +215,13 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         <Sheet ref={menuSheet} title={t.title} onDismiss={() => setMenuError(null)}>
           <View style={styles.menu}>
             {t.status === 'announced' && (
-              <MenuRow icon={Play} title="Start it now" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Everyone in plays; entries close.'}
+              <MenuRow icon={Play} title="Start" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Everyone in plays; entries close.'}
                 disabled={t.entries.length < 2} busy={menuBusy === 'start'} onPress={() => void startNow()} />
             )}
             {t.status === 'live' && (
-              <MenuRow icon={Crown} title="Crown the champion" summary="Settle it by hand." onPress={() => openFromMenu(crownSheet)} />
+              <MenuRow icon={Crown} title="Crown" summary="Settle it by hand." onPress={() => openFromMenu(crownSheet)} />
             )}
-            <MenuRow icon={CircleX} title="Cancel the tournament" summary="Nobody wins the title." danger divider onPress={() => openFromMenu(cancelSheet)} />
+            <MenuRow icon={CircleX} title="Cancel" summary="Nobody wins the title." danger divider onPress={() => openFromMenu(cancelSheet)} />
           </View>
           {menuError && <Text color={colors.danger}>{menuError}</Text>}
         </Sheet>
@@ -238,13 +237,13 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
             ))}
           </View>
           {menuError && <Text color={colors.danger}>{menuError}</Text>}
-          <Button title={champion ? `Crown ${nameOf(champion)}` : 'Pick the winner'} disabled={champion === null} busy={menuBusy === 'crown'} onPress={() => void crown()} />
+          <Button title='Crown' disabled={champion === null} busy={menuBusy === 'crown'} onPress={() => void crown()} />
         </Sheet>
   
         <Sheet ref={cancelSheet} title="Cancel the tournament?">
           <Text muted>Nobody wins {t.title}. It stays as it is.</Text>
           {cancelError && <Text color={colors.danger}>{cancelError}</Text>}
-          <Button title="Cancel it" kind="danger" busy={cancelBusy} onPress={cancel} />
+          <Button title="Cancel" kind="danger" busy={cancelBusy} onPress={cancel} />
         </Sheet>
     </>
   );
@@ -370,10 +369,9 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         ) : (
           <>
             {championBlock}
-            <OnTheLine leagueId={leagueId} cardId={t.cardOnLine?.id} />
+            {t.format !== 'challenge' && <OnTheLine leagueId={leagueId} titleId={t.titleId} finished={t.status === 'finished'} />}
             {rematch}
         {panel}
-            <CardFeed leagueId={leagueId} tournamentId={t.id} />
             {how}
             {players}
             {actions}
@@ -534,7 +532,7 @@ function Actions({
     );
   } else if (isMember && entriesOpen(t)) {
     buttons.push(
-      <Button key="join" title={joined ? 'Leave' : "I'm in"} kind={joined ? 'quiet' : 'primary'} busy={busy === 'join'}
+      <Button key="join" title={joined ? 'Leave' : 'Join'} kind={joined ? 'quiet' : 'primary'} busy={busy === 'join'}
         onPress={() => run('join', () => act(t.id, joined ? 'leave' : 'join'))} />,
     );
   }
@@ -542,7 +540,7 @@ function Actions({
   // No entry deadline (user decision 2026-12-17): the admin starts it when everyone's in.
   if (isAdmin && t.status === 'announced') {
     buttons.push(
-      <Button key="start" title={t.entries.length < 2 ? 'Start (needs two players)' : 'Start the tournament'} disabled={t.entries.length < 2} busy={starting}
+      <Button key="start" title='Start' disabled={t.entries.length < 2} busy={starting}
         onPress={onStart} />,
     );
   }

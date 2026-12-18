@@ -15,6 +15,8 @@ export interface SeasonStory {
   bestStreak: number;
   /** Most played hero. Ties: the one with more wins, then alphabetical. */
   main: HeroPicks | null;
+  /** The hero that carried you: most wins (1+). Ties: fewer matches, then alphabetical. */
+  carry: HeroPicks | null;
   /** Best win rate over 2+ matches, above half. Ties: more matches, then alphabetical. */
   best: HeroPicks | null;
   /** The hero to let go of: the worst win rate under half over 2+ matches, else one that only ever lost. */
@@ -53,6 +55,7 @@ export function seasonStory(matches: readonly StatsMatch[], userId: number, hero
     results: mine.map((m) => m.winnerId === userId),
     bestStreak: bestStreak(mine, userId),
     main: [...heroes].sort((a, b) => b.picks - a.picks || b.wins - a.wins)[0] ?? null,
+    carry: [...heroes].filter((h) => h.wins > 0).sort((a, b) => b.wins - a.wins || a.picks - b.picks)[0] ?? null,
     best: [...twice].filter((h) => rate(h) > 0.5).sort((a, b) => rate(b) - rate(a) || b.picks - a.picks)[0] ?? null,
     drop: worst(twice.filter((h) => rate(h) < 0.5)) ?? worst(heroes.filter((h) => h.wins === 0)),
     rival: [...versus.values()].sort((a, b) => gap(b) - gap(a) || total(b) - total(a))[0] ?? null,

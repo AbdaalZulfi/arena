@@ -41,6 +41,11 @@ public class TournamentPushes {
         notifier.toLeague(t.getLeagueId(), actorId == null ? List.of() : List.of(actorId), "New title up for grabs: " + title(t), body, path(t));
     }
 
+    /** Your card's title is up in a new tournament: only you hear of it (nobody else knows you hold it). */
+    void cardAtStake(Tournament t, String card, Long holderId) {
+        notifier.toUsers(List.of(holderId), "Your " + card + " is on the line", title(t) + " is up. Join to keep it.", path(t));
+    }
+
     /** The next game of a series is on (user decision 2026-12-17: every game is its own round): both its players. */
     void nextGame(Tournament t, TournamentSeries s, int game, String role, int wins1, int wins2) {
         String score = name(s.getPlayer1Id()) + " " + wins1 + "–" + wins2 + " " + name(s.getPlayer2Id());

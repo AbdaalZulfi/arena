@@ -4,7 +4,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
-import java.util.random.RandomGenerator;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -18,9 +17,8 @@ import com.abdaalrana.arena.cards.power.CardPowers;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
- * Who holds which power card, and how cards change hands (PLAN.md 3.9). A tournament's card is on the
- * line when it's announced: always if someone holds it, else by its rarity. The champion wins it (a
- * champion without a login can't play cards: the runner-up gets it instead).
+ * Who holds which power card, and how cards change hands (PLAN.md 3.9). Cards are won in packs
+ * (CardPacks): a tournament's champion scratches one for its title's card.
  */
 @Service
 public class CardService {
@@ -34,10 +32,6 @@ public class CardService {
         this.jdbc = jdbc;
         this.clock = clock;
         this.powers = powers;
-    }
-
-    /** A card of the deck, as the draw needs it. */
-    record Card(Long id, String key, int rarity) {
     }
 
     /** Every card of the league's game. Never who holds them. */
@@ -91,45 +85,55 @@ public class CardService {
                 .param("l", leagueId).param("c", cardId).query(Long.class).optional();
     }
 
-    /**
-     * Whether a title's card is on the line in a new tournament: always when an active member holds it;
-     * a holder who left the league loses it first. Unheld: by its rarity (Rarity.oneIn). Returns the
-     * card's id, or null.
-     */
-    @Transactional
-    public Long drawOnLine(Long leagueId, Long titleId, RandomGenerator random) {
-        Card card = jdbc.sql("""
-                select c.id, c.key, c.rarity from cards c join leagues l on l.game_id = c.game_id
+    /** A title's power card: the tournament's power-up. */
+    public record TitleCard(Long id, String name, int oneIn) {
+    }
+
+    public Optional<TitleCard> ofTitle(Long leagueId, Long titleId) {
+        return jdbc.sql("""
+                select c.id, c.name, c.rarity from cards c join leagues l on l.game_id = c.game_id
                 where l.id = :l and c.title_id = :t""")
                 .param("l", leagueId).param("t", titleId)
-                .query((rs, n) -> new Card(rs.getLong(1), rs.getString(2), rs.getInt(3))).optional().orElse(null);
-        if (card == null) return null;
-        Long holder = holder(leagueId, card.id()).orElse(null);
+                .query((rs, n) -> new TitleCard(rs.getLong(1), rs.getString(2), Rarity.ofLevel(rs.getInt(3)).oneIn())).optional();
+    }
+
+    /** Who holds the card, if they're still in the league; one who left loses it here. */
+    @Transactional
+    public Long activeHolder(Long leagueId, Long cardId) {
+        Long holder = holder(leagueId, cardId).orElse(null);
         if (holder != null && !active(leagueId, holder)) {
-            end(leagueId, card.id());
-            holder = null;
+            end(leagueId, cardId);
+            return null;
         }
-        if (holder != null) return card.id();
-        int oneIn = Rarity.ofLevel(card.rarity()).oneIn();
-        return random.nextInt(oneIn) == 0 ? card.id() : null;
+        return holder;
     }
 
     /**
-     * The champion of a tournament with a card on the line takes it; a champion without a login can't
-     * play cards, so the runner-up does (the other entrant with a login who won the most games in it).
+     * Who gets a tournament's pack: the champion, or, when they have no login (they can't
+     * play cards), the runner-up (the other entrant with a login who won the most games in it).
      */
+    public Long receiver(Long tournamentId, Long championId) {
+        return hasLogin(championId) ? championId : runnerUp(tournamentId, championId);
+    }
+
+    /** A rematch's card goes back to its holder (TitleRematches). */
     @Transactional
     public void award(Long leagueId, Long tournamentId, Long cardId, Long championId) {
         if (cardId == null || championId == null) return;
-        Long winner = hasLogin(championId) ? championId : runnerUp(tournamentId, championId);
-        if (winner == null) return;
+        Long winner = receiver(tournamentId, championId);
+        if (winner != null) give(leagueId, tournamentId, cardId, winner);
+    }
+
+    /** The card is the user's now, taken from whoever held it (a pack opened, a rematch). */
+    @Transactional
+    public void give(Long leagueId, Long tournamentId, Long cardId, Long userId) {
         Long current = holder(leagueId, cardId).orElse(null);
-        if (winner.equals(current)) return;
+        if (userId.equals(current)) return;
         end(leagueId, cardId);
         jdbc.sql("""
                 insert into card_holds (league_id, card_id, user_id, tournament_id, since)
                 values (:l, :c, :u, :t, :at)""")
-                .param("l", leagueId).param("c", cardId).param("u", winner).param("t", tournamentId)
+                .param("l", leagueId).param("c", cardId).param("u", userId).param("t", tournamentId)
                 .param("at", Timestamp.from(clock.instant())).update();
     }
 

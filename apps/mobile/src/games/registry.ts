@@ -15,6 +15,7 @@ import { FacePrint } from '@/src/games/mlbb/FacePrint';
 import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
 import { SeasonPoster, SeasonPosterPreview } from '@/src/games/mlbb/season/SeasonPoster';
 import { SeasonRecap } from '@/src/games/mlbb/season/SeasonRecap';
+import { TournamentRecap } from '@/src/games/mlbb/tournaments/TournamentRecap';
 import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
 import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
@@ -53,9 +54,11 @@ export interface GameModuleScreens {
   MatchReveal?: ComponentType<MatchRevealProps>;
   /** A player's season once it's over, page by page; shown once when they next open the app (core/season). */
   SeasonRecap?: ComponentType<{ leagueId: number; seasonId: number; userId: number; onClose: () => void }>;
+  /** A finished tournament, page by page, for one of its players; shown once when it ends (core/season). */
+  TournamentRecap?: ComponentType<{ leagueId: number; tournamentId: number; userId: number; onClose: () => void }>;
   /** A player's season as a poster to share: this one, or the last while this one has hardly begun. */
   SeasonPoster?: ComponentType<{ leagueId: number; userId: number; onClose: () => void }>;
-  /** That poster small, width wide, for the profile on a desktop (it opens /poster to share). */
+  /** That poster small, width wide, on the Recaps page (it opens /poster to share). */
   PosterPreview?: ComponentType<{ leagueId: number; userId: number; width: number }>;
   /** A player's avatar on the profile card and sheet (MLBB: their hero face). */
   ProfileAvatar?: ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
@@ -103,7 +106,7 @@ export interface GameModuleScreens {
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { AdminRows: ArtStyleRow, eventKeys: mlbbEventKeys, forget: forgetArt, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, SeasonPoster,
+  mlbb: { AdminRows: ArtStyleRow, eventKeys: mlbbEventKeys, forget: forgetArt, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, TournamentRecap, SeasonPoster,
     PosterPreview: SeasonPosterPreview,
     ProfileAvatar,
     ProfileHero,

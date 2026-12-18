@@ -32,6 +32,8 @@ export function useFaceActions(leagueId: number | null): { open: () => void; she
   const wearSheet = useRef<BottomSheetModal>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
+  // Said in the crop screen, which covers the page (a toast would be hidden under it).
+  const [failed, setFailed] = useState<string | null>(null);
 
   const member = core.data?.members.find((m) => m.userId === me?.id);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['league'] });
@@ -49,16 +51,18 @@ export function useFaceActions(leagueId: number | null): { open: () => void; she
   const use = async (square: Parameters<typeof uploadPhoto>[1]) => {
     if (!picked) return;
     setBusy(true);
+    setFailed(null);
     try {
       const token = await session.accessToken();
-      if (!token) return toast.show({ message: 'Sign in again to change your photo.' });
+      if (!token) return setFailed('Sign in again to change your photo.');
       const error = await uploadPhoto(picked, square, token);
-      if (error) return toast.show({ message: error });
+      if (error) return setFailed(error);
       await refresh();
       setPicked(null);
       toast.show({ message: 'Photo updated' });
-    } catch {
-      toast.show({ message: "Couldn't save your photo. Try again." });
+    } catch (e) {
+      // The reason too, so a phone that still can't save says why.
+      setFailed(`Couldn't save your photo: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
     }
@@ -130,7 +134,7 @@ export function useFaceActions(leagueId: number | null): { open: () => void; she
           )}
         </Group>
       </Sheet>
-      {picked && <PhotoCropper picked={picked} busy={busy} onUse={(s) => void use(s)} onCancel={() => setPicked(null)} />}
+      {picked && <PhotoCropper picked={picked} busy={busy} error={failed} onUse={(s) => void use(s)} onCancel={() => { setPicked(null); setFailed(null); }} />}
     </>
   );
 

@@ -51,6 +51,20 @@ export function useTournaments(leagueId: number | null) {
   });
 }
 
+/** One tournament, however old (the list only has the latest). Under the tournaments key, so live updates refresh it. */
+export function useTournament(leagueId: number | null, id: number | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'one', id],
+    enabled: leagueId !== null && id !== null,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/leagues/{leagueId}/tournaments/{id}', { params: { path: { leagueId: leagueId!, id: id! } } });
+      if (error || !data) throw new Error('Could not load the tournament');
+      return data;
+    },
+  });
+}
+
 /**
  * Whether the next tournament will be a title fight or for a new title (PLAN.md 3.9: they take turns).
  * Under the tournaments key, so anything that refreshes the list refreshes this too.

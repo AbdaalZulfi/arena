@@ -134,7 +134,7 @@ export function VersionDetails({ info }: { info: AppVersionInfo }) {
                 This app is new. Tell everyone to install it.
               </Text>
               {announce !== 'idle' && announce !== 'busy' && <Text color={colors.danger}>{announce}</Text>}
-              <Button title="Announce this app to everyone" busy={announce === 'busy'} onPress={() => void announceIt()} />
+              <Button title="Announce" busy={announce === 'busy'} onPress={() => void announceIt()} />
             </>
           )}
         </View>
@@ -149,10 +149,10 @@ export function VersionDetails({ info }: { info: AppVersionInfo }) {
           {check === 'current' && <Text muted>You're on the latest version.</Text>}
           {check === 'failed' && <Text color={colors.danger}>Couldn't check. Try again when you're online.</Text>}
           {check === 'ready' ? (
-            <Button title="Restart to update" onPress={() => void Updates.reloadAsync()} />
+            <Button title="Restart" onPress={() => void Updates.reloadAsync()} />
           ) : (
             <Button
-              title={check === 'downloading' ? 'Downloading…' : 'Check for updates'}
+              title={check === 'downloading' ? 'Downloading…' : 'Check'}
               kind="quiet"
               busy={check === 'checking' || check === 'downloading'}
               onPress={() => void run()}

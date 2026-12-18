@@ -17,9 +17,11 @@ const MAX_ZOOM = 4;
  * Arena's own square crop (the browser's file picker has none): the picture under a fixed circle; drag
  * to move it, pinch to zoom. The square always stays covered. Same on phones and the web.
  */
-export function PhotoCropper({ picked, busy, onUse, onCancel }: {
+export function PhotoCropper({ picked, busy, error, onUse, onCancel }: {
   picked: Picked;
   busy: boolean;
+  /** Why it couldn't be saved, said here: this screen covers the page and its toasts. */
+  error?: string | null;
   onUse: (square: Square) => void;
   onCancel: () => void;
 }) {
@@ -105,7 +107,8 @@ export function PhotoCropper({ picked, busy, onUse, onCancel }: {
           </GestureDetector>
         </View>
         <View style={styles.footer}>
-          <Button title="Use photo" busy={busy} onPress={use} />
+          {error && <Text variant="small" color={colors.danger} style={styles.center}>{error}</Text>}
+          <Button title="Use" busy={busy} onPress={use} />
           <Button title="Cancel" kind="quiet" onPress={onCancel} disabled={busy} />
         </View>
       </GestureHandlerRootView>

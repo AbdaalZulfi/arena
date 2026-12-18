@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.OutsideContext;
 import com.abdaalrana.arena.cards.power.OutsidePower;
 import com.abdaalrana.arena.common.ApiException;
@@ -45,6 +46,7 @@ public class RechargePower implements OutsidePower {
     public Used use(OutsideContext o, Long choiceId) {
         Choice card = choices(o).stream().filter(c -> c.id().equals(choiceId)).findFirst()
                 .orElseThrow(() -> ApiException.conflict("NOT_YOUR_CARD", "Choose another card you hold."));
+        o.effects().card(Kind.CARD_RECHARGED, o.userId(), card.id());
         return new Used(o.me() + " recharged a card.", card.label() + " is ready again.", null, null, null, card.id());
     }
 }

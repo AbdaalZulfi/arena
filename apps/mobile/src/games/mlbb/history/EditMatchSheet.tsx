@@ -257,7 +257,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
                 <Trash2 size={iconSize.md} strokeWidth={iconStroke} color={colors.danger} />
               </Pressable>
               <View style={styles.flex}>
-                <Button title="Save changes" onPress={save} busy={busy} />
+                <Button title="Save" onPress={save} busy={busy} />
               </View>
             </View>
             {error && <Text color={colors.danger}>{error}</Text>}
@@ -286,7 +286,7 @@ export function EditMatchSheet({ ref, leagueId, boot, match, confirmDelete }: Pr
             </View>
           }>
           {error && <Text color={colors.danger}>{error}</Text>}
-          <Button title="Delete match" kind="danger" onPress={remove} busy={busy} />
+          <Button title="Delete" kind="danger" onPress={remove} busy={busy} />
         </Sheet>
       )}
 

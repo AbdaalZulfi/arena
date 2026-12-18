@@ -1,5 +1,6 @@
 package com.abdaalrana.arena.tournaments;
 
+import com.abdaalrana.arena.cards.CardPacks;
 import com.abdaalrana.arena.cards.CardService;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -65,11 +66,13 @@ public class TournamentEngine {
     private final Clock clock;
     private final TournamentPushes pushes;
     private final CardService cards;
+    private final CardPacks packs;
     private final JobScheduler jobs;
     private final TitleRematches rematches;
 
     public TournamentEngine(TournamentSeriesRepository seriesRepo, JdbcClient jdbc, RandomGenerator random,
-            EventLog events, Clock clock, TournamentPushes pushes, JobScheduler jobs, CardService cards, TitleRematches rematches) {
+            EventLog events, Clock clock, TournamentPushes pushes, JobScheduler jobs, CardService cards, TitleRematches rematches, CardPacks packs) {
+        this.packs = packs;
         this.rematches = rematches;
         this.pushes = pushes;
         this.cards = cards;
@@ -571,7 +574,8 @@ public class TournamentEngine {
                     .param("league", t.getLeagueId()).param("title", t.getTitleId()).param("user", championId)
                     .param("tournament", t.getId()).param("now", at).update();
         }
-        cards.award(t.getLeagueId(), t.getId(), t.getCardOnLine(), championId);
+        // The champion's pack (a Challenge moves only the title: no pack).
+        if (!Bracket.CHALLENGE.equals(t.getFormat())) packs.make(t.getLeagueId(), t.getId(), t.getTitleId(), championId, t.getCardOnLine());
         String dethroned = Bracket.CHALLENGE.equals(t.getFormat()) ? rematches.challengeEnded(t, championId, holder) : null;
         events.record(t.getLeagueId(), actorId, "tournament.finished", new TournamentChanged(t.getId(), t.getStatus()));
         pushes.champion(t, championId, holder, dethroned);

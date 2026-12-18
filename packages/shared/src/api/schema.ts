@@ -580,6 +580,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/leagues/{leagueId}/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["packs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/packs/{packId}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/leagues/{leagueId}/rematches": {
         parameters: {
             query?: never;
@@ -621,6 +653,22 @@ export interface paths {
         };
         get: operations["state"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/series/{seriesId}/cards/browsing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["browsing"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1124,6 +1172,9 @@ export interface components {
             matches: components["schemas"]["MatchDto"][];
             roles: components["schemas"]["RoleDto"][];
         };
+        BrowsingRequest: {
+            open: boolean;
+        };
         CardDto: {
             cooldown: string;
             description: string;
@@ -1442,11 +1493,26 @@ export interface components {
             name: string;
         };
         NextTournamentDto: {
+            /** Format: date-time */
+            at?: string | null;
             kind: string;
         };
         Noun: {
             many: string;
             one: string;
+        };
+        PackDto: {
+            card: components["schemas"]["CardRefDto"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            openedAt?: string | null;
+            title: string;
+            /** Format: int64 */
+            tournamentId: number;
+            won?: boolean | null;
         };
         PasswordChangeRequest: {
             currentPassword: string;
@@ -1564,6 +1630,8 @@ export interface components {
             incoming?: components["schemas"]["IncomingDto"] | null;
             mine: components["schemas"]["CardStateDto"][];
             myPlay?: components["schemas"]["PlayResultDto"] | null;
+            /** Format: int32 */
+            opponentChoosing?: number | null;
             /** Format: int32 */
             opponentUnpicked: number;
             roles: string[];
@@ -2648,6 +2716,51 @@ export interface operations {
             };
         };
     };
+    packs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PackDto"][];
+                };
+            };
+        };
+    };
+    open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                packId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PackDto"];
+                };
+            };
+        };
+    };
     rematches: {
         parameters: {
             query?: never;
@@ -2713,6 +2826,31 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["SeriesCardsDto"];
                 };
+            };
+        };
+    };
+    browsing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowsingRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

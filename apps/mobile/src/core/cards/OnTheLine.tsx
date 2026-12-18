@@ -8,22 +8,23 @@ import { space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
 /**
- * The power card a tournament is played for, besides its title (PLAN.md 3.9): the card small, "On the
- * line" and its name; tap to read it big. Nothing when no card is on the line this time.
+ * A tournament's power-up (owner 2026-12-18): its title's card, small, with its name; tap to read it big.
+ * Its champion scratches a pack for it. Never says whether anyone holds it. Nothing for a title without one.
  */
-export function OnTheLine({ leagueId, cardId }: { leagueId: number; cardId: number | null | undefined }) {
+export function OnTheLine({ leagueId, titleId, finished }: { leagueId: number; titleId: number; finished?: boolean }) {
   const deck = useCards(leagueId);
   const [open, setOpen] = useState<boolean>(false);
-  const card = cardId == null ? null : (deck.data?.find((c) => c.id === cardId) ?? null);
+  const card = deck.data?.find((c) => c.titleId === titleId) ?? null;
   if (!card) return null;
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={`On the line: ${card.name}. Read the card`} onPress={() => setOpen(true)}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Power-up: ${card.name}. The champion scratches a pack for it. Read the card`} onPress={() => setOpen(true)}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <PowerCard card={card} width={44} />
         <View style={styles.words}>
-          <Text variant="small" muted>On the line</Text>
+          <Text variant="small" muted>Power-up</Text>
           <Text variant="subheading" numberOfLines={1}>{card.name}</Text>
+          {!finished && <Text variant="small" muted>The champion scratches a pack for it</Text>}
         </View>
       </Pressable>
       <CardViewer card={open ? card : null} onClose={() => setOpen(false)} />

@@ -5,7 +5,7 @@ import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-n
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { type Card, type SeriesCards, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
+import { type Card, type SeriesCards, useBrowsing, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
 import { CardDial } from '@/src/core/cards/CardDial';
 import { CardStage, StageButtons } from '@/src/core/cards/CardViewer';
 import { CARD_RATIO, CardBack } from '@/src/core/cards/PowerCard';
@@ -123,6 +123,7 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const actions = useCardActions(leagueId);
+  useBrowsing(leagueId, seriesId, visible);
   const [index, setIndex] = useState<number>(0);
   const [hero, setHero] = useState<number | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -170,7 +171,7 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
     }
   };
 
-  const label = !current ? '' : answering ? `Answer with ${current.card.name}` : `Play ${current.card.name}`;
+  const label = !current ? '' : answering ? 'Answer' : 'Play';
   const blocked = !current?.ready || (need === 'hero' && hero == null) || (need === 'role' && role == null);
 
   return (
@@ -241,7 +242,34 @@ const HEAD = 48;
 const BELOW = 130;
 const BUTTON = 52;
 
+/**
+ * Under your opponent's face: "Choosing a card" with the backs of the cards they hold (how many, never
+ * which) while they have their cards open; otherwise fallback.
+ */
+export function OpponentChoosing({ leagueId, seriesId, fallback }: { leagueId: number; seriesId: number; fallback: string }) {
+  const live = useSeriesCards(leagueId, seriesId, true);
+  const count = live.data?.opponentChoosing ?? null;
+  if (count == null) return <Text variant="small" muted>{fallback}</Text>;
+  const shown = Math.min(count, 5);
+  return (
+    <View style={styles.choosing} accessible accessibilityLabel={`Choosing a card, ${count} in hand`}>
+      <View style={[styles.fan, { width: 14 + (shown - 1) * 7 }]}>
+        {Array.from({ length: shown }, (_, i) => (
+          <View key={i} style={[styles.fanCard, { left: i * 7, transform: [{ rotate: `${(i - (shown - 1) / 2) * 9}deg` }] }]}>
+            <CardBack width={14} />
+          </View>
+        ))}
+      </View>
+      <Text variant="small" style={styles.choosingText}>Choosing a card</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  choosing: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  fan: { height: 22 },
+  fanCard: { position: 'absolute', top: 0 },
+  choosingText: { color: colors.text },
   root: { flex: 1, backgroundColor: '#05070D' },
   count: { position: 'absolute', top: 4, right: 4, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   countText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.onAccent },

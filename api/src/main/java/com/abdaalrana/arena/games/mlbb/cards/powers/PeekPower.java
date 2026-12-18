@@ -2,6 +2,7 @@ package com.abdaalrana.arena.games.mlbb.cards.powers;
 
 import org.springframework.stereotype.Component;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.games.mlbb.cards.HandRule;
 import com.abdaalrana.arena.games.mlbb.cards.MlbbGamePower;
@@ -27,6 +28,7 @@ public class PeekPower extends MlbbGamePower implements HandRule {
 
     @Override
     public String apply(GameContext g) {
+        g.effects().to(Kind.HAND_SEEN, g.opponentId());
         return g.me() + " looked at " + g.them() + "'s hand.";
     }
 

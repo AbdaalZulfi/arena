@@ -8,7 +8,7 @@ import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
 
-/** The record book (PLAN.md 8.4), across every season: the number big, what it is, who holds it. */
+/** The record book (PLAN.md 8.4) of the season on screen: the number big, what it is, who holds it. */
 export function RecordBook({ records, nameOf, columns = 1 }: {
   records: BookRecord[];
   nameOf: (id: number) => string;

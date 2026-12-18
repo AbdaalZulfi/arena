@@ -3,6 +3,7 @@ package com.abdaalrana.arena.games.mlbb.cards.powers;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.games.mlbb.cards.MlbbGamePower;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
@@ -30,8 +31,10 @@ public abstract class GrowHandPower extends MlbbGamePower {
         int size = size(hand.size());
         if (hand.size() < size) {
             List<Long> next = new ArrayList<>(hand);
-            next.addAll(heroes.deal(cg.series(), g.userId(), cg.game(), cg.role(), size - hand.size(), hand));
+            List<Long> dealt = heroes.deal(cg.series(), g.userId(), cg.game(), cg.role(), size - hand.size(), hand);
+            next.addAll(dealt);
             heroes.setHand(g.seriesId(), g.userId(), cg.game(), next);
+            dealt.forEach(h -> g.effects().hero(Kind.HERO_ADDED, g.userId(), h));
         }
         return said(g);
     }

@@ -11,6 +11,7 @@ import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
 import { Rematches } from '@/src/core/tournaments/Rematches';
+import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
 import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
@@ -34,6 +35,8 @@ interface Props {
   open: Tournament | null;
   /** While no tournament is on: "Next up: a title fight" or "…a new title". */
   nextUp: string | null;
+  /** While none is on: what comes next and when Arena announces it (the countdown). */
+  next: { kind: string; at: string } | null;
   champion: Tournament | null;
   myId: number | null;
   isAdmin: boolean;
@@ -60,12 +63,19 @@ export function EventsWide(p: Props) {
   const past = p.tournaments.filter((t) => !isOpen(t));
   const shown = p.open ?? p.champion;
 
-  const nextUp = p.nextUp && <Text variant="small" muted style={styles.nextUp}>{p.nextUp}</Text>;
+  const nextUp = !p.open && p.next ? (
+    <View style={styles.countdown}><NextCountdown kind={p.next.kind} at={p.next.at} large /></View>
+  ) : p.nextUp && <Text variant="small" muted style={styles.nextUp}>{p.nextUp}</Text>;
   const card = shown ? (
     <View>
     <Rematches style={styles.rematches} />
     <EventCard {...p} tournament={shown} finished={!p.open} height={desktop ? 430 : 400} titleSize={!desktop ? 84 : slim ? 72 : 92}
-      onOpen={() => router.push(`/tournaments/${shown.id}`)} onNew={() => router.push('/tournaments/new')} />
+      onOpen={() => router.push(`/tournaments/${shown.id}`)} />
+    {nextUp}
+    </View>
+  ) : p.next ? (
+    <View>
+    <Rematches style={styles.rematches} />
     {nextUp}
     </View>
   ) : (
@@ -109,15 +119,14 @@ export function EventsWide(p: Props) {
 /**
  * The tournament that's on, as a poster (prototype `.lv`): its title big in Bebas, the next match's role
  * cut on the diagonal with both players' heroes printed in ink behind (you on the left), VS, and the one
- * action for the viewer. Before it starts: who's in and I'm in / Leave. For a few days after: the champion in amber.
+ * action for the viewer. Before it starts: who's in and Join / Leave. For a few days after: the champion in amber.
  */
-function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, gameId, roles, myId, isAdmin, canJoin, nameOf, howWon, closesIn, onOpen, onNew }: Props & {
+function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, gameId, roles, myId, isAdmin, canJoin, nameOf, howWon, closesIn, onOpen }: Props & {
   tournament: Tournament;
   finished: boolean;
   height: number;
   titleSize: number;
   onOpen: () => void;
-  onNew: () => void;
 }) {
   const module = gameId ? gameModules[gameId] : undefined;
   const Ink = module?.PlayerInk;
@@ -169,13 +178,13 @@ function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, ga
 
   // The one thing to do here (as on the phone's card): get ready, play, or join; the admin's new one after a win.
   const button = finished
-    ? isAdmin ? <Big label="New tournament" onPress={onNew} /> : null
+    ? null
     : action === 'ready' ? <Big label={step?.call ?? step?.verb ?? 'Play'} onPress={onOpen} />
       : action === 'play' ? <Big label="Play" onPress={play} />
         : action === 'open' ? <Big label="Open" onPress={onOpen} quiet />
           : action === 'wait' ? <Text muted>Waiting</Text>
             : canJoin && entriesOpen(t) && myId !== null && myId === t.defenderUserId ? <Text muted>You're defending</Text>
-              : canJoin && entriesOpen(t) ? <Big label={joined ? 'Leave' : "I'm in"} onPress={() => void toggle()} quiet={joined} busy={busy} />
+              : canJoin && entriesOpen(t) ? <Big label={joined ? 'Leave' : 'Join'} onPress={() => void toggle()} quiet={joined} busy={busy} />
                 : null;
 
   return (
@@ -273,6 +282,7 @@ export function PastRows({ leagueId, gameId, tournaments, nameOf, heading = true
 const styles = StyleSheet.create({
   rematches: { marginBottom: space.lg },
   nextUp: { textAlign: 'center', marginTop: space.md },
+  countdown: { marginTop: space.lg },
   root: { flex: 1, backgroundColor: colors.bg },
   content: { paddingTop: space.md, paddingBottom: 48 },
   columns: { flexDirection: 'row', alignItems: 'flex-start' },

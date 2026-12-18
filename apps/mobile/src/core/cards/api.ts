@@ -1,5 +1,6 @@
 import type { components } from '@arena/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 
 import { apiMessage } from '@/src/core/apiError';
 
@@ -39,6 +40,37 @@ export function useMyCards(leagueId: number | null) {
   });
 }
 
+export type Pack = components['schemas']['PackDto'];
+
+/** Your packs (only yours), unopened first. Under the tournaments key: a tournament won brings one. */
+export function usePacks(leagueId: number | null) {
+  const api = useApi();
+  const { me } = useSession();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'packs', me?.id ?? null],
+    enabled: leagueId !== null && !!me,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/packs', { params: { path: { leagueId: leagueId! } } });
+      if (error || !data) throw new Error('Could not load your packs');
+      return data;
+    },
+  });
+}
+
+/** Scratches a pack open: what was inside (won), and your cards and packs refresh. */
+export function useOpenPack(leagueId: number | null) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (packId: number) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/packs/{packId}/open', { params: { path: { leagueId: leagueId!, packId } } });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't open the pack."));
+      return data;
+    },
+    onSettled: () => void client.invalidateQueries({ queryKey: ['tournaments', leagueId] }),
+  });
+}
+
 export const KIND_ORDER = ['luck', 'rival', 'role', 'guard'] as const;
 
 export type SeriesCards = components['schemas']['SeriesCardsDto'];
@@ -52,6 +84,8 @@ export function useSeriesCards(leagueId: number | null, seriesId: number | null,
   return useQuery({
     queryKey: ['tournaments', leagueId, 'series-cards', seriesId, me?.id ?? null],
     enabled: enabled && leagueId !== null && seriesId !== null && !!me,
+    // While your opponent is choosing a card, look again now and then: it lapses if their app closed.
+    refetchInterval: (q) => (q.state.data?.opponentChoosing != null ? 15_000 : false),
     queryFn: async () => {
       const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/series/{seriesId}/cards', {
         params: { path: { leagueId: leagueId!, seriesId: seriesId! } },
@@ -149,4 +183,26 @@ export function useCardActions(leagueId: number | null) {
     respond: respond.mutateAsync,
     use: use.mutateAsync,
   };
+}
+
+/**
+ * While your cards are open in a game, your opponent sees you're choosing a card (how many you hold, never
+ * which): tells Arena when they open, every 25 seconds while open, and when they close.
+ */
+export function useBrowsing(leagueId: number | null, seriesId: number | null, open: boolean) {
+  const api = useApi();
+  useEffect(() => {
+    if (!open || leagueId === null || seriesId === null) return;
+    const send = (on: boolean) =>
+      void api.PUT('/v1/me/leagues/{leagueId}/series/{seriesId}/cards/browsing', {
+        params: { path: { leagueId, seriesId } },
+        body: { open: on },
+      }).catch(() => undefined);
+    send(true);
+    const renew = setInterval(() => send(true), 25_000);
+    return () => {
+      clearInterval(renew);
+      send(false);
+    };
+  }, [api, leagueId, seriesId, open]);
 }

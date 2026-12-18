@@ -25,14 +25,30 @@ export interface Square {
   side: number;
 }
 
+/** The square chosen on the picker's picture, on a picture width × height: whole pixels, never past an edge. */
+export function cropIn(width: number, height: number, picked: Picked, square: Square) {
+  const side = Math.max(1, Math.min(width, height, Math.floor(Math.min((square.side / picked.width) * width, (square.side / picked.height) * height))));
+  const at = (origin: number, of: number, size: number) => Math.min(Math.max(0, Math.round((origin / of) * size)), size - side);
+  return { originX: at(square.originX, picked.width, width), originY: at(square.originY, picked.height, height), width: side, height: side };
+}
+
 /**
  * Crops and resizes on the phone (512 px JPEG, upright), then uploads it: small, so no proxy limit gets
  * in the way, and the server only checks and re-encodes it (PLAN.md 9.3d). userId: the admin setting a
  * player's photo; none: your own.
  */
 export async function uploadPhoto(picked: Picked, square: Square, token: string, userId?: number): Promise<string | null> {
-  const ctx = ImageManipulator.manipulate(picked.uri);
-  ctx.crop({ originX: Math.round(square.originX), originY: Math.round(square.originY), width: Math.round(square.side), height: Math.round(square.side) });
+  // The picture as the image tool reads it: its size can differ from what the picker said (an Android
+  // camera photo stored sideways with a rotation tag), so the square is carried over as a share of each
+  // side and kept inside the picture in whole pixels. A crop past an edge fails on the phone.
+  let full = await ImageManipulator.manipulate(picked.uri).renderAsync();
+  // Read sideways (width and height swapped against what was shown): turned upright first, a quarter turn
+  // clockwise (how a phone stores a portrait photo), so the square lands where it was placed.
+  const swapped = picked.width !== picked.height && (full.width > full.height) !== (picked.width > picked.height);
+  if (swapped) full = await ImageManipulator.manipulate(full).rotate(90).renderAsync();
+  const fit = cropIn(full.width, full.height, picked, square);
+  const ctx = ImageManipulator.manipulate(full);
+  ctx.crop(fit);
   ctx.resize({ width: 512, height: 512 });
   const image = await ctx.renderAsync();
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });

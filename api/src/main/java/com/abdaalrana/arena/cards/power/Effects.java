@@ -1,0 +1,70 @@
+package com.abdaalrana.arena.cards.power;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * What a card play changed, written by its power as it acts and stored with the play (card_effects), one
+ * row per change. Private: a blind card's hero is named here, never in the play's summary.
+ */
+public final class Effects {
+
+    public enum Kind {
+        /** A hero left the user's hand. */
+        HERO_TAKEN,
+        /** A hero joined the user's hand. */
+        HERO_ADDED,
+        /** A hero the user threw back. */
+        HERO_REMOVED,
+        HANDS_SWAPPED,
+        HAND_SEEN,
+        PICKS_FIRST,
+        GAME_WIPED,
+        ROLE_CHANGED,
+        HEAD_START,
+        GUARD,
+        CARD_UNDONE,
+        CARD_RECHARGED,
+        TITLE_CHALLENGED;
+
+        public String value() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** One change. userId: whose hand, match or card it changed (null: both players'). */
+    public record Effect(Kind kind, Long userId, Long heroId, String role, Long matchId, Long cardId, Integer amount) {
+    }
+
+    private final List<Effect> list = new ArrayList<>();
+
+    /** Something done to the user's game: their hand seen, made to pick first, a Ward raised. */
+    public void to(Kind kind, Long userId) {
+        list.add(new Effect(kind, userId, null, null, null, null, null));
+    }
+
+    public void hero(Kind kind, Long userId, Long heroId) {
+        list.add(new Effect(kind, userId, heroId, null, null, null, null));
+    }
+
+    public void role(String role) {
+        list.add(new Effect(Kind.ROLE_CHANGED, null, null, role, null, null, null));
+    }
+
+    public void match(Kind kind, Long matchId) {
+        list.add(new Effect(kind, null, null, null, matchId, null, null));
+    }
+
+    public void card(Kind kind, Long userId, Long cardId) {
+        list.add(new Effect(kind, userId, null, null, null, cardId, null));
+    }
+
+    public void amount(Kind kind, Long userId, int amount) {
+        list.add(new Effect(kind, userId, null, null, null, null, amount));
+    }
+
+    public List<Effect> all() {
+        return List.copyOf(list);
+    }
+}
