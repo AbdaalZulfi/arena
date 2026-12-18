@@ -33,6 +33,35 @@ const BORDERS =
 export const borderImage = (id: string, moving: boolean, inner = false) =>
   `${BORDERS}/${id}${inner ? '-inner' : ''}.${moving ? 'webp' : 'png'}?v=${BORDERS_VERSION}`;
 
+/** A title's frame: its drawn ornament and colour, and its border image when it has one. */
+export interface Frame {
+  ornament: string;
+  colour: string;
+  border?: string | null;
+}
+
+/**
+ * A border on its own (the Borders picker): the frame around its own inner picture, nobody's face in it,
+ * so a row of them reads as things to wear instead of the same photo again and again.
+ */
+export function BorderSwatch({ frame, size }: { frame: Frame; size: number }) {
+  const [failed, setFailed] = useState<boolean>(false);
+  const border = frame.border && !failed ? frame.border : null;
+  const inner = border ? Math.round(size / BORDER_BOX) : Math.round(size * 0.7);
+  return (
+    <View style={{ width: size, height: size }} accessible={false}>
+      <View style={[styles.face, styles.hole, { width: inner, height: inner, borderRadius: inner / 2, left: (size - inner) / 2, top: (size - inner) / 2 }]}>
+        {border && <Image source={borderImage(border, false, true)} style={styles.fill} contentFit="cover" cachePolicy="disk" />}
+      </View>
+      {border ? (
+        <Image source={borderImage(border, false)} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="disk" onError={() => setFailed(true)} />
+      ) : (
+        <TitleFrame ornament={frame.ornament} colour={frame.colour} size={size} />
+      )}
+    </View>
+  );
+}
+
 /** A player's photo for signed-in users (PLAN.md 9.3d); null for guests or players without one. */
 function usePhoto(userId: number, version: number | null | undefined) {
   const { session, me } = useSession();
@@ -58,13 +87,13 @@ function usePhoto(userId: number, version: number | null | undefined) {
  * initials, inside the frame of the title they wear. crowned: the amber ring of the leader, when they
  * wear no frame.
  */
-export function Face({ userId, name, size, crowned, border: shown, still }: {
+export function Face({ userId, name, size, crowned, frame: shown, still }: {
   userId: number;
   name: string;
   size: number;
   crowned?: boolean;
-  /** Show this border instead of the one they wear (the Change border picker); null: none. */
-  border?: string | null;
+  /** Show this frame instead of the one they wear (the Borders picker); null: none. */
+  frame?: Frame | null;
   /** Never moves, whatever its size (a grid of choices). */
   still?: boolean;
 }) {
@@ -75,9 +104,9 @@ export function Face({ userId, name, size, crowned, border: shown, still }: {
   const [failed, setFailed] = useState<boolean>(false);
   const [noBorder, setNoBorder] = useState<string | null>(null);
   const calm = useReducedMotion();
-  const frame = shown !== undefined ? null : (member?.frame ?? null);
+  const frame = shown !== undefined ? shown : (member?.frame ?? null);
   // The border image, unless it couldn't be loaded (then the drawn frame, as before borders).
-  const wanted = shown !== undefined ? shown : (member?.frame?.border ?? null);
+  const wanted = frame?.border ?? null;
   const border = wanted && wanted !== noBorder && size >= 28 ? wanted : null;
   const moving = !still && !calm && size >= MOVES_FROM;
   const ornaments = !border && !!frame && size >= ORNAMENT_FROM;
@@ -119,6 +148,7 @@ export function Face({ userId, name, size, crowned, border: shown, still }: {
 const styles = StyleSheet.create({
   face: { position: 'absolute', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surfaceRaised },
   fill: { width: '100%', height: '100%' },
+  hole: { backgroundColor: colors.bg },
   initials: { fontFamily: fonts.extraBold, color: colors.text, letterSpacing: 0.5 },
   // Over a border's inner picture (dark in every theme): white, with a shadow to stand off it.
   onBorder: { color: '#F9FAFB', textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },

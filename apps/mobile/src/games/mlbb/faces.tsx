@@ -1,10 +1,10 @@
 import { currentStreak, faceHero, formatWinPct, leader, ordinal, standings, type StatsMatch } from '@arena/shared';
-import { Flame, Pencil } from 'lucide-react-native';
+import { Flame, Pencil, Trash2 } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Face } from '@/src/core/faces/Face';
-import { useFaceActions } from '@/src/core/faces/FaceSheets';
+import { useFaceActions } from '@/src/core/faces/FaceActions';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -39,9 +39,11 @@ export function ProfileAvatar({ userId, name, size }: { leagueId: number; userId
 }
 
 /**
- * The top of the profile sheet (user decision 2026-12-12: "bigger, give it some life"): your hero
- * face, big, with a pencil to pick any hero; your name; and this season at a glance (place, record,
- * win rate, current streak). Amber only for the leader's ring and a live streak.
+ * The top of the profile sheet (user decision 2026-12-12: "bigger, give it some life"): your face, big;
+ * your name; and this season at a glance (place, record, win rate, current streak). Everything about
+ * your face is done right here (owner 2026-12-18: no sheet for it): tap it for a new photo, the bin
+ * removes the photo, and the borders you've earned sit under your name to tap. Amber only for the
+ * leader's ring and a live streak.
  */
 export function ProfileHero({ leagueId, userId, name, subtitle }: { leagueId: number; userId: number; name: string; subtitle: string }) {
   const boot = useMlbbBootstrap(leagueId);
@@ -68,16 +70,21 @@ export function ProfileHero({ leagueId, userId, name, subtitle }: { leagueId: nu
 
   return (
     <View style={styles.root}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Your face. Change your photo or the title you wear"
-        onPress={face.open}
-        style={({ pressed }) => [styles.faceWrap, pressed && styles.pressed]}>
-        <Face userId={userId} name={name} size={132} crowned={view?.isLeader} />
-        <View style={styles.pencil}>
-          <Pencil size={14} strokeWidth={2.25} color={colors.onAccent} />
-        </View>
-      </Pressable>
+      <View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Change photo" onPress={face.changePhoto}
+          style={({ pressed }) => [styles.faceWrap, pressed && styles.pressed]}>
+          <Face userId={userId} name={name} size={148} crowned={view?.isLeader} frame={face.frame} />
+          <View style={[styles.badge, styles.pencil]}>
+            <Pencil size={14} strokeWidth={2.25} color={colors.onAccent} />
+          </View>
+        </Pressable>
+        {face.removePhoto && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" hitSlop={8} onPress={face.removePhoto}
+            style={({ pressed }) => [styles.badge, styles.bin, pressed && styles.pressed]}>
+            <Trash2 size={14} strokeWidth={2.25} color={colors.textMuted} />
+          </Pressable>
+        )}
+      </View>
 
       <View style={styles.names}>
         <Text variant="title" numberOfLines={1} style={styles.center}>
@@ -88,6 +95,8 @@ export function ProfileHero({ leagueId, userId, name, subtitle }: { leagueId: nu
           {subtitle}
         </Text>
       </View>
+
+      {face.borders}
 
       {view && (
         <View style={styles.stats} accessible accessibilityLabel={statsLabel(view.rank, view.line, season)}>
@@ -105,7 +114,7 @@ export function ProfileHero({ leagueId, userId, name, subtitle }: { leagueId: nu
           )}
         </View>
       )}
-      {face.sheets}
+      {face.cropper}
     </View>
   );
 }
@@ -136,19 +145,19 @@ const styles = StyleSheet.create({
   faceWrap: { borderRadius: radius.full },
   glow: { position: 'absolute', top: 0, alignSelf: 'center' },
   pressed: { opacity: 0.8 },
-  pencil: {
+  badge: {
     position: 'absolute',
-    right: 2,
     bottom: 2,
     width: 30,
     height: 30,
     borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.accent,
     borderWidth: 3,
     borderColor: colors.surface,
   },
+  pencil: { right: 2, backgroundColor: colors.accent },
+  bin: { left: 2, backgroundColor: colors.surfaceRaised },
   names: { alignItems: 'center', gap: 2, alignSelf: 'stretch' },
   center: { textAlign: 'center' },
   faceLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
