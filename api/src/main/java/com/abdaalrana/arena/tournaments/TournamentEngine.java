@@ -530,16 +530,6 @@ public class TournamentEngine {
         jobs.<TournamentService>schedule(t.getStartsAt(), s -> s.autoStart(leagueId, id));
     }
 
-    /** How long the holder has to pick which of the challenger's titles they play for; then Arena draws one. */
-    static final java.time.Duration STAKE_WINDOW = java.time.Duration.ofHours(24);
-
-    /** A Challenge waits for its stake: when the wait runs out, Arena draws it (TournamentService.drawStake). */
-    public void scheduleStake(Tournament t) {
-        Long leagueId = t.getLeagueId();
-        Long id = t.getId();
-        jobs.<TournamentService>schedule(t.getStakeDueAt(), s -> s.drawStake(leagueId, id));
-    }
-
     /** A tournament ended: the next one is announced NEXT_AFTER later, by a job (TournamentService.announceNext). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void scheduleNext(Tournament t) {

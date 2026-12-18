@@ -120,12 +120,6 @@ public class TournamentPushes {
                 "Best of 5: " + title + " against " + stake + ".", path(t));
     }
 
-    /** A Challenge waits for its other title: the holder picks which of the challenger's they play for. */
-    void stakeAsked(Tournament t, Long challengerId, Long holderId) {
-        notifier.toUsers(List.of(holderId), name(challengerId) + " challenged you for " + title(t),
-                "Pick which of their titles you play for.", path(t));
-    }
-
     /** A Challenge ended and the challenger lost: their title on the line went to the holder. */
     void stakeTaken(Tournament t, Long championId, Long challengerId) {
         String stake = titleName(t.getStakeTitleId());

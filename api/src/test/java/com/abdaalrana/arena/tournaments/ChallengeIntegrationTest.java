@@ -130,21 +130,23 @@ class ChallengeIntegrationTest extends IntegrationTest {
 
     // ------------------------------------------------------------------ the challenge
 
-    private MvcTestResult stake(League league, long t, Player p, long title) {
-        return postJson(base(league) + "/tournaments/" + t + "/stake", Map.of("titleId", title), p.token());
-    }
-
     /** The match of a challenge is won by winner, three games to none. */
     private void sweep(League league, long t, Player winner) {
         for (int i = 0; i < 3; i++) playGame(league, t, winner);
+    }
+
+    /** p holds the Challenge card and the title it belongs to, which is what they put on the line. Returns that title. */
+    private long challenger(League league, Player p) {
+        long mine = titled(league, p, "challenge");
+        give(league, p, "challenge");
+        return mine;
     }
 
     @Test
     void aChallengeIsABestOfFiveWithBothTitlesOnTheLine() {
         League league = newLeague();
         long theirs = titled(league, league.a(), "reroll");
-        long mine = titled(league, league.b(), "swap");
-        give(league, league.b(), "challenge");
+        long mine = challenger(league, league.b());
         assertThat(options(league, league.b()).get("reason").isNull()).isTrue();
         assertThat(options(league, league.b()).get("choices")).extracting(n -> n.get("id").asLong()).containsExactly(theirs);
         pushes.clear();
@@ -152,9 +154,9 @@ class ChallengeIntegrationTest extends IntegrationTest {
         long t = challenged(league, league.b(), theirs);
         JsonNode dto = tournament(league, t);
         assertThat(dto.get("format").asString()).isEqualTo("challenge");
-        // One title of their own: nothing for the holder to pick, so it's on at once.
         assertThat(dto.get("status").asString()).isEqualTo("live");
         assertThat(dto.get("defenderUserId").asLong()).isEqualTo(league.a().userId());
+        // The challenger's title on the line is the one the Challenge card belongs to: nobody picks it.
         assertThat(dto.get("stake").get("challengerId").asLong()).isEqualTo(league.b().userId());
         assertThat(dto.get("stake").get("titleId").asLong()).isEqualTo(mine);
         assertThat(dto.get("series")).hasSize(1);
@@ -165,65 +167,22 @@ class ChallengeIntegrationTest extends IntegrationTest {
         // The card is used up: nobody holds it.
         assertThat(cardHolder(league, "challenge")).isNull();
         assertThat(pushes.to(league.a().userId())).extracting("heading").anyMatch(h -> h.toString().contains("challenged you"));
-    }
-
-    @Test
-    void theHolderPicksWhichOfTheChallengersTitlesTheyPlayFor(@Autowired TournamentService service) {
-        League league = newLeague();
-        long theirs = titled(league, league.a(), "reroll");
-        long one = titled(league, league.b(), "swap");
-        long two = titled(league, league.b(), "peek");
-        give(league, league.b(), "challenge");
-        long t = challenged(league, league.b(), theirs);
-        JsonNode dto = tournament(league, t);
-        // Waiting for the holder: nothing to play yet.
-        assertThat(dto.get("status").asString()).isEqualTo("announced");
-        assertThat(dto.get("series")).isEmpty();
-        assertThat(dto.get("stake").get("titleId").isNull()).isTrue();
-        assertThat(dto.get("stake").get("dueAt").isNull()).isFalse();
-        assertThat(dto.get("stake").get("choices")).extracting(n -> n.get("titleId").asLong()).containsExactlyInAnyOrder(one, two);
-        // Nobody joins it or starts it; only the holder picks, and only one of those.
+        // Nobody joins it or starts it by hand.
         assertError(postJson(base(league) + "/tournaments/" + t + "/join", Map.of(), league.c().token()), 409, "A_CHALLENGE");
-        assertError(postJson(base(league) + "/tournaments/" + t + "/start", Map.of(), league.adminToken()), 409, "A_CHALLENGE");
-        assertError(stake(league, t, league.b(), one), 403, "NOT_THE_HOLDER");
-        assertError(stake(league, t, league.a(), theirs), 400, "NOT_A_CHOICE");
-        assertThat(stake(league, t, league.a(), two)).hasStatusOk();
-        dto = tournament(league, t);
-        assertThat(dto.get("status").asString()).isEqualTo("live");
-        assertThat(dto.get("stake").get("titleId").asLong()).isEqualTo(two);
-        assertThat(dto.get("series")).hasSize(1);
-        assertError(stake(league, t, league.a(), one), 409, "WRONG_STATUS");
-        // The day's wait running out later changes nothing.
-        service.drawStake(league.id(), t);
-        assertThat(tournament(league, t).get("stake").get("titleId").asLong()).isEqualTo(two);
-    }
-
-    @Test
-    void arenaDrawsTheStakeWhenTheHolderDoesntPickInADay(@Autowired TournamentService service) {
-        League league = newLeague();
-        long theirs = titled(league, league.a(), "reroll");
-        long one = titled(league, league.b(), "swap");
-        long two = titled(league, league.b(), "peek");
-        give(league, league.b(), "challenge");
-        long t = challenged(league, league.b(), theirs);
-        clock.advance(Duration.ofHours(25));
-        service.drawStake(league.id(), t);
-        JsonNode dto = tournament(league, t);
-        assertThat(dto.get("status").asString()).isEqualTo("live");
-        assertThat(dto.get("stake").get("titleId").asLong()).isIn(one, two);
     }
 
     @Test
     void theChallengerWinsAndHoldsBothTitles() {
         League league = newLeague();
         long theirs = titled(league, league.a(), "reroll");
-        long mine = titled(league, league.b(), "swap");
-        give(league, league.b(), "challenge");
+        long mine = challenger(league, league.b());
         long t = challenged(league, league.b(), theirs);
         sweep(league, t, league.b());
         assertThat(tournament(league, t).get("status").asString()).isEqualTo("finished");
         assertThat(titleHolder(league, theirs)).isEqualTo(league.b().userId());
         assertThat(titleHolder(league, mine)).isEqualTo(league.b().userId());
+        // Used up, win or lose.
+        assertThat(cardHolder(league, "challenge")).isNull();
         // The result stands: there is no rematch any more.
         assertThat(get(me(league) + "/rematches", league.a().token())).hasStatus(404);
     }
@@ -232,32 +191,34 @@ class ChallengeIntegrationTest extends IntegrationTest {
     void theChallengerLosesAndTheirTitleGoesToTheHolder() {
         League league = newLeague();
         long theirs = titled(league, league.a(), "reroll");
-        long mine = titled(league, league.b(), "swap");
-        give(league, league.b(), "challenge");
+        long mine = challenger(league, league.b());
         long t = challenged(league, league.b(), theirs);
         pushes.clear();
         sweep(league, t, league.a());
         assertThat(tournament(league, t).get("status").asString()).isEqualTo("finished");
         assertThat(titleHolder(league, theirs)).isEqualTo(league.a().userId());
         assertThat(titleHolder(league, mine)).isEqualTo(league.a().userId());
+        assertThat(cardHolder(league, "challenge")).isNull();
         assertThat(pushes.to(league.b().userId())).extracting("heading").anyMatch(h -> h.toString().contains("from you"));
         // A Challenge gives no pack.
         assertThat(sql.sql("select count(*) from card_packs where tournament_id = :t").param("t", t).query(Long.class).single()).isZero();
     }
 
     @Test
-    void noTitleNoChallengeAndOnlyWithTheCardForSomeoneElsesTitle() {
+    void onlyWithTheCardAndItsTitleForSomeoneElsesTitle() {
         League league = newLeague();
         long theirs = titled(league, league.a(), "reroll");
         assertError(challenge(league, league.c(), theirs), 409, "NOT_YOUR_CARD");
-        // The card, but no title of their own to put on the line.
+        // The card, but not the title it belongs to: nothing of theirs to put on the line.
         give(league, league.c(), "challenge");
-        assertThat(options(league, league.c()).get("reason").asString()).isEqualTo("You need a title of your own to put on the line.");
+        String belt = sql.sql("select t.name from titles t join cards c on c.title_id = t.id where c.key = 'challenge'").query(String.class).single();
+        assertThat(options(league, league.c()).get("reason").asString()).isEqualTo("You need to hold " + belt + " to put it on the line.");
         assertError(challenge(league, league.c(), theirs), 409, "CANT_PLAY");
-        give(league, league.a(), "challenge");
-        assertError(challenge(league, league.a(), theirs), 400, "YOUR_TITLE");
+        // With both: not for a title that's already theirs, or that nobody holds.
+        long mine = challenger(league, league.b());
+        assertError(challenge(league, league.b(), mine), 400, "YOUR_TITLE");
         long unheld = sql.sql("select title_id from cards where key = 'peek'").query(Long.class).single();
-        assertError(challenge(league, league.a(), unheld), 400, "NOT_HELD");
+        assertError(challenge(league, league.b(), unheld), 400, "NOT_HELD");
     }
 
     @Test
@@ -265,8 +226,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
         League league = newLeague();
         long theirs = titled(league, league.a(), "reroll");
         long other = titled(league, league.a(), "peek");
-        titled(league, league.b(), "swap");
-        give(league, league.b(), "challenge");
+        challenger(league, league.b());
         // A tournament is open, for one of a's titles.
         long open = announceTournament(league, null);
         sql.sql("update tournaments set title_id = :title where id = :t").param("title", other).param("t", open).update();
@@ -276,17 +236,31 @@ class ChallengeIntegrationTest extends IntegrationTest {
         long t = challenged(league, league.b(), theirs);
         assertThat(tournament(league, t).get("status").asString()).isEqualTo("live");
         assertThat(tournament(league, open).get("status").asString()).isEqualTo("announced");
-        // One Challenge at a time for a player.
-        give(league, league.a(), "challenge");
-        assertThat(options(league, league.a()).get("reason").asString()).isEqualTo("You're in a Challenge already.");
+    }
+
+    @Test
+    void notWhileYourOwnTitleIsBeingPlayedForOrYoureInAChallenge() {
+        League league = newLeague();
+        long theirs = titled(league, league.a(), "reroll");
+        long mine = challenger(league, league.b());
+        String belt = sql.sql("select name from titles where id = :t").param("t", mine).query(String.class).single();
+        // The tournament that's open is for the challenger's own title: it can't be on two lines at once.
+        long open = announceTournament(league, null);
+        sql.sql("update tournaments set title_id = :title where id = :t").param("title", mine).param("t", open).update();
+        assertThat(options(league, league.b()).get("reason").asString()).isEqualTo(belt + " is being played for right now.");
+        assertThat(postJson(base(league) + "/tournaments/" + open + "/cancel", Map.of(), league.adminToken())).hasStatusOk();
+        long t = challenged(league, league.b(), theirs);
+        // One Challenge at a time for a player: the holder can't be called out again meanwhile.
+        assertThat(tournament(league, t).get("status").asString()).isEqualTo("live");
+        give(league, league.c(), "challenge");
+        assertThat(options(league, league.c()).get("choices")).isEmpty();
     }
 
     @Test
     void aChallengeIsPlayedWithoutCards() {
         League league = newLeague();
         long theirs = titled(league, league.a(), "reroll");
-        titled(league, league.b(), "swap");
-        give(league, league.b(), "challenge");
+        challenger(league, league.b());
         give(league, league.b(), "peek");
         long t = challenged(league, league.b(), theirs);
         long series = tournament(league, t).get("series").get(0).get("id").asLong();
@@ -302,8 +276,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
     void aCancelledChallengeGivesTheCardBack() {
         League league = newLeague();
         long theirs = titled(league, league.a(), "reroll");
-        long mine = titled(league, league.b(), "swap");
-        give(league, league.b(), "challenge");
+        long mine = challenger(league, league.b());
         long t = challenged(league, league.b(), theirs);
         assertThat(cardHolder(league, "challenge")).isNull();
         assertThat(postJson(base(league) + "/tournaments/" + t + "/cancel", Map.of(), league.adminToken())).hasStatusOk();
@@ -316,10 +289,9 @@ class ChallengeIntegrationTest extends IntegrationTest {
     @Test
     void challengesDontTakeATurnBetweenTitleFightsAndNewTitles() {
         League league = newLeague();
-        titled(league, league.c(), "swap"); // held from before, so a fight is due after the next new title
+        challenger(league, league.c()); // held from before, so a fight is due after the next new title
         long title = titled(league, league.a(), "reroll"); // a new title: a fight is next
         assertThat(read(get(base(league) + "/tournaments/next", null)).get("kind").asString()).isEqualTo("fight");
-        give(league, league.c(), "challenge");
         long t = challenged(league, league.c(), title);
         sweep(league, t, league.a());
         assertThat(read(get(base(league) + "/tournaments/next", null)).get("kind").asString()).isEqualTo("fight");

@@ -468,22 +468,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/leagues/{leagueId}/tournaments/{id}/stake": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["stake"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/leagues/{leagueId}/tournaments/{id}/start": {
         parameters: {
             query?: never;
@@ -1720,22 +1704,10 @@ export interface components {
             /** Format: int64 */
             timeout: number;
         };
-        StakeChoiceDto: {
-            title: string;
-            /** Format: int64 */
-            titleId: number;
-        };
         StakeDto: {
             /** Format: int64 */
             challengerId: number;
-            choices: components["schemas"]["StakeChoiceDto"][];
-            /** Format: date-time */
-            dueAt?: string | null;
-            title?: string | null;
-            /** Format: int64 */
-            titleId?: number | null;
-        };
-        StakeRequest: {
+            title: string;
             /** Format: int64 */
             titleId: number;
         };
@@ -2599,33 +2571,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["TournamentDto"];
-                };
-            };
-        };
-    };
-    stake: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                leagueId: number;
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StakeRequest"];
-            };
-        };
         responses: {
             /** @description OK */
             200: {

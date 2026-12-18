@@ -1622,8 +1622,12 @@
         "required" : [ "timeout" ],
         "type" : "object"
       },
-      "StakeChoiceDto" : {
+      "StakeDto" : {
         "properties" : {
+          "challengerId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "title" : {
             "type" : "string"
           },
@@ -1632,44 +1636,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "title", "titleId" ],
-        "type" : "object"
-      },
-      "StakeDto" : {
-        "properties" : {
-          "challengerId" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "choices" : {
-            "items" : {
-              "$ref" : "#/components/schemas/StakeChoiceDto"
-            },
-            "type" : "array"
-          },
-          "dueAt" : {
-            "format" : "date-time",
-            "type" : [ "string", "null" ]
-          },
-          "title" : {
-            "type" : [ "string", "null" ]
-          },
-          "titleId" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          }
-        },
-        "required" : [ "challengerId", "choices" ],
-        "type" : "object"
-      },
-      "StakeRequest" : {
-        "properties" : {
-          "titleId" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "titleId" ],
+        "required" : [ "challengerId", "title", "titleId" ],
         "type" : "object"
       },
       "StartMatchRequest" : {
@@ -2966,51 +2933,6 @@
             "type" : "integer"
           }
         } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/TournamentDto"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "tournament-controller" ]
-      }
-    },
-    "/v1/leagues/{leagueId}/tournaments/{id}/stake" : {
-      "post" : {
-        "operationId" : "stake",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "leagueId",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/StakeRequest"
-              }
-            }
-          },
-          "required" : true
-        },
         "responses" : {
           "200" : {
             "content" : {

@@ -16,9 +16,10 @@ import com.abdaalrana.arena.tournaments.TournamentService;
 
 /**
  * Challenge (owner 2026-12-18): call out a title's holder to a best of 5, your title against theirs,
- * played without cards, beside whatever tournament is open. You need a title of your own to put on the
- * line. The card is used up: playing it takes it out of your cards, and nobody holds it until it comes out
- * of its title's pack again (a Challenge that's called off gives it back).
+ * played without cards, beside whatever tournament is open. Your title on the line is the one this card
+ * belongs to (the title whose tournament gave you the card), so you have to hold it. The card is used up:
+ * playing it takes it out of your cards, and nobody holds it until it comes out of its title's pack again
+ * (a Challenge that's called off gives it back).
  */
 @Component
 public class ChallengePower implements OutsidePower {
@@ -47,7 +48,7 @@ public class ChallengePower implements OutsidePower {
 
     @Override
     public String whyNot(OutsideContext o) {
-        return tournaments.whyNoChallenge(o.leagueId(), o.userId());
+        return tournaments.whyNoChallenge(o.leagueId(), o.userId(), card(o.leagueId()).titleId());
     }
 
     @Override
@@ -58,17 +59,24 @@ public class ChallengePower implements OutsidePower {
 
     @Override
     public Used use(OutsideContext o, Long titleId) {
-        Tournament t = tournaments.challenge(o.leagueId(), titleId, o.userId());
+        Mine mine = card(o.leagueId());
+        Tournament t = tournaments.challenge(o.leagueId(), titleId, o.userId(), mine.titleId());
         // Used up: it leaves your cards.
-        Long card = jdbc.sql("select c.id from cards c join leagues l on l.game_id = c.game_id where l.id = :l and c.key = :k")
-                .param("l", o.leagueId()).param("k", key()).query(Long.class).single();
-        cards.take(o.leagueId(), card);
-        // Its one match is there once both titles are known; until the holder picks, there's none.
+        cards.take(o.leagueId(), mine.id());
         Long s = series.findByTournamentIdOrderByRoundAscSlotAsc(t.getId()).stream().findFirst().map(TournamentSeries::getId).orElse(null);
         String title = jdbc.sql("select name from titles where id = :t").param("t", titleId).query(String.class).single();
         o.effects().to(Kind.TITLE_CHALLENGED, t.getDefenderUserId());
         String summary = o.me() + " challenged " + name(t.getDefenderUserId()) + " for " + title + ".";
         return new Used(summary, summary, t.getId(), s, t.getDefenderUserId(), null);
+    }
+
+    /** This card in the league's game, and the title it belongs to. */
+    private record Mine(Long id, Long titleId) {
+    }
+
+    private Mine card(Long leagueId) {
+        return jdbc.sql("select c.id, c.title_id from cards c join leagues l on l.game_id = c.game_id where l.id = :l and c.key = :k")
+                .param("l", leagueId).param("k", key()).query((rs, n) -> new Mine(rs.getLong(1), rs.getLong(2))).single();
     }
 
     private String name(Long userId) {

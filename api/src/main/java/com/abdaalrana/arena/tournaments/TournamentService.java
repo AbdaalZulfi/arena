@@ -304,14 +304,17 @@ public class TournamentService {
     // ------------------------------------------------------------------ challenges (PLAN.md 3.9, phase 5)
 
     /**
-     * Why this player can't call a Challenge now, or null: it needs a current season, a title of their own
-     * to put on the line (owner 2026-12-18: no title, no Challenge), and no other Challenge of theirs on.
-     * A tournament being open doesn't stop it: a Challenge runs beside it.
+     * Why this player can't call a Challenge now, or null. stakeTitleId: the title the Challenge card
+     * belongs to, which is what the challenger puts on the line (owner 2026-12-18): they have to hold it,
+     * and it can't be being played for in a tournament that's open. It also needs a current season and no
+     * other Challenge of theirs on. A tournament being open doesn't stop it: a Challenge runs beside it.
      */
-    public String whyNoChallenge(Long leagueId, Long userId) {
+    public String whyNoChallenge(Long leagueId, Long userId, Long stakeTitleId) {
         if (seasons.findByLeagueIdAndCurrentTrue(leagueId).isEmpty()) return "There's no season on.";
         if (inOpenChallenge(leagueId, userId)) return "You're in a Challenge already.";
-        if (stakeable(leagueId, userId).isEmpty()) return "You need a title of your own to put on the line.";
+        String stake = titles.findById(stakeTitleId).map(Title::getName).orElse("its title");
+        if (!userId.equals(currentHolders(leagueId, true).get(stakeTitleId))) return "You need to hold " + stake + " to put it on the line.";
+        if (inPlay(leagueId).contains(stakeTitleId)) return stake + " is being played for right now.";
         return null;
     }
 
@@ -336,13 +339,6 @@ public class TournamentService {
                 .param("l", leagueId).query(Long.class).list());
     }
 
-    /** The titles a player holds that could go on the line in a Challenge: theirs now, and not being played for. */
-    private List<Long> stakeable(Long leagueId, Long userId) {
-        Set<Long> inPlay = inPlay(leagueId);
-        return jdbc.sql("select title_id from title_holds where league_id = :l and user_id = :u and until is null order by title_id")
-                .param("l", leagueId).param("u", userId).query(Long.class).list().stream().filter(id -> !inPlay.contains(id)).toList();
-    }
-
     private boolean inOpenChallenge(Long leagueId, Long userId) {
         return jdbc.sql("""
                 select exists (select 1 from tournaments t join tournament_entries e on e.tournament_id = t.id
@@ -352,100 +348,44 @@ public class TournamentService {
 
     /**
      * A Challenge (the Challenge card; owner 2026-12-18): a tournament of its own beside whatever is open,
-     * the challenger against the title's holder in one best of 5, played without cards. Both titles are on
-     * the line: the holder's, and one of the challenger's that the holder picks. With one title to pick
-     * from it's live at once; otherwise it waits (announced) for the holder, a day at most. The holder
-     * defends and can't back out. The caller checks the card. Returns it.
+     * live at once, the challenger against the title's holder in one best of 5, played without cards. Both
+     * titles are on the line: the holder's (titleId), and the challenger's (stakeTitleId: the title the
+     * Challenge card belongs to). The holder defends and can't back out. The caller checks the card.
+     * Returns it.
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public Tournament challenge(Long leagueId, Long titleId, Long challengerId) {
+    public Tournament challenge(Long leagueId, Long titleId, Long challengerId, Long stakeTitleId) {
         League league = access.requireLeague(leagueId);
         // The season's lock also keeps two Challenges in a league from being called at the same moment.
         Season season = seasons.lockCurrent(leagueId)
                 .orElseThrow(() -> ApiException.conflict("NO_SEASON", "There's no season on."));
-        String why = whyNoChallenge(leagueId, challengerId);
+        String why = whyNoChallenge(leagueId, challengerId, stakeTitleId);
         if (why != null) throw ApiException.conflict("CANT_CHALLENGE", why);
         Long holder = currentHolders(leagueId, true).get(titleId);
         if (holder == null) throw ApiException.badRequest("NOT_HELD", "Nobody holds that title now.");
         if (holder.equals(challengerId)) throw ApiException.badRequest("YOUR_TITLE", "That title is already yours.");
         if (inPlay(leagueId).contains(titleId)) throw ApiException.conflict("TITLE_IN_PLAY", "That title is being played for already.");
         if (inOpenChallenge(leagueId, holder)) throw ApiException.conflict("IN_A_CHALLENGE", "They're in a Challenge already.");
-        List<Long> stakes = stakeable(leagueId, challengerId);
         Instant now = clock.instant();
         Tournament t = new Tournament();
         t.setLeagueId(leagueId);
         t.setSeasonId(season.getId());
         t.setTitleId(titleId);
+        t.setStakeTitleId(stakeTitleId);
         t.setDefenderUserId(holder);
         t.setFormat(Bracket.CHALLENGE);
+        t.setStatus(Tournament.LIVE);
         t.setCreatedBy(challengerId);
         t.setCreatedAt(now);
-        // One title to pick from: nothing to ask. More: the holder picks, and it waits for them.
-        if (stakes.size() == 1) t.setStakeTitleId(stakes.get(0));
-        else t.setStakeDueAt(now.plus(TournamentEngine.STAKE_WINDOW));
+        t.setStartedAt(now);
         tournaments.save(t);
         modules.find(league.getGameId()).ifPresent(m -> m.onTournamentCreated(t.getId()));
         addEntry(t.getId(), challengerId, now);
         addEntry(t.getId(), holder, now.plusMillis(1));
-        if (t.getStakeTitleId() != null) {
-            beginChallenge(t, challengerId);
-        } else {
-            engine.scheduleStake(t);
-            record(t, challengerId, "tournament.announced");
-            pushes.stakeAsked(t, challengerId, holder);
-        }
+        engine.generate(t, List.of(challengerId, holder));
+        record(t, challengerId, "tournament.started");
+        pushes.challenged(t, challengerId, holder);
         return t;
-    }
-
-    /** The holder picks which of the challenger's titles they play for, and the Challenge is on. */
-    @Transactional
-    public TournamentDto stake(Long leagueId, Long id, Long titleId, AuthUser user) {
-        Tournament t = lock(leagueId, id);
-        if (!awaitingStake(t)) throw ApiException.conflict("WRONG_STATUS", "There's nothing to pick here.");
-        if (!user.id().equals(t.getDefenderUserId())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_THE_HOLDER", "Only the title's holder picks.");
-        }
-        if (!stakeable(leagueId, t.getCreatedBy()).contains(titleId)) throw ApiException.badRequest("NOT_A_CHOICE", "Pick one of their titles.");
-        t.setStakeTitleId(titleId);
-        beginChallenge(t, user.id());
-        return dto(t);
-    }
-
-    /**
-     * The holder's day to pick ran out (the job TournamentEngine.scheduleStake set up): Arena draws one of
-     * the challenger's titles and the Challenge is on. Picked, started or cancelled meanwhile: nothing. The
-     * challenger has no title left to put on the line: it's called off, and the card goes back.
-     */
-    @Job(name = "Challenge: draw the stake", retries = 3)
-    @Transactional
-    public void drawStake(Long leagueId, Long id) {
-        Tournament t = tournaments.lock(id, leagueId).orElse(null);
-        if (t == null || !awaitingStake(t)) return;
-        List<Long> stakes = stakeable(leagueId, t.getCreatedBy());
-        if (stakes.isEmpty()) {
-            t.setStatus(Tournament.CANCELLED);
-            t.setEndedAt(clock.instant());
-            giveChallengeBack(t);
-            record(t, (Long) null, "tournament.cancelled");
-            return;
-        }
-        t.setStakeTitleId(stakes.get(random.nextInt(stakes.size())));
-        beginChallenge(t, null);
-    }
-
-    private static boolean awaitingStake(Tournament t) {
-        return Bracket.CHALLENGE.equals(t.getFormat()) && Tournament.ANNOUNCED.equals(t.getStatus()) && t.getStakeTitleId() == null;
-    }
-
-    /** Both titles are known: the Challenge is live, and its one match is made. */
-    private void beginChallenge(Tournament t, Long actorId) {
-        t.setStatus(Tournament.LIVE);
-        t.setStartedAt(clock.instant());
-        t.setStakeDueAt(null);
-        playInCurrentSeason(t);
-        engine.generate(t, List.of(t.getCreatedBy(), t.getDefenderUserId()));
-        record(t, actorId, "tournament.started");
-        pushes.challenged(t, t.getCreatedBy(), t.getDefenderUserId());
     }
 
     /**
@@ -603,17 +543,11 @@ public class TournamentService {
         return dtos(List.of(t)).get(0);
     }
 
-    /** A Challenge's other title on the line, and what the holder picks from while it isn't picked. */
+    /** A Challenge's other title on the line: the challenger's. */
     private TournamentDtos.StakeDto stake(Tournament t) {
-        if (!Bracket.CHALLENGE.equals(t.getFormat())) return null;
-        List<Long> choices = awaitingStake(t) ? stakeable(t.getLeagueId(), t.getCreatedBy()) : List.of();
-        List<Long> ids = new ArrayList<>(choices);
-        if (t.getStakeTitleId() != null) ids.add(t.getStakeTitleId());
-        Map<Long, String> names = new HashMap<>();
-        titles.findAllById(ids).forEach(title -> names.put(title.getId(), title.getName()));
+        if (!Bracket.CHALLENGE.equals(t.getFormat()) || t.getStakeTitleId() == null) return null;
         return new TournamentDtos.StakeDto(t.getCreatedBy(), t.getStakeTitleId(),
-                t.getStakeTitleId() == null ? null : names.getOrDefault(t.getStakeTitleId(), ""),
-                choices.stream().map(id -> new TournamentDtos.StakeChoiceDto(id, names.getOrDefault(id, ""))).toList(), t.getStakeDueAt());
+                titles.findById(t.getStakeTitleId()).map(Title::getName).orElse(""));
     }
 
     /**

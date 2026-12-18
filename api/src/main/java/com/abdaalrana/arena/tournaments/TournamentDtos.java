@@ -93,19 +93,10 @@ public final class TournamentDtos {
     }
 
     /**
-     * A Challenge has two titles on the line (owner 2026-12-18): the holder's (the tournament's title)
-     * and one of the challenger's, picked by the holder. titleId null: not picked yet, and choices is what
-     * the holder picks from; dueAt: when Arena draws one itself.
+     * A Challenge has two titles on the line (owner 2026-12-18): the holder's (the tournament's title) and
+     * the challenger's, which is the title the Challenge card belongs to.
      */
-    public record StakeDto(Long challengerId, @ApiNullable Long titleId, @ApiNullable String title, List<StakeChoiceDto> choices,
-            @ApiNullable Instant dueAt) {
-    }
-
-    public record StakeChoiceDto(Long titleId, String title) {
-    }
-
-    /** The holder picks which of the challenger's titles they play for. */
-    public record StakeRequest(@jakarta.validation.constraints.NotNull Long titleId) {
+    public record StakeDto(Long challengerId, Long titleId, String title) {
     }
 
     /** One hold of a title: current when until is null. */

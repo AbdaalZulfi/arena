@@ -47,15 +47,11 @@ public class Tournament {
     private Long cardOnLine;
 
     /**
-     * A Challenge's other title on the line (owner 2026-12-18): one of the challenger's (createdBy), picked
-     * by the holder. Null until it's picked, and for every other tournament.
+     * A Challenge's other title on the line (owner 2026-12-18): the challenger's (createdBy), the title the
+     * Challenge card belongs to. Null for every other tournament.
      */
     @Column(name = "stake_title_id")
     private Long stakeTitleId;
-
-    /** When Arena draws the stake itself, if the holder hasn't picked by then. */
-    @Column(name = "stake_due_at")
-    private Instant stakeDueAt;
 
     private String status = ANNOUNCED;
 
