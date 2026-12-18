@@ -38,8 +38,8 @@ public interface GamePower extends CardPower {
         return Choose.NOTHING;
     }
 
-    /** What Choose.OPTION chooses from, by name (MLBB: the battle spells). */
-    default List<String> options(GameContext g) {
+    /** What Choose.OPTION chooses from, by name (MLBB: the battle spells). The same for every game. */
+    default List<String> options() {
         return List.of();
     }
 

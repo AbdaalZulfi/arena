@@ -5,7 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -164,7 +164,8 @@ public class CardPlays {
         Game g = game(leagueId, seriesId, userId);
         Card played = cardById(p.cardId());
         if (!g.opponent().equals(p.userId()) || !"applied".equals(p.state()) || g.number() != p.game()
-                || !(played.power() instanceof GamePower theirs) || !power.answers(theirs) || answered(playId)) {
+                || !(played.power() instanceof GamePower theirs) || theirs.target() != GamePower.Target.SELF || !theirs.answerableAfter()
+                || !power.answers(theirs) || answered(playId)) {
             throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
         }
         requireHolds(leagueId, card.id(), userId);
@@ -417,18 +418,14 @@ public class CardPlays {
         GameContext ctx = context(g, null);
         List<CardStateDto> mine = new ArrayList<>();
         List<Card> held = held(leagueId, userId);
+        // Why each card can't be played now (null: it can), worked out once: the answers below ask again.
+        Map<Long, String> blocked = new HashMap<>();
         for (Card c : held) {
-            String why = switch (c.power().timing()) {
-                case OUTSIDE -> "Use it from your cards, outside a game.";
-                case ANSWER -> {
-                    String no = whyNot(g, c, ctx);
-                    yield no != null ? no : c.power() instanceof AnswerPower a && a.on() == AnswerPower.On.THEIR_OWN
-                            ? "Play it when your opponent plays a card on themselves." : "Play it when a card lands on you.";
-                }
-                case GAME -> whyNot(g, c, ctx);
-            };
-            List<String> options = c.power() instanceof GamePower gp && gp.choose() == GamePower.Choose.OPTION ? gp.options(ctx) : List.of();
-            mine.add(new CardStateDto(c.id(), c.key(), why == null, why, options));
+            String no = c.power().timing() == CardPower.Timing.OUTSIDE ? "Use it from your cards, outside a game." : whyNot(g, c, ctx);
+            blocked.put(c.id(), no);
+            String why = no != null || !(c.power() instanceof AnswerPower a) ? no
+                    : a.on() == AnswerPower.On.THEIR_OWN ? "Play it when your opponent plays a card on themselves." : "Play it when a card lands on you.";
+            mine.add(new CardStateDto(c.id(), c.key(), why == null, why));
         }
         PlayResultDto myPlay = jdbc.sql("""
                 select id, card_id, state, summary from card_plays where series_id = :s and game = :g and user_id = :u
@@ -436,85 +433,42 @@ public class CardPlays {
                 .param("s", seriesId).param("g", game).param("u", userId)
                 .query((rs, n) -> new PlayResultDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4))).optional().orElse(null);
         CardGameState fx = state(leagueId);
-        IncomingDto incoming = incoming(g, held, ctx);
+        IncomingDto incoming = incoming(g, held, blocked);
         List<String> roles = new ArrayList<>(engine.activeRoles(leagueId));
         roles.removeAll(g.v().roles().stream().filter(Objects::nonNull).toList());
         // Your opponent has their cards open, and the heroes aren't both in: how many they hold (never which).
         Integer choosing = browsingNow(seriesId, g.opponent()) && !(fx.lockedIn(seriesId, g.opponent(), game) && fx.lockedIn(seriesId, userId, game))
                 ? held(leagueId, g.opponent()).size() : null;
         // The card they played this game (not one you undid): you see every card played, also one on themselves.
-        OpponentPlayDto theirPlay = jdbc.sql("""
-                select p.id, c.id, c.key, c.name, p.state, p.summary from card_plays p join cards c on c.id = p.card_id
+        // With it: your cards that can still answer it (one they played on themselves: Switcheroo, Deny, Leech).
+        OpponentPlayDto theirs = jdbc.sql("""
+                select p.id, c.id, c.key, c.name, p.state, p.summary, c.game_id,
+                       exists (select 1 from card_plays r where r.response_to = p.id)
+                from card_plays p join cards c on c.id = p.card_id
                 where p.series_id = :s and p.game = :g and p.user_id = :o and p.state in ('applied', 'blocked')
                 order by p.id desc limit 1""")
                 .param("s", seriesId).param("g", game).param("o", g.opponent())
-                .query((rs, n) -> new OpponentPlayDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
-                        List.of()))
+                .query((rs, n) -> {
+                    List<String> answerable = new ArrayList<>();
+                    if ("applied".equals(rs.getString(5)) && !rs.getBoolean(8) && powers.of(rs.getString(7), rs.getString(3)) instanceof GamePower tp) {
+                        for (Card c : held) {
+                            if (c.power() instanceof AnswerPower a && a.on() == AnswerPower.On.THEIR_OWN && a.answers(tp)
+                                    && blocked.get(c.id()) == null && a.whyNotThis(ctx, tp) == null) {
+                                answerable.add(c.key());
+                            }
+                        }
+                    }
+                    return new OpponentPlayDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
+                            answerable);
+                })
                 .optional().orElse(null);
-        // A card they played on themselves that one of your cards can still answer (Switcheroo, Deny, Leech).
-        OpponentPlayDto theirs = theirPlay;
-        if (theirPlay != null && "applied".equals(theirPlay.state()) && cardById(theirPlay.cardId()).power() instanceof GamePower tp
-                && tp.target() == GamePower.Target.SELF && tp.answerableAfter() && !answered(theirPlay.playId())) {
-            List<String> answerable = new ArrayList<>();
-            for (Card c : held) {
-                if (c.power() instanceof AnswerPower a && a.on() == AnswerPower.On.THEIR_OWN && a.answers(tp) && whyNot(g, c, ctx) == null
-                        && a.whyNotThis(ctx, tp) == null) {
-                    answerable.add(c.key());
-                }
-            }
-            theirs = new OpponentPlayDto(theirPlay.playId(), theirPlay.cardId(), theirPlay.key(), theirPlay.name(), theirPlay.state(),
-                    theirPlay.summary(), answerable);
-        }
-        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing, theirs,
-                rules(seriesId, game));
+        List<GameRuleDto> rules = fx.rules(seriesId, game).stream().map(r -> new GameRuleDto(r.userId(), r.kind(), r.what())).toList();
+        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing, theirs, rules);
     }
 
-    /**
-     * The rules cards put on a game inside the game itself (battle spells), as they stand: the newest card
-     * wins (owner's cards, my call 2026-12-18). Being made to take something replaces what you had to take
-     * before and lifts a ban on it; being banned from what you had to take frees you from taking it.
-     */
-    @Transactional(readOnly = true)
-    public List<GameRuleDto> rules(Long seriesId, int game) {
-        record Row(Long userId, String kind, String what) {
-        }
-        List<Row> rows = jdbc.sql("""
-                select e.user_id, e.kind, e.detail from card_effects e join card_plays p on p.id = e.play_id
-                where p.series_id = :s and p.game = :g and p.state = 'applied' and e.kind in ('must_take', 'cant_take', 'must_buy')
-                  and e.user_id is not null and e.detail is not null
-                order by e.id""")
-                .param("s", seriesId).param("g", game)
-                .query((rs, n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
-        Map<Long, String> must = new LinkedHashMap<>();
-        Map<Long, List<String>> cant = new LinkedHashMap<>();
-        // An item to buy is its own rule: it stands beside whatever the spell cards say.
-        Map<Long, String> buy = new LinkedHashMap<>();
-        for (Row r : rows) {
-            if ("must_buy".equals(r.kind())) {
-                buy.put(r.userId(), r.what());
-                continue;
-            }
-            List<String> banned = cant.computeIfAbsent(r.userId(), k -> new ArrayList<>());
-            if ("must_take".equals(r.kind())) {
-                must.put(r.userId(), r.what());
-                banned.remove(r.what());
-            } else {
-                if (!banned.contains(r.what())) banned.add(r.what());
-                if (r.what().equals(must.get(r.userId()))) must.remove(r.userId());
-            }
-        }
-        List<GameRuleDto> out = new ArrayList<>();
-        must.forEach((u, what) -> out.add(new GameRuleDto(u, "must_take", what)));
-        // Made to take one spell: what else is banned says nothing more.
-        cant.forEach((u, list) -> {
-            if (!must.containsKey(u)) list.forEach(what -> out.add(new GameRuleDto(u, "cant_take", what)));
-        });
-        buy.forEach((u, what) -> out.add(new GameRuleDto(u, "must_buy", what)));
-        return out;
-    }
 
     /** The card waiting on you this game (answer it or let it go), with your cards that can answer it. */
-    private IncomingDto incoming(Game g, List<Card> held, GameContext ctx) {
+    private IncomingDto incoming(Game g, List<Card> held, Map<Long, String> blocked) {
         Play p = jdbc.sql("""
                 select id, card_id, user_id, target_user_id, series_id, game, effect, state, snapshot, summary from card_plays
                 where series_id = :s and game = :g and target_user_id = :u and state = 'pending'
@@ -525,7 +479,7 @@ public class CardPlays {
         if (!(pc.power() instanceof GamePower incoming) || incoming.target() != GamePower.Target.OPPONENT) return null;
         List<String> answerable = new ArrayList<>();
         for (Card c : held) {
-            if (c.power() instanceof AnswerPower a && a.on() == AnswerPower.On.ON_YOU && a.answers(incoming) && whyNot(g, c, ctx) == null) {
+            if (c.power() instanceof AnswerPower a && a.on() == AnswerPower.On.ON_YOU && a.answers(incoming) && blocked.get(c.id()) == null) {
                 answerable.add(c.key());
             }
         }

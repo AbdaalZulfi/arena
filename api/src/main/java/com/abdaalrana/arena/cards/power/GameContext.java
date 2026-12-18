@@ -35,6 +35,16 @@ public record GameContext(Long leagueId, Tournament tournament, TournamentSeries
         return userId.equals(series.getPlayer1Id()) ? series.getHeadStart1() : series.getHeadStart2();
     }
 
+    /** The player's wins in this match so far (a head start counts). */
+    public int wins() {
+        return userId.equals(series.getPlayer1Id()) ? view.wins1() : view.wins2();
+    }
+
+    /** Their opponent's wins in this match so far. */
+    public int theirWins() {
+        return userId.equals(series.getPlayer1Id()) ? view.wins2() : view.wins1();
+    }
+
     /** A match of more than one game. */
     public boolean bestOf() {
         return series.getWinsNeeded() >= 2;

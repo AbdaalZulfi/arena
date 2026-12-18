@@ -2,7 +2,6 @@ package com.abdaalrana.arena.cards.powers;
 
 import org.springframework.stereotype.Component;
 
-import com.abdaalrana.arena.cards.power.AnswerPower;
 import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.cards.power.GamePower;
@@ -12,21 +11,11 @@ import com.abdaalrana.arena.cards.power.GamePower;
  * it was; then the card does for you what it does.
  */
 @Component
-public class SwitcherooPower implements AnswerPower {
+public class SwitcherooPower extends OwnCardAnswer {
 
     @Override
     public String key() {
         return "switcheroo";
-    }
-
-    @Override
-    public On on() {
-        return On.THEIR_OWN;
-    }
-
-    @Override
-    public boolean answers(GamePower incoming) {
-        return incoming.target() == GamePower.Target.SELF && incoming.answerableAfter();
     }
 
     @Override

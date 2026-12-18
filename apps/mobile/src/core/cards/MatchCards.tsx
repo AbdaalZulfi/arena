@@ -28,7 +28,7 @@ const seen = new Set<number>();
  * hero or role was chosen, or the role a Veto drew (owner 2026-12-18: the page shouldn't just change).
  */
 const tells = (card: Card): boolean =>
-  card.play.choose === 'their_hero' || card.play.choose === 'role' || card.play.choose === 'option' || card.kind === 'role';
+  card.play.choose === 'their_hero' || card.play.choose === 'role' || card.play.choose === 'option' || card.kind === 'role' || card.play.timing === 'answer';
 
 /**
  * Power cards in a tournament match (PLAN.md 3.9; owner 2026-12-18): the cards button on the match page
@@ -54,11 +54,9 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const actions = useCardActions(leagueId);
   const toast = useToast();
   const [letting, setLetting] = useState<boolean>(false);
-  // Your card waiting for their answer: which one, so what it did can show when they let it go; and
-  // whether you've put the waiting card away to look at the page.
-  const waitedFor = useRef<{ playId: number; chose: boolean } | null>(null);
-  // Your card that acted (one you played on yourself): if they answer it after, it breaks.
-  const acted = useRef<number | null>(null);
+  // Your card's state the last time it was looked at, so a change can land: let through, chosen, stopped.
+  const before = useRef<{ playId: number; state: string } | null>(null);
+  // Your card waiting for their answer, put away to look at the page.
   const [putAway, setPutAway] = useState<number | null>(null);
   const state = live.data;
   const byId = useMemo(() => new Map((deck.data ?? []).map((c) => [c.id, c])), [deck.data]);
@@ -88,26 +86,16 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const mine = state?.myPlay ?? null;
   useEffect(() => {
     if (!mine) return;
-    if (mine.state === 'applied') acted.current = mine.playId;
-    if (mine.state === 'cancelled' && acted.current === mine.playId) {
-      // It had acted and they answered it (Deny, Switcheroo): undone.
-      acted.current = null;
-      const undone = byId.get(mine.cardId);
-      if (undone) setLanding({ card: undone, title: `${opponentName} stopped it`, broken: true });
-      return;
-    }
-    if (mine.state === 'pending' || mine.state === 'choosing') {
-      // Still to come: their answer, or your choice (its own sheet, on the match page).
-      waitedFor.current = { playId: mine.playId, chose: mine.state === 'choosing' };
-      return;
-    }
-    const was = waitedFor.current;
-    if (!was || was.playId !== mine.playId) return;
-    waitedFor.current = null;
-    // Through and done: what it did. Answered instead: yours breaks, then their card lands and says so.
+    const was = before.current;
+    before.current = { playId: mine.playId, state: mine.state };
+    if (!was || was.playId !== mine.playId || was.state === mine.state) return;
     const card = byId.get(mine.cardId);
-    if (mine.state === 'applied' && card) setLanding({ card, title: was.chose ? 'You played' : `${opponentName} let it go`, line: mine.summary });
-    else if (mine.state === 'cancelled' && card && !was.chose) setLanding({ card, title: `${opponentName} stopped it`, broken: true });
+    if (!card) return;
+    // Through and done: what it did (you chose for it, or they let it go).
+    if (mine.state === 'applied') setLanding({ card, title: was.state === 'choosing' ? 'You played' : `${opponentName} let it go`, line: mine.summary });
+    // Stopped: answered while it waited, or after it had acted (Deny, Switcheroo). Yours breaks, then their
+    // card lands and says so. Not one that came to nothing once you chose.
+    else if (mine.state === 'cancelled' && was.state !== 'choosing') setLanding({ card, title: `${opponentName} stopped it`, broken: true });
   }, [mine, byId, opponentName]);
   if (!state || !deck.data) return null;
   const ready = state.mine.filter((c) => c.ready).length;
@@ -116,7 +104,8 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const waiting = focused && mine?.state === 'pending' && putAway !== mine.playId ? mine : null;
   const waitingCard = waiting ? (byId.get(waiting.cardId) ?? null) : null;
   const incomingCard = incoming ? (byId.get(incoming.cardId) ?? null) : null;
-  // A card of theirs you can't answer (played on themselves, or you've already played or locked in).
+  // A card of theirs that isn't waiting on you: one they played on themselves (your Switcheroo, Deny or
+  // Leech can still answer it), an answer of theirs, or one a Ward stopped.
   const theirs = focused && !incoming && state.opponentPlay && !seen.has(state.opponentPlay.playId) ? state.opponentPlay : null;
   const theirCard = theirs ? (byId.get(theirs.cardId) ?? null) : null;
   const sawIt = (playId: number) => {
@@ -193,11 +182,11 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         <GestureHandlerRootView style={styles.root}>
           {theirs && theirCard && (
             <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`} broken={theirs.state === 'blocked'}
-              line={theirs.state === 'blocked' || tells(theirCard) || theirCard.play.timing === 'answer' ? theirs.summary : undefined}
+              line={theirs.state === 'blocked' || tells(theirCard) ? theirs.summary : undefined}
               footer={
                 // A card they played on themselves that one of yours can answer (Switcheroo, Deny, Leech).
                 <StageButtons actions={theirs.answerable.length > 0
-                  ? [{ label: 'Respond', onPress: () => setAnswering({ playId: theirs.playId, cardId: theirs.cardId, name: theirs.name, answerable: theirs.answerable }) },
+                  ? [{ label: 'Respond', onPress: () => setAnswering(theirs) },
                     { label: 'OK', quiet: true, onPress: () => sawIt(theirs.playId) }]
                   : [{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />
               } />
@@ -218,9 +207,8 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           setOpen(false);
           setAnswering(null);
           // Your answer stopped their card: theirs breaks, with what yours did under it. One that lets
-          // theirs stand (Leech) lands as your own card.
+          // theirs stand (Leech) lands as your own card, below.
           if (stopped && card.play.stops) setLanding({ card: stopped, title: 'You stopped it', line, broken: true });
-          else if (stopped) setLanding({ card, title: 'You played', line });
           // A card on them waits for their answer, or for your choice: what it did shows once it has.
           // Stopped by a guard they had up (a Ward): yours breaks.
           else if (state !== 'pending' && state !== 'choosing') setLanding({ card, title: 'You played', line, broken: state === 'blocked' });

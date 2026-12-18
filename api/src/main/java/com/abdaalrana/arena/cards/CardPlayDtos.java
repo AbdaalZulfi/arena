@@ -28,8 +28,8 @@ public final class CardPlayDtos {
     public record PlayResultDto(Long playId, Long cardId, String state, String summary) {
     }
 
-    /** One of your cards in this game: ready to play, or why not. options: what it lets you choose from (else empty). */
-    public record CardStateDto(Long cardId, String key, boolean ready, @ApiNullable String reason, List<String> options) {
+    /** One of your cards in this game: ready to play, or why not. */
+    public record CardStateDto(Long cardId, String key, boolean ready, @ApiNullable String reason) {
     }
 
     /**

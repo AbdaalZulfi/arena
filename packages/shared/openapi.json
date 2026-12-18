@@ -319,12 +319,6 @@
           "key" : {
             "type" : "string"
           },
-          "options" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          },
           "ready" : {
             "type" : "boolean"
           },
@@ -332,7 +326,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "cardId", "key", "options", "ready" ],
+        "required" : [ "cardId", "key", "ready" ],
         "type" : "object"
       },
       "ChoiceDto" : {
@@ -1248,6 +1242,12 @@
           "mirrorable" : {
             "type" : "boolean"
           },
+          "options" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "prompt" : {
             "type" : [ "string", "null" ]
           },
@@ -1261,7 +1261,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "mirrorable", "stops", "timing" ],
+        "required" : [ "mirrorable", "options", "stops", "timing" ],
         "type" : "object"
       },
       "PlayRequest" : {

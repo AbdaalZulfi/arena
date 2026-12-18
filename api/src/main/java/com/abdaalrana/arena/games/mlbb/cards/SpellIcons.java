@@ -12,7 +12,6 @@ import org.jobrunr.jobs.annotations.Job;
 import org.jobrunr.scheduling.JobScheduler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -44,13 +43,12 @@ public class SpellIcons {
     public record Icon(String contentType, byte[] bytes, Instant fetchedAt) {
     }
 
-    public SpellIcons(Optional<PortraitDownloader> downloader, JdbcClient jdbc, JobScheduler jobs, Clock clock, ArenaProperties props,
-            @Value("${arena.connectors.mlbb-heroes.spell-icons:}") String configured) {
+    public SpellIcons(Optional<PortraitDownloader> downloader, JdbcClient jdbc, JobScheduler jobs, Clock clock, ArenaProperties props) {
         this.downloader = downloader;
         this.jdbc = jdbc;
         this.jobs = jobs;
         this.clock = clock;
-        this.sources = parse(configured);
+        this.sources = parse(props.connectors().mlbbHeroes().spellIcons());
         Duration g = props.connectors().mlbbHeroes().gap();
         this.gap = g == null ? Duration.ZERO : g;
     }
@@ -108,13 +106,19 @@ public class SpellIcons {
         return saved;
     }
 
+    /** When the icon was stored (its version), without reading its bytes. */
+    public Optional<Instant> findFetchedAt(String name) {
+        return jdbc.sql("select fetched_at from mlbb_spell_icons where name = :n").param("n", name)
+                .query((rs, n) -> rs.getTimestamp(1).toInstant()).optional();
+    }
+
     public Optional<Icon> find(String name) {
         return jdbc.sql("select content_type, bytes, fetched_at from mlbb_spell_icons where name = :n").param("n", name)
                 .query((rs, n) -> new Icon(rs.getString(1), rs.getBytes(2), rs.getTimestamp(3).toInstant())).optional();
     }
 
     private void pause() {
-        if (gap.isZero()) return;
+        if (gap.isZero() || gap.isNegative()) return;
         try {
             Thread.sleep(gap.toMillis());
         } catch (InterruptedException ex) {

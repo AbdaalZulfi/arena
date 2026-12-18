@@ -1268,7 +1268,6 @@ export interface components {
             /** Format: int64 */
             cardId: number;
             key: string;
-            options: string[];
             ready: boolean;
             reason?: string | null;
         };
@@ -1597,6 +1596,7 @@ export interface components {
         PlayDto: {
             choose?: string | null;
             mirrorable: boolean;
+            options: string[];
             prompt?: string | null;
             stops: boolean;
             target?: string | null;

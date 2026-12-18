@@ -22,9 +22,7 @@ public class LastStandPower extends MlbbGamePower {
 
     @Override
     public String whyNot(GameContext g) {
-        boolean first = g.userId().equals(g.series().getPlayer1Id());
-        int theirs = first ? g.view().wins2() : g.view().wins1();
-        return g.bestOf() && theirs == g.series().getWinsNeeded() - 1 ? null : "Only when one more loss loses you the match.";
+        return g.bestOf() && g.theirWins() == g.series().getWinsNeeded() - 1 ? null : "Only when one more loss loses you the match.";
     }
 
     @Override

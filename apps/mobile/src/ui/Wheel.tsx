@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
@@ -10,6 +10,7 @@ const ROWS = 5;
 const PAD = ((ROWS - 1) / 2) * ROW;
 // How a row looks 3, 2, 1 rows below the band, in it, and 1, 2, 3 above: it turns away like the face of a
 // drum, shrinks, fades, and closes up towards the band (a drum's rows bunch at its top and bottom).
+const AWAY = [-3, -2, -1, 0, 1, 2, 3];
 const TURN = ['-72deg', '-50deg', '-26deg', '0deg', '26deg', '50deg', '72deg'];
 const SIZE = [0.62, 0.76, 0.9, 1, 0.9, 0.76, 0.62];
 const SHOWN = [0, 0.2, 0.5, 1, 0.5, 0.2, 0];
@@ -24,63 +25,71 @@ const Scroller = Animated.createAnimatedComponent(ScrollView);
  * it or tap a row. There is always a choice: it starts on `value`, or a little way in, and says so through
  * `onChange`. Put it in a `Sheet` with `fixed`, so the sheet doesn't scroll or drag under it.
  */
-export function Wheel<T extends string>({ items, value, onChange, render, label }: {
+export function Wheel<T extends string>({ items, value, onChange, render }: {
   items: T[];
+  /** The choice; null: none yet, and the wheel makes one. */
   value: T | null;
   onChange: (item: T) => void;
-  /** A row's content, centred; `on`: it's the one in the band. */
-  render: (item: T, on: boolean) => ReactNode;
-  label: (item: T) => string;
+  /** A row's content, centred. */
+  render: (item: T) => ReactNode;
 }) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // With no value it starts a little way in, so the drum is full above and below the band.
-  const start = value == null ? Math.min((ROWS - 1) / 2, items.length - 1) : Math.max(0, items.indexOf(value));
-  const [at, setAt] = useState<number>(start);
-  const told = useRef<T | null>(value);
+  const start = useRef(value == null ? Math.min((ROWS - 1) / 2, items.length - 1) : Math.max(0, items.indexOf(value))).current;
   const y = useRef(new Animated.Value(start * ROW)).current;
+  // What the scroll handler reads, without being made again: the list, the choice told last, who to tell.
+  const now = useRef({ items, told: value, onChange });
+  now.current.items = items;
+  now.current.onChange = onChange;
+
+  const tell = (item: T | undefined) => {
+    if (item == null || now.current.told === item) return false;
+    now.current.told = item;
+    now.current.onChange(item);
+    return true;
+  };
 
   // Whoever uses the wheel hears where it starts.
   useEffect(() => {
     if (start > 0) scroll.current?.scrollTo({ y: start * ROW, animated: false });
-    const first = items[start];
-    if (first != null && told.current !== first) {
-      told.current = first;
-      onChange(first);
-    }
+    tell(now.current.items[start]);
     // Once, when the wheel appears.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const moved = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.min(items.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.y / ROW)));
-    if (i === at) return;
-    setAt(i);
-    const item = items[i]!;
-    if (told.current !== item) {
-      told.current = item;
-      Haptics.selectionAsync().catch(() => undefined);
-      onChange(item);
-    }
-  };
+  // One scroll event and one set of row styles for the wheel's life: made again on every render they would
+  // be detached and re-attached while the wheel turns (every row it passes re-renders whoever holds `value`).
+  const onScroll = useRef(
+    Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
+      useNativeDriver: Platform.OS !== 'web',
+      listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const list = now.current.items;
+        const i = Math.min(list.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.y / ROW)));
+        if (tell(list[i])) Haptics.selectionAsync().catch(() => undefined);
+      },
+    }),
+  ).current;
+  const faces = useMemo(
+    () =>
+      items.map((_, i) => {
+        const from = AWAY.map((d) => (i + d) * ROW);
+        const along = (to: number[] | string[]) => y.interpolate({ inputRange: from, outputRange: to as number[], extrapolate: 'clamp' });
+        return [styles.face, { opacity: along(SHOWN), transform: [{ translateY: along(CLOSER) }, { perspective: 600 }, { rotateX: along(TURN) }, { scale: along(SIZE) }] }];
+      }),
+    [items.length, y],
+  );
 
   return (
     <View style={styles.wheel} accessibilityRole="radiogroup">
       <View style={styles.band} pointerEvents="none" />
       <Scroller ref={scroll} style={[styles.scroll, webSnap]} contentContainerStyle={styles.rows} showsVerticalScrollIndicator={false}
-        snapToInterval={ROW} decelerationRate="fast" scrollEventThrottle={16} nestedScrollEnabled
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: Platform.OS !== 'web', listener: moved })}>
-        {items.map((item, i) => {
-          const from = [-3, -2, -1, 0, 1, 2, 3].map((d) => (i + d) * ROW);
-          const along = (to: number[] | string[]) => y.interpolate({ inputRange: from, outputRange: to as number[], extrapolate: 'clamp' });
-          return (
-            <Pressable key={item} accessibilityRole="radio" accessibilityLabel={label(item)} accessibilityState={{ checked: i === at }}
-              onPress={() => scroll.current?.scrollTo({ y: i * ROW, animated: true })} style={[styles.row, webRow]}>
-              <Animated.View style={[styles.face, { opacity: along(SHOWN), transform: [{ translateY: along(CLOSER) }, { perspective: 600 }, { rotateX: along(TURN) }, { scale: along(SIZE) }] }]}>
-                {render(item, i === at)}
-              </Animated.View>
-            </Pressable>
-          );
-        })}
+        snapToInterval={ROW} decelerationRate="fast" scrollEventThrottle={16} nestedScrollEnabled onScroll={onScroll}>
+        {items.map((item, i) => (
+          <Pressable key={item} accessibilityRole="radio" accessibilityLabel={item} accessibilityState={{ checked: item === value }}
+            onPress={() => scroll.current?.scrollTo({ y: i * ROW, animated: true })} style={[styles.row, webRow]}>
+            <Animated.View style={faces[i]}>{render(item)}</Animated.View>
+          </Pressable>
+        ))}
       </Scroller>
     </View>
   );

@@ -49,7 +49,7 @@ interface Props {
   children: ReactNode;
 }
 
-/** A titled bottom sheet with a close icon (Gorhom, PLAN.md 8). Content scrolls. */
+/** A titled bottom sheet with a close icon (Gorhom, PLAN.md 8). Content scrolls, unless it's `fixed`. */
 export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismiss, stack, closable = true, actions, hideHeader, footer, fixed, children }: Props) {
   const small = useUiScale() < 0.9;
   const points = snapPoints ?? (tallWhenSmall && small ? ['92%'] : undefined);
@@ -69,6 +69,7 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
     ),
     [footer, insets.bottom],
   );
+  const body = [styles.body, { paddingBottom: insets.bottom + space.section + (footer ? FOOTER : 0) }];
   const content = (
     <>
         {!hideHeader && (
@@ -103,11 +104,11 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore">
       {fixed ? (
-        <BottomSheetView style={[styles.body, { paddingBottom: insets.bottom + space.section + (footer ? FOOTER : 0) }]}>
+        <BottomSheetView style={body}>
           {content}
         </BottomSheetView>
       ) : (
-        <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section + (footer ? FOOTER : 0) }]}>
+        <BottomSheetScrollView contentContainerStyle={body}>
           {content}
         </BottomSheetScrollView>
       )}

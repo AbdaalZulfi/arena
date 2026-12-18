@@ -2,28 +2,16 @@ package com.abdaalrana.arena.cards.powers;
 
 import org.springframework.stereotype.Component;
 
-import com.abdaalrana.arena.cards.power.AnswerPower;
 import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
-import com.abdaalrana.arena.cards.power.GamePower;
 
 /** Deny: cancels a card your opponent played on themselves; core puts their hand back as it was. */
 @Component
-public class DenyPower implements AnswerPower {
+public class DenyPower extends OwnCardAnswer {
 
     @Override
     public String key() {
         return "deny";
-    }
-
-    @Override
-    public On on() {
-        return On.THEIR_OWN;
-    }
-
-    @Override
-    public boolean answers(GamePower incoming) {
-        return incoming.target() == GamePower.Target.SELF && incoming.answerableAfter();
     }
 
     @Override

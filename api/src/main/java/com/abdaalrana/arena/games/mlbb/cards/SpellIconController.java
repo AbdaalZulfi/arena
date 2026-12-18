@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.games.mlbb.cards;
 
 import java.time.Duration;
+import java.time.Instant;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -29,9 +30,10 @@ public class SpellIconController {
 
     @GetMapping(path = PATH + "{name}", produces = {"image/png", "image/jpeg", "image/webp"})
     public ResponseEntity<byte[]> icon(@PathVariable String name, WebRequest request) {
-        SpellIcons.Icon icon = icons.find(name).orElseThrow(() -> ApiException.notFound("Spell icon"));
-        String etag = "\"" + icon.fetchedAt().toEpochMilli() + "\"";
+        Instant fetchedAt = icons.findFetchedAt(name).orElseThrow(() -> ApiException.notFound("Spell icon"));
+        String etag = "\"" + fetchedAt.toEpochMilli() + "\"";
         if (request.checkNotModified(etag)) return null;
+        SpellIcons.Icon icon = icons.find(name).orElseThrow(() -> ApiException.notFound("Spell icon"));
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(icon.contentType()))
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())

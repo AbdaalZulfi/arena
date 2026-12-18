@@ -23,10 +23,7 @@ public class UnderdogPower extends GrowHandPower {
 
     @Override
     public String whyNot(GameContext g) {
-        boolean first = g.userId().equals(g.series().getPlayer1Id());
-        int mine = first ? g.view().wins1() : g.view().wins2();
-        int theirs = first ? g.view().wins2() : g.view().wins1();
-        return g.bestOf() && mine < theirs ? null : "Only while you're behind in a match.";
+        return g.bestOf() && g.wins() < g.theirWins() ? null : "Only while you're behind in a match.";
     }
 
     @Override

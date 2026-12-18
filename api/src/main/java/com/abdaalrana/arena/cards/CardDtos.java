@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.cards;
 
 import java.time.Instant;
+import java.util.List;
 
 import com.abdaalrana.arena.cards.power.AnswerPower;
 import com.abdaalrana.arena.cards.power.CardPower;
@@ -35,16 +36,17 @@ public final class CardDtos {
      * answer to a card played on you) or outside (from your cards, outside a game). In a game: target
      * (self or opponent), choose (nothing, their_hero, role or option), mirrorable. Outside: prompt, the question
      * its choices answer. An answer: stops, it stops the card it answers (Leech doesn't: theirs stands).
+     * options: what a card that chooses "option" chooses from (the battle spells), else empty.
      */
     public record PlayDto(String timing, @ApiNullable String target, @ApiNullable String choose, boolean mirrorable,
-            @ApiNullable String prompt, boolean stops) {
+            @ApiNullable String prompt, boolean stops, List<String> options) {
 
         static PlayDto of(CardPower power) {
             return switch (power) {
-                case GamePower g -> new PlayDto("game", g.target().name().toLowerCase(), g.choose().name().toLowerCase(), g.mirrorable(), null, false);
-                case OutsidePower o -> new PlayDto("outside", null, null, false, o.prompt(), false);
-                case AnswerPower a -> new PlayDto("answer", null, null, false, null, a.undoes());
-                default -> new PlayDto(power.timing().name().toLowerCase(), null, null, false, null, false);
+                case GamePower g -> new PlayDto("game", g.target().name().toLowerCase(), g.choose().name().toLowerCase(), g.mirrorable(), null, false, g.options());
+                case OutsidePower o -> new PlayDto("outside", null, null, false, o.prompt(), false, List.of());
+                case AnswerPower a -> new PlayDto("answer", null, null, false, null, a.undoes(), List.of());
+                default -> new PlayDto(power.timing().name().toLowerCase(), null, null, false, null, false, List.of());
             };
         }
     }

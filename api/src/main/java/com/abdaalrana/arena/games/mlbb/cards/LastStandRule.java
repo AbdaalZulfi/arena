@@ -2,6 +2,7 @@ package com.abdaalrana.arena.games.mlbb.cards;
 
 import java.util.List;
 
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,12 +16,11 @@ import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
  * Last Stand's second win. The card is played before a game; when that game is saved it's tied to the card
  * (card_effects.match_id), and while that game stands and its player won it, they have one win more
  * (the match's head start, as Shield gives). Taken back if the game is removed or its winner changes.
- *
- * Asked whenever a game of a tournament match is saved, changed or removed, before the bracket is brought
- * up to date.
+ * After Redo (it reads which games count).
  */
 @Component
-public class LastStandRule {
+@Order(2)
+public class LastStandRule implements MatchRule {
 
     private final JdbcClient jdbc;
     private final TournamentSeriesRepository series;
@@ -33,9 +33,9 @@ public class LastStandRule {
     private record Stand(Long effectId, Long userId, Long matchId, boolean given) {
     }
 
-    /** saving: a game of this match being saved right now; null otherwise. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void settle(Long seriesId, Long saving) {
+    public void settle(Long leagueId, Long seriesId, Long saving, Long actorId) {
         List<Stand> stands = jdbc.sql("""
                 select e.id, p.user_id, e.match_id, coalesce(e.amount, 0) from card_plays p
                 join cards c on c.id = p.card_id

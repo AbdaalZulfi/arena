@@ -2,7 +2,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
 import { Check } from 'lucide-react-native';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
@@ -54,7 +54,6 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
   }, [askingId, focused, ref]);
 
   const kind = card?.play.choose === 'their_hero' ? 'hero' : card?.play.choose === 'role' ? 'role' : card?.play.choose === 'option' ? 'option' : null;
-  const options = (asking && state?.mine.find((c) => c.cardId === asking.cardId)?.options) || [];
   const ready = (kind === 'hero' && hero != null) || (kind === 'role' && role != null) || (kind === 'option' && option != null);
   const go = async () => {
     if (!asking || !ready) return;
@@ -71,8 +70,15 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
     }
   };
 
+  // The same button while nothing about it changes: a new one each render would be taken down and put up
+  // again by the sheet (its footer is a component), also on every row the wheel passes.
+  const send = useRef(go);
+  send.current = go;
+  const name = card?.name ?? 'Choose';
+  const footer = useMemo(() => <Button title={name} disabled={!ready} busy={busy} onPress={() => void send.current()} />, [name, ready, busy]);
+
   return (
-    <Sheet ref={ref} title={card?.name ?? 'Choose'} fixed={kind === 'option'} footer={<Button title={card?.name ?? 'Choose'} disabled={!ready} busy={busy} onPress={() => void go()} />}>
+    <Sheet ref={ref} title={name} fixed={kind === 'option'} footer={footer}>
       {kind === 'hero' && state && (
         <>
           <Text muted>{`Pick one of ${opponentName}'s heroes.`}</Text>
@@ -108,7 +114,7 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
       )}
       {kind === 'option' && asking && (
         // A wheel, as a phone's own picker (owner 2026-12-18): a small sheet, scroll to the one you mean.
-        <Wheel key={asking.playId} items={options} value={option} onChange={setOption} label={(o) => o}
+        <Wheel key={asking.playId} items={card?.play.options ?? []} value={option} onChange={setOption}
           render={(o) => (
             <View style={styles.option}>
               {optionIcon?.(o)}

@@ -101,9 +101,11 @@ class SpellCardsIntegrationTest extends IntegrationTest {
     void spellBanBansASpellForYourOpponentThisGame() {
         Game g = live();
         give(g, g.p1(), "spellban");
-        JsonNode mine = cards(g, g.p1()).get("mine").get(0);
-        assertThat(mine.get("key").asString()).isEqualTo("spellban");
-        assertThat(mine.get("options")).hasSize(12);
+        assertThat(cards(g, g.p1()).get("mine").get(0).get("key").asString()).isEqualTo("spellban");
+        // The deck says what the card chooses from: the twelve battle spells.
+        for (JsonNode c : read(get("/v1/leagues/" + g.league().id() + "/cards", null))) {
+            if (c.get("key").asString().equals("spellban")) assertThat(c.get("play").get("options")).hasSize(12);
+        }
         assertThat(rules(g, g.p1())).isEmpty();
 
         long playId = through(g, g.p1(), "spellban");

@@ -1,7 +1,7 @@
 package com.abdaalrana.arena.games.mlbb.cards.powers;
 
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
 
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.common.ApiException;
@@ -16,6 +16,12 @@ import com.abdaalrana.arena.games.mlbb.cards.MlbbGamePower;
  */
 public abstract class SpellPower extends MlbbGamePower {
 
+    private final RandomGenerator random;
+
+    protected SpellPower(RandomGenerator random) {
+        this.random = random;
+    }
+
     @Override
     public Target target() {
         return Target.OPPONENT;
@@ -27,7 +33,7 @@ public abstract class SpellPower extends MlbbGamePower {
     }
 
     @Override
-    public List<String> options(GameContext g) {
+    public List<String> options() {
         return BattleSpells.ALL;
     }
 
@@ -39,12 +45,10 @@ public abstract class SpellPower extends MlbbGamePower {
     }
 
     /**
-     * The spell named, or one drawn at random when nobody named one: a Mirror bounces the card back before
-     * its spell is chosen, so chance chooses.
+     * The spell named (core has checked it), or one drawn at random when nobody named one: a Mirror bounces
+     * the card back before its spell is chosen, so chance chooses.
      */
     protected String spell(GameContext g) {
-        if (g.option() == null) return BattleSpells.ALL.get(ThreadLocalRandom.current().nextInt(BattleSpells.ALL.size()));
-        check(g);
-        return g.option();
+        return g.option() != null ? g.option() : BattleSpells.ALL.get(random.nextInt(BattleSpells.ALL.size()));
     }
 }

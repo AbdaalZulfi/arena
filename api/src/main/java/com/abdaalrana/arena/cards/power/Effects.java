@@ -54,7 +54,7 @@ public final class Effects {
         list.add(new Effect(kind, userId, null, null, null, null, null, null));
     }
 
-    /** A rule for the user's game inside the game itself (MUST_TAKE, CANT_TAKE): what it's about. */
+    /** A rule for the user's game inside the game itself (MUST_TAKE, CANT_TAKE, MUST_BUY): what it's about. */
     public void rule(Kind kind, Long userId, String what) {
         list.add(new Effect(kind, userId, null, null, null, null, null, what));
     }
