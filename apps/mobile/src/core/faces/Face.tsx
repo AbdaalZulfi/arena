@@ -41,8 +41,8 @@ export interface Frame {
 }
 
 /**
- * A border on its own (the Borders picker): the frame around its own inner picture, nobody's face in it,
- * so a row of them reads as things to wear instead of the same photo again and again.
+ * A border on its own (the Change border list): the frame around its own inner picture, nobody's face
+ * in it, so a list of them reads as things to wear instead of the same photo again and again.
  */
 export function BorderSwatch({ frame, size }: { frame: Frame; size: number }) {
   const [failed, setFailed] = useState<boolean>(false);
@@ -87,15 +87,11 @@ function usePhoto(userId: number, version: number | null | undefined) {
  * initials, inside the frame of the title they wear. crowned: the amber ring of the leader, when they
  * wear no frame.
  */
-export function Face({ userId, name, size, crowned, frame: shown, still }: {
+export function Face({ userId, name, size, crowned }: {
   userId: number;
   name: string;
   size: number;
   crowned?: boolean;
-  /** Show this frame instead of the one they wear (the Borders picker); null: none. */
-  frame?: Frame | null;
-  /** Never moves, whatever its size (a grid of choices). */
-  still?: boolean;
 }) {
   const { current } = useLeague();
   const core = useLeagueCore(current?.id ?? null);
@@ -104,11 +100,11 @@ export function Face({ userId, name, size, crowned, frame: shown, still }: {
   const [failed, setFailed] = useState<boolean>(false);
   const [noBorder, setNoBorder] = useState<string | null>(null);
   const calm = useReducedMotion();
-  const frame = shown !== undefined ? shown : (member?.frame ?? null);
+  const frame = member?.frame ?? null;
   // The border image, unless it couldn't be loaded (then the drawn frame, as before borders).
   const wanted = frame?.border ?? null;
   const border = wanted && wanted !== noBorder && size >= 28 ? wanted : null;
-  const moving = !still && !calm && size >= MOVES_FROM;
+  const moving = !calm && size >= MOVES_FROM;
   const ornaments = !border && !!frame && size >= ORNAMENT_FROM;
   // The photo sits inside the frame: the border's clear circle, 70% of the box with ornaments, else inside a thin ring.
   const ring = border ? 0 : frame && !ornaments ? 2 : crowned ? 2 : 1;

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
+import { useBorderPicker, usePhotoActions } from '@/src/core/faces/FaceActions';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { AppearancePicker } from '@/src/core/settings/AppearancePicker';
@@ -122,6 +123,8 @@ function ProfileBody({ go, signIn }: { go: (path: Href) => void; signIn?: boolea
   const Hero = module?.ProfileHero;
   const core = useLeagueCore(current?.id ?? null);
   const member = !!me && !!core.data?.members.some((m) => m.userId === me.id);
+  const border = useBorderPicker(current?.id ?? null);
+  const photo = usePhotoActions(current?.id ?? null);
 
   const saveName = async (name: string): Promise<string | null> => {
     const { data, error } = await session.client.PUT('/v1/me/name', { body: { name } });
@@ -195,7 +198,23 @@ function ProfileBody({ go, signIn }: { go: (path: Href) => void; signIn?: boolea
               <Text style={styles.flex}>Change password</Text>
               <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
             </Pressable>
+            {/* Your face's two other actions, here instead of a sheet of their own (owner 2026-12-18). */}
+            {border.has && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Change border. ${border.worn ?? 'None'}`} onPress={border.open}
+                style={({ pressed }) => [styles.row, styles.divider, pressed && styles.rowPressed]}>
+                <Text>Change border</Text>
+                <Text muted numberOfLines={1} style={styles.worn}>{border.worn ?? 'None'}</Text>
+                <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+              </Pressable>
+            )}
+            {photo.remove && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" onPress={photo.remove}
+                style={({ pressed }) => [styles.row, styles.divider, pressed && styles.rowPressed]}>
+                <Text style={styles.flex}>Remove photo</Text>
+              </Pressable>
+            )}
           </View>
+          {border.sheet}
         </View>
       )}
 
@@ -305,6 +324,7 @@ const styles = StyleSheet.create({
   nameError: { paddingHorizontal: space.lg, paddingBottom: space.sm },
   initials: { fontFamily: fonts.bold, color: colors.text },
   flex: { flex: 1 },
+  worn: { flex: 1, textAlign: 'right' },
   card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },

@@ -1,8 +1,8 @@
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
-import * as Haptics from 'expo-haptics';
 import { Check } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
 import { BorderSwatch, type Frame } from '@/src/core/faces/Face';
@@ -11,44 +11,32 @@ import { pickPhoto, uploadPhoto, type Picked } from '@/src/core/faces/photoUploa
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { useTitleHolds } from '@/src/core/tournaments/api';
-import { colors, space } from '@/src/theme/tokens';
+import { colors, iconSize } from '@/src/theme/tokens';
+import { Group, Row } from '@/src/ui/List';
+import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
 
-interface FaceActions {
-  /** Opens your photos, then the crop screen. */
-  changePhoto: () => void;
-  /** null when you have no photo. */
-  removePhoto: (() => void) | null;
-  /** The border you just tapped, to show on your face at once; undefined: the one you wear. */
-  frame: Frame | undefined;
-  /** The borders you've earned, to tap; null with fewer than two. */
-  borders: ReactNode;
-  /** The crop screen; put it anywhere in the screen. */
-  cropper: ReactNode;
-}
-
 /**
- * Your face's actions (PLAN.md 9.3d), all on the profile itself (owner 2026-12-18: no sheet for them):
- * change or remove your photo, and wear one of the borders you've earned.
+ * Your photo (PLAN.md 9.3d), with no sheet of its own (owner 2026-12-18): tap your face on the profile
+ * for a new one (`change`), and Remove photo sits under Account (`remove`; null when you have none).
+ * Put `cropper` anywhere in the screen that calls `change`.
  */
-export function useFaceActions(leagueId: number | null): FaceActions {
+export function usePhotoActions(leagueId: number | null): { change: () => void; remove: (() => void) | null; cropper: ReactNode } {
   const { session, me } = useSession();
   const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
   const core = useLeagueCore(leagueId);
-  const holds = useTitleHolds(leagueId);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
-  const [tapped, setTapped] = useState<string | null>(null);
   // Said in the crop screen, which covers the page (a toast would be hidden under it).
   const [failed, setFailed] = useState<string | null>(null);
 
   const member = core.data?.members.find((m) => m.userId === me?.id);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['league'] });
 
-  const changePhoto = async () => {
+  const change = async () => {
     try {
       const p = await pickPhoto();
       if (p) setPicked(p);
@@ -77,13 +65,35 @@ export function useFaceActions(leagueId: number | null): FaceActions {
     }
   };
 
-  const removePhoto = async () => {
+  const remove = async () => {
     const { error, response } = await api.DELETE('/v1/me/photo');
     if (!response.ok) return toast.show({ message: apiMessage(error, "Couldn't remove your photo.") });
     await refresh();
     toast.show({ message: 'Photo removed' });
   };
 
+  return {
+    change: () => void change(),
+    remove: member?.photo != null ? () => void remove() : null,
+    cropper: picked && <PhotoCropper picked={picked} busy={busy} error={failed} onUse={(s) => void use(s)} onCancel={() => { setPicked(null); setFailed(null); }} />,
+  };
+}
+
+/**
+ * Change border (owner 2026-12-18, his design): a row under Account opens a list of the borders you've
+ * earned, each drawn beside its name; tap one and you wear it. `worn`: the one you wear now, for the
+ * row; null when you've earned none (no row then). Put `sheet` anywhere in the screen.
+ */
+export function useBorderPicker(leagueId: number | null): { worn: string | null; has: boolean; open: () => void; sheet: ReactNode } {
+  const { me } = useSession();
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const core = useLeagueCore(leagueId);
+  const holds = useTitleHolds(leagueId);
+  const sheet = useRef<BottomSheetModal>(null);
+
+  const member = core.data?.members.find((m) => m.userId === me?.id);
   // The borders you've earned: last season's champion gold, and every title you hold now.
   const lastEnded = [...(core.data?.seasons ?? [])].filter((s) => s.endedAt).sort((a, b) => (b.endedAt! < a.endedAt! ? -1 : 1))[0];
   const champion = !!me && lastEnded?.championUserId === me.id ? `${lastEnded.name} champion` : null;
@@ -101,68 +111,39 @@ export function useFaceActions(leagueId: number | null): FaceActions {
     ...(champion ? [{ key: 'champion', label: champion, frame: { ornament: 'laurel', colour: 'gold', border: 'royal' }, wears: 'champion' as const }] : []),
     ...mine.map((h) => ({ key: `t${h.titleId}`, label: h.title, frame: h.frame!, wears: 'title' as const, titleId: h.titleId })),
   ];
-  const worn = choices.find((x) => x.label === member?.frame?.label);
-  const now = choices.find((x) => x.key === tapped);
-  const on = now ?? worn;
+  const worn = member?.frame?.label ?? null;
 
-  // Tap one and you wear it: your face changes at once, the server follows.
   const wear = async (x: Choice) => {
-    if (leagueId == null || x.key === on?.key) return;
-    setTapped(x.key);
-    Haptics.selectionAsync().catch(() => undefined);
+    sheet.current?.dismiss();
+    if (leagueId == null || x.label === worn) return;
     const { error, response } = await api.PUT('/v1/leagues/{leagueId}/me/wears', {
       params: { path: { leagueId } },
       body: { wears: x.wears, titleId: x.titleId ?? null },
     });
-    if (!response.ok) {
-      setTapped(null);
-      return toast.show({ message: apiMessage(error, "Couldn't change your border.") });
-    }
-    await refresh();
+    if (!response.ok) return toast.show({ message: apiMessage(error, "Couldn't change your border.") });
+    await queryClient.invalidateQueries({ queryKey: ['league'] });
   };
 
-  // The rings alone, and one line naming the one you wear: names under each ring got cut short.
-  const borders = choices.length > 1 && (
-    <View style={styles.borders}>
-      <View style={styles.rack} accessibilityRole="radiogroup" accessibilityLabel="Your border">
-        {choices.map((x) => (
-        <Pressable key={x.key} accessibilityRole="radio" accessibilityLabel={x.label} accessibilityState={{ checked: x.key === on?.key }}
-          onPress={() => void wear(x)} style={({ pressed }) => [styles.hook, pressed && styles.pressed]}>
-          <View style={x.key !== on?.key && styles.off}>
-            <BorderSwatch frame={x.frame} size={SWATCH} />
-          </View>
-          {x.key === on?.key && (
-            <View style={styles.tick}>
-              <Check size={11} strokeWidth={3} color={colors.onAccent} />
-            </View>
-          )}
-        </Pressable>
-        ))}
-      </View>
-      {on && <Text variant="small" muted numberOfLines={1}>{on.label}</Text>}
-    </View>
-  );
-
   return {
-    changePhoto: () => void changePhoto(),
-    removePhoto: member?.photo != null ? () => void removePhoto() : null,
-    frame: now?.frame,
-    borders: borders || null,
-    cropper: picked && <PhotoCropper picked={picked} busy={busy} error={failed} onUse={(s) => void use(s)} onCancel={() => { setPicked(null); setFailed(null); }} />,
+    worn,
+    has: choices.length > 0,
+    open: () => sheet.current?.present(),
+    sheet: (
+      <Sheet ref={sheet} title="Change border" stack="push">
+        <Group inSheet>
+          {choices.map((x, i) => (
+            <Row key={x.key} divider={i > 0} label={x.label === worn ? `${x.label}, wearing` : x.label} onPress={() => void wear(x)}>
+              <BorderSwatch frame={x.frame} size={48} />
+              <Text style={styles.flex} numberOfLines={1}>{x.label}</Text>
+              {x.label === worn && <Check size={iconSize.md} strokeWidth={2.5} color={colors.text} />}
+            </Row>
+          ))}
+        </Group>
+      </Sheet>
+    ),
   };
 }
 
-/** A border in the rack. */
-const SWATCH = 60;
-
 const styles = StyleSheet.create({
-  borders: { alignSelf: 'stretch', alignItems: 'center', gap: space.xs },
-  rack: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, justifyContent: 'center' },
-  hook: { width: SWATCH, height: SWATCH },
-  off: { opacity: 0.55 },
-  pressed: { opacity: 0.8 },
-  tick: {
-    position: 'absolute', top: SWATCH - 20, left: SWATCH - 20, width: 22, height: 22, borderRadius: 11,
-    backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.surface, alignItems: 'center', justifyContent: 'center',
-  },
+  flex: { flex: 1 },
 });
