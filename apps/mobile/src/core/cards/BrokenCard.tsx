@@ -107,7 +107,8 @@ export function BrokenCard({ width, at = 850, broke, children }: {
           </Svg>
         </Animated.View>
       </Animated.View>
-      <Animated.View style={[styles.half, { left: width - half, width: half, height }, rightStyle]}>
+      {/* The same face again: one reading of it is enough. */}
+      <Animated.View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.half, { left: width - half, width: half, height }, rightStyle]}>
         <View style={[styles.over, { left: half - width, width, height }]}>
           {children}
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dim, dimStyle]} />
