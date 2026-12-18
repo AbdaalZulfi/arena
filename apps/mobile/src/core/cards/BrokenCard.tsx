@@ -82,7 +82,7 @@ export function BrokenCard({ width, at = 850, broke, children }: {
 
   const half = width * (0.5 + REACH);
   const wholeStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: shake.value * 4 }, { scale: 1 - 0.1 * Math.min(1, split.value) }],
+    transform: [{ translateX: shake.value * 4 }, { scale: 1 - 0.17 * Math.min(1, split.value) }],
   }));
   const leftStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -width * 0.09 * split.value }, { translateY: height * 0.01 * split.value }, { rotate: `${-5 * split.value}deg` }],

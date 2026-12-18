@@ -204,12 +204,13 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken }: 
             <Text fixed style={styles.infoMuted}>{line2}</Text>
           </Pressable>
         )}
-        {footer ?? (
+        {/* A broken card can't be flipped or looked up: nothing under it but what's passed in. */}
+        {footer ?? (broken ? null : (
           <View style={styles.bottomRow}>
             <Text fixed style={styles.hint}>Tap to flip it</Text>
             <IconButton icon={Info} label={info ? 'Hide how to get it' : 'How to get it'} onPress={() => setInfo((v) => !v)} color={info ? colors.accent : '#E5E7EB'} />
           </View>
-        )}
+        ))}
       </Animated.View>
     </View>
   );
