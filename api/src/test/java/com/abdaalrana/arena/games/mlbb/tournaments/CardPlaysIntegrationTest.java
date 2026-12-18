@@ -396,6 +396,12 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         assertThat(done.get("state").asString()).isEqualTo("applied");
         assertThat(heroes(g, g.p1())).hasSize(4).contains(theirs.get(1));
         assertThat(heroes(g, g.p2())).containsExactly(theirs.get(0), theirs.get(2));
+        // Whoever lost it still sees it, marked with the card that took it; nobody else's hand says so.
+        JsonNode taken = hand(g, g.id(), g.p2()).get("taken");
+        assertThat(taken).hasSize(1);
+        assertThat(taken.get(0).get("heroId").asLong()).isEqualTo(theirs.get(1));
+        assertThat(taken.get(0).get("by").asString()).isEqualTo("steal");
+        assertThat(hand(g, g.id(), g.p1()).get("taken")).isEmpty();
         assertError(choose(g, playId, g.p1(), Map.of("position", 1)), 409, "CANT_CHOOSE");
     }
 

@@ -30,6 +30,7 @@ import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.FaceOffHer
 import com.abdaalrana.arena.notifications.Notifier;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.HandDto;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.SeriesPicksDto;
+import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroDtos.TakenHeroDto;
 import com.abdaalrana.arena.tournaments.Tournament;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
 import com.abdaalrana.arena.tournaments.TournamentEngine;
@@ -131,8 +132,17 @@ public class TournamentHeroes {
         // Power cards that keep acting on this game (PLAN.md 3.9): what they let the player see.
         HandRule.HandView view = handView(s, player, opponent, game, v.currentRole(), opponentPick);
         for (HandRule r : rulesInPlay(seriesId, game, player)) r.reveal(view);
+        // What a card took out of this hand this game, as the card wrote it down; not one that's back in it.
+        List<TakenHeroDto> taken = jdbc.sql("""
+                select e.hero_id, p.effect from card_effects e join card_plays p on p.id = e.play_id
+                where p.series_id = :s and p.game = :g and p.state = 'applied' and e.kind = 'hero_taken' and e.user_id = :u
+                  and e.hero_id is not null
+                order by e.id""")
+                .param("s", seriesId).param("g", game).param("u", player)
+                .query((rs, n) -> new TakenHeroDto(rs.getLong(1), rs.getString(2))).list().stream()
+                .filter(t -> !mine.contains(t.heroId())).toList();
         return new HandDto(seriesId, player, mine, pick(seriesId, player, game), opponentPick != null, game, v.currentRole(),
-                view.opponentHeroIds(), view.shownPick(), view.waiting());
+                view.opponentHeroIds(), view.shownPick(), view.waiting(), taken);
     }
 
     /**
@@ -188,7 +198,7 @@ public class TournamentHeroes {
         }
         if (blind) {
             // Never the hand or the pick back: the admin may be this player's opponent.
-            return new HandDto(seriesId, player, List.of(), null, pick(seriesId, opponent, game) != null, game, v.currentRole(), List.of(), null, false);
+            return new HandDto(seriesId, player, List.of(), null, pick(seriesId, opponent, game) != null, game, v.currentRole(), List.of(), null, false, List.of());
         }
         return hand(leagueId, seriesId, player, user);
     }

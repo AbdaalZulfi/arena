@@ -9,7 +9,7 @@ import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
 /** The heroes of a hand (three; four or five with a power card), side by side; tap one to choose it. */
-export function HeroChoices({ boot, heroes, chosenId, onChoose, tile, readOnly }: {
+export function HeroChoices({ boot, heroes, chosenId, onChoose, tile, readOnly, gone = [] }: {
   boot: MlbbBootstrap;
   heroes: MlbbBootstrap['heroes'];
   chosenId: number | null;
@@ -18,7 +18,11 @@ export function HeroChoices({ boot, heroes, chosenId, onChoose, tile, readOnly }
   tile?: number;
   /** A hand you only look at (the other player's, after a Peek): nothing to tap. */
   readOnly?: boolean;
+  /** Heroes a card took out of this hand (owner 2026-12-18): still in sight, greyed, with what happened to them. */
+  gone?: { hero: MlbbBootstrap['heroes'][number]; label: string }[];
 }) {
+  const count = heroes.length + gone.length;
+  const size = Math.min(tile ?? 92, count <= 3 ? 92 : count === 4 ? 68 : 52);
   return (
     <View style={styles.cards}>
       {heroes.map((h) => {
@@ -31,7 +35,7 @@ export function HeroChoices({ boot, heroes, chosenId, onChoose, tile, readOnly }
               Haptics.selectionAsync().catch(() => undefined);
             }}
             style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && styles.pressed]}>
-            <HeroTile bare name={h.name} fill={roleFill(h.primaryRole, look?.color)} size={Math.min(tile ?? 92, heroes.length <= 3 ? 92 : heroes.length === 4 ? 68 : 52)} portraitId={h.hasPortrait ? h.id : null} />
+            <HeroTile bare name={h.name} fill={roleFill(h.primaryRole, look?.color)} size={size} portraitId={h.hasPortrait ? h.id : null} />
             <Text variant="label" numberOfLines={1} style={styles.center}>
               {h.name}
             </Text>
@@ -43,6 +47,16 @@ export function HeroChoices({ boot, heroes, chosenId, onChoose, tile, readOnly }
           </Pressable>
         );
       })}
+      {gone.map(({ hero, label }) => (
+        <View key={`gone-${hero.id}`} style={[styles.card, styles.gone]} accessible accessibilityLabel={`${hero.name}: ${label}`}>
+          <View style={styles.faded}>
+            <HeroTile bare name={hero.name} fill={roleFill(hero.primaryRole, boot.roles.find((r) => r.name === hero.primaryRole)?.color)} size={size} portraitId={hero.hasPortrait ? hero.id : null} />
+          </View>
+          <Text variant="label" numberOfLines={1} muted style={styles.center}>
+            {label}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -54,4 +68,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.8 },
   tick: { position: 'absolute', top: space.xs, right: space.xs, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
+  gone: { backgroundColor: 'transparent', borderColor: colors.border, borderStyle: 'dashed' },
+  faded: { opacity: 0.3 },
 });

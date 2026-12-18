@@ -98,8 +98,10 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const letGo = async (i: Incoming) => {
     setLetting(true);
     try {
-      await actions.letGo({ playId: i.playId });
-      seen.add(i.playId);
+      const r = await actions.letGo({ playId: i.playId });
+      // Through and done: you know. Through and they still choose (which hero, which role): what it did
+      // lands once they have (owner 2026-12-18: your hand shouldn't just shrink without a word).
+      if (r.state !== 'choosing') seen.add(i.playId);
     } catch (e) {
       toast.show({ message: (e as Error).message });
     } finally {
@@ -161,7 +163,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         <GestureHandlerRootView style={styles.root}>
           {theirs && theirCard && (
             <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`}
-              line={theirs.state === 'blocked' ? theirs.summary : undefined}
+              line={theirs.state === 'blocked' || theirCard.play.choose === 'their_hero' || theirCard.play.choose === 'role' ? theirs.summary : undefined}
               footer={<StageButtons actions={[{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />} />
           )}
         </GestureHandlerRootView>

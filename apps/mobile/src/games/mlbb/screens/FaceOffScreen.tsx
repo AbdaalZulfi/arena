@@ -291,6 +291,11 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const heroOf = (id: number | null | undefined) => boot.heroes.find((h) => h.id === id) ?? null;
   const handHeroes = (myHand?.heroIds ?? []).map(heroOf).filter((h): h is Hero => !!h);
   const locked = heroOf(myHand?.pickedHeroId);
+  // Heroes a card took out of your hand: still shown, greyed and marked "Gone" (owner 2026-12-18: one word for every card).
+  const goneHeroes = (myHand?.taken ?? []).flatMap((t) => {
+    const hero = heroOf(t.heroId);
+    return hero ? [{ hero, label: 'Gone' }] : [];
+  });
   const choice = handHeroes.find((h) => h.id === (chosen ?? myHand?.pickedHeroId)) ?? null;
   // Power cards: Peek shows their hand, Taunt makes you wait for their pick and then shows it.
   const theirHand = (myHand?.opponentHeroIds ?? []).map(heroOf).filter((h): h is Hero => !!h);
@@ -625,7 +630,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
       {pickStage && handHeroes.length > 0 && (
         <View style={styles.hand} onLayout={(e) => setHandW(Math.round(e.nativeEvent.layout.width - space.lg * 2))}>
           {theirHand.length === 0 || handW === 0 ? (
-            <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} tile={handTile} />
+            <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} tile={handTile} gone={goneHeroes} />
           ) : (
             // After a Peek their hand is here too, in the same place: swipe between yours and theirs
             // (owner 2026-12-18), or tap the name.
@@ -642,7 +647,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
                 style={[{ width: handW }, webPages]}
                 onScroll={(e) => setHandPage(Math.round(e.nativeEvent.contentOffset.x / Math.max(1, handW)))}>
                 <View style={[{ width: handW }, webPage]}>
-                  <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} tile={handTile} />
+                  <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} tile={handTile} gone={goneHeroes} />
                 </View>
                 <View style={[{ width: handW }, webPage]}>
                   <HeroChoices readOnly boot={boot} heroes={theirHand} chosenId={null} onChoose={() => undefined} tile={handTile} />

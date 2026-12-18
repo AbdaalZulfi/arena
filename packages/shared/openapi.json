@@ -671,11 +671,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "taken" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TakenHeroDto"
+            },
+            "type" : "array"
+          },
           "waitForOpponent" : {
             "type" : "boolean"
           }
         },
-        "required" : [ "game", "heroIds", "opponentHeroIds", "opponentPicked", "playerId", "seriesId", "waitForOpponent" ],
+        "required" : [ "game", "heroIds", "opponentHeroIds", "opponentPicked", "playerId", "seriesId", "taken", "waitForOpponent" ],
         "type" : "object"
       },
       "HeroDto" : {
@@ -1664,6 +1670,19 @@
           }
         },
         "required" : [ "character1Id", "character2Id", "player1Id", "player2Id", "role" ],
+        "type" : "object"
+      },
+      "TakenHeroDto" : {
+        "properties" : {
+          "by" : {
+            "type" : "string"
+          },
+          "heroId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "by", "heroId" ],
         "type" : "object"
       },
       "TemporaryPassword" : {

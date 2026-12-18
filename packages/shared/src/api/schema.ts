@@ -1391,6 +1391,7 @@ export interface components {
             role?: string | null;
             /** Format: int64 */
             seriesId: number;
+            taken: components["schemas"]["TakenHeroDto"][];
             waitForOpponent: boolean;
         };
         HeroDto: {
@@ -1759,6 +1760,11 @@ export interface components {
             role: string;
             /** Format: int64 */
             seriesId?: number | null;
+        };
+        TakenHeroDto: {
+            by: string;
+            /** Format: int64 */
+            heroId: number;
         };
         TemporaryPassword: {
             temporaryPassword: string;

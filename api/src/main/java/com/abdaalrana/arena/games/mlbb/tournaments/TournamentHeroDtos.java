@@ -33,10 +33,15 @@ public final class TournamentHeroDtos {
     /**
      * Power cards: opponentHeroIds, their hand once you've played Peek (never which they picked);
      * opponentPickId, their hero once you've played Taunt and they've picked; waitForOpponent, Taunt played
-     * and they haven't picked yet.
+     * and they haven't picked yet. taken: heroes a card took out of this hand this game (owner 2026-12-18:
+     * they stay in sight, marked, so the hand doesn't just shrink), with the card that did it.
      */
     public record HandDto(Long seriesId, Long playerId, List<Long> heroIds, @ApiNullable Long pickedHeroId, boolean opponentPicked,
-            int game, @ApiNullable String role, List<Long> opponentHeroIds, @ApiNullable Long opponentPickId, boolean waitForOpponent) {
+            int game, @ApiNullable String role, List<Long> opponentHeroIds, @ApiNullable Long opponentPickId, boolean waitForOpponent, List<TakenHeroDto> taken) {
+    }
+
+    /** A hero a card took out of your hand, and the card's key (steal, sabotage). */
+    public record TakenHeroDto(Long heroId, String by) {
     }
 
     /** Whether each side of a series has picked for the game being played: booleans only, shown to everyone. */
