@@ -1,4 +1,4 @@
-import { formatWinPct, headToHead, playerLine } from '@arena/shared';
+import { headToHead } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
@@ -346,9 +346,9 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   // top; after Start the kill count stands in front, and the whole half is the button.
   const nameSize = desktop ? 68 : wide ? 52 : compact ? 28 : 38;
   const hw = box.width / 2;
-  const nameBlock = nameSize + (compact ? 22 : 40);
+  const nameBlock = nameSize + 22;
   const printSize = Math.round(Math.max(0, Math.min(box.height - nameBlock * 0.6, hw * (wide ? 1.45 : 2.9))));
-  // The role's diagonal (RoleSlice: from 64% of the width at the top of the window to 22% at its
+  // The role's diagonal (RoleSlice: from 64% of the width at the top of the window to 36% at its
   // bottom), in the stage's own coordinates: each hero is cut along it (user request 2026-12-17).
   const lineX = (y: number) => width * DIAGONAL.top - width * (DIAGONAL.top - DIAGONAL.bottom) * ((y + box.y) / Math.max(1, height));
   const midX = lineX(box.height * 0.45);
@@ -379,7 +379,6 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
 
   const half = (side: Side) => {
     const id = ids[side];
-    const line = playerLine(matches, id);
     const hero = shown[side];
     const right = side === 'right';
     const isWinner = winner === side;
@@ -425,11 +424,6 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
               {nameOf(id)}
             </Text>
           </Pressable>
-          {!compact && (
-            <Text variant="small" numeric style={styles.lit} pointerEvents="none">
-              {line.wins}–{line.losses} · {formatWinPct(line.wins, line.played)}
-            </Text>
-          )}
         </View>
 
         {panel === side && (
@@ -501,7 +495,15 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
       <RoleSlice fill={roleFillColor} width={width} height={height} opacity={0.24} />
       <View style={[styles.bar, { paddingTop: insets.top + space.xs }]}>
         <IconButton icon={ChevronLeft} label="Back to the draw" onPress={leave} />
-        <View style={styles.flex} />
+        {/* What round this is, up here (owner 2026-12-18): the middle keeps only what they play for and the VS. */}
+        <View style={[styles.flex, styles.roleLine]}>
+          <View style={[styles.roleBadge, { backgroundColor: roleFillColor }]}>
+            <RoleIcon size={12} strokeWidth={2.25} color={colors.onColor} />
+          </View>
+          <Text variant="label" numberOfLines={1} style={[styles.bold, styles.lit, styles.shrink]}>
+            {posterStage ?? `${roleName} round`}
+          </Text>
+        </View>
         {/* Small windows: the action is a round button up here. Bigger screens: a full-width one at the bottom. */}
         {compact && heroes.left && heroes.right ? (
           <Pressable
@@ -581,22 +583,20 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
             <Text fixed numberOfLines={2} style={[styles.title, { fontSize: titleSize, lineHeight: Math.round(titleSize * 0.96) }]}>
               {words}
             </Text>
-            <View style={styles.roleLine}>
-              {/* On its own badge in the role's colour: an icon in the role's colour alone got lost on the paintings. */}
-              <View style={[styles.roleBadge, { backgroundColor: roleFillColor }]}>
-                <RoleIcon size={12} strokeWidth={2.25} color={colors.onColor} />
-              </View>
-              <Text variant="label" numberOfLines={1} style={[styles.bold, styles.lit]}>
-                {posterStage ?? `${roleName} round`}
-              </Text>
-            </View>
           </View>
           <Text fixed style={[styles.vs, wide && styles.vsWide]} accessibilityLabel="versus">
             VS
           </Text>
-          <Text variant="label" numeric style={[styles.bold, styles.lit]} accessibilityLabel={`Head to head ${h2h.aWins} to ${h2h.bWins}`}>
-            {h2h.aWins}–{h2h.bWins}
-          </Text>
+          {seriesId === null ? (
+            <Text variant="label" numeric style={[styles.bold, styles.lit]} accessibilityLabel={`Head to head ${h2h.aWins} to ${h2h.bWins}`}>
+              {h2h.aWins}–{h2h.bWins}
+            </Text>
+          ) : gameNow && series ? (
+            // A best-of match: the score of this match so far, left to right.
+            <Text variant="label" numeric style={[styles.bold, styles.lit]} accessibilityLabel={`${gameNow.score} so far`}>
+              {series.player1Id === leftId ? `${series.wins1}–${series.wins2}` : `${series.wins2}–${series.wins1}`}
+            </Text>
+          ) : null}
           </View>
         </View>
         )}
@@ -678,6 +678,7 @@ const halo = (r: number) => (Platform.OS === 'android' || themeName === 'light' 
 const styles = StyleSheet.create({
   hand: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm },
   theirHand: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  shrink: { flexShrink: 1 },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   root: { flex: 1, backgroundColor: colors.bg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm, zIndex: 3 },
