@@ -577,6 +577,48 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         assertThat(state(g, g.p1(), "redo").get("reason").asString()).isEqualTo("One card a game.");
     }
 
+    /** The games of this match that count, as "winner" ids in the order they were saved. */
+    private List<Long> winners(Game g) {
+        return sql.sql("""
+                select m.winner_id from tournament_series_matches sm join matches m on m.id = sm.match_id
+                where sm.series_id = :s and m.deleted_at is null order by m.id""").param("s", g.id()).query(Long.class).list();
+    }
+
+    @Test
+    void aWonRedoKeepsTheLossGone() {
+        Game g = live();
+        sql.sql("update tournament_series set wins_needed = 3 where id = :s").param("s", g.id()).update();
+        playGame(g, g.p2());
+        give(g, g.p1(), "redo");
+        played(g, g.p1(), "redo");
+        assertThat(winners(g)).isEmpty();
+        // Won this time: the game they lost stays gone, and it's 1–0 their way.
+        playGame(g, g.p1());
+        assertThat(winners(g)).containsExactly(g.p1().userId());
+        assertThat(cards(g, g.p1()).get("game").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void aLostRedoCountsTheWipedGameAgain() {
+        Game g = live();
+        sql.sql("update tournament_series set wins_needed = 3 where id = :s").param("s", g.id()).update();
+        playGame(g, g.p2());
+        give(g, g.p1(), "redo");
+        played(g, g.p1(), "redo");
+        assertThat(winners(g)).isEmpty();
+        // Lost again (owner 2026-12-18: a double-edged sword): the wiped game is back, so it's 2–0 against them.
+        playGame(g, g.p2());
+        assertThat(winners(g)).containsExactly(g.p2().userId(), g.p2().userId());
+        assertThat(cards(g, g.p1()).get("game").asInt()).isEqualTo(3);
+        // The replay taken back (saved wrong): the wiped game is wiped again, and the replay is still to play.
+        long replay = sql.sql("""
+                select max(m.id) from tournament_series_matches sm join matches m on m.id = sm.match_id
+                where sm.series_id = :s and m.deleted_at is null""").param("s", g.id()).query(Long.class).single();
+        assertThat(delete("/v1/mlbb/leagues/" + g.league().id() + "/matches/" + replay, g.league().adminToken())).hasStatus2xxSuccessful();
+        assertThat(winners(g)).isEmpty();
+        assertThat(cards(g, g.p1()).get("game").asInt()).isEqualTo(1);
+    }
+
     @Test
     void aRedoneGameKeepsNoCardInPlay() {
         Game g = live();
