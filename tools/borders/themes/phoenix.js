@@ -2,6 +2,7 @@
 // its head rises from the top of the ring in profile with a crest of flame; tail plumes curl off the
 // bottom. Real fire (particles) pours off the wingtips and the crest; embers drift. Dark crimson metal ring.
 
+(() => {
 registerTheme({
   id: 'phoenix',
   name: 'Phoenix',
@@ -636,3 +637,4 @@ function gem(ctx, t, o) {
   ctx.fill();
   ctx.restore();
 }
+})();

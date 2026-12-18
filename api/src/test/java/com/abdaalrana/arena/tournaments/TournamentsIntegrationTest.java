@@ -241,11 +241,11 @@ class TournamentsIntegrationTest extends IntegrationTest {
         MvcTestResult crowned = postJson(base(league) + "/" + t.get("id").asLong() + "/crown", Map.of("championId", league.a().userId()),
                 league.adminToken());
         assertThat(crowned).hasStatusOk();
-        // The app counts down to it: a day after this one ended.
+        // The app counts down to its start: a day after this one ended (it's announced an hour before that).
         JsonNode ended = read(get(base(league) + "/" + t.get("id").asLong(), null));
         assertThat(java.time.Instant.parse(read(get(base(league) + "/next", null)).get("at").asString()))
                 .isEqualTo(java.time.Instant.parse(ended.get("endedAt").asString()).plus(java.time.Duration.ofDays(1)));
-        // Over an hour late (the job couldn't announce it): no countdown.
+        // Overdue (the job couldn't announce it): no countdown.
         clock.advance(java.time.Duration.ofHours(26));
         assertThat(read(get(base(league) + "/next", null)).get("at").isNull()).isTrue();
 
@@ -264,6 +264,18 @@ class TournamentsIntegrationTest extends IntegrationTest {
         // Run twice (a retry), or with a tournament already open: nothing more.
         service.announceNext(league.id(), t.get("id").asLong());
         assertThat(read(get(base(league), null)).size()).isEqualTo(list.size());
+
+        // It starts by itself an hour after it was announced, with whoever is in; not before.
+        assertThat(next.get("startsAt").isNull()).isFalse();
+        service.autoStart(league.id(), next.get("id").asLong());
+        assertThat(read(get(base(league) + "/" + next.get("id").asLong(), null)).get("status").asString()).isEqualTo("announced");
+        clock.advance(java.time.Duration.ofMinutes(61));
+        service.autoStart(league.id(), next.get("id").asLong());
+        JsonNode started = read(get(base(league) + "/" + next.get("id").asLong(), null));
+        assertThat(started.get("status").asString()).isEqualTo("live");
+        assertThat(started.get("series").size()).isPositive();
+        // Again (a retry): nothing.
+        service.autoStart(league.id(), next.get("id").asLong());
     }
 
     @Test

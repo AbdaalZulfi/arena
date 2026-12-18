@@ -36,8 +36,8 @@ public class TournamentPushes {
     /** A new tournament: everyone but the admin who announced it. */
     void announced(Tournament t, Long actorId) {
         String body = t.getDefenderUserId() != null ? name(t.getDefenderUserId()) + " defends it. Join in." : "Nobody holds it yet. Join in.";
-        String card = cards.ref(t.getCardOnLine()).map(c -> " On the line: " + c.name() + ".").orElse("");
-        body = body + card;
+        // One that starts by itself says so: an hour to join or leave.
+        if (t.getStartsAt() != null) body = body + " It starts in an hour.";
         notifier.toLeague(t.getLeagueId(), actorId == null ? List.of() : List.of(actorId), "New title up for grabs: " + title(t), body, path(t));
     }
 

@@ -62,9 +62,9 @@ public final class TournamentDtos {
      * title when it was announced (they defend it); null for a title nobody held.
      */
     /**
-     * The next tournament's kind: "fight" (a held title comes back) or "new" (a new title). at: when Arena
-     * announces it (a day after the last one ended; it may be a little late); null while one is open or
-     * before the first.
+     * The next tournament's kind: "fight" (a held title comes back) or "new" (a new title). at: when it
+     * starts by itself (a day after the last one ended; Arena announces it an hour before); null while one
+     * is open or before the first.
      */
     public record NextTournamentDto(String kind, @ApiNullable Instant at) {
     }

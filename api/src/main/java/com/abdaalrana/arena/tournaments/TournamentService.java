@@ -107,8 +107,8 @@ public class TournamentService {
     }
 
     /**
-     * When the next tournament is announced: a day after the last one ended, unless one is open (a Challenge
-     * too) or it's over an hour late.
+     * When the next tournament starts: a day after the last one ended (announced an hour before that),
+     * unless one is open (a Challenge too) or it's overdue.
      */
     private Instant nextAt(Long leagueId) {
         if (tournaments.hasOpen(leagueId) || seasons.findByLeagueIdAndCurrentTrue(leagueId).isEmpty()) return null;
@@ -116,9 +116,9 @@ public class TournamentService {
                 select ended_at from tournaments where league_id = :l and format <> 'challenge'
                 order by created_at desc, id desc limit 1""")
                 .param("l", leagueId).query((rs, n) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant())
-                .optional().map(ended -> ended.plus(TournamentEngine.NEXT_AFTER))
-                // Long overdue (the job couldn't announce it): no countdown, the admin announces one.
-                .filter(at -> at.plus(java.time.Duration.ofHours(1)).isAfter(clock.instant())).orElse(null);
+                .optional().map(ended -> ended.plus(TournamentEngine.NEXT_AFTER).plus(TournamentEngine.JOIN_WINDOW))
+                // Overdue (the job couldn't announce it): no countdown, the admin announces one.
+                .filter(at -> at.isAfter(clock.instant())).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -153,7 +153,7 @@ public class TournamentService {
     @Transactional
     public TournamentDto announce(Long leagueId, AuthUser admin) {
         access.requireLeague(leagueId);
-        return dto(announceAs(leagueId, admin.id(), List.of()));
+        return dto(announceAs(leagueId, admin.id(), List.of(), null));
     }
 
     /**
@@ -173,10 +173,12 @@ public class TournamentService {
                 select e.user_id from tournament_entries e join league_members m on m.league_id = :l and m.user_id = e.user_id and m.active
                 where e.tournament_id = :t order by e.joined_at, e.user_id""")
                 .param("l", leagueId).param("t", endedId).query(Long.class).list();
-        announceAs(leagueId, null, again);
+        // It starts by itself an hour later with whoever is in (owner 2026-12-18: automatic).
+        announceAs(leagueId, null, again, clock.instant().plus(TournamentEngine.JOIN_WINDOW));
     }
 
-    private Tournament announceAs(Long leagueId, Long actorId, List<Long> entrants) {
+    /** startsAt: when it starts by itself; null: the admin starts it. */
+    private Tournament announceAs(Long leagueId, Long actorId, List<Long> entrants, Instant startsAt) {
         League league = access.requireLeague(leagueId);
         Season season = seasons.lockCurrent(leagueId)
                 .orElseThrow(() -> ApiException.conflict("NO_SEASON", "This league has no current season."));
@@ -208,7 +210,9 @@ public class TournamentService {
         t.setFormat(format);
         t.setCreatedBy(actorId);
         t.setCreatedAt(now);
+        t.setStartsAt(startsAt);
         tournaments.save(t);
+        if (startsAt != null) engine.scheduleStart(t);
         // The holder defends: they're in without asking. A tournament after another: its players again.
         Set<Long> in = new java.util.LinkedHashSet<>();
         if (t.getDefenderUserId() != null) in.add(t.getDefenderUserId());
@@ -233,13 +237,32 @@ public class TournamentService {
         if (players.size() < 2) {
             throw ApiException.conflict("TOO_FEW_PLAYERS", "At least two players must join first.");
         }
+        begin(t, players, admin.id());
+        return dto(t);
+    }
+
+    /**
+     * An announced tournament's start time came (the job TournamentEngine.scheduleStart set up): it starts
+     * with whoever is in. Fewer than two, started or cancelled meanwhile, or its time moved: nothing; the
+     * admin can still start or cancel it.
+     */
+    @Job(name = "Tournament: start", retries = 3)
+    @Transactional
+    public void autoStart(Long leagueId, Long id) {
+        Tournament t = tournaments.lock(id, leagueId).orElse(null);
+        if (t == null || !Tournament.ANNOUNCED.equals(t.getStatus()) || t.getStartsAt() == null || t.getStartsAt().isAfter(clock.instant())) return;
+        List<Long> players = entrants(id);
+        if (players.size() < 2) return;
+        begin(t, players, null);
+    }
+
+    private void begin(Tournament t, List<Long> players, Long actorId) {
         t.setStatus(Tournament.LIVE);
         t.setStartedAt(clock.instant());
         playInCurrentSeason(t);
         engine.generate(t, players);
-        record(t, admin, "tournament.started");
-        pushes.started(t, players, admin.id());
-        return dto(t);
+        record(t, actorId, "tournament.started");
+        pushes.started(t, players, actorId);
     }
 
     /** A season may have ended since it was announced; its matches count for the one it's played in. */

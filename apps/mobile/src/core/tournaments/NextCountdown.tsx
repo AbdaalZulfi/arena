@@ -33,7 +33,7 @@ export function NextCountdown({ kind, at, large }: { kind: string; at: string; l
   const size = large ? 92 : 72;
   return (
     <View style={styles.card} accessible
-      accessibilityLabel={`${fight ? 'Title fight' : 'New title'}. ${clock ? `Announced in ${Number(clock[0])} hours, ${Number(clock[1])} minutes` : 'Announced any moment now'}`}>
+      accessibilityLabel={`${fight ? 'Title fight' : 'New title'}. ${clock ? `Starts in ${Number(clock[0])} hours, ${Number(clock[1])} minutes` : 'Starting any moment now'}`}>
       <View style={styles.head}>
         <Icon size={22} strokeWidth={iconStroke} color={colors.text} />
         <Text fixed style={styles.kind}>{fight ? 'Title fight' : 'New title'}</Text>
@@ -54,7 +54,7 @@ export function NextCountdown({ kind, at, large }: { kind: string; at: string; l
         <Text fixed style={[styles.due, { fontSize: size * 0.6, lineHeight: size * 0.66 }]}>Any moment now</Text>
       )}
       <Text variant="small" muted numberOfLines={1}>
-        {fight ? 'A held title comes back. Its holder defends it.' : 'A title nobody has held yet.'}
+        {fight ? 'A held title comes back. It starts by itself.' : 'A new title. It starts by itself.'}
       </Text>
     </View>
   );

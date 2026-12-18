@@ -163,7 +163,7 @@ function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, ga
     ? `♛ ${nameOf(t.championUserId)}. ${howWon(t)}`
     : next
       ? `${seriesLabel(t, next)}, ${mine ? 'you' : nameOf(left)} against ${nameOf(right)}`
-      : [format, live ? 'live' : closesIn(t.joinBy), t.entries.length === 0 ? 'nobody in yet' : `${t.entries.length} in`,
+      : [format, live ? 'live' : closesIn(t.startsAt ?? t.joinBy), t.entries.length === 0 ? 'nobody in yet' : `${t.entries.length} in`,
           t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : null].filter(Boolean).join(' · ');
 
   const toggle = async () => {
