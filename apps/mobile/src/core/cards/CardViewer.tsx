@@ -176,7 +176,7 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken }: 
             <Animated.View style={[StyleSheet.absoluteFill, frontStyle]}>
               {broken ? (
                 <BrokenCard width={cardW} broke={broke}>
-                  <PowerCard card={card} width={cardW} light={light} twinkle={twinkle} />
+                  <PowerCard card={card} width={cardW} light={light} twinkle={twinkle} dead={broke} />
                 </BrokenCard>
               ) : (
                 <PowerCard card={card} width={cardW} light={light} twinkle={twinkle} />
