@@ -7,8 +7,14 @@ public interface CardGameState {
 
     String gameId();
 
-    /** The player has picked their hero for this game: no more cards for them. */
+    /**
+     * The player has picked their hero for this game. Cards stay open for both until both have (owner
+     * 2026-12-18): then the heroes are set and the game is on.
+     */
     boolean lockedIn(Long seriesId, Long userId, int game);
+
+    /** Takes the player's pick back for this game: they pick again (they played a card after locking in). */
+    void unlock(Long seriesId, Long userId, int game);
 
     /** How many heroes the player holds for this game that they haven't picked (the backs a blind card chooses from). */
     int unpicked(Long seriesId, Long userId, int game);

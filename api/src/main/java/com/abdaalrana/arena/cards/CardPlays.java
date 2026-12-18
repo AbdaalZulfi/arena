@@ -107,6 +107,10 @@ public class CardPlays {
         // A choice sent along is checked now; one still to come (the app asks after the card is through) is
         // checked when it's made.
         if (chosen(power, req)) power.check(ctx);
+        // Played after locking in: your pick comes back, and you pick again once the card is done (owner
+        // 2026-12-18: locking in doesn't close your cards). So a card of yours never hangs over set heroes.
+        CardGameState picks = state(leagueId);
+        if (picks.lockedIn(seriesId, userId, g.number())) picks.unlock(seriesId, userId, g.number());
         boolean onThem = power.target() == GamePower.Target.OPPONENT;
         Long target = onThem ? g.opponent() : null;
         if (onThem && guardUp(g)) {
@@ -118,7 +122,8 @@ public class CardPlays {
         int countsFor = power.countsFor(ctx);
         // A card on the other player waits for their answer before it acts (owner 2026-12-18): they let it go,
         // lock in their hero, or answer it. Always, whether or not they hold a card that can answer, so nobody
-        // learns what the other holds. Not when they can't answer anyway: hero locked in, or no login.
+        // learns what the other holds, and also when they've locked in (they can still answer). Not when
+        // they can't answer anyway: no login.
         if (onThem && canAnswer(g)) {
             String waiting = ctx.me() + " played " + card.name() + " on " + ctx.them() + ".";
             Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "pending", null, null, waiting, null);
@@ -262,10 +267,9 @@ public class CardPlays {
         };
     }
 
-    /** The other player can still answer a card: they have a login and haven't locked in their hero. */
+    /** The other player can answer a card: they have a login. Locked in or not (owner 2026-12-18). */
     private boolean canAnswer(Game g) {
-        boolean login = jdbc.sql("select password_hash is not null from users where id = :u").param("u", g.opponent()).query(Boolean.class).single();
-        return login && !state(g.t().getLeagueId()).lockedIn(g.s().getId(), g.opponent(), g.number());
+        return jdbc.sql("select password_hash is not null from users where id = :u").param("u", g.opponent()).query(Boolean.class).single();
     }
 
     private boolean waitingOn(Long seriesId, int game, Long userId) {
@@ -386,8 +390,8 @@ public class CardPlays {
         IncomingDto incoming = incoming(g, held, ctx);
         List<String> roles = new ArrayList<>(engine.activeRoles(leagueId));
         roles.removeAll(g.v().roles().stream().filter(Objects::nonNull).toList());
-        // Your opponent has their cards open and hasn't picked: how many they hold (never which).
-        Integer choosing = browsingNow(seriesId, g.opponent()) && !fx.lockedIn(seriesId, g.opponent(), game)
+        // Your opponent has their cards open, and the heroes aren't both in: how many they hold (never which).
+        Integer choosing = browsingNow(seriesId, g.opponent()) && !(fx.lockedIn(seriesId, g.opponent(), game) && fx.lockedIn(seriesId, userId, game))
                 ? held(leagueId, g.opponent()).size() : null;
         // The card they played this game (not one you undid): you see every card played, also one on themselves.
         OpponentPlayDto theirs = jdbc.sql("""
@@ -434,13 +438,15 @@ public class CardPlays {
     // ------------------------------------------------------------------ rules
 
     /**
-     * Why you can't play this card in this game now, or null when you can: the match is on, you haven't
-     * picked, it's your one card this game, then the card's own rule, then its cooldown.
+     * Why you can't play this card in this game now, or null when you can: the match is on, the heroes
+     * aren't both in yet, it's your one card this game, then the card's own rule, then its cooldown.
      */
     private String whyNot(Game g, Card c, GameContext ctx) {
         int game = g.number();
         if (g.v().decided()) return "This match is over.";
-        if (state(g.t().getLeagueId()).lockedIn(g.s().getId(), g.me(), game)) return "You've picked your hero for this game.";
+        // Cards are open until both heroes are in; then they're set and the game is on (owner 2026-12-18).
+        CardGameState picks = state(g.t().getLeagueId());
+        if (picks.lockedIn(g.s().getId(), g.me(), game) && picks.lockedIn(g.s().getId(), g.opponent(), game)) return "Both heroes are in.";
         if (c.power() instanceof GamePower && waitingOn(g.s().getId(), game, g.me())) return "Answer the card played on you first.";
         if (playedThisGame(g.s().getId(), game, g.me())) return "One card a game.";
         String own = switch (c.power()) {

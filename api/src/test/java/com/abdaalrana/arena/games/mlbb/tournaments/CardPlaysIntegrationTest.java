@@ -197,7 +197,7 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void oneCardAGameBeforeYouPickAndOnceATournament() {
+    void oneCardAGameUntilBothHeroesAreInAndOnceATournament() {
         Game g = live();
         give(g, g.p1(), "reroll");
         give(g, g.p1(), "fourth");
@@ -208,10 +208,14 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         assertError(play(g, g.id(), g.p1(), "fourth", Map.of()), 409, "CANT_PLAY");
         assertThat(state(g, g.p1(), "fourth").get("reason").asString()).isEqualTo("One card a game.");
 
-        // Picked: no more cards. Another match of the tournament: Reroll is used, Fourth card isn't.
+        // Picked: your cards are still open (owner 2026-12-18), until both heroes are in. Another match of
+        // the tournament: Reroll is used, Fourth card isn't.
         give(g, g.p2(), "peek");
         assertThat(pick(g, g.p2(), heroes(g, g.p2()).get(0))).hasStatusOk();
-        assertThat(state(g, g.p2(), "peek").get("reason").asString()).isEqualTo("You've picked your hero for this game.");
+        assertThat(state(g, g.p2(), "peek").get("ready").asBoolean()).isTrue();
+        assertThat(pick(g, g.p1(), after.get(0))).hasStatusOk();
+        assertThat(state(g, g.p2(), "peek").get("reason").asString()).isEqualTo("Both heroes are in.");
+        assertError(play(g, g.id(), g.p2(), "peek", Map.of()), 409, "CANT_PLAY");
         JsonNode other = g.all().stream().filter(x -> x != g.series()
                 && (x.get("player1Id").asLong() == g.p1().userId() || x.get("player2Id").asLong() == g.p1().userId())).findFirst().orElseThrow();
         assertError(play(g, other.get("id").asLong(), g.p1(), "reroll", Map.of()), 409, "CANT_PLAY");
@@ -443,20 +447,53 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void aCardOnALockedInPlayerAsksForItsChoiceAtOnce() {
+    void aCardOnALockedInPlayerStillWaitsForTheirAnswer() {
         Game g = live();
         give(g, g.p1(), "steal");
         apart(g);
         List<Long> theirs = heroes(g, g.p2());
         assertThat(pick(g, g.p2(), theirs.get(0))).hasStatusOk();
-        MvcTestResult r = play(g, g.id(), g.p1(), "steal", Map.of());
-        assertThat(r).hasStatusOk();
-        JsonNode sent = read(r);
-        assertThat(sent.get("state").asString()).isEqualTo("choosing");
-        // Never their pick: the two they haven't picked are what there is to choose from.
-        JsonNode done = read(choose(g, sent.get("playId").asLong(), g.p1(), Map.of("position", 2)));
+        // They've locked in, and it still waits on them (owner 2026-12-18: locking in doesn't close your cards).
+        long playId = waiting(g, g.p1(), "steal").get("playId").asLong();
+        assertThat(cards(g, g.p2()).get("incoming").get("playId").asLong()).isEqualTo(playId);
+        assertThat(read(letGo(g, playId, g.p2())).get("state").asString()).isEqualTo("choosing");
+        // Never their pick: the two they haven't picked are what there is to choose from. Their pick stays.
+        JsonNode done = read(choose(g, playId, g.p1(), Map.of("position", 2)));
         assertThat(done.get("state").asString()).isEqualTo("applied");
         assertThat(heroes(g, g.p1())).hasSize(4).contains(theirs.get(2));
+        assertThat(hand(g, g.id(), g.p2()).get("pickedHeroId").asLong()).isEqualTo(theirs.get(0));
+    }
+
+    @Test
+    void aLockedInPlayerCanStillFreezeACardPlayedOnThem() {
+        Game g = live();
+        give(g, g.p1(), "steal");
+        give(g, g.p2(), "freeze");
+        apart(g);
+        List<Long> theirs = heroes(g, g.p2());
+        assertThat(pick(g, g.p2(), theirs.get(0))).hasStatusOk();
+        long playId = waiting(g, g.p1(), "steal").get("playId").asLong();
+        assertThat(cards(g, g.p2()).get("incoming").get("answerable").get(0).asString()).isEqualTo("freeze");
+        String respond = "/v1/me/leagues/" + g.league().id() + "/card-plays/" + playId + "/respond";
+        assertThat(postJson(respond, Map.of("key", "freeze"), g.p2().token())).hasStatusOk();
+        assertThat(stateOf(playId)).isEqualTo("cancelled");
+        assertThat(heroes(g, g.p2())).isEqualTo(theirs);
+        assertThat(hand(g, g.id(), g.p2()).get("pickedHeroId").asLong()).isEqualTo(theirs.get(0));
+    }
+
+    @Test
+    void playingACardAfterLockingInTakesYourLockInBack() {
+        Game g = live();
+        give(g, g.p1(), "reroll");
+        List<Long> before = heroes(g, g.p1());
+        assertThat(pick(g, g.p1(), before.get(0))).hasStatusOk();
+        assertThat(state(g, g.p1(), "reroll").get("ready").asBoolean()).isTrue();
+        assertThat(played(g, g.p1(), "reroll").get("state").asString()).isEqualTo("applied");
+        // A new hand, and nothing picked from it yet: you pick again.
+        List<Long> after = heroes(g, g.p1());
+        assertThat(after).hasSize(3).doesNotContainAnyElementsOf(before);
+        assertThat(hand(g, g.id(), g.p1()).get("pickedHeroId").isNull()).isTrue();
+        assertThat(pick(g, g.p1(), after.get(1))).hasStatusOk();
     }
 
     @Test
