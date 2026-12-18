@@ -9,9 +9,10 @@ Owner, 2026-12-18, while testing the cards on his phone. Both are decided and bu
 **What it is now**
 
 - You call out a title holder for a **best of 5**. It is a tournament of its own between the two of you: a role drawn for every game, hands dealt and picked blind, cards playable, like any tournament match.
-- **Both titles are on the line.** You play for theirs; they play for yours. Whoever wins holds both.
-- **Your title on the line is the Challenge card's own title** (owner, 2026-12-18, correcting the first build, where the holder picked one of the challenger's titles): the card belongs to a title, you won it with that title, and that is what you put up. Nobody picks anything.
-- **You have to hold that title** to play the card.
+- **Both titles are on the line, each with its power card.** You play for theirs; they play for one of yours. Whoever wins holds both, and gets a pack with the power card of the title they took.
+- **Never the Challenge card's own title** (owner, 2026-12-18): that card is used up by the Challenge, so the holder would win a title with nothing in it. The defender has to have something real to win: "it needs to be a double-edged sword". (A build in between put the card's own title on the line; the owner turned that down.)
+- **The holder picks** which of your titles they play for. If you hold one title, it's that one and nothing is asked.
+- **No other title, no Challenge.** The card can't be played by someone who holds no title besides the card's own.
 - **It runs beside whatever is open.** A tournament being open no longer stops a Challenge; the Challenge is a second tournament.
 - **The card is used up.** Playing it takes it out of your cards and nobody holds it. It can come back out of a tournament pack.
 - **No rematch.** Both risked a title, so the result stands. (Today's free rematch for a dethroned holder goes.)
@@ -20,20 +21,21 @@ Owner, 2026-12-18, while testing the cards on his phone. Both are decided and bu
 **How it goes**
 
 1. You open Challenge from your cards and choose whose title you want.
-2. The best of 5 starts at once: their title against the Challenge card's title.
-3. The winner takes the loser's title on the line and keeps their own. The Challenge card is already gone.
+2. The holder is told and chooses which of your titles they play for. Skipped when you hold only one.
+3. The best of 5 starts.
+4. The winner takes the loser's title on the line and keeps their own. The Challenge card is already gone.
 
 **Calls made here, not asked (say if any is wrong)**
 
 - A title that is being played for in an open tournament can't be part of a Challenge, on either side.
 - A player is in one Challenge at a time.
-- A Challenge gives no pack, as today.
-- The title's power card follows the title the way it does in any tournament: the Challenge moves titles only.
+- If the holder doesn't choose within a day, Arena draws one of the challenger's titles and the match starts.
+- The winner's pack is only theirs: a winner who can't sign in gets none (no runner-up in a Challenge).
 
 **What it touches**
 
-- `TournamentService.challenge` and `whyNoChallenge` (stake, no "wait until the tournament is over"), `TournamentEngine` (best of 5; two titles change hands when it ends), `TitleRematches` and the rematch endpoint and screen (removed), `ChallengePower` (needs a title; the card leaves its holder), the events and tournament screens (two tournaments open at once).
-- A migration for the stake on a tournament (the challenger's title on the line).
+- `TournamentService.challenge` and `whyNoChallenge` (stake, no "wait until the tournament is over"), `TournamentEngine` (best of 5; two titles change hands when it ends), `TitleRematches` and the rematch endpoint and screen (removed), `ChallengePower` (needs a title; the card leaves its holder), the events and tournament screens (two tournaments open at once), a step for the holder to choose the stake.
+- A migration for the stake on a tournament (the challenger's title on the line, and whether it has been chosen).
 
 ## Packs: no odds (decided and built 2026-12-18)
 
@@ -41,4 +43,4 @@ The proposal with weights was not taken. The owner: "We'll remove the odds. If y
 
 - A tournament's champion gets a pack, and the title's card is always inside. Scratching takes it from whoever holds it.
 - Rarity stays, as the card's look only.
-- A Challenge still gives no pack, so the Challenge card comes back when its title's tournament is won.
+- A Challenge's winner gets a pack for the title they took. The Challenge card itself comes back when its title's tournament is won.

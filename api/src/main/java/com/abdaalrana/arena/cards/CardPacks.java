@@ -60,6 +60,16 @@ public class CardPacks {
         if (made > 0) notifier.toUsers(List.of(to), "You won a pack", "Scratch it: " + card.name() + " is inside.", "/cards/mine");
     }
 
+    /**
+     * A Challenge's winner took a title: its power card goes with it (owner 2026-12-18), as a pack of theirs
+     * to scratch. Only theirs: a winner who can't play cards gets none (no runner-up in a Challenge).
+     */
+    @Transactional
+    public void makeForWinner(Long leagueId, Long tournamentId, Long titleId, Long winnerId) {
+        if (winnerId == null || !winnerId.equals(cards.receiver(tournamentId, winnerId))) return;
+        make(leagueId, tournamentId, titleId, winnerId, null);
+    }
+
     /** Your packs, unopened first, then the ones you opened (newest first). What's inside shows once it's opened. */
     @Transactional(readOnly = true)
     public List<PackDto> mine(Long leagueId, Long userId) {

@@ -50,6 +50,13 @@ public class TournamentController {
         return service.next(leagueId);
     }
 
+    /** A Challenge waiting for its other title: the holder picks which of the challenger's they play for. */
+    @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/stake")
+    public TournamentDto stake(@PathVariable Long leagueId, @PathVariable Long id, @Valid @RequestBody TournamentDtos.StakeRequest body,
+            @AuthenticationPrincipal AuthUser user) {
+        return service.stake(leagueId, id, body.titleId(), user);
+    }
+
     @GetMapping("/v1/leagues/{leagueId}/tournaments/{id}")
     public TournamentDto get(@PathVariable Long leagueId, @PathVariable Long id) {
         return service.get(leagueId, id);

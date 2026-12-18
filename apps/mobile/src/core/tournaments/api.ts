@@ -361,3 +361,17 @@ export function gameOn(s: Series): { game: number; score: string } | null {
   const played = s.matchIds.length;
   return { game: s.headStart1 + s.headStart2 + played + 1, score: `${s.wins1}–${s.wins2}` };
 }
+
+/**
+ * A Challenge waiting for its second title (owner 2026-12-18): its holder picks which of the challenger's
+ * titles they play for. Resolves to an error message, or null when it's picked and the Challenge is on.
+ */
+export function usePickStake(leagueId: number) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useCallback(async (id: number, titleId: number): Promise<string | null> => {
+    const result = await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/stake', { params: { path: { leagueId, id } }, body: { titleId } });
+    await client.invalidateQueries({ queryKey: ['tournaments', leagueId] });
+    return result.response.ok ? null : apiMessage(result.error, "Couldn't reach Arena. Try again.");
+  }, [api, client, leagueId]);
+}

@@ -184,7 +184,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   );
   const panel = Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />;
   const how = <HowItWorks format={t.format} players={t.entries.length} />;
-  // A Challenge: who called out whom and the two titles on the line.
+  // A Challenge: who called out whom and the two titles; while it waits, its holder picks the second one here.
   const challenge = t.format === 'challenge' ? <Challenges tournamentId={t.id} /> : null;
   // With rounds, everyone is in the Bracket's table.
   const players = !hasRounds && (
@@ -403,9 +403,9 @@ const STEPS: Record<string, string[]> = {
   ],
   challenge: [
     'Called out with the Challenge card: the holder has to defend.',
-    'Both put a title on the line: the challenger\'s is the Challenge card\'s own title.',
+    'Both put a title on the line. The holder picks which of the challenger\'s.',
     'One match, best of 5. Every game has its own role and new hands.',
-    'No power cards. The winner holds both titles.',
+    'No power cards in it. The winner takes the other\'s title and its power-up.',
   ],
   double_elim: [
     'Group stage: everyone plays everyone once. It sets the seeds.',

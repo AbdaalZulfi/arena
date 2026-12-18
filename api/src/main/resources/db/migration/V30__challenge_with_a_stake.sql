@@ -1,7 +1,8 @@
 -- Challenge with a stake (owner 2026-12-18). A Challenge is a best of 5 with both titles on the line: the
--- holder's (title_id) and the challenger's (stake_title_id), which is the title the Challenge card belongs
--- to.
+-- holder's (title_id) and one of the challenger's (stake_title_id), picked by the holder. Until it's picked
+-- the Challenge waits (announced); stake_due_at is when Arena draws one instead.
 alter table tournaments add column stake_title_id bigint references titles(id);
+alter table tournaments add column stake_due_at timestamptz;
 
 -- A Challenge runs beside whatever is open: one tournament at a time, not counting Challenges.
 drop index tournaments_one_open;

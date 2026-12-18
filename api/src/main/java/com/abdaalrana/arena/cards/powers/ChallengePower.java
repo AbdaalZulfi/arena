@@ -15,11 +15,12 @@ import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
 import com.abdaalrana.arena.tournaments.TournamentService;
 
 /**
- * Challenge (owner 2026-12-18): call out a title's holder to a best of 5, your title against theirs,
- * played without cards, beside whatever tournament is open. Your title on the line is the one this card
- * belongs to (the title whose tournament gave you the card), so you have to hold it. The card is used up:
- * playing it takes it out of your cards, and nobody holds it until it comes out of its title's pack again
- * (a Challenge that's called off gives it back).
+ * Challenge (owner 2026-12-18): call out a title's holder to a best of 5, a title of yours against theirs,
+ * played without cards, beside whatever tournament is open. The winner takes the other's title with its
+ * power card. Your title on the line is never this card's own title (the card is used up, so there'd be
+ * nothing in it to win): you need another one. The card is used up: playing it takes it out of your cards,
+ * and nobody holds it until it comes out of its title's pack again (a Challenge that's called off gives
+ * it back).
  */
 @Component
 public class ChallengePower implements OutsidePower {
@@ -63,6 +64,7 @@ public class ChallengePower implements OutsidePower {
         Tournament t = tournaments.challenge(o.leagueId(), titleId, o.userId(), mine.titleId());
         // Used up: it leaves your cards.
         cards.take(o.leagueId(), mine.id());
+        // Its one match is there once both titles are known; until the holder picks, there's none.
         Long s = series.findByTournamentIdOrderByRoundAscSlotAsc(t.getId()).stream().findFirst().map(TournamentSeries::getId).orElse(null);
         String title = jdbc.sql("select name from titles where id = :t").param("t", titleId).query(String.class).single();
         o.effects().to(Kind.TITLE_CHALLENGED, t.getDefenderUserId());

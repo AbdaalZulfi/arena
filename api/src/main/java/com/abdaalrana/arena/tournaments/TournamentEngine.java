@@ -530,6 +530,16 @@ public class TournamentEngine {
         jobs.<TournamentService>schedule(t.getStartsAt(), s -> s.autoStart(leagueId, id));
     }
 
+    /** How long the holder has to pick which of the challenger's titles they play for; then Arena draws one. */
+    static final java.time.Duration STAKE_WINDOW = java.time.Duration.ofHours(24);
+
+    /** A Challenge waits for its stake: when the wait runs out, Arena draws it (TournamentService.drawStake). */
+    public void scheduleStake(Tournament t) {
+        Long leagueId = t.getLeagueId();
+        Long id = t.getId();
+        jobs.<TournamentService>schedule(t.getStakeDueAt(), s -> s.drawStake(leagueId, id));
+    }
+
     /** A tournament ended: the next one is announced NEXT_AFTER later, by a job (TournamentService.announceNext). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void scheduleNext(Tournament t) {
@@ -602,7 +612,7 @@ public class TournamentEngine {
                     .param("league", t.getLeagueId()).param("title", t.getTitleId()).param("user", championId)
                     .param("tournament", t.getId()).param("now", at).update();
         }
-        // The champion's pack (a Challenge moves titles only: no pack).
+        // The champion's pack. A Challenge has its own, further down: for the title its winner took.
         if (!Bracket.CHALLENGE.equals(t.getFormat())) packs.make(t.getLeagueId(), t.getId(), t.getTitleId(), championId, t.getCardOnLine());
         // A Challenge has the challenger's title on the line too (owner 2026-12-18): the holder who wins takes it.
         Long challenger = t.getCreatedBy();
@@ -622,6 +632,12 @@ public class TournamentEngine {
             } else {
                 stakeLost = false;
             }
+        }
+        // A title won in a Challenge comes with its power card (owner 2026-12-18): a pack for the title the
+        // winner took. The challenger takes the holder's; the holder takes the challenger's.
+        if (Bracket.CHALLENGE.equals(t.getFormat())) {
+            Long taken = !Objects.equals(championId, holder) ? t.getTitleId() : stakeLost ? t.getStakeTitleId() : null;
+            if (taken != null) packs.makeForWinner(t.getLeagueId(), t.getId(), taken, championId);
         }
         events.record(t.getLeagueId(), actorId, "tournament.finished", new TournamentChanged(t.getId(), t.getStatus()));
         pushes.champion(t, championId, holder, null);
