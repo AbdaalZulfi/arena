@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arena titles and power-ups</title>
-<meta name="claude:search" content="A reference for the Arena league's titles and their power-up cards. Five tabs: the 20 active power-ups with what each does, its odds and its border; 19 proposed power-ups that would bring retired titles back; the titles still without one; and the open decisions. A Balance tab counts attack cards against stoppers. A dark card-game style catalogue, like a rulebook or card list.">
+<meta name="claude:search" content="A reference for the Arena league's titles and their power-up cards. Six tabs: the 20 active power-ups with what each does, its odds and its border; 19 proposed power-ups that would bring retired titles back; the titles still without one; and the open decisions. A How to get them tab lists every card by rarity with its odds from a tournament pack and whether everyday spin matches can give it. A Balance tab counts attack cards against stoppers. A dark card-game style catalogue, like a rulebook or card list.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -53,11 +53,19 @@
   .chips li { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
   .decide, .facts { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 10px; max-width: 72ch; }
   .row.drop { opacity: 0.6; border-left-style: dashed; }
-  .row.add { border-left-color: var(--rival); }
+  .row.add, .row.flip { border-left-color: var(--rival); }
   .mix { margin-top: 16px; } .mix h3 { font: 700 16px/1.3 var(--body); margin: 0 0 6px; } .mix small { font-weight: 400; color: var(--muted); }
   .bar { display: flex; gap: 3px; height: 34px; } .seg { display: flex; align-items: center; justify-content: center; border-radius: 6px; color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 28px; }
   .r-attack { background: #B91C1C; } .r-stop { background: #1D4ED8; } .r-self { background: #6D28D9; } .r-both { background: #4B5563; }
   .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 14px; padding: 0; margin: 12px 0 0; font-size: 14px; } .legend li { display: flex; align-items: center; gap: 6px; } .sw { width: 14px; height: 14px; border-radius: 4px; }
+  .row.way { grid-template-columns: minmax(180px, 1fr) minmax(0, 3fr); }
+  .scroll { overflow-x: auto; margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  thead th { color: var(--muted); font-weight: 500; font-size: 14px; }
+  .band th { font: 400 22px/1 var(--display); letter-spacing: 0.5px; background: var(--bg); padding-top: 14px; }
+  .band small { font: 500 13px/1 var(--body); color: var(--muted); margin-left: 6px; }
+  tbody tr:last-child td { border-bottom: 0; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) { h1 { font-size: 42px; } .row { grid-template-columns: 1fr; gap: 10px; } }
 </style>
@@ -71,6 +79,7 @@
   <a href="#active" data-tab="active">Active now<b>20</b></a>
   <a href="#proposed" data-tab="proposed">Proposed<b>21</b></a>
   <a href="#waiting" data-tab="waiting">Still retired<b>79</b></a>
+  <a href="#packs" data-tab="packs">How to get them</a>
   <a href="#balance" data-tab="balance">Balance</a>
   <a href="#decide" data-tab="decide">To decide</a>
 </div></nav>
@@ -180,123 +189,131 @@
     <article class="row idea">
       <div class="who"><h3>Spell Ban</h3><p class="title">The Battle Spell Belt</p></div>
       <p class="does">Name one of the twelve battle spells. Your opponent can’t take it this game.</p>
-      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Acts</dt><dd>In the game</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Rarity</dt><dd>rare</dd></div><div><dt>Acts</dt><dd>In the game</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Edict</h3><p class="title">The Execute Edict</p></div>
       <p class="does">You choose the battle spell your opponent must take this game.</p>
-      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Acts</dt><dd>In the game</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Rarity</dt><dd>epic</dd></div><div><dt>Acts</dt><dd>In the game</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Twin Spell</h3><p class="title">Flameshot Royalty</p></div>
       <p class="does">Both of you must take the spell you name.</p>
-      <dl><div><dt>Type</dt><dd>Changes the game</dd></div><div><dt>Acts</dt><dd>In the game</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>Changes the game</dd></div><div><dt>Rarity</dt><dd>rare</dd></div><div><dt>Acts</dt><dd>In the game</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Dead Weight</h3><p class="title">The Brawl Belt</p></div>
-      <p class="does">Your opponent’s first buy must be a Magic Necklace (the cheapest item, about 120 gold), kept to the end: not sold, not built into anything. Little gold lost, one of six slots gone.</p>
-      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Acts</dt><dd>In the game</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
-    </article></div></section><section class="group"><h2>Against their cards <small>5 ideas</small></h2><p class="note">Answers to what the other player plays.</p><div class="rows">
+      <p class="does">Your opponent’s first buy must be a Power Crystal (220 gold, extra mana and nothing else), kept to the end: not sold, not built into anything. A small gold loss, one of six slots gone.</p>
+      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Rarity</dt><dd>rare</dd></div><div><dt>Acts</dt><dd>In the game</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+    </article></div></section><section class="group"><h2>Against their cards <small>3 ideas</small></h2><p class="note">Answers to what the other player plays.</p><div class="rows">
     <article class="row idea">
       <div class="who"><h3>Silence</h3><p class="title">The Silent Blade</p></div>
       <p class="does">Your opponent can’t play a card this game.</p>
-      <dl><div><dt>Type</dt><dd>Stops a card</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
-    </article>
-    <article class="row idea drop">
-      <div class="who"><h3>Wall</h3><p class="title">The Shield Wall</p></div>
-      <p class="does">Stops every card played on you for the whole match. Ward stops only the next one.</p>
-      <dl><div><dt>Type</dt><dd>Stops a card</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Suggest dropping</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>Stops a card</dd></div><div><dt>Rarity</dt><dd>epic</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Purify</h3><p class="title">The Purify Prize</p></div>
       <p class="does">Clears every card and rule on you this game.</p>
-      <dl><div><dt>Type</dt><dd>Stops a card</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
-    </article>
-    <article class="row idea drop">
-      <div class="who"><h3>Shutdown</h3><p class="title">Shutdown Specialist</p></div>
-      <p class="does">Ends something of theirs that’s still running: a Taunt, a Peek, a Shield’s head start.</p>
-      <dl><div><dt>Type</dt><dd>Stops a card</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Suggest dropping</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>Stops a card</dd></div><div><dt>Rarity</dt><dd>rare</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Wildcard</h3><p class="title">Ace of Aces</p></div>
       <p class="does">Becomes a copy of any card played on you this tournament.</p>
-      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
-    </article></div></section><section class="group"><h2>Hands and matches <small>9 ideas</small></h2><p class="note">Change the heroes you’re dealt or how a match goes.</p><div class="rows">
+      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Rarity</dt><dd>legendary</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+    </article></div></section><section class="group"><h2>Hands and matches <small>11 ideas</small></h2><p class="note">Change the heroes you’re dealt or how a match goes.</p><div class="rows">
     <article class="row idea add">
       <div class="who"><h3>Shuffle</h3><p class="title">The Spin Doctor</p></div>
       <p class="does">Your opponent’s hand is thrown back and dealt again.</p>
-      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Added for balance</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Rarity</dt><dd>rare</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Added for balance</dd></div></dl>
     </article>
-    <article class="row idea add">
-      <div class="who"><h3>Exile</h3><p class="title">The Executioner</p></div>
-      <p class="does">The hero your opponent won with last game can’t be in their hand for the rest of the match.</p>
-      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Added for balance</dd></div></dl>
+    <article class="row idea flip">
+      <div class="who"><h3>Wall</h3><p class="title">The Shield Wall</p></div>
+      <p class="does">Your opponent’s hand is dealt from heroes they’ve lost with this season.</p>
+      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Rarity</dt><dd>rare</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Now an attack</dd></div></dl>
+    </article>
+    <article class="row idea flip">
+      <div class="who"><h3>Shutdown</h3><p class="title">Shutdown Specialist</p></div>
+      <p class="does">You choose the role your opponent’s hand is dealt from this game. Yours stays as drawn.</p>
+      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Rarity</dt><dd>epic</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Now an attack</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Gauntlet</h3><p class="title">The Iron Gauntlet</p></div>
       <p class="does">You pick, blind, which of their heroes they must play.</p>
-      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>Attack</dd></div><div><dt>Rarity</dt><dd>legendary</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Foresight</h3><p class="title">The Arcane Diadem</p></div>
       <p class="does">See this match’s role for every game before it’s drawn.</p>
-      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Rarity</dt><dd>common, spin too</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Decider</h3><p class="title">Late Game Legend</p></div>
       <p class="does">In a deciding game your hand is five heroes.</p>
-      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Rarity</dt><dd>rare</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Opening</h3><p class="title">Early Game Overlord</p></div>
       <p class="does">In game 1 of a match your hand is five heroes.</p>
-      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Rarity</dt><dd>common, spin too</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Underdog</h3><p class="title">The Underdog’s Crown</p></div>
       <p class="does">While you’re behind in a match you get a fourth hero.</p>
-      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Rarity</dt><dd>common, spin too</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Grudge</h3><p class="title">Grandmaster of Grudges</p></div>
       <p class="does">Lose a match to someone: the next time you meet them this season you start 1–0 up.</p>
-      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Rarity</dt><dd>epic</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+    </article>
+    <article class="row idea new">
+      <div class="who"><h3>Last Stand</h3><p class="title">The Final Stand</p></div>
+      <p class="does">One loss from losing the match: win this game and it counts as two wins. Your opponent sees it before they pick. Once a season.</p>
+      <dl><div><dt>Type</dt><dd>Changes the game</dd></div><div><dt>Rarity</dt><dd>legendary</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>New, your title</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Draft</h3><p class="title">The Draft Pick Diadem</p></div>
       <p class="does">This game both pick in turn from five open heroes instead of blind hands.</p>
-      <dl><div><dt>Type</dt><dd>Changes the game</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>Changes the game</dd></div><div><dt>Rarity</dt><dd>epic</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article></div></section><section class="group"><h2>Packs <small>3 ideas</small></h2><p class="note">About winning cards, not playing them.</p><div class="rows">
     <article class="row idea">
       <div class="who"><h3>Second Scratch</h3><p class="title">Double Kill Duke</p></div>
       <p class="does">Scratch a dud pack once more.</p>
-      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Rarity</dt><dd>common, spin too</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Mend</h3><p class="title">The Healer’s Halo</p></div>
       <p class="does">A card of yours that was frozen or warded is ready again.</p>
-      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Rarity</dt><dd>common, spin too</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article>
     <article class="row idea">
       <div class="who"><h3>Runner’s Cut</h3><p class="title">King of Kill Steals</p></div>
       <p class="does">Finish second in a tournament and you get a pack too.</p>
-      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
+      <dl><div><dt>Type</dt><dd>For you</dd></div><div><dt>Rarity</dt><dd>rare</dd></div><div><dt>Acts</dt><dd>In Arena</dd></div><div><dt>Status</dt><dd>Idea, not built</dd></div></dl>
     </article></div></section></div>
-  <div id="p-waiting" hidden><section class="group"><h2>No power-up yet <small>79 titles</small></h2><p class="note">Each one comes back when it gets a power-up and a border.</p><ul class="chips"><li>Lord of the Land of Dawn</li><li>The Turtle Crown</li><li>Keeper of the Lord Pit</li><li>Savage Supreme</li><li>The Mythic Throne</li><li>Mythical Glory</li><li>Immortal of Moniyan</li><li>Warden of the Jungle</li><li>Emperor of the Mid Lane</li><li>Gold Lane Royalty</li><li>Tyrant of the EXP Lane</li><li>The Roam King</li><li>The Buff Thief</li><li>Lord Slayer</li><li>Turtle Tamer</li><li>The Tower Breaker</li><li>The Base Raider</li><li>First Blood Baron</li><li>The Last Hit</li><li>Glory of Dawn</li><li>The Elite Seal</li><li>Banner of Moniyan</li><li>Crown of the Abyss</li><li>Champion of the Northern Vale</li><li>The Eruditio Prize</li><li>Cadia Riverlands Crown</li><li>Lord of the Celestial Palace</li><li>Sovereign of Vonetis</li><li>The Dragon Altar</li><li>Heir of the Land of Dawn</li><li>Champion of the Arena</li><li>The Golden Lane</li><li>The Unkillable</li><li>Monster of the Mid</li><li>Blade of Dawn</li><li>Fist of the Jungle</li><li>Sprint Sovereign</li><li>The Inspire Insignia</li><li>Endless Battle Crown</li><li>The Blade of Despair</li><li>The Immortality Shard</li><li>The Blood Wings Badge</li><li>Classic Champion</li><li>Ranked Royalty</li><li>The Custom Room Cup</li><li>The Lobby Legend</li><li>The 1v1 Throne</li><li>Duelist of Dawn</li><li>Showdown Sovereign</li><li>The Face-off Crown</li><li>Crown of Wrath</li><li>Crown of Sloth</li><li>Crown of Lust</li><li>Godlike</li><li>The Legendary Streak</li><li>The Monster Kill</li><li>The Unstoppable</li><li>Triple Kill Throne</li><li>Jungle Emperor</li><li>The Sacred Turtle</li><li>Abyss Walker</li><li>Dawnbreaker</li><li>Moonlit Champion</li><li>Sunfall Sovereign</li><li>The Ember Crown</li><li>The Frost Crown</li><li>The Storm Crown</li><li>The Thunder Belt</li><li>The Iron Lotus</li><li>The Jade Dragon</li><li>The Crimson Banner</li><li>The Obsidian Throne</li><li>The Golden Turtle</li><li>The Wolf King</li><li>The Phoenix Feather</li><li>The Lion's Mane</li><li>The Serpent Crown</li><li>Warlord of the Watchtower</li><li>The Final Stand</li></ul></section></div>
+  <div id="p-waiting" hidden><section class="group"><h2>No power-up yet <small>79 titles</small></h2><p class="note">Each one comes back when it gets a power-up and a border.</p><ul class="chips"><li>Lord of the Land of Dawn</li><li>The Turtle Crown</li><li>Keeper of the Lord Pit</li><li>Savage Supreme</li><li>The Mythic Throne</li><li>Mythical Glory</li><li>Immortal of Moniyan</li><li>Warden of the Jungle</li><li>Emperor of the Mid Lane</li><li>Gold Lane Royalty</li><li>Tyrant of the EXP Lane</li><li>The Roam King</li><li>The Buff Thief</li><li>Lord Slayer</li><li>Turtle Tamer</li><li>The Tower Breaker</li><li>The Base Raider</li><li>First Blood Baron</li><li>The Last Hit</li><li>Glory of Dawn</li><li>The Elite Seal</li><li>Banner of Moniyan</li><li>Crown of the Abyss</li><li>Champion of the Northern Vale</li><li>The Eruditio Prize</li><li>Cadia Riverlands Crown</li><li>Lord of the Celestial Palace</li><li>Sovereign of Vonetis</li><li>The Dragon Altar</li><li>Heir of the Land of Dawn</li><li>Champion of the Arena</li><li>The Golden Lane</li><li>The Executioner</li><li>The Unkillable</li><li>Monster of the Mid</li><li>Blade of Dawn</li><li>Fist of the Jungle</li><li>Sprint Sovereign</li><li>The Inspire Insignia</li><li>Endless Battle Crown</li><li>The Blade of Despair</li><li>The Immortality Shard</li><li>The Blood Wings Badge</li><li>Classic Champion</li><li>Ranked Royalty</li><li>The Custom Room Cup</li><li>The Lobby Legend</li><li>The 1v1 Throne</li><li>Duelist of Dawn</li><li>Showdown Sovereign</li><li>The Face-off Crown</li><li>Crown of Wrath</li><li>Crown of Sloth</li><li>Crown of Lust</li><li>Godlike</li><li>The Legendary Streak</li><li>The Monster Kill</li><li>The Unstoppable</li><li>Triple Kill Throne</li><li>Jungle Emperor</li><li>The Sacred Turtle</li><li>Abyss Walker</li><li>Dawnbreaker</li><li>Moonlit Champion</li><li>Sunfall Sovereign</li><li>The Ember Crown</li><li>The Frost Crown</li><li>The Storm Crown</li><li>The Thunder Belt</li><li>The Iron Lotus</li><li>The Jade Dragon</li><li>The Crimson Banner</li><li>The Obsidian Throne</li><li>The Golden Turtle</li><li>The Wolf King</li><li>The Phoenix Feather</li><li>The Lion's Mane</li><li>The Serpent Crown</li><li>Warlord of the Watchtower</li></ul></section></div>
+  <div id="p-packs" hidden><section class="group"><h2>Two kinds of pack</h2><ul class="facts">
+  <li><strong>Tournament pack (today):</strong> the champion scratches a pack for that title’s card. Common cards would be inside 3 times in 4 (today 1 in 2); the rest keep their odds.</li>
+  <li><strong>Spin pack (new):</strong> earned in everyday matches from the wheel. It always holds a common card, one you don’t have yet; scratching shows which.</li>
+  <li><strong>Commons are copies.</strong> Any number of players can hold the same common, and nobody loses theirs. Rare and above stay one of a kind and come only from tournaments.</li>
+  <li><strong>Commons only help you.</strong> None of them attacks or stops a card, so the spin can’t upset the balance.</li>
+  <li><strong>One spin pack a week each</strong>, so cards don’t pile up.</li>
+</ul></section>
+<section class="group"><h2>Ways to earn a spin pack</h2><div class="rows"><article class="row way"><div class="who"><h3>Hot streak</h3></div><p class="does">Win five wheel matches in a row.</p></article><article class="row way"><div class="who"><h3>Cold streak</h3></div><p class="does">Lose five in a row. So it isn’t only the best player who collects.</p></article><article class="row way"><div class="who"><h3>Regular</h3></div><p class="does">Every tenth wheel match you play in a season.</p></article><article class="row way"><div class="who"><h3>Clean sweep</h3></div><p class="does">Beat every other player in the league in one week.</p></article><article class="row way"><div class="who"><h3>Collector</h3></div><p class="does">Win with ten different heroes in a season.</p></article><article class="row way"><div class="who"><h3>Untouched</h3></div><p class="does">Win three games in a season without dying.</p></article></div></section>
+<section class="group"><h2>Every card and where it comes from <small>41 cards</small></h2>
+<div class="scroll"><table><thead><tr><th>Card</th><th>Title</th><th>Type</th><th>Tournament pack</th><th>Spin pack</th></tr></thead><tbody><tr class="band"><th colspan="5">Common <small>8</small></th></tr><tr><td><strong>Reroll</strong></td><td>The Wheel's Chosen</td><td>For you</td><td>3 in 4</td><td>Yes</td></tr><tr><td><strong>Fourth card</strong></td><td>Crown of Gluttony</td><td>For you</td><td>3 in 4</td><td>Yes</td></tr><tr><td><strong>Clutch</strong></td><td>The Clutch Crown</td><td>For you</td><td>3 in 4</td><td>Yes</td></tr><tr><td><strong>Foresight</strong> <span class="rar">new</span></td><td>The Arcane Diadem</td><td>For you</td><td>3 in 4</td><td>Yes</td></tr><tr><td><strong>Opening</strong> <span class="rar">new</span></td><td>Early Game Overlord</td><td>For you</td><td>3 in 4</td><td>Yes</td></tr><tr><td><strong>Underdog</strong> <span class="rar">new</span></td><td>The Underdog’s Crown</td><td>For you</td><td>3 in 4</td><td>Yes</td></tr><tr><td><strong>Second Scratch</strong> <span class="rar">new</span></td><td>Double Kill Duke</td><td>For you</td><td>3 in 4</td><td>Yes</td></tr><tr><td><strong>Mend</strong> <span class="rar">new</span></td><td>The Healer’s Halo</td><td>For you</td><td>3 in 4</td><td>Yes</td></tr><tr class="band"><th colspan="5">Rare <small>12</small></th></tr><tr><td><strong>Peek</strong></td><td>The Sharpshooter's Medal</td><td>Attack</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Copycat</strong></td><td>Crown of Pride</td><td>Attack</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Veto</strong></td><td>Flicker Lord</td><td>Changes the game</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Second wind</strong></td><td>The Vengeance Vow</td><td>For you</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Spell Ban</strong> <span class="rar">new</span></td><td>The Battle Spell Belt</td><td>Attack</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Twin Spell</strong> <span class="rar">new</span></td><td>Flameshot Royalty</td><td>Changes the game</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Dead Weight</strong> <span class="rar">new</span></td><td>The Brawl Belt</td><td>Attack</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Purify</strong> <span class="rar">new</span></td><td>The Purify Prize</td><td>Stops a card</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Shuffle</strong> <span class="rar">new</span></td><td>The Spin Doctor</td><td>Attack</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Wall</strong> <span class="rar">new</span></td><td>The Shield Wall</td><td>Attack</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Decider</strong> <span class="rar">new</span></td><td>Late Game Legend</td><td>For you</td><td>1 in 3</td><td>—</td></tr><tr><td><strong>Runner’s Cut</strong> <span class="rar">new</span></td><td>King of Kill Steals</td><td>For you</td><td>1 in 3</td><td>—</td></tr><tr class="band"><th colspan="5">Epic <small>13</small></th></tr><tr><td><strong>Rampage</strong></td><td>Maniac Monarch</td><td>For you</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Recharge</strong></td><td>Revitalize Regent</td><td>For you</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Sabotage</strong></td><td>Retribution Royal</td><td>Attack</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Taunt</strong></td><td>Have a Nice Day</td><td>Attack</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Call the role</strong></td><td>Arrival Ace</td><td>Changes the game</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Ward</strong></td><td>Holy Crystal Diadem</td><td>Stops a card</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Shield</strong></td><td>Aegis Bearer</td><td>For you</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Freeze</strong></td><td>The Winter Crown</td><td>Stops a card</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Edict</strong> <span class="rar">new</span></td><td>The Execute Edict</td><td>Attack</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Silence</strong> <span class="rar">new</span></td><td>The Silent Blade</td><td>Stops a card</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Shutdown</strong> <span class="rar">new</span></td><td>Shutdown Specialist</td><td>Attack</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Grudge</strong> <span class="rar">new</span></td><td>Grandmaster of Grudges</td><td>For you</td><td>1 in 4</td><td>—</td></tr><tr><td><strong>Draft</strong> <span class="rar">new</span></td><td>The Draft Pick Diadem</td><td>Changes the game</td><td>1 in 4</td><td>—</td></tr><tr class="band"><th colspan="5">Legendary <small>7</small></th></tr><tr><td><strong>Swap</strong></td><td>Crown of Greed</td><td>Attack</td><td>1 in 6</td><td>—</td></tr><tr><td><strong>Steal</strong></td><td>Crown of Envy</td><td>Attack</td><td>1 in 6</td><td>—</td></tr><tr><td><strong>Mirror</strong></td><td>Seven Sins Supreme</td><td>Stops a card</td><td>1 in 6</td><td>—</td></tr><tr><td><strong>Redo</strong></td><td>The Comeback Crown</td><td>For you</td><td>1 in 6</td><td>—</td></tr><tr><td><strong>Wildcard</strong> <span class="rar">new</span></td><td>Ace of Aces</td><td>Attack</td><td>1 in 6</td><td>—</td></tr><tr><td><strong>Gauntlet</strong> <span class="rar">new</span></td><td>The Iron Gauntlet</td><td>Attack</td><td>1 in 6</td><td>—</td></tr><tr><td><strong>Last Stand</strong> <span class="rar">new</span></td><td>The Final Stand</td><td>Changes the game</td><td>1 in 6</td><td>—</td></tr><tr class="band"><th colspan="5">Ghost <small>1</small></th></tr><tr><td><strong>Challenge</strong></td><td>The Clash Belt</td><td>Attack</td><td>1 in 10</td><td>—</td></tr></tbody></table></div>
+<p class="note">In a tournament pack a rare, epic, legendary or ghost card is always inside when someone holds it: you take it from them.</p></section></div>
   <div id="p-balance" hidden><section class="group"><h2>Attack against defence</h2><p class="note">A stopper (Ward, Freeze, Mirror) only matters when someone attacks, and answering a card uses up your own card for that game. So stoppers should stay scarce: about one for every three attacks.</p>
 <ul class="legend"><li><span class="sw r-attack"></span>Attack</li><li><span class="sw r-stop"></span>Stops a card</li><li><span class="sw r-self"></span>For you</li><li><span class="sw r-both"></span>Changes the game</li></ul>
-<div class="mix"><h3>Active now <small>20 cards, 2.3 attacks for every stopper</small></h3><div class="bar"><span class="seg r-attack" style="flex:7">7</span><span class="seg r-stop" style="flex:3">3</span><span class="seg r-self" style="flex:8">8</span><span class="seg r-both" style="flex:2">2</span></div></div><div class="mix"><h3>With every first idea <small>39 cards, 1.7 attacks for every stopper</small></h3><div class="bar"><span class="seg r-attack" style="flex:12">12</span><span class="seg r-stop" style="flex:7">7</span><span class="seg r-self" style="flex:16">16</span><span class="seg r-both" style="flex:4">4</span></div></div><div class="mix"><h3>Suggested mix <small>39 cards, 2.8 attacks for every stopper</small></h3><div class="bar"><span class="seg r-attack" style="flex:14">14</span><span class="seg r-stop" style="flex:5">5</span><span class="seg r-self" style="flex:16">16</span><span class="seg r-both" style="flex:4">4</span></div></div>
-<p class="note">The first ideas added four stoppers and only five attacks, so attacks would get blocked far more often. The suggested mix drops Wall and Shutdown, keeps Silence and Purify, and adds two attacks (Shuffle and Exile).</p></section>
-<section class="group"><h2>Cards from the wheel (for later)</h2><ul class="facts">
-  <li><strong>Idea:</strong> everyday matches off the wheel can earn a pack too, but only for common cards.</li>
-  <li><strong>Streak pack:</strong> win five wheel matches in a row and you get a pack for a common card.</li>
-  <li><strong>Comeback pack:</strong> lose five in a row and you get one too, so it isn’t only the best player who collects them.</li>
-  <li><strong>Catch:</strong> there are only three common cards today (Reroll, Fourth card, Clutch), so this needs more commons among the new power-ups first.</li>
-</ul></section></div>
-  <div id="p-decide" hidden><section class="group"><h2>Before the in-game power-ups are built</h2><ol class="decide">
-  <li><strong>Breaking a rule.</strong> Someone takes the banned spell, or sells or skips the necklace. Suggested: they lose that game.</li>
+<div class="mix"><h3>Active now <small>20 cards, 2.3 attacks for every stopper</small></h3><div class="bar"><span class="seg r-attack" style="flex:7">7</span><span class="seg r-stop" style="flex:3">3</span><span class="seg r-self" style="flex:8">8</span><span class="seg r-both" style="flex:2">2</span></div></div><div class="mix"><h3>With every first idea <small>39 cards, 1.7 attacks for every stopper</small></h3><div class="bar"><span class="seg r-attack" style="flex:12">12</span><span class="seg r-stop" style="flex:7">7</span><span class="seg r-self" style="flex:16">16</span><span class="seg r-both" style="flex:4">4</span></div></div><div class="mix"><h3>Suggested mix <small>41 cards, 3.0 attacks for every stopper</small></h3><div class="bar"><span class="seg r-attack" style="flex:15">15</span><span class="seg r-stop" style="flex:5">5</span><span class="seg r-self" style="flex:16">16</span><span class="seg r-both" style="flex:5">5</span></div></div>
+<p class="note">The first ideas added four stoppers and only five attacks, so attacks would get blocked far more often. Now Wall and Shutdown are attacks, not stoppers, Shuffle is a third new attack, and Silence and Purify are the only new stoppers.</p></section></div>
+  <div id="p-decide" hidden><section class="group"><h2>Yours to decide</h2><ol class="decide">
+  <li><strong>Breaking a rule.</strong> Someone takes the banned spell, or sells or skips the crystal. Suggested: they lose that game.</li>
   <li><strong>Who calls it.</strong> Suggested: the other player reports it in the app, and the admin can overrule.</li>
-  <li><strong>Dead Weight’s item.</strong> Suggested: Magic Necklace. Its price (about 120 gold) should be checked in the game’s shop; Healing Necklace is the fallback.</li>
+  <li><strong>Dead Weight’s item.</strong> Suggested: Power Crystal, 220 gold (Magic Necklace is 120, Javelin 320 if it should hurt more). Check in the 1v1 shop that it can be bought with the gold you start with.</li>
+  <li><strong>Commons as copies.</strong> For spin packs to work, a common card can be held by several players at once. Today every card has one holder.</li>
+  <li><strong>Common odds.</strong> Suggested: 3 in 4 from a tournament pack, up from 1 in 2.</li>
+  <li><strong>Spin pack limit.</strong> Suggested: one a week each.</li>
 </ol></section>
 <section class="group"><h2>How power-ups work today</h2><ul class="facts">
   <li>Every active title has one power-up and one border.</li>
@@ -307,7 +324,7 @@
 </main>
 <script>
   // One view per tab, kept in the link's hash so a tab can be bookmarked or sent.
-  const tabs = ['active', 'proposed', 'waiting', 'balance', 'decide'];
+  const tabs = ['active', 'proposed', 'waiting', 'packs', 'balance', 'decide'];
   function show() {
     const now = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'active';
     for (const t of tabs) {

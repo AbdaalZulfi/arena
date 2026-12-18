@@ -13,7 +13,7 @@ Ideas only: nothing here is decided or built.
 | The Battle Spell Belt | Spell Ban | Name one of the twelve battle spells. Your opponent can't take it this game. |
 | The Execute Edict | Edict | You choose the battle spell your opponent must take this game. |
 | Flameshot Royalty | Twin Spell | Both of you must take the spell you name. |
-| The Brawl Belt | Dead Weight | Your opponent's first buy this game must be a Magic Necklace (the cheapest item in the shop, about 120 gold, a little mana regen), and they keep it to the end: not sold, not built into anything. It costs them little gold but holds one of their six slots (owner 2026-12-18: bought first, cheap, not too strong). |
+| The Brawl Belt | Dead Weight | Your opponent's first buy this game must be a Power Crystal (220 gold, +280 mana and nothing else), and they keep it to the end: not sold, not built into anything. A small gold loss and one of their six slots (owner 2026-12-18: bought first, cheap, not too strong; then: a bit dearer than the 120-gold Magic Necklace). Prices from mlbbhub.com's catalogue, patch 2.2.38: Magic Necklace 120, Healing Necklace 140, Power Crystal 220, Javelin 320. |
 
 Not doing: item bans (too many items, too hard to check), lane or tower rules (1v1 has one lane and one turret).
 
@@ -22,9 +22,9 @@ Not doing: item bans (too many items, too hard to check), lane or tower rules (1
 | Title | Power-up | What it does |
 |---|---|---|
 | The Silent Blade | Silence | Your opponent can't play a card this game. |
-| The Shield Wall | Wall | Stops every card played on you for the whole match (Ward stops one). |
+| The Shield Wall | Wall | An attack now (owner 2026-12-18: too much defence): your opponent's hand is dealt from heroes they've lost with this season (filled up as usual when there aren't enough). |
 | The Purify Prize | Purify | Clears every card and rule on you this game. |
-| Shutdown Specialist | Shutdown | Ends something of theirs that's still running (a Taunt, a Peek, a Shield's head start). |
+| Shutdown Specialist | Shutdown | An attack now (owner 2026-12-18): you choose the role your opponent's hand is dealt from this game; yours stays as drawn. |
 | Ace of Aces | Wildcard | Becomes a copy of any card played on you this tournament. |
 
 **C. Hands and matches.**
@@ -37,6 +37,7 @@ Not doing: item bans (too many items, too hard to check), lane or tower rules (1
 | Early Game Overlord | Opening | In game 1 of a match your hand is five heroes. |
 | The Underdog's Crown | Underdog | While you're behind in a match you get a fourth hero. |
 | Grandmaster of Grudges | Grudge | Lose a match to someone: the next time you meet them this season you start 1–0 up. |
+| The Final Stand | Last Stand | One loss from losing the match: win this game and it counts as two wins (0–1 in a best of 3 wins it; 0–2 in a best of 5 makes it 2–2). Your opponent sees it before they pick. Once a season, legendary. Owner 2026-12-18 asked for a power-up on this title. |
 | The Draft Pick Diadem | Draft | This game both pick in turn from five open heroes instead of blind hands. |
 
 **D. Packs.**
@@ -66,15 +67,43 @@ A stopper (Ward, Freeze, Mirror) only matters when someone attacks, and answerin
 |---|---|---|---|---|---|
 | Active now (20) | 7 | 3 | 8 | 2 | 2.3 |
 | With every first idea (39) | 12 | 7 | 16 | 4 | 1.7 |
-| Suggested mix (39) | 14 | 5 | 16 | 4 | 2.8 |
+| Suggested mix (41) | 15 | 5 | 16 | 5 | 3.0 |
 
-Suggested mix: drop Wall and Shutdown, keep Silence and Purify, and add two attacks:
+The owner asked to take Wall and Shutdown out as stoppers ("the defense side is way too high"), so both are attacks now (see their rows above), Silence and Purify are the only new stoppers, and one more attack is added:
 
 | Title | Power-up | What it does |
 |---|---|---|
 | The Spin Doctor | Shuffle | Your opponent's hand is thrown back and dealt again. |
-| The Executioner | Exile | The hero your opponent won with last game can't be in their hand for the rest of the match. |
 
-## Cards from the wheel (for later)
+Dropped: Exile (a hero you've played never comes back in a tournament anyway, so it did nothing).
 
-Everyday matches off the wheel could earn a pack too, for common cards only: a streak pack for five wheel wins in a row, and a comeback pack for five losses in a row so it isn't only the best player who collects them. There are only three common cards today (Reroll, Fourth card, Clutch), so this needs more commons among the new power-ups first.
+## Spin packs: common cards from everyday matches (owner 2026-12-18, an idea)
+
+Two kinds of pack:
+
+- **Tournament pack (today):** the champion scratches a pack for the title's card. Commons would be inside 3 times in 4 (today 1 in 2); the rest keep their odds (rare 1 in 3, epic 1 in 4, legendary 1 in 6, ghost 1 in 10; always inside when someone holds it).
+- **Spin pack (new):** earned in everyday matches from the wheel. It always holds a common card you don't have yet; scratching shows which. At most one a week each.
+
+Rules that make it work:
+
+- Commons are copies: several players can hold the same common and nobody loses theirs (today every card has one holder). Rare and above stay one of a kind, from tournaments only.
+- Commons only help you: none attacks or stops a card, so the spin can't upset the balance.
+
+Ways to earn a spin pack:
+
+| Name | How |
+|---|---|
+| Hot streak | Win five wheel matches in a row. |
+| Cold streak | Lose five in a row. |
+| Regular | Every tenth wheel match you play in a season. |
+| Clean sweep | Beat every other player in the league in one week. |
+| Collector | Win with ten different heroes in a season. |
+| Untouched | Win three games in a season without dying. |
+
+Suggested rarities for the 41 (new ones in italics):
+
+- **Common (8, spin too):** Reroll, Fourth card, Clutch, *Foresight, Opening, Underdog, Second Scratch, Mend*.
+- **Rare (12):** Peek, Copycat, Veto, Second wind, *Spell Ban, Twin Spell, Dead Weight, Purify, Shuffle, Wall, Decider, Runner's Cut*.
+- **Epic (13):** Rampage, Recharge, Sabotage, Taunt, Call the role, Ward, Shield, Freeze, *Edict, Silence, Shutdown, Grudge, Draft*.
+- **Legendary (7):** Swap, Steal, Mirror, Redo, *Wildcard, Gauntlet, Last Stand*.
+- **Ghost (1):** Challenge.
