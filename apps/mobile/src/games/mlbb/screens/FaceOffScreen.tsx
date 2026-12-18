@@ -4,8 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Redirect, useRouter } from 'expo-router';
 import { ChevronLeft, Dices, Minus, Play, Plus, Save } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,7 +24,6 @@ import { DIAGONAL, RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/Ma
 import { HeroArt } from '@/src/games/mlbb/HeroArt';
 import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { HeroInk } from '@/src/games/mlbb/HeroInk';
-import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { useLayout } from '@/src/theme/layout';
 import { useAnnounceMatch } from '@/src/games/mlbb/live';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
@@ -127,6 +126,15 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const pickHero = usePickHero(leagueId);
   const [chosen, setChosen] = useState<number | null>(null);
   const [pickBusy, setPickBusy] = useState<boolean>(false);
+  const [handW, setHandW] = useState<number>(0);
+  const [handPage, setHandPage] = useState<number>(0);
+  const handPager = useRef<ComponentRef<typeof ScrollView>>(null);
+  const peeked = (hand.data?.hand?.opponentHeroIds.length ?? 0) > 0;
+  useEffect(() => {
+    if (!peeked || handW === 0) return;
+    const t = setTimeout(() => handPager.current?.scrollTo({ x: handW, animated: true }), 350);
+    return () => clearTimeout(t);
+  }, [peeked, handW]);
   const sawPick = useRef<boolean>(false);
   const [parted, setParted] = useState<boolean>(true);
   useEffect(() => {
@@ -282,6 +290,9 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const mustWait = !!myHand?.waitForOpponent;
   const blind = !!locked && askOpponent && opponentHand.data?.code === 'OPPONENT_HAND';
   const shown: Record<Side, Hero | null> = !pickStage ? heroes : mySide === 'left' ? { left: choice, right: theirPick } : { left: theirPick, right: choice };
+  // Their hand takes the place of yours when you swipe; it comes forward by itself when a Peek shows it.
+  const handTile = compact ? 48 : 64;
+  const showHand = (page: number) => handPager.current?.scrollTo({ x: page * handW, animated: true });
   const lockIn = async () => {
     if (!choice || seriesId === null || !me) return;
     setPickBusy(true);
@@ -602,26 +613,33 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         )}
       </View>
 
-      {pickStage && (handHeroes.length > 0 || theirHand.length > 0) && (
-        <View style={styles.hand}>
-          {theirHand.length > 0 && (
-            // Their hand after a Peek, in a box of its own with its name on it (owner 2026-12-18: a small row was easy to miss).
-            <View style={styles.theirHand} accessible accessibilityLabel={`${nameOf(opponentId)}'s hand: ${theirHand.map((h) => h.name).join(', ')}`}>
-              <Text variant="label" numberOfLines={1} style={styles.bold}>{`${nameOf(opponentId)}'s hand`}</Text>
-              <View style={styles.theirRow}>
-                {theirHand.map((h) => (
-                  <View key={h.id} style={styles.theirHero}>
-                    <HeroTile bare name={h.name} size={compact ? 40 : 52} portraitId={h.hasPortrait ? h.id : null}
-                      fill={roleFill(h.primaryRole, boot.roles.find((r) => r.name === h.primaryRole)?.color)} />
-                    <Text variant="small" numberOfLines={1}>{h.name}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          )}
-          {handHeroes.length > 0 && theirHand.length > 0 && <Text variant="label" style={styles.bold}>Your hand</Text>}
-          {handHeroes.length > 0 && (
-            <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} tile={compact ? 48 : 64} />
+      {pickStage && handHeroes.length > 0 && (
+        <View style={styles.hand} onLayout={(e) => setHandW(Math.round(e.nativeEvent.layout.width - space.lg * 2))}>
+          {theirHand.length === 0 || handW === 0 ? (
+            <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} tile={handTile} />
+          ) : (
+            // After a Peek their hand is here too, in the same place: swipe between yours and theirs
+            // (owner 2026-12-18), or tap the name.
+            <>
+              <Pressable accessibilityRole="button" accessibilityLabel={handPage === 0 ? `Your hand. Show ${nameOf(opponentId)}'s hand` : `${nameOf(opponentId)}'s hand. Show your hand`}
+                onPress={() => showHand(handPage === 0 ? 1 : 0)} hitSlop={6} style={styles.handHead}>
+                <Text variant="label" numberOfLines={1} style={styles.bold}>{handPage === 0 ? 'Your hand' : `${nameOf(opponentId)}'s hand`}</Text>
+                <View style={styles.dots}>
+                  <View style={[styles.dot, handPage === 0 && styles.dotOn]} />
+                  <View style={[styles.dot, handPage === 1 && styles.dotOn]} />
+                </View>
+              </Pressable>
+              <ScrollView ref={handPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+                style={[{ width: handW }, webPages]}
+                onScroll={(e) => setHandPage(Math.round(e.nativeEvent.contentOffset.x / Math.max(1, handW)))}>
+                <View style={[{ width: handW }, webPage]}>
+                  <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} tile={handTile} />
+                </View>
+                <View style={[{ width: handW }, webPage]}>
+                  <HeroChoices readOnly boot={boot} heroes={theirHand} chosenId={null} onChoose={() => undefined} tile={handTile} />
+                </View>
+              </ScrollView>
+            </>
           )}
         </View>
       )}
@@ -682,11 +700,16 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
  */
 const halo = (r: number) => (Platform.OS === 'android' || themeName === 'light' ? {} : { textShadowColor: colors.bg, textShadowRadius: r });
 
+// The web needs to be told to stop on each hand (React Native's paging doesn't carry over).
+const webPages = Platform.OS === 'web' ? ({ scrollSnapType: 'x mandatory' } as object) : null;
+const webPage = Platform.OS === 'web' ? ({ scrollSnapAlign: 'start' } as object) : null;
+
 const styles = StyleSheet.create({
   hand: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm },
-  theirHand: { gap: space.sm, padding: space.md, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  theirRow: { flexDirection: 'row', gap: space.sm },
-  theirHero: { flex: 1, alignItems: 'center', gap: space.xs },
+  handHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 24 },
+  dots: { flexDirection: 'row', gap: 6 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.track },
+  dotOn: { backgroundColor: colors.text },
   shrink: { flexShrink: 1 },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   root: { flex: 1, backgroundColor: colors.bg },
