@@ -514,10 +514,22 @@ public class TournamentEngine {
 
     // ------------------------------------------------------------------ the next one
 
-    /** How long after a tournament ends the next one is announced (user decision 2026-12-17). */
-    static final java.time.Duration NEXT_AFTER = java.time.Duration.ofDays(1);
+    /**
+     * The break between tournaments is one day, and it runs by itself (owner 2026-12-18): the next one is
+     * announced NEXT_AFTER after one ends and starts JOIN_WINDOW after that, with whoever is in.
+     */
+    static final java.time.Duration NEXT_AFTER = java.time.Duration.ofHours(23);
+    static final java.time.Duration JOIN_WINDOW = java.time.Duration.ofHours(1);
 
-    /** A tournament ended: the next one is announced a day later, by a job (TournamentService.announceNext). */
+    /** An announced tournament with a start time starts by itself then (TournamentService.autoStart). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void scheduleStart(Tournament t) {
+        Long leagueId = t.getLeagueId();
+        Long id = t.getId();
+        jobs.<TournamentService>schedule(t.getStartsAt(), s -> s.autoStart(leagueId, id));
+    }
+
+    /** A tournament ended: the next one is announced NEXT_AFTER later, by a job (TournamentService.announceNext). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void scheduleNext(Tournament t) {
         if (Bracket.CHALLENGE.equals(t.getFormat())) {

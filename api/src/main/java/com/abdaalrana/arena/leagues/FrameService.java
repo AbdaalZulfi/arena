@@ -100,7 +100,7 @@ public class FrameService {
                 where league_id = :l and ended_at is not null and champion_user_id is not null
                 order by ended_at desc limit 1""")
                 .param("l", leagueId)
-                .query((rs, n) -> new Champion(rs.getLong(1), new FrameDto(rs.getString(2) + " champion", "laurel", "gold")))
+                .query((rs, n) -> new Champion(rs.getLong(1), new FrameDto(rs.getString(2) + " champion", "laurel", "gold", "royal")))
                 .optional().orElse(null);
     }
 

@@ -1,0 +1,23 @@
+[
+  { "id": "phoenix", "theme": "phoenix", "title": "The Comeback Crown" },
+  { "id": "phoenix-spirit", "theme": "phoenix", "hue": 150, "title": "Revitalize Regent" },
+  { "id": "frost", "theme": "frost", "title": "The Winter Crown" },
+  { "id": "storm", "theme": "storm", "title": "Flicker Lord" },
+  { "id": "storm-herald", "theme": "storm", "hue": 110, "title": "Arrival Ace" },
+  { "id": "wild", "theme": "wild", "title": "Maniac Monarch" },
+  { "id": "fortune", "theme": "fortune", "title": "The Wheel's Chosen" },
+  { "id": "fortune-clutch", "theme": "fortune", "hue": 250, "title": "The Clutch Crown" },
+  { "id": "sin-gluttony", "theme": "sin", "variant": "gluttony", "title": "Crown of Gluttony" },
+  { "id": "sin-greed", "theme": "sin", "variant": "greed", "title": "Crown of Greed" },
+  { "id": "sin-envy", "theme": "sin", "variant": "envy", "title": "Crown of Envy" },
+  { "id": "sin-pride", "theme": "sin", "variant": "pride", "title": "Crown of Pride" },
+  { "id": "sin-supreme", "theme": "sin", "variant": "supreme", "title": "Seven Sins Supreme" },
+  { "id": "thorns", "theme": "thorns", "title": "Retribution Royal" },
+  { "id": "thorns-vow", "theme": "thorns", "hue": 250, "title": "The Vengeance Vow" },
+  { "id": "bulwark", "theme": "bulwark", "title": "Aegis Bearer" },
+  { "id": "bulwark-belt", "theme": "bulwark", "variant": "belt", "title": "The Clash Belt" },
+  { "id": "crystal", "theme": "crystal", "title": "Holy Crystal Diadem" },
+  { "id": "scope", "theme": "scope", "title": "The Sharpshooter's Medal" },
+  { "id": "jester", "theme": "jester", "title": "Have a Nice Day" },
+  { "id": "royal", "theme": "royal", "title": "Season champion" }
+]

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arena border studio</title>
+<style>
+  body { margin: 0; background: #111827; color: #F9FAFB; font: 14px/1.4 system-ui, sans-serif; }
+  .row { display: flex; gap: 40px; align-items: flex-end; justify-content: center; padding: 40px; flex-wrap: wrap; }
+  .cell { text-align: center; color: #9CA3AF; }
+  canvas { display: block; margin: 0 auto 10px; }
+</style>
+</head>
+<body>
+<div class="row" id="row"></div>
+<script src="engine.js"></script>
+<script>
+// ?theme=phoenix[&variant=x][&hue=150][&inner=1]. Live: the border over a face at the app's sizes.
+// Render mode (?render=1): render.mjs and still.mjs drive renderFrame() frame by frame.
+const q = new URLSearchParams(location.search);
+const SIZE = Number(q.get('size') || 512);
+const HUE = Number(q.get('hue') || 0);
+const opts = { variant: q.get('variant') || undefined };
+const raw = document.createElement('canvas');
+const border = document.createElement('canvas');
+raw.width = raw.height = border.width = border.height = SIZE;
+const rctx = raw.getContext('2d');
+const bctx = border.getContext('2d');
+let theme = null;
+
+/** The face under the border: a photo-like disc with initials (the app puts the player's photo here). */
+function drawFace(ctx, size, initials = 'AB') {
+  const c = size / 2;
+  const r = FACE_R * c;
+  const g = ctx.createLinearGradient(0, c - r, 0, c + r);
+  g.addColorStop(0, '#3B4A63');
+  g.addColorStop(1, '#1F2937');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(c, c, r, 0, TAU);
+  ctx.fill();
+  drawInitials(ctx, size, initials);
+}
+
+/** Initials (over a plain face, or over the theme's inner circle). */
+function drawInitials(ctx, size, initials = 'AB') {
+  const c = size / 2;
+  const r = FACE_R * c;
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = `700 ${Math.round(r * 0.72)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.6)';
+  ctx.shadowBlur = r * 0.1;
+  ctx.fillText(initials, c, c + r * 0.04);
+  ctx.shadowBlur = 0;
+}
+
+/** One layer of the theme at t (its border, or its inner circle), with the border's hue shift. */
+function layer(t, which) {
+  rctx.clearRect(0, 0, SIZE, SIZE);
+  if (which === 'inner') theme.inner?.(rctx, t, opts);
+  else theme.draw(rctx, t, opts);
+  bctx.clearRect(0, 0, SIZE, SIZE);
+  bctx.filter = HUE ? `hue-rotate(${HUE}deg)` : 'none';
+  bctx.drawImage(raw, 0, 0);
+  bctx.filter = 'none';
+  return border;
+}
+
+/**
+ * One frame as a PNG. what: 'border' (transparent, the ring alone), 'inner' (the circle behind initials
+ * alone), 'face' (the border over a face on the app's background) or 'initials' (inner, border, initials).
+ */
+window.renderFrame = (i, n, what, outSize) => {
+  const t = i / n;
+  const out = document.createElement('canvas');
+  out.width = out.height = outSize || SIZE;
+  const o = out.getContext('2d');
+  const put = (which) => o.drawImage(layer(t, which), 0, 0, out.width, out.height);
+  if (what === 'border') put('border');
+  else if (what === 'inner') put('inner');
+  else {
+    o.fillStyle = '#111827';
+    o.fillRect(0, 0, out.width, out.height);
+    if (what === 'initials') {
+      put('inner');
+      put('border');
+      drawInitials(o, out.width);
+    } else {
+      drawFace(o, out.width);
+      put('border');
+    }
+  }
+  return out.toDataURL('image/png');
+};
+
+function start() {
+  theme = THEMES[q.get('theme') || 'phoenix'];
+  window.themeInfo = { id: theme.id, seconds: theme.seconds, fps: theme.fps, inner: !!theme.inner };
+  if (q.get('render')) return;
+  const inner = q.get('inner') === '1';
+  const sizes = [{ px: 300, label: 'Profile' }, { px: 150, label: 'Match' }, { px: 48, label: 'Row (still)', still: true }];
+  const row = document.getElementById('row');
+  const views = sizes.map((s) => {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = s.px * devicePixelRatio;
+    cv.style.width = cv.style.height = s.px + 'px';
+    cell.append(cv, s.label);
+    row.append(cell);
+    return { ...s, ctx: cv.getContext('2d'), cv };
+  });
+  const began = performance.now();
+  const tick = (now) => {
+    const t = (((now - began) / 1000) % theme.seconds) / theme.seconds;
+    for (const v of views) {
+      if (v.still && v.done) continue;
+      const at = v.still ? 0.13 : t;
+      const w = v.cv.width;
+      v.ctx.clearRect(0, 0, w, w);
+      if (inner && theme.inner) {
+        v.ctx.drawImage(layer(at, 'inner'), 0, 0, w, w);
+        v.ctx.drawImage(layer(at, 'border'), 0, 0, w, w);
+        drawInitials(v.ctx, w);
+      } else {
+        drawFace(v.ctx, w);
+        v.ctx.drawImage(layer(at, 'border'), 0, 0, w, w);
+      }
+      v.done = true;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+// Each theme is its own file, loaded by name (only one per page).
+const script = document.createElement('script');
+script.src = `themes/${q.get('theme') || 'phoenix'}.js`;
+script.onload = start;
+document.head.append(script);
+</script>
+</body>
+</html>

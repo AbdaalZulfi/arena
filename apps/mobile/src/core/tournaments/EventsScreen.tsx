@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { Crown, History, Layers, Plus, Trophy } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useCards } from '@/src/core/cards/api';
@@ -152,7 +152,8 @@ function howWon(t: Tournament, nameOf: (id: number | null | undefined) => string
   const verb = t.defenderUserId === champ ? 'Defended it' : t.defenderUserId ? `Took it from ${nameOf(t.defenderUserId)}` : 'First to hold it';
   if (!final) return `${verb}. Topped the table.`;
   const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
-  return `${verb}. Beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the final.`;
+  // With a final, its score says it all (owner 2026-12-18).
+  return `Beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the final.`;
 }
 
 /** The latest champion, for a few days after the tournament ends: amber, theirs to enjoy. */
@@ -179,23 +180,23 @@ function ChampionCard({
     <Pressable accessibilityRole="button" accessibilityLabel={`${name} is the champion of ${t.title}. ${howWon(t, nameOf)} Open the tournament`} onPress={onOpen}
       style={({ pressed }) => [styles.champCard, pressed && styles.openPressed]}>
       <View style={styles.watermark} pointerEvents="none">
-        <Crown size={260} strokeWidth={0.8} color={colors.winnerTint} />
+        <Crown size={200} strokeWidth={0.8} color={colors.winnerTint} />
       </View>
-      <Text variant="small" color={colors.winner}>
-        {`Champion on ${new Date(t.endedAt!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`}
-      </Text>
-      <View style={styles.champRing}>
-        {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={112} /> : <View style={styles.faceStub} />}
+      {/* Their face on the left (no crown on it: owner 2026-12-18); the title, then who took it. */}
+      <View style={styles.champRow}>
+        <View style={styles.champFace}>
+          {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={92} /> : <View style={styles.faceStub} />}
+        </View>
+        <View style={styles.flex}>
+          <Text fixed style={styles.champTitle} numberOfLines={2} adjustsFontSizeToFit>
+            {t.title}
+          </Text>
+          <Text fixed style={styles.champName} numberOfLines={1}>
+            {name}
+          </Text>
+        </View>
       </View>
-      <View style={styles.champWords}>
-        <Text fixed style={styles.champName} numberOfLines={1} adjustsFontSizeToFit>
-          {`♛ ${name}`}
-        </Text>
-        <Text fixed style={styles.champTitle} numberOfLines={2}>
-          {t.title}
-        </Text>
-      </View>
-      <Text variant="small" muted style={styles.center} numberOfLines={2}>
+      <Text variant="small" muted numberOfLines={2}>
         {howWon(t, nameOf)}
       </Text>
     </Pressable>
@@ -210,6 +211,8 @@ function closesIn(iso: string | null | undefined): string {
   if (!iso) return 'open to join';
   const ms = new Date(iso).getTime() - Date.now();
   if (ms <= 0) return 'starting';
+  // The last hour counts down by the second (it starts by itself).
+  if (ms < 3_600_000) return `starts in ${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   const m = Math.floor(ms / 60000);
   const d = Math.floor(m / 1440);
   const h = Math.floor((m % 1440) / 60);
@@ -246,6 +249,14 @@ function OpenCard({
   onRounds: () => void;
 }) {
   const act = useTournamentAction(leagueId);
+  // One that starts by itself: its clock ticks.
+  const [, setTick] = useState<number>(0);
+  const ticking = t.status === 'announced' && !!t.startsAt;
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [ticking]);
   // Its power-up: the title's card (a Challenge has none).
   const deck = useCards(leagueId);
   const powerUp = t.format === 'challenge' ? null : (deck.data?.find((c) => c.titleId === t.titleId) ?? null);
@@ -278,12 +289,12 @@ function OpenCard({
       <View style={styles.watermark} pointerEvents="none">
         <Trophy size={150} strokeWidth={1} color={colors.border} />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}, ${format}, ${live ? 'live' : closesIn(t.joinBy)}, ${t.entries.length} in. Open the tournament`}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}, ${format}, ${live ? 'live' : closesIn(t.startsAt ?? t.joinBy)}, ${t.entries.length} in. Open the tournament`}
         onPress={onOpen} style={({ pressed }) => [styles.open, pressed && styles.openPressed]}>
       <View style={styles.topLine}>
         {live && <View style={styles.liveDot} />}
         <Text variant="small" muted numberOfLines={1}>
-          {live ? `${format} · live` : `${format} · ${closesIn(t.joinBy)}`}
+          {live ? `${format} · live` : `${format} · ${closesIn(t.startsAt ?? t.joinBy)}`}
         </Text>
       </View>
       <Text fixed style={styles.title} numberOfLines={3}>
@@ -359,15 +370,13 @@ const styles = StyleSheet.create({
     borderColor: colors.winnerEdge,
     backgroundColor: colors.winnerTint,
     overflow: 'hidden',
-    alignItems: 'center',
-    paddingVertical: space.section,
-    paddingHorizontal: space.lg,
+    padding: space.lg,
     gap: space.md,
   },
-  champRing: { padding: 4 },
-  champWords: { alignItems: 'center', alignSelf: 'stretch' },
-  champName: { fontFamily: fonts.display, fontSize: 64, lineHeight: 66, color: colors.winner, letterSpacing: 0.5, textAlign: 'center' },
-  champTitle: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, color: colors.text, letterSpacing: 0.4, textAlign: 'center' },
+  champRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  champFace: { width: 92, height: 92 },
+  champTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, color: colors.text, letterSpacing: 0.5 },
+  champName: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, color: colors.winner, letterSpacing: 0.4 },
   center: { textAlign: 'center' },
   openPressed: { opacity: 0.7 },
   topLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

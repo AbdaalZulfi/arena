@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { ChevronLeft, LibraryBig } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
@@ -15,13 +15,13 @@ import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
-import { Sheet } from '@/src/ui/Sheet';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 
 /**
  * mineOnly: My packs (owner 2026-12-18: one place, not "my cards" and a library): the packs you won to
- * scratch, then the cards you hold, by kind; the top right icon opens every card in a sheet. Otherwise:
+ * scratch, then the cards you hold, by kind; the top right icon opens every card on its own page (a sheet
+ * of twenty cards was heavy: owner 2026-12-18). Otherwise:
  * Every power card there is, by kind (PLAN.md 3.9; user decision 2026-12-17: the library never shows who
  * holds what). Tap one to read it big. Two to a row on phones, more on wide screens.
  */
@@ -38,8 +38,6 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   const [using, setUsing] = useState<Card | null>(null);
   const packs = usePacks(mineOnly ? leagueId : null);
   const [scratching, setScratching] = useState<Pack | null>(null);
-  const everySheet = useRef<BottomSheetModal>(null);
-  const { width: window } = useWindowDimensions();
 
   const columns = wide ? Math.max(3, Math.floor((pageWidth - gutter * 2) / 200)) : 2;
   const content = Math.min(pageWidth - gutter * 2, wide ? 1100 : 9999);
@@ -90,10 +88,6 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
         </View>
       );
     });
-  // The sheet of every card: two or three a row.
-  const sheetW = Math.min(window, 560) - space.edge * 2;
-  const sheetCols = sheetW > 460 ? 3 : 2;
-  const sheetCardW = Math.floor((sheetW - space.lg * (sheetCols - 1)) / sheetCols);
 
   return (
     <View style={styles.root}>
@@ -101,7 +95,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
         <View style={[styles.page, { width: content }]}>
           <View style={styles.top}>
             <IconButton icon={ChevronLeft} label="Back" onPress={back} />
-            {mineOnly && <IconButton icon={LibraryBig} label="Every card" onPress={() => everySheet.current?.present()} />}
+            {mineOnly && <IconButton icon={LibraryBig} label="Every card" onPress={() => router.push('/cards/all')} />}
           </View>
           <Text fixed style={styles.title} accessibilityRole="header">{mineOnly ? 'My packs' : 'Power cards'}</Text>
           <Text muted>
@@ -132,12 +126,6 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
       <CardViewer card={open} mine={mineOnly && open ? (myIds.get(open.id) ?? null) : undefined} onClose={() => setOpen(null)}
         action={action} />
       <UseCardSheet ref={useSheet} card={using} />
-      {mineOnly && (
-        <Sheet ref={everySheet} title="Every card" snapPoints={['92%']}>
-          <Text muted>{`${deck.data.length} cards. Every tournament's champion scratches a pack for its title's card.`}</Text>
-          {grid(deck.data, sheetCardW, false)}
-        </Sheet>
-      )}
       {scratching && leagueId !== null && (
         <ScratchPack leagueId={leagueId} pack={scratching} card={deck.data.find((x) => x.id === scratching.card.id)} onClose={() => setScratching(null)} />
       )}

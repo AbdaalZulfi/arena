@@ -34,15 +34,17 @@ public final class ReadDtos {
     /**
      * The frame around a player's face: the title they wear (PLAN.md 9.3d). label: the title (or "Season 2
      * champion"); ornament: mane, turtle, thorns, sparks, crystals, aegis, wheel or laurel; colour: steel,
-     * amethyst, ruby, emerald, sapphire, or gold (the season champion alone).
+     * amethyst, ruby, emerald, sapphire, or gold (the season champion alone). border: its animated border
+     * (owner 2026-12-18), an image the app loads by this id (tools/borders; "royal" for the champion); null
+     * for a title without one, which keeps the drawn frame.
      */
-    public record FrameDto(String label, String ornament, String colour) {
+    public record FrameDto(String label, String ornament, String colour, @ApiNullable String border) {
 
-        /** From a title's "ornament/colour"; null when it has none. */
+        /** From a title's "ornament/colour" or "ornament/colour/border"; null when it has none. */
         public static FrameDto of(String label, String frame) {
             if (frame == null || !frame.contains("/")) return null;
-            int slash = frame.indexOf('/');
-            return new FrameDto(label, frame.substring(0, slash), frame.substring(slash + 1));
+            String[] parts = frame.split("/");
+            return new FrameDto(label, parts[0], parts[1], parts.length > 2 ? parts[2] : null);
         }
     }
 
