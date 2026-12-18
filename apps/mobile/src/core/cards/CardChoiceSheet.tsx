@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
 import { CardBack } from '@/src/core/cards/PowerCard';
-import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
@@ -112,7 +112,7 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
           render={(o) => (
             <View style={styles.option}>
               {optionIcon?.(o)}
-              <Text variant="subheading" numberOfLines={1} style={styles.flex}>{o}</Text>
+              <Text numberOfLines={1} style={styles.optionName}>{o}</Text>
             </View>
           )} />
       )}
@@ -127,7 +127,9 @@ const styles = StyleSheet.create({
   backOn: { borderColor: colors.accent },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.md, borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent' },
   rowOn: { borderColor: colors.border, backgroundColor: colors.surfaceRaised },
-  option: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md },
+  // Centred in the drum's row, as a picker's rows are.
+  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  optionName: { fontFamily: fonts.bold, fontSize: 21, lineHeight: 26, color: colors.text },
   flex: { flex: 1 },
   pressed: { opacity: 0.85 },
 });

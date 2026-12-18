@@ -1,34 +1,43 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
 import { colors, radius } from '@/src/theme/tokens';
 
-const ROW = 52;
+const ROW = 44;
 const ROWS = 5;
 const PAD = ((ROWS - 1) / 2) * ROW;
+// How a row looks 3, 2, 1 rows below the band, in it, and 1, 2, 3 above: it turns away like the face of a
+// drum, shrinks, fades, and closes up towards the band (a drum's rows bunch at its top and bottom).
+const TURN = ['-72deg', '-50deg', '-26deg', '0deg', '26deg', '50deg', '72deg'];
+const SIZE = [0.62, 0.76, 0.9, 1, 0.9, 0.76, 0.62];
+const SHOWN = [0, 0.2, 0.5, 1, 0.5, 0.2, 0];
+const CLOSER = [-0.9, -0.38, -0.08, 0, 0.08, 0.38, 0.9].map((k) => k * ROW);
+
+// The gesture handler's scroller, so it scrolls inside a bottom sheet; animated, so rows follow the finger.
+const Scroller = Animated.createAnimatedComponent(ScrollView);
 
 /**
- * A wheel to choose one of a list (owner 2026-12-18: "a small bottom sheet where you just scroll up and
- * down", like a phone's own picker): five rows high, the row in the middle band is the choice, the rows
- * above and below fade. Scroll it or tap a row. There is always a choice: it starts on `value`, or a
- * little way in, and says so through `onChange`. Put it in a `Sheet` with `fixed`, so the sheet doesn't scroll
- * or drag under it.
+ * A drum to choose one of a list (owner 2026-12-19: Ionic's ion-picker, the iOS one): the row in the
+ * filled band is the choice, and the rows above and below turn away, shrink and fade as on a wheel. Scroll
+ * it or tap a row. There is always a choice: it starts on `value`, or a little way in, and says so through
+ * `onChange`. Put it in a `Sheet` with `fixed`, so the sheet doesn't scroll or drag under it.
  */
 export function Wheel<T extends string>({ items, value, onChange, render, label }: {
   items: T[];
   value: T | null;
   onChange: (item: T) => void;
-  /** A row's content; `on`: it's the one in the band. */
+  /** A row's content, centred; `on`: it's the one in the band. */
   render: (item: T, on: boolean) => ReactNode;
   label: (item: T) => string;
 }) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  // With no value it starts a little way in, so the wheel is full above and below the band.
+  // With no value it starts a little way in, so the drum is full above and below the band.
   const start = value == null ? Math.min((ROWS - 1) / 2, items.length - 1) : Math.max(0, items.indexOf(value));
   const [at, setAt] = useState<number>(start);
   const told = useRef<T | null>(value);
+  const y = useRef(new Animated.Value(start * ROW)).current;
 
   // Whoever uses the wheel hears where it starts.
   useEffect(() => {
@@ -57,19 +66,22 @@ export function Wheel<T extends string>({ items, value, onChange, render, label 
   return (
     <View style={styles.wheel} accessibilityRole="radiogroup">
       <View style={styles.band} pointerEvents="none" />
-      <ScrollView ref={scroll} style={[styles.scroll, webSnap]} contentContainerStyle={styles.rows} showsVerticalScrollIndicator={false}
-        snapToInterval={ROW} decelerationRate="fast" scrollEventThrottle={16} onScroll={moved} nestedScrollEnabled>
+      <Scroller ref={scroll} style={[styles.scroll, webSnap]} contentContainerStyle={styles.rows} showsVerticalScrollIndicator={false}
+        snapToInterval={ROW} decelerationRate="fast" scrollEventThrottle={16} nestedScrollEnabled
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: Platform.OS !== 'web', listener: moved })}>
         {items.map((item, i) => {
-          const away = Math.abs(i - at);
+          const from = [-3, -2, -1, 0, 1, 2, 3].map((d) => (i + d) * ROW);
+          const along = (to: number[] | string[]) => y.interpolate({ inputRange: from, outputRange: to as number[], extrapolate: 'clamp' });
           return (
             <Pressable key={item} accessibilityRole="radio" accessibilityLabel={label(item)} accessibilityState={{ checked: i === at }}
-              onPress={() => scroll.current?.scrollTo({ y: i * ROW, animated: true })}
-              style={[styles.row, webRow, { opacity: away === 0 ? 1 : away === 1 ? 0.55 : 0.28 }]}>
-              {render(item, i === at)}
+              onPress={() => scroll.current?.scrollTo({ y: i * ROW, animated: true })} style={[styles.row, webRow]}>
+              <Animated.View style={[styles.face, { opacity: along(SHOWN), transform: [{ translateY: along(CLOSER) }, { perspective: 600 }, { rotateX: along(TURN) }, { scale: along(SIZE) }] }]}>
+                {render(item, i === at)}
+              </Animated.View>
             </Pressable>
           );
         })}
-      </ScrollView>
+      </Scroller>
     </View>
   );
 }
@@ -80,8 +92,9 @@ const webRow = Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as object)
 
 const styles = StyleSheet.create({
   wheel: { height: ROW * ROWS, justifyContent: 'center' },
-  band: { position: 'absolute', left: 0, right: 0, top: PAD, height: ROW, borderRadius: radius.control, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+  band: { position: 'absolute', left: 0, right: 0, top: PAD, height: ROW, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
   scroll: { height: ROW * ROWS },
   rows: { paddingVertical: PAD },
-  row: { height: ROW, justifyContent: 'center' },
+  row: { height: ROW },
+  face: { height: ROW, alignItems: 'center', justifyContent: 'center' },
 });

@@ -714,7 +714,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         )}
       </View>
 
-      {playing && seriesId !== null && <CardChoiceSheet ref={choiceSheet} leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} optionIcon={(spell) => <SpellIcon name={spell} size={40} />} />}
+      {playing && seriesId !== null && <CardChoiceSheet ref={choiceSheet} leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} optionIcon={(spell) => <SpellIcon name={spell} size={32} />} />}
       <HeroPickerSheet
         ref={picker}
         heroes={boot.heroes}
