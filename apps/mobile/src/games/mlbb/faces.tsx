@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Face } from '@/src/core/faces/Face';
-import { useFaceActions } from '@/src/core/faces/FaceSheets';
+import { usePhotoActions } from '@/src/core/faces/FaceActions';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -39,13 +39,14 @@ export function ProfileAvatar({ userId, name, size }: { leagueId: number; userId
 }
 
 /**
- * The top of the profile sheet (user decision 2026-12-12: "bigger, give it some life"): your hero
- * face, big, with a pencil to pick any hero; your name; and this season at a glance (place, record,
- * win rate, current streak). Amber only for the leader's ring and a live streak.
+ * The top of the profile sheet (user decision 2026-12-12: "bigger, give it some life"): your face, big;
+ * your name; and this season at a glance (place, record, win rate, current streak). Tap your face for a
+ * new photo (owner 2026-12-18: no sheet in between); Change border and Remove photo are under Account.
+ * Amber only for the leader's ring and a live streak.
  */
 export function ProfileHero({ leagueId, userId, name, subtitle }: { leagueId: number; userId: number; name: string; subtitle: string }) {
   const boot = useMlbbBootstrap(leagueId);
-  const face = useFaceActions(leagueId);
+  const photo = usePhotoActions(leagueId);
 
   const view = useMemo(() => {
     const data = boot.data;
@@ -68,10 +69,7 @@ export function ProfileHero({ leagueId, userId, name, subtitle }: { leagueId: nu
 
   return (
     <View style={styles.root}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Your face. Change your photo or the title you wear"
-        onPress={face.open}
+      <Pressable accessibilityRole="button" accessibilityLabel="Change photo" onPress={photo.change}
         style={({ pressed }) => [styles.faceWrap, pressed && styles.pressed]}>
         <Face userId={userId} name={name} size={132} crowned={view?.isLeader} />
         <View style={styles.pencil}>
@@ -105,7 +103,7 @@ export function ProfileHero({ leagueId, userId, name, subtitle }: { leagueId: nu
           )}
         </View>
       )}
-      {face.sheets}
+      {photo.cropper}
     </View>
   );
 }
