@@ -53,7 +53,7 @@ export function SpellRule({ leagueId, seriesId, userId, end }: { leagueId: numbe
               </View>
               <View style={end && styles.end}>
                 <Text variant="small" style={styles.what}>First buy, kept</Text>
-                <Text fixed numberOfLines={1} style={styles.name}>{r.what}</Text>
+                <Text fixed numberOfLines={1} style={[styles.name, r.what.length > 11 && styles.long]}>{r.what}</Text>
               </View>
             </View>
           );
@@ -64,7 +64,7 @@ export function SpellRule({ leagueId, seriesId, userId, end }: { leagueId: numbe
             <SpellIcon name={r.what} size={44} banned={!must} />
             <View style={end && styles.end}>
               <Text variant="small" style={styles.what}>{must ? 'Must take' : "Can't take"}</Text>
-              <Text fixed numberOfLines={1} style={styles.name}>{r.what}</Text>
+              <Text fixed numberOfLines={1} style={[styles.name, r.what.length > 11 && styles.long]}>{r.what}</Text>
             </View>
           </View>
         );
@@ -82,5 +82,7 @@ const styles = StyleSheet.create({
   rule: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingLeft: 5, paddingRight: 12, borderRadius: 24, backgroundColor: 'rgba(17,24,39,0.78)' },
   ruleEnd: { flexDirection: 'row-reverse', paddingLeft: 12, paddingRight: 5 },
   what: { color: colors.text, lineHeight: 15 },
+  // A long name (Power Crystal) would run out of its half at full size.
+  long: { fontSize: 21, lineHeight: 23 },
   name: { fontFamily: fonts.display, fontSize: 26, lineHeight: 27, letterSpacing: 0.4, color: colors.text },
 });
