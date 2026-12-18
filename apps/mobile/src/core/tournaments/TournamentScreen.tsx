@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { Check, ChevronDown, ChevronLeft, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -9,7 +9,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
-import { CardFeed } from '@/src/core/cards/CardFeed';
 import { Rematches } from '@/src/core/tournaments/Rematches';
 import { OnTheLine } from '@/src/core/cards/OnTheLine';
 import { useLeague } from '@/src/core/league/LeagueProvider';
@@ -163,6 +162,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
     <Bracket tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} scoreLabel={core.data?.game.definition.score.label ?? 'points'}
       roles={roles} myId={me?.id ?? null} width={width} />
   );
+  const hasRecap = !!me && !!current && !!gameModules[current.gameId]?.TournamentRecap && t.entries.some((e) => e.userId === me.id);
   const championBlock = t.status === 'finished' && (
     <View style={styles.champion}>
       <Text variant="small" muted>
@@ -176,6 +176,15 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
             ? `Took the title from ${nameOf(t.defenderUserId)}.`
             : 'First to hold this title in the league.'}
       </Text>
+      {/* Its players see it told again (phase 6); it opened once by itself when it ended. */}
+      {hasRecap && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Your recap of this tournament"
+          onPress={() => router.push({ pathname: '/recap/tournament/[tournamentId]', params: { tournamentId: String(t.id) } })}
+          style={({ pressed }) => [styles.recapRow, pressed && styles.pressed]}>
+          <Text style={styles.flex}>Your recap</Text>
+          <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+        </Pressable>
+      )}
     </View>
   );
   const rounds = (wideAs?: { width: number; parts: Part[]; playedColumns?: 1 | 2; horizontal?: boolean }) => hasRounds && (
@@ -373,7 +382,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
             <OnTheLine leagueId={leagueId} cardId={t.cardOnLine?.id} />
             {rematch}
         {panel}
-            <CardFeed leagueId={leagueId} tournamentId={t.id} />
             {how}
             {players}
             {actions}
@@ -568,6 +576,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, fontSize: 52, lineHeight: 54, color: colors.text, letterSpacing: 0.5 },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   champion: { gap: space.xs, padding: space.lg, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },
+  recapRow: { flexDirection: 'row', alignItems: 'center', minHeight: space.touch, marginTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.winnerEdge },
   championName: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, color: colors.winner },
   flex: { flex: 1 },
   tabs: { flexDirection: 'row', gap: space.xs, padding: space.xs, borderRadius: radius.surface, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

@@ -26,6 +26,14 @@ describe("seasonStory", () => {
     expect(rauf.main).toMatchObject({ characterId: heroId("Esmeralda"), picks: 3, wins: 3 });
   });
 
+  it("names the hero that carried you: most wins, fewer matches breaking a tie", () => {
+    const s = seasonStory([play(1, true), play(1, false), play(1, false), play(1, false), play(2, true), play(3, true), play(3, true), play(3, false)], 7, names);
+    expect(s.main?.characterId).toBe(1);
+    expect(s.carry).toEqual({ characterId: 3, picks: 3, wins: 2 });
+    expect(seasonStory([play(1, true), play(2, true), play(2, false)], 7, names).carry?.characterId).toBe(1);
+    expect(seasonStory([play(1, false)], 7, names).carry).toBeNull();
+  });
+
   it("never says to drop a hero that wins at least half", () => {
     const s = seasonStory([play(1, true), play(1, false), play(2, true)], 7, names);
     expect(s.drop).toBeNull();

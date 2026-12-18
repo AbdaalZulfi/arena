@@ -3,6 +3,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
+import { MatchCardPlays } from '@/src/core/cards/CardFeed';
 import { seriesLabel, when, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { useMlbbBootstrap, useSeasonMatches, type MlbbBootstrap, type MlbbMatch } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
@@ -112,7 +113,7 @@ export function PlayedHeroes({ leagueId, tournament, series }: { leagueId: numbe
 
 /**
  * A played match, opened from its row in Rounds (user request 2026-12-16): the two heroes with the kills
- * between them, then how the two players compare this season. The series' winner is on the left, as in
+ * between them, the cards played in it game by game, then how the two players compare this season. The series' winner is on the left, as in
  * the row. A best of 3 is one card too (a player keeps their hero for all of
  * it), with a line of kills per match.
  */
@@ -147,6 +148,7 @@ export function PlayedMatchSheet({ leagueId, tournament, series, onClose }: {
       {ready ? (
         <>
           <Duel boot={boot} matches={games.map((g) => g.match)} winnerId={series.winnerId!} loserId={loserId!} />
+          <MatchCardPlays leagueId={leagueId} tournamentId={tournament.id} seriesId={series.id} head={series.headStart1 + series.headStart2} />
           <WinRates boot={boot} season={game.season.matches} match={match} left={sideOf(boot, match, series.winnerId!)} right={sideOf(boot, match, loserId!)}
             seasonName={game.season.name} />
         </>

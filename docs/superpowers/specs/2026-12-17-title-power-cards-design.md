@@ -123,7 +123,7 @@ Each phase is its own branch and PR, shipped only when the owner says.
 
 ## 7. Recaps
 
-Tournament recap: the season recap's story player with its own pages (opens once for its players when it finishes; a Recap button on a finished tournament). Season recap adds the hero that carried you (most wins) and your tournaments. The owner's unfinished remark about the season recap is still open.
+Tournament recap: the season recap's story player with its own pages (opens once for its players when it finishes; a Recap button on a finished tournament). Season recap adds the hero that carried you (most wins) and your tournaments. Built 2026-12-18 (owner: "do that and other improvements": card effects table, cards played moved into each match's history); see PLAN.md 8.8.
 
 ## Left to the builder
 
@@ -132,6 +132,6 @@ Wording inside the copy rules; animation timing (respect Reduce Motion); the lan
 ## Open for the owner
 
 1. The unheld-card odds and the calls above.
-2. The season recap remark.
+2. ~~The season recap remark.~~ Owner 2026-12-18: go ahead with the additions.
 
 Decided 2026-12-17: approved, phases ship when ready; every card acts instantly; Rampage for Maniac Monarch; Mirror, Ward and the counter-pick Taunt; Respin and Call it dropped; Challenge the rarest. Phase 1 shipped (PR #39). No limit on cards held; cooldowns do the limiting. Later, out of scope for now: trading cards, or a card that takes another card for good.

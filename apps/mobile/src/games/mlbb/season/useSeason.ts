@@ -1,4 +1,4 @@
-import { leader, seasonStory, standings, type PlayerLine, type SeasonStory } from '@arena/shared';
+import { leader, seasonStory, standings, tournamentStory, type PlayerLine, type SeasonStory } from '@arena/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
@@ -28,6 +28,8 @@ export interface SeasonView {
   held: string[];
   /** A title somebody else holds, to go after. */
   target: { title: string; by: string } | null;
+  /** The season's tournaments they played (not Challenges): how many, the titles they won, the finals they reached. */
+  tournaments: { played: number; won: string[]; finals: number };
 }
 
 /** null data: that season or player isn't there. seasonId null: the current season. */
@@ -59,6 +61,13 @@ export function useSeason(leagueId: number, seasonId: number | null, userId: num
     const all = holds.data ?? [];
     const taken = all.filter((h) => h.userId === userId && seasonOf.get(h.tournamentId) === season.id);
     const others = all.find((h) => h.userId !== userId && atEnd(h));
+    const entered = (tournaments.data ?? []).filter(
+      (t) => t.seasonId === season.id && t.status === 'finished' && t.format !== 'challenge' && t.entries.some((e) => e.userId === userId),
+    );
+    const inFinal = (t: (typeof entered)[number]) => {
+      const final = tournamentStory(t, played, userId).final?.series;
+      return !!final && (final.player1Id === userId || final.player2Id === userId);
+    };
     return {
       league: data.core.league.name,
       season: { id: season.id, name: season.name, ended: !season.current },
@@ -72,6 +81,11 @@ export function useSeason(leagueId: number, seasonId: number | null, userId: num
       taken: [...new Map(taken.map((h) => [h.titleId, { title: h.title, kept: atEnd(h) }])).values()],
       held: all.filter((h) => h.userId === userId && atEnd(h)).map((h) => h.title),
       target: others ? { title: others.title, by: nameOf(others.userId) } : null,
+      tournaments: {
+        played: entered.length,
+        won: entered.filter((t) => t.championUserId === userId).map((t) => t.title),
+        finals: entered.filter(inFinal).length,
+      },
     };
   }, [boot.data, matches, holds.data, tournaments.data, settled, seasonId, userId]);
 

@@ -70,6 +70,20 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
       ],
     });
   }
+  // The hero that carried you (phase 6): the most wins, when that isn't the hero on the page before.
+  const carry = story.carry;
+  if (carry && (carry.characterId !== main?.characterId || main.picks <= 1)) {
+    pages.push({
+      key: 'carry',
+      hero: { id: carry.characterId, ink: paper },
+      items: [
+        line('The hero that carried you', paper, { bar: true }),
+        line(heroName(carry.characterId), paper, { maxHeight: 130 }),
+        line(`${n(carry.wins, 'win', 'wins')} in ${n(carry.picks, 'match', 'matches')}`),
+        say(carry.wins === carry.picks ? 'Never lost together.' : main && carry.characterId !== main.characterId ? 'Not your most played. Your most wins.' : 'More wins than any other.'),
+      ],
+    });
+  }
   if (drop) {
     const instead = !best ? '' : best.wins === best.picks ? `${heroName(best.characterId)} never lost with you.` : `${heroName(best.characterId)} won you ${best.wins} of ${best.picks}.`;
     const lead = same && main.picks > 1 ? 'Yes, the same one.' : '';
@@ -99,6 +113,28 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
         { kind: 'gap', height: 12 },
         ...(even ? [line('Dead even with'), name] : up ? [line('You owned'), name] : [name, line('owned you')]),
         line(`${more}–${less}`, up ? gold : paper, { bar: true }),
+      ],
+    });
+  }
+
+  // Your tournaments (phase 6): how many, the ones you won, else the finals you reached.
+  const { played, won, finals } = view.tournaments;
+  if (played > 0) {
+    pages.push({
+      key: 'tournaments',
+      items: [
+        line(String(played), paper, { maxHeight: 170 }),
+        line(played === 1 ? 'tournament' : 'tournaments'),
+        { kind: 'gap', height: 14 },
+        ...won.slice(0, 4).map((title, i) => line(`♛ ${title}`, gold, { bar: i === 0 })),
+        ...(won.length > 4 ? [line(`and ${won.length - 4} more`, gold)] : []),
+        say(
+          won.length > 0
+            ? `You won ${won.length === played ? (played === 1 ? 'it' : 'every one') : `${won.length} of them`}.`
+            : finals > 0
+              ? `${n(finals, 'final', 'finals')}, no crown yet.`
+              : 'No final yet. Next season.',
+        ),
       ],
     });
   }
