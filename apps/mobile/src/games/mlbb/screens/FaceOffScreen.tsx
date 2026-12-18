@@ -605,14 +605,21 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
       {pickStage && (handHeroes.length > 0 || theirHand.length > 0) && (
         <View style={styles.hand}>
           {theirHand.length > 0 && (
+            // Their hand after a Peek, in a box of its own with its name on it (owner 2026-12-18: a small row was easy to miss).
             <View style={styles.theirHand} accessible accessibilityLabel={`${nameOf(opponentId)}'s hand: ${theirHand.map((h) => h.name).join(', ')}`}>
-              <Text variant="small" muted style={styles.flex} numberOfLines={1}>{`${nameOf(opponentId)}'s hand`}</Text>
-              {theirHand.map((h) => (
-                <HeroTile key={h.id} bare name={h.name} size={36} portraitId={h.hasPortrait ? h.id : null}
-                  fill={roleFill(h.primaryRole, boot.roles.find((r) => r.name === h.primaryRole)?.color)} />
-              ))}
+              <Text variant="label" numberOfLines={1} style={styles.bold}>{`${nameOf(opponentId)}'s hand`}</Text>
+              <View style={styles.theirRow}>
+                {theirHand.map((h) => (
+                  <View key={h.id} style={styles.theirHero}>
+                    <HeroTile bare name={h.name} size={compact ? 40 : 52} portraitId={h.hasPortrait ? h.id : null}
+                      fill={roleFill(h.primaryRole, boot.roles.find((r) => r.name === h.primaryRole)?.color)} />
+                    <Text variant="small" numberOfLines={1}>{h.name}</Text>
+                  </View>
+                ))}
+              </View>
             </View>
           )}
+          {handHeroes.length > 0 && theirHand.length > 0 && <Text variant="label" style={styles.bold}>Your hand</Text>}
           {handHeroes.length > 0 && (
             <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} tile={compact ? 48 : 64} />
           )}
@@ -677,7 +684,9 @@ const halo = (r: number) => (Platform.OS === 'android' || themeName === 'light' 
 
 const styles = StyleSheet.create({
   hand: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm },
-  theirHand: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  theirHand: { gap: space.sm, padding: space.md, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  theirRow: { flexDirection: 'row', gap: space.sm },
+  theirHero: { flex: 1, alignItems: 'center', gap: space.xs },
   shrink: { flexShrink: 1 },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   root: { flex: 1, backgroundColor: colors.bg },

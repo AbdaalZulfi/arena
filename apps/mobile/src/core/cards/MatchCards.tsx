@@ -50,6 +50,12 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
     if (shown) sheet.current?.present();
     else sheet.current?.dismiss();
   }, [shown]);
+  // What your card did shows for a moment and goes by itself (owner 2026-12-18: no OK button after you play).
+  useEffect(() => {
+    if (!landing) return;
+    const t = setTimeout(() => setLanding(null), 2600);
+    return () => clearTimeout(t);
+  }, [landing]);
   if (!state || !deck.data) return null;
   const ready = state.mine.filter((c) => c.ready).length;
   const incoming = focused && state.incoming && !seen.has(state.incoming.playId) ? state.incoming : null;
@@ -131,8 +137,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
       <Modal visible={!!landing && focused} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setLanding(null)}>
         <GestureHandlerRootView style={styles.root}>
           {landing && (
-            <CardStage card={landing.card} onClose={() => setLanding(null)} title={landing.title} line={landing.line}
-              footer={<StageButtons actions={[{ label: 'OK', onPress: () => setLanding(null) }]} />} />
+            <CardStage card={landing.card} onClose={() => setLanding(null)} title={landing.title} line={landing.line} />
           )}
         </GestureHandlerRootView>
       </Modal>
