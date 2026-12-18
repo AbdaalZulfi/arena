@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena borders: ideas</title>
+<style>
+  :root { --bg: #111827; --surface: #1F2937; --border: #374151; --text: #F9FAFB; --muted: #9CA3AF; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font: 700 44px/1 "Bebas Neue", "Oswald", Impact, sans-serif; letter-spacing: .5px; margin: 0 0 6px; text-transform: uppercase; }
+  h2 { font: 700 28px/1 "Bebas Neue", "Oswald", Impact, sans-serif; letter-spacing: .5px; margin: 48px 0 14px; text-transform: uppercase; }
+  p.lead { color: var(--muted); margin: 0 0 8px; max-width: 60ch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 14px 16px; text-align: center; }
+  .tile .name { font: 700 22px/1 "Bebas Neue", "Oswald", Impact, sans-serif; letter-spacing: .5px; margin-top: 10px; text-transform: uppercase; }
+  .tile .for { color: var(--muted); font-size: 13px; margin-top: 4px; min-height: 36px; }
+  .small { display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 10px; color: var(--muted); font-size: 12px; }
+  svg { display: block; margin: 0 auto; overflow: visible; }
+  .face { font: 700 34px/1 system-ui, sans-serif; fill: #F9FAFB; }
+
+  /* Motion: only transform and opacity (what Reanimated can drive on Android and the web). */
+  @keyframes flicker { 0%,100% { transform: scaleY(1); opacity: .95 } 50% { transform: scaleY(1.18); opacity: .75 } }
+  @keyframes ember { 0% { transform: translateY(0); opacity: 0 } 15% { opacity: 1 } 100% { transform: translateY(-46px); opacity: 0 } }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @keyframes spinBack { to { transform: rotate(-360deg) } }
+  @keyframes flash { 0%,82%,100% { opacity: 0 } 84%,90% { opacity: 1 } 87% { opacity: .3 } }
+  @keyframes pulse { 0%,100% { opacity: .35 } 50% { opacity: .8 } }
+  @keyframes twinkle { 0%,100% { opacity: .3; transform: scale(.7) } 50% { opacity: 1; transform: scale(1.15) } }
+  @keyframes breathe { 0%,100% { transform: scale(1) } 50% { transform: scale(1.035) } }
+  .flame { transform-box: fill-box; transform-origin: 50% 100%; animation: flicker 1.4s ease-in-out infinite; }
+  .ember { animation: ember 2.6s ease-out infinite; }
+  .rot { transform-origin: 100px 100px; animation: spin 6s linear infinite; }
+  .rotSlow { transform-origin: 100px 100px; animation: spin 18s linear infinite; }
+  .rotBack { transform-origin: 100px 100px; animation: spinBack 14s linear infinite; }
+  .bolt { animation: flash 3s linear infinite; }
+  .pulse { animation: pulse 3s ease-in-out infinite; }
+  .star { transform-box: fill-box; transform-origin: center; animation: twinkle 2.2s ease-in-out infinite; }
+  .breathe { transform-origin: 100px 100px; animation: breathe 2.4s ease-in-out infinite; }
+  .still * { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+  /* The picker */
+  .phone { width: 360px; max-width: 100%; margin: 0 auto; background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 18px 18px 0; overflow: hidden; }
+  .phone .title { font: 700 30px/1 "Bebas Neue", "Oswald", Impact, sans-serif; text-transform: uppercase; letter-spacing: .5px; }
+  .phone .sub { color: var(--muted); font-size: 13px; margin: 6px 0 4px; text-align: center; }
+  .picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+  .pick { position: relative; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 4px 8px; text-align: center; font-size: 11px; color: var(--muted); }
+  .pick.on { border-color: #F9FAFB; }
+  .pick .tick { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 9px; background: #F9FAFB; color: #111827; font: 700 12px/18px system-ui; }
+  .foot { margin: 0 -18px; padding: 14px 18px 18px; border-top: 1px solid var(--border); }
+  .btn { display: block; width: 100%; padding: 14px; border: 0; border-radius: 12px; background: #F9FAFB; color: #111827; font: 700 16px/1 system-ui, sans-serif; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Borders, round two</h1>
+  <p class="lead">Each title gets a themed border with one looping motion. The title's card kind is a small gem at the top. Gold stays the season champion's alone.</p>
+  <p class="lead">Under each big border is the same border at row size, without motion.</p>
+
+  <h2>The themes</h2>
+  <div class="grid" id="themes"></div>
+
+  <h2>Change border</h2>
+  <p class="lead">"Change title" becomes "Change border": the borders you've earned, on your own face. Tap one to try it on in the big preview, then Wear.</p>
+  <div class="phone">
+    <div class="title">Change border</div>
+    <div id="preview"></div>
+    <div class="sub" id="previewName">Phoenix: Heir of the Land of Dawn</div>
+    <div class="picks" id="picks"></div>
+    <div class="foot"><button class="btn">Wear</button></div>
+  </div>
+  <p class="note">Only borders you've earned show. The first tile, Automatic, wears your best one for you.</p>
+</main>
+
+<script>
+// One face, many borders: each theme is data (its layers) drawn around the same 200×200 face.
+const FACE = (id) => `
+  <defs>
+    <radialGradient id="glow-${id}" cx="50%" cy="50%" r="50%">
+      <stop offset="55%" stop-color="var(--g)" stop-opacity=".55"/><stop offset="100%" stop-color="var(--g)" stop-opacity="0"/>
+    </radialGradient>
+  </defs>`;
+const ring = (id, stops, w = 13) => `
+  <defs><linearGradient id="ring-${id}" x1="0" y1="0" x2="1" y2="1">${stops.map((c, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient></defs>
+  <circle cx="100" cy="100" r="66" fill="none" stroke="url(#ring-${id})" stroke-width="${w}"/>
+  <circle cx="100" cy="100" r="${66 - w / 2 + 1}" fill="none" stroke="#FFFFFF" stroke-opacity=".35" stroke-width="1"/>
+  <circle cx="100" cy="100" r="${66 + w / 2}" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="1.2"/>`;
+const face = `<circle cx="100" cy="100" r="58" fill="#273244"/><text class="face" x="100" y="112" text-anchor="middle">AB</text>`;
+const gem = (c) => `<g><path d="M100 22 l9 10 -9 11 -9 -11z" fill="${c}" stroke="#0B0F17" stroke-width="1.5"/><path d="M100 22 l4 10 -4 3 -4 -3z" fill="#fff" opacity=".45"/></g>`;
+const glow = (id, c) => `<circle cx="100" cy="100" r="92" fill="url(#glow-${id})" style="--g:${c}" class="pulse"/>`;
+const shimmer = (c = '#fff') => `<g class="rot"><path d="M100 34 A66 66 0 0 1 150 56" fill="none" stroke="${c}" stroke-opacity=".7" stroke-width="5" stroke-linecap="round"/></g>`;
+const around = (n, r, f) => Array.from({ length: n }, (_, i) => f((i / n) * Math.PI * 2 - Math.PI / 2, 100 + Math.cos((i / n) * Math.PI * 2 - Math.PI / 2) * r, 100 + Math.sin((i / n) * Math.PI * 2 - Math.PI / 2) * r, i)).join('');
+
+const THEMES = [
+  {
+    id: 'phoenix', name: 'Phoenix', for: 'Heir of the Land of Dawn, Glory of Dawn, The Comeback Crown',
+    draw: (id) => FACE(id) + glow(id, '#FF5A36') +
+      // Wings swept up from the bottom.
+      `<path d="M100 170 C60 175 28 150 22 112 C38 132 58 140 74 140 C52 128 40 108 40 88 C54 110 70 120 84 124" fill="#C81E3A" opacity=".9"/>
+       <path d="M100 170 C140 175 172 150 178 112 C162 132 142 140 126 140 C148 128 160 108 160 88 C146 110 130 120 116 124" fill="#C81E3A" opacity=".9"/>` +
+      // Flame tongues along the top arc.
+      around(9, 70, (a, x, y, i) => Math.sin(a) > -0.2 ? '' : `<path class="flame" style="animation-delay:${i * 0.17}s" d="M${x - 7} ${y + 4} Q${x} ${y - 26} ${x + 7} ${y + 4}Z" fill="${i % 2 ? '#FF5A36' : '#FFB199'}"/>`) +
+      ring(id, ['#FFE8E0', '#FF5A36', '#C81E3A', '#2A0A0A']) + face + gem('#E11D48') +
+      around(5, 40, (a, x, y, i) => `<circle class="ember" style="animation-delay:${i * 0.5}s" cx="${70 + i * 15}" cy="40" r="2.4" fill="#FFB199"/>`),
+  },
+  {
+    id: 'frost', name: 'Frost', for: 'The Winter Crown, Champion of the Northern Vale',
+    draw: (id) => FACE(id) + glow(id, '#7DD3FC') +
+      around(6, 76, (a, x, y) => { const d = 12; const tx = 100 + Math.cos(a) * 92, ty = 100 + Math.sin(a) * 92; return `<path d="M${x + Math.cos(a + 1.6) * d} ${y + Math.sin(a + 1.6) * d} L${tx} ${ty} L${x + Math.cos(a - 1.6) * d} ${y + Math.sin(a - 1.6) * d}Z" fill="#BAE6FD" stroke="#0EA5E9" stroke-width="1"/>`; }) +
+      ring(id, ['#F0F9FF', '#7DD3FC', '#0EA5E9', '#0C4A6E']) + shimmer() + face + gem('#38BDF8') +
+      `<g class="rotSlow"><circle cx="100" cy="18" r="3" fill="#F0F9FF"/></g>`,
+  },
+  {
+    id: 'storm', name: 'Storm', for: 'Flicker Lord, The Sharpshooter’s Medal, Ace of Aces',
+    draw: (id) => FACE(id) + glow(id, '#22D3EE') +
+      ring(id, ['#CFFAFE', '#22D3EE', '#7C3AED', '#1E1B4B']) + face + gem('#E11D48') +
+      `<path class="bolt" d="M40 52 l14 14 -8 2 14 16" fill="none" stroke="#CFFAFE" stroke-width="3" stroke-linejoin="round"/>
+       <path class="bolt" style="animation-delay:1.4s" d="M160 140 l-14 -12 8 -2 -14 -16" fill="none" stroke="#CFFAFE" stroke-width="3" stroke-linejoin="round"/>
+       <g class="rot"><circle cx="100" cy="32" r="4" fill="#22D3EE"/><circle cx="100" cy="32" r="8" fill="#22D3EE" opacity=".3"/></g>`,
+  },
+  {
+    id: 'abyss', name: 'Abyss', for: 'Crown of the Abyss, The Silent Blade, the Sins',
+    draw: (id) => FACE(id) +
+      `<g class="rotBack" opacity=".8">${around(7, 76, (a, x, y) => `<circle cx="${x}" cy="${y}" r="16" fill="#2E1065" opacity=".7"/>`)}</g>
+       <g class="rotSlow" opacity=".6">${around(5, 80, (a, x, y) => `<circle cx="${x}" cy="${y}" r="10" fill="#6D28D9" opacity=".5"/>`)}</g>` +
+      ring(id, ['#C4B5FD', '#6D28D9', '#2E1065', '#0B0614']) + face +
+      `<circle cx="100" cy="100" r="58" fill="none" stroke="#8B5CF6" stroke-width="3" class="pulse"/>` + gem('#A855F7'),
+  },
+  {
+    id: 'celestial', name: 'Celestial', for: 'Lord of the Celestial Palace, The Arcane Diadem, Mythical Glory',
+    draw: (id) => FACE(id) + glow(id, '#818CF8') +
+      `<path d="M78 24 A30 30 0 1 0 122 24 A24 24 0 1 1 78 24Z" fill="#E2E8F0" stroke="#6366F1" stroke-width="1"/>` +
+      ring(id, ['#F1F5F9', '#C4B5FD', '#6366F1', '#1E1B4B'], 11) + face +
+      `<g class="rotSlow">${around(3, 84, (a, x, y, i) => `<path class="star" style="animation-delay:${i * 0.7}s" d="M${x} ${y - 6} L${x + 2} ${y - 2} L${x + 6} ${y} L${x + 2} ${y + 2} L${x} ${y + 6} L${x - 2} ${y + 2} L${x - 6} ${y} L${x - 2} ${y - 2}Z" fill="#F1F5F9"/>`)}</g>`,
+  },
+  {
+    id: 'thorns', name: 'Blood thorns', for: 'Retribution Royal, Grandmaster of Grudges, The Clash Belt',
+    draw: (id) => FACE(id) + glow(id, '#E11D48') +
+      around(14, 72, (a, x, y) => { const tx = 100 + Math.cos(a + 0.12) * 88, ty = 100 + Math.sin(a + 0.12) * 88; return `<path d="M${x + Math.cos(a + 1.57) * 4} ${y + Math.sin(a + 1.57) * 4} L${tx} ${ty} L${x - Math.cos(a + 1.57) * 4} ${y - Math.sin(a + 1.57) * 4}Z" fill="#7F1D1D"/>`; }) +
+      ring(id, ['#FECDD3', '#E11D48', '#7F1D1D', '#1C0505']) + shimmer('#FECDD3') + face + gem('#E11D48'),
+  },
+  {
+    id: 'wild', name: 'Wild', for: 'Maniac Monarch, Savage Supreme, The Iron Gauntlet',
+    draw: (id) => FACE(id) +
+      `<g class="breathe">${around(22, 70, (a, x, y, i) => { const r2 = 88 + (i % 3) * 4; const tx = 100 + Math.cos(a) * r2, ty = 100 + Math.sin(a) * r2; return `<path d="M${x + Math.cos(a + 1.57) * 6} ${y + Math.sin(a + 1.57) * 6} Q${tx} ${ty} ${x - Math.cos(a + 1.57) * 6} ${y - Math.sin(a + 1.57) * 6}Z" fill="${i % 2 ? '#A8A29E' : '#D6D3D1'}"/>`; })}</g>` +
+      ring(id, ['#F5F5F4', '#A8A29E', '#44403C', '#1C1917']) + face + gem('#A855F7'),
+  },
+  {
+    id: 'royal', name: 'Season champion', for: 'Gold, only for last season’s champion',
+    draw: (id) => FACE(id) + glow(id, '#F59E0B') +
+      `<g class="rotSlow" opacity=".7">${around(16, 84, (a, x, y) => `<path d="M${100 + Math.cos(a - 0.05) * 74} ${100 + Math.sin(a - 0.05) * 74} L${100 + Math.cos(a) * 96} ${100 + Math.sin(a) * 96} L${100 + Math.cos(a + 0.05) * 74} ${100 + Math.sin(a + 0.05) * 74}Z" fill="#FCD34D"/>`)}</g>` +
+      around(12, 74, (a, x, y) => Math.sin(a) < 0.3 ? '' : `<ellipse cx="${x}" cy="${y}" rx="9" ry="4" transform="rotate(${a * 57.3 + 90} ${x} ${y})" fill="#F59E0B" stroke="#78350F" stroke-width=".8"/>`) +
+      ring(id, ['#FEF3C7', '#F59E0B', '#B45309', '#78350F']) + shimmer('#FEF3C7') + face +
+      `<path d="M84 30 l6 -12 10 9 10 -9 6 12z" fill="#F59E0B" stroke="#78350F" stroke-width="1.2"/>`,
+  },
+];
+
+const svg = (t, size, still) => `<svg ${still ? 'class="still"' : ''} width="${size}" height="${size}" viewBox="0 0 200 200">${t.draw(t.id + size + (still ? 's' : ''))}</svg>`;
+
+document.getElementById('themes').innerHTML = THEMES.map((t) => `
+  <div class="tile">${svg(t, 170)}
+    <div class="name">${t.name}</div><div class="for">${t.for}</div>
+    <div class="small">${svg(t, 44, true)}<span>in a row</span></div>
+  </div>`).join('');
+
+const earned = ['royal', 'phoenix', 'wild', 'storm', 'thorns'];
+const label = { royal: 'Season champion', phoenix: 'Phoenix: Heir of the Land of Dawn', wild: 'Wild: Maniac Monarch', storm: 'Storm: Flicker Lord', thorns: 'Blood thorns: The Clash Belt' };
+let on = 'phoenix';
+function draw() {
+  const t = THEMES.find((x) => x.id === on);
+  document.getElementById('preview').innerHTML = `<div style="margin-top:14px">${svg(t, 200)}</div>`;
+  document.getElementById('previewName').textContent = label[on];
+  document.getElementById('picks').innerHTML = earned.map((id) => {
+    const x = THEMES.find((y) => y.id === id);
+    return `<div class="pick ${id === on ? 'on' : ''}" data-id="${id}">${id === on ? '<span class="tick">✓</span>' : ''}${svg(x, 84, true)}<div>${x.name}</div></div>`;
+  }).join('');
+  document.querySelectorAll('.pick').forEach((el) => el.addEventListener('click', () => { on = el.dataset.id; draw(); }));
+}
+draw();
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
-import { useTournaments } from '@/src/core/tournaments/api';
+import { usePlayedTournaments } from '@/src/core/tournaments/api';
 import { gameModules } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, space } from '@/src/theme/tokens';
@@ -29,7 +29,7 @@ export function RecapsScreen() {
   const { current } = useLeague();
   const leagueId = current?.id ?? null;
   const core = useLeagueCore(leagueId);
-  const tournaments = useTournaments(leagueId);
+  const tournaments = usePlayedTournaments(leagueId);
   const { pageWidth, gutter, wide } = useLayout();
   const module = current ? gameModules[current.gameId] : undefined;
   const Preview = module?.PosterPreview;
@@ -39,9 +39,7 @@ export function RecapsScreen() {
   if (!me || !core.data) return <StateView message="Couldn't load your recaps." action={{ label: 'Try again', onPress: () => void core.refetch() }} />;
 
   const content = Math.min(pageWidth - gutter * 2, wide ? 640 : 9999);
-  const played = (tournaments.data ?? []).filter(
-    (t) => t.status === 'finished' && t.entries.some((e) => e.userId === me.id) && !!module?.TournamentRecap,
-  );
+  const played = module?.TournamentRecap ? (tournaments.data ?? []) : [];
   // Newest season first (the API's order); a season shows when it has a recap or a tournament of yours.
   const seasons = core.data.seasons
     .map((s) => ({ season: s, recap: !!s.endedAt && !!module?.SeasonRecap, tournaments: played.filter((t) => t.seasonId === s.id) }))

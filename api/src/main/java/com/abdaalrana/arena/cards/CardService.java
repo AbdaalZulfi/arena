@@ -127,6 +127,8 @@ public class CardService {
     /** The card is the user's now, taken from whoever held it (a pack opened, a rematch). */
     @Transactional
     public void give(Long leagueId, Long tournamentId, Long cardId, Long userId) {
+        // One at a time per card: two packs for it opened together don't both end the same hold.
+        jdbc.sql("select id from cards where id = :c for update").param("c", cardId).query(Long.class).single();
         Long current = holder(leagueId, cardId).orElse(null);
         if (userId.equals(current)) return;
         end(leagueId, cardId);

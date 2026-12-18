@@ -304,6 +304,19 @@ class TournamentsIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void yourPlayedTournamentsAreOnlyFinishedOnesYouWereIn() {
+        League league = newLeague();
+        JsonNode won = playOut(league, announce(league), league.a());
+        JsonNode open = announce(league);
+        JsonNode played = read(get("/v1/me/leagues/" + league.id() + "/tournaments/played", league.a().token()));
+        assertThat(played.size()).isEqualTo(1);
+        assertThat(played.get(0).get("id").asLong()).isEqualTo(won.get("id").asLong());
+        assertThat(read(get("/v1/me/leagues/" + league.id() + "/tournaments/played", league.c().token())).size()).isZero();
+        assertThat(get("/v1/me/leagues/" + league.id() + "/tournaments/played", null)).hasStatus(401);
+        assertThat(open.get("status").asString()).isEqualTo("announced");
+    }
+
+    @Test
     void theNextKindIsAFightAfterANewTitle() {
         League league = newLeague();
         assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("new");

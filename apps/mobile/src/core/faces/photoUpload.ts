@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
@@ -57,8 +58,9 @@ export async function uploadPhoto(picked: Picked, square: Square, token: string,
   if (Platform.OS === 'web') {
     form.append('file', await (await fetch(saved.uri)).blob(), 'photo.jpg');
   } else {
-    // React Native's FormData takes a file by its uri.
-    form.append('file', { uri: saved.uri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob);
+    // Expo's fetch sends a file it can read the bytes of (expo-file-system's File), not React Native's
+    // { uri, name, type } (that failed with "Unsupported FormDataPart implementation").
+    form.append('file', new File(saved.uri) as unknown as Blob);
   }
   const path = userId == null ? '/v1/me/photo' : `/v1/admin/users/${userId}/photo`;
   const res = await fetch(`${API_URL}${path}`, { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: form });

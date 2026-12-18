@@ -85,6 +85,19 @@ public class TournamentService {
         return dtos(tournaments.findTop50ByLeagueIdOrderByIdDesc(leagueId));
     }
 
+    /** Every finished tournament the user played, newest first (the Recaps page: the list has only the latest 50). */
+    @Transactional(readOnly = true)
+    public List<TournamentDto> played(Long leagueId, Long userId) {
+        access.requireLeague(leagueId);
+        List<Long> ids = jdbc.sql("""
+                select t.id from tournaments t join tournament_entries e on e.tournament_id = t.id and e.user_id = :u
+                where t.league_id = :l and t.status = 'finished' order by t.ended_at desc, t.id desc""")
+                .param("l", leagueId).param("u", userId).query(Long.class).list();
+        Map<Long, Tournament> byId = new HashMap<>();
+        tournaments.findAllById(ids).forEach(t -> byId.put(t.getId(), t));
+        return dtos(ids.stream().map(byId::get).toList());
+    }
+
     /** What comes next: a title fight when it's the fight's turn and someone active holds a title. */
     @Transactional(readOnly = true)
     public NextTournamentDto next(Long leagueId) {

@@ -270,7 +270,7 @@ class ChallengeIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void loseTheRematchAndTheCardGoesAtOnce() {
+    void loseTheRematchAndOnlyTheTitleIsGone() {
         League league = newLeague();
         long title = takenFromA(league);
         long t = rematch(league, league.a());
@@ -278,18 +278,19 @@ class ChallengeIntegrationTest extends IntegrationTest {
         playGame(league, t, league.b());
         playGame(league, t, league.b());
         assertThat(titleHolder(league, title)).isEqualTo(league.b().userId());
-        assertThat(cardHolder(league, "reroll")).isEqualTo(league.b().userId());
-        assertThat(pushes.to(league.b().userId())).extracting("heading").contains("Reroll is yours");
+        // Cards come from packs: the card stays where it was.
+        assertThat(cardHolder(league, "reroll")).isEqualTo(league.a().userId());
+        assertThat(pushes.to(league.b().userId())).extracting("heading").doesNotContain("Reroll is yours");
     }
 
     @Test
-    void noRematchByTheSeasonsEndAndTheCardGoesThen() {
+    void noRematchByTheSeasonsEndAndTheCardStillStays() {
         League league = newLeague();
         takenFromA(league);
         sql.sql("update seasons set ends_at = :at where league_id = :l and is_current")
                 .param("at", Timestamp.from(clock.instant().minus(Duration.ofMinutes(1)))).param("l", league.id()).update();
         assertThat(ends.check(league.id())).isTrue();
-        assertThat(cardHolder(league, "reroll")).isEqualTo(league.b().userId());
+        assertThat(cardHolder(league, "reroll")).isEqualTo(league.a().userId());
         assertThat(rematches(league, league.a()).get("rematches")).isEmpty();
     }
 

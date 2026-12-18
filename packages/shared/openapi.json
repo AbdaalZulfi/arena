@@ -3379,6 +3379,36 @@
         "tags" : [ "card-play-controller" ]
       }
     },
+    "/v1/me/leagues/{leagueId}/tournaments/played" : {
+      "get" : {
+        "operationId" : "played",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TournamentDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
     "/v1/me/name" : {
       "put" : {
         "operationId" : "rename",

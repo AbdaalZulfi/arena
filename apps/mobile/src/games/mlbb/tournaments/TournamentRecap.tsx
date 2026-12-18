@@ -6,6 +6,7 @@ import { useTournament, type Tournament } from '@/src/core/tournaments/api';
 import { asStats } from '@/src/games/mlbb/asStats';
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
 import type { Item, Page } from '@/src/games/mlbb/season/pages';
+import { PosterWithShare, type Poster } from '@/src/games/mlbb/season/SeasonPoster';
 import { StoryPlayer } from '@/src/games/mlbb/season/StoryPlayer';
 import { INK } from '@/src/ui/press/press';
 
@@ -47,7 +48,11 @@ const say = (text: string): Item => ({ kind: 'say', text });
 export function TournamentRecap({ leagueId, tournamentId, userId, onClose }: Props) {
   const { view, loading } = useTournamentRecap(leagueId, tournamentId);
   const pages = useMemo<Page[] | null>(() => (view ? tournamentPages(view, userId) : null), [view, userId]);
-  return <StoryPlayer pages={pages} loading={loading} failed="Couldn't load the tournament." onClose={onClose} />;
+  const poster = useMemo<Poster | null>(() => (view ? tournamentPoster(view, userId) : null), [view, userId]);
+  return (
+    <StoryPlayer pages={pages} loading={loading} failed="Couldn't load the tournament." onClose={onClose}
+      poster={(maxHeight) => poster && <PosterWithShare poster={poster} maxHeight={maxHeight} />} />
+  );
 }
 
 function useTournamentRecap(leagueId: number, tournamentId: number) {
@@ -211,5 +216,31 @@ export function tournamentPages(view: TournamentView, userId: number): Page[] {
       ],
     });
   }
+  pages.push({ key: 'poster', items: [], poster: true });
   return pages;
+}
+
+/**
+ * The tournament's poster, to share (owner 2026-12-18): the title, your name, how far you went and the
+ * hero that carried you, printed over that hero. Gold when you won it; it only brags.
+ */
+export function tournamentPoster(view: TournamentView, userId: number): Poster {
+  const { tournament: t, nameOf, heroName } = view;
+  const { final, road, carry } = tournamentStory(t, view.matches, userId);
+  const mine = t.championUserId === userId;
+  const ink = mine ? gold : paper;
+  const won = road.filter((r) => r.won).length;
+  const inFinal = !!final && road.some((r) => r.seriesId === final.series.id);
+  const score = final ? `${Math.max(final.series.wins1, final.series.wins2)}–${Math.min(final.series.wins1, final.series.wins2)}` : '';
+  const brags = [
+    mine ? (final ? `Won the final ${score}` : 'Topped the table') : inFinal ? 'Reached the final' : won > 0 ? `${won} ${won === 1 ? 'match' : 'matches'} won` : null,
+    carry ? `Carried by ${heroName(carry.characterId)}` : null,
+  ].filter((s): s is string => !!s);
+  const name = nameOf(userId);
+  return {
+    spec: { ink, lines: [{ text: mine ? `♛ ${t.title}` : t.title, bar: true, ink }, { text: name, ink }, ...brags.map((text) => ({ text, ink }))] },
+    hero: carry?.characterId ?? null,
+    file: ['arena', name, t.title].join('-').normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase(),
+    label: `${name}'s ${t.title} poster`,
+  };
 }
