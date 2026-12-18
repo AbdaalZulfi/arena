@@ -146,6 +146,17 @@ export function EventsScreen() {
 
 const CHAMPION_DAYS = 3;
 
+/** After the champion's name, how they won: " beat Rauf 2–1 in the final.", " defended it.", " is the first to hold it." */
+function wonLine(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
+  const champ = t.championUserId;
+  const final = [...t.series].reverse().find((s) => (s.stage === 'climb' || s.stage === 'decider') && s.winnerId === champ);
+  if (final) {
+    const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
+    return ` beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the final.`;
+  }
+  return t.defenderUserId === champ ? ' defended it.' : t.defenderUserId ? ` took it from ${nameOf(t.defenderUserId)}.` : ' is the first to hold it.';
+}
+
 /** One line on how the champion won: the final's score, or the table. */
 function howWon(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
   const champ = t.championUserId;
@@ -189,20 +200,16 @@ function ChampionCard({
       <View style={styles.watermark} pointerEvents="none">
         <Crown size={200} strokeWidth={0.8} color={hue ? `${hue.mid}33` : colors.border} />
       </View>
-      {/* The champion on the left (face, name under it); what they won on the right (the title, how they won it). Owner 2026-12-18. */}
+      {/* A small face on the left; the title, and under it one sentence that starts with their name (owner 2026-12-18). */}
       <View style={styles.champRow}>
-        <View style={styles.champWho}>
-          {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={96} /> : <View style={styles.faceStub} />}
-          <Text fixed style={[styles.champName, { color: hue?.ink ?? colors.text }]} numberOfLines={1} adjustsFontSizeToFit>
-            {name}
-          </Text>
-        </View>
+        {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={72} /> : <View style={styles.faceStub} />}
         <View style={styles.champWhat}>
-          <Text fixed style={styles.champTitle} numberOfLines={3} adjustsFontSizeToFit>
+          <Text fixed style={styles.champTitle} numberOfLines={2} adjustsFontSizeToFit>
             {t.title}
           </Text>
           <Text variant="small" muted numberOfLines={2}>
-            {howWon(t, nameOf)}
+            <Text variant="small" style={styles.champName} color={hue?.ink ?? colors.text}>{name}</Text>
+            {wonLine(t, nameOf)}
           </Text>
         </View>
       </View>
@@ -379,10 +386,9 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   champRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  champWho: { width: 104, alignItems: 'center', gap: space.xs },
-  champWhat: { flex: 1, gap: space.sm },
+  champWhat: { flex: 1, gap: space.xs },
   champTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, letterSpacing: 0.5 },
-  champName: { fontFamily: fonts.display, fontSize: 20, lineHeight: 22, letterSpacing: 0.4, textAlign: 'center' },
+  champName: { fontFamily: fonts.bold },
   center: { textAlign: 'center' },
   openPressed: { opacity: 0.7 },
   topLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
