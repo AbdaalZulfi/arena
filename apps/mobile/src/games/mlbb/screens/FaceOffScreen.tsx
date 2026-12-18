@@ -144,6 +144,26 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     const t = setTimeout(() => handPager.current?.scrollTo({ x: handW, animated: true }), 350);
     return () => clearTimeout(t);
   }, [peeked, handW]);
+  // The game this page was on was saved from the other phone (or wiped by a Redo) while it was up: Start,
+  // the heroes and the count belonged to that game, so the page goes back to the pick for the one on now.
+  const gamesPlayed = series ? series.matchIds.length : null;
+  const gamesSeen = useRef<number | null>(null);
+  useEffect(() => {
+    if (gamesPlayed === null) return;
+    if (gamesSeen.current !== null && gamesSeen.current !== gamesPlayed) {
+      setStarted(false);
+      setHeroes({ left: null, right: null });
+      setKills({ left: 0, right: 0 });
+      setWinner(null);
+      setChosen(null);
+      setError(null);
+      key.current = newKey();
+      announce.saved();
+    }
+    gamesSeen.current = gamesPlayed;
+    // Only when the match moves on to another game.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gamesPlayed]);
   const sawPick = useRef<boolean>(false);
   const [parted, setParted] = useState<boolean>(true);
   useEffect(() => {
