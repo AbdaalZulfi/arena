@@ -22,6 +22,12 @@ type Incoming = NonNullable<SeriesCards['incoming']>;
 const seen = new Set<number>();
 
 /**
+ * What the card did isn't on the card itself, so whoever it was played on is told once it has acted: which
+ * hero or role was chosen, or the role a Veto drew (owner 2026-12-18: the page shouldn't just change).
+ */
+const tells = (card: Card): boolean => card.play.choose === 'their_hero' || card.play.choose === 'role' || card.kind === 'role';
+
+/**
  * Power cards in a tournament match (PLAN.md 3.9; owner 2026-12-18): the cards button on the match page
  * (with how many you can play), your cards in a bottom sheet to play from, and every card your opponent
  * plays landing full screen (owner 2026-12-18: also one they play on themselves, so you always know).
@@ -101,9 +107,10 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
     setLetting(true);
     try {
       const r = await actions.letGo({ playId: i.playId });
-      // Through and done: you know. Through and they still choose (which hero, which role): what it did
-      // lands once they have (owner 2026-12-18: your hand shouldn't just shrink without a word).
-      if (r.state !== 'choosing') seen.add(i.playId);
+      // Through and done, and the card says it all: you know. Otherwise what it did lands once it has
+      // acted: now, or after they've chosen (owner 2026-12-18: your hand shouldn't just shrink without a word).
+      const card = byId.get(i.cardId);
+      if (r.state !== 'choosing' && !(card && tells(card))) seen.add(i.playId);
     } catch (e) {
       toast.show({ message: (e as Error).message });
     } finally {
@@ -165,7 +172,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         <GestureHandlerRootView style={styles.root}>
           {theirs && theirCard && (
             <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`} broken={theirs.state === 'blocked'}
-              line={theirs.state === 'blocked' || theirCard.play.choose === 'their_hero' || theirCard.play.choose === 'role' ? theirs.summary : undefined}
+              line={theirs.state === 'blocked' || tells(theirCard) ? theirs.summary : undefined}
               footer={<StageButtons actions={[{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />} />
           )}
         </GestureHandlerRootView>
