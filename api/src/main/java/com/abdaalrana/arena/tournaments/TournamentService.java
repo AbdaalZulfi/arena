@@ -392,13 +392,17 @@ public class TournamentService {
 
     /**
      * Titles held now by active members, the one that has gone longest without being on the line first:
-     * since it was won, or since its latest tournament (cancelled ones skipped), whichever is later.
+     * since it was won, or since its latest tournament (cancelled ones skipped), whichever is later. A
+     * title won in the latest tournament isn't fought for in the very next one (owner 2026-12-18: its
+     * champion doesn't defend it straight away); with none left, the next one is a new title.
      */
     List<Long> heldByWait(Long leagueId) {
         return jdbc.sql("""
                 select h.title_id from title_holds h
                 where h.league_id = :l and h.until is null
                   and exists (select 1 from league_members m where m.league_id = h.league_id and m.user_id = h.user_id and m.active)
+                  and h.title_id is distinct from (select t.title_id from tournaments t where t.league_id = h.league_id
+                      and t.status = 'finished' and t.format <> 'challenge' order by t.ended_at desc, t.id desc limit 1)
                 order by greatest(h.since, coalesce((select max(t.created_at) from tournaments t
                     where t.league_id = h.league_id and t.title_id = h.title_id and t.status <> 'cancelled'), h.since)), h.title_id""")
                 .param("l", leagueId).query(Long.class).list();
