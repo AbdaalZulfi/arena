@@ -77,6 +77,15 @@ The owner asked to take Wall and Shutdown out as stoppers ("the defense side is 
 
 Dropped: Exile (a hero you've played never comes back in a tournament anyway, so it did nothing).
 
+## Every card needs its own counter (owner 2026-12-18, for a later phase)
+
+While testing Fourth card the owner asked whether it can be answered. It can't: cards you play on yourself (Reroll, Fourth card, Rampage, Clutch, Second wind) act at once, and Ward, Freeze and Mirror only work on a card played on you.
+
+- Every card should have a counterpart that stops it.
+- No single card may stop everything. "Freeze stops any card" was refused: "way too overpowered".
+- So the counters for self-played cards are new cards of their own, to design later; Freeze, Mirror and Ward stay as they are.
+- A card you play on yourself would then have to wait for the other player's answer, like a card played on them does today.
+
 ## Spin packs: common cards from everyday matches (owner 2026-12-18, an idea)
 
 Two kinds of pack:
