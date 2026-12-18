@@ -1094,6 +1094,37 @@
         "required" : [ "many", "one" ],
         "type" : "object"
       },
+      "PackDto" : {
+        "properties" : {
+          "card" : {
+            "$ref" : "#/components/schemas/CardRefDto"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "tournamentId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "won" : {
+            "type" : [ "boolean", "null" ]
+          }
+        },
+        "required" : [ "card", "createdAt", "id", "title", "tournamentId" ],
+        "type" : "object"
+      },
       "PasswordChangeRequest" : {
         "properties" : {
           "currentPassword" : {
@@ -3095,6 +3126,71 @@
           }
         },
         "tags" : [ "card-play-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/packs" : {
+      "get" : {
+        "operationId" : "packs",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PackDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/packs/{packId}/open" : {
+      "post" : {
+        "operationId" : "open",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "packId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PackDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-controller" ]
       }
     },
     "/v1/me/leagues/{leagueId}/rematches" : {

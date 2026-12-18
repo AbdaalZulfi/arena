@@ -42,8 +42,7 @@ public class TournamentPushes {
     }
 
     /** Your card's title is up in a new tournament: only you hear of it (nobody else knows you hold it). */
-    void cardAtStake(Tournament t, Long holderId) {
-        String card = cards.ref(t.getCardOnLine()).map(c -> c.name()).orElse("Your card");
+    void cardAtStake(Tournament t, String card, Long holderId) {
         notifier.toUsers(List.of(holderId), "Your " + card + " is on the line", title(t) + " is up. Join to keep it.", path(t));
     }
 

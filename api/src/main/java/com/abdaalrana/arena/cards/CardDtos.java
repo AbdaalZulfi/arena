@@ -9,6 +9,14 @@ import com.abdaalrana.arena.common.ApiNullable;
 
 public final class CardDtos {
 
+    /**
+     * One of your packs: the tournament it came from, the card it's for, and once scratched (openedAt)
+     * whether the card was inside (won).
+     */
+    public record PackDto(Long id, Long tournamentId, String title, CardRefDto card, Instant createdAt, @ApiNullable Instant openedAt,
+            @ApiNullable Boolean won) {
+    }
+
     private CardDtos() {
     }
 

@@ -186,8 +186,7 @@ public class TournamentService {
         t.setSeasonId(season.getId());
         t.setTitleId(titleId);
         t.setDefenderUserId(holders.get(titleId));
-        // Its power card (PLAN.md 3.9): always on the line when someone holds it, else by its rarity.
-        t.setCardOnLine(cards.drawOnLine(leagueId, titleId, random));
+        // No card on the line any more: cards come out of the packs its players get when it ends.
         t.setFormat(format);
         t.setCreatedBy(actorId);
         t.setCreatedAt(now);
@@ -199,13 +198,12 @@ public class TournamentService {
         for (Long user : in) addEntry(t.getId(), user, now);
         record(t, actorId, "tournament.announced");
         pushes.announced(t, actorId);
-        // Its card's holder, if they aren't in it already, is told so only they know (owner, 2026-12-18:
-        // nobody learns who holds a card, so they're never dragged in; skip it and the champion takes it).
-        if (t.getCardOnLine() != null) {
-            cards.holder(leagueId, t.getCardOnLine())
-                    .filter(h -> !in.contains(h) && !h.equals(actorId))
-                    .ifPresent(h -> pushes.cardAtStake(t, h));
-        }
+        // Its power-up's holder, if they aren't in it already, is told so only they know (owner, 2026-12-18:
+        // nobody learns who holds a card, so they're never dragged in; skip it and the champion's pack has it).
+        cards.ofTitle(leagueId, titleId).ifPresent(card -> {
+            Long h = cards.activeHolder(leagueId, card.id());
+            if (h != null && !in.contains(h) && !h.equals(actorId)) pushes.cardAtStake(t, card.name(), h);
+        });
         return t;
     }
 
