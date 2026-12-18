@@ -399,6 +399,22 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void yourOpponentSeesEveryCardYouPlayEvenOneOnYourself() {
+        Game g = live();
+        give(g, g.p1(), "reroll");
+        assertThat(cards(g, g.p2()).get("opponentPlay").isNull()).isTrue();
+        JsonNode mine = played(g, g.p1(), "reroll");
+        // Not played on them, so nothing to answer; but they see it was played, in words anyone may read.
+        JsonNode theirs = cards(g, g.p2());
+        assertThat(theirs.get("incoming").isNull()).isTrue();
+        assertThat(theirs.get("opponentPlay").get("playId").asLong()).isEqualTo(mine.get("playId").asLong());
+        assertThat(theirs.get("opponentPlay").get("name").asString()).isEqualTo("Reroll");
+        assertThat(theirs.get("opponentPlay").get("summary").asString()).isEqualTo(mine.get("summary").asString());
+        // Never about your own card.
+        assertThat(cards(g, g.p1()).get("opponentPlay").isNull()).isTrue();
+    }
+
+    @Test
     void yourOpponentSeesYouChoosingACardButNeverWhich() {
         Game g = live();
         give(g, g.p1(), "peek");
@@ -410,7 +426,7 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         assertThat(cards(g, g.p2()).get("opponentChoosing").asInt()).isEqualTo(2);
         assertThat(cards(g, g.p1()).get("opponentChoosing").isNull()).isTrue();
         // It lapses unless the app renews it; closing ends it at once.
-        clock.advance(java.time.Duration.ofSeconds(46));
+        clock.advance(java.time.Duration.ofSeconds(21));
         assertThat(cards(g, g.p2()).get("opponentChoosing").isNull()).isTrue();
         assertThat(putJson(browsing, Map.of("open", true), g.p1().token())).hasStatus(204);
         assertThat(putJson(browsing, Map.of("open", false), g.p1().token())).hasStatus(204);

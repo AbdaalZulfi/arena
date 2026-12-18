@@ -1097,6 +1097,29 @@
         "required" : [ "many", "one" ],
         "type" : "object"
       },
+      "OpponentPlayDto" : {
+        "properties" : {
+          "cardId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "playId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "summary" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "cardId", "key", "name", "playId", "summary" ],
+        "type" : "object"
+      },
       "PackDto" : {
         "properties" : {
           "card" : {
@@ -1463,6 +1486,13 @@
           "opponentChoosing" : {
             "format" : "int32",
             "type" : [ "integer", "null" ]
+          },
+          "opponentPlay" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/OpponentPlayDto"
+            }, {
+              "type" : "null"
+            } ]
           },
           "opponentUnpicked" : {
             "format" : "int32",

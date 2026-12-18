@@ -1518,6 +1518,15 @@ export interface components {
             many: string;
             one: string;
         };
+        OpponentPlayDto: {
+            /** Format: int64 */
+            cardId: number;
+            key: string;
+            name: string;
+            /** Format: int64 */
+            playId: number;
+            summary: string;
+        };
         PackDto: {
             card: components["schemas"]["CardRefDto"];
             /** Format: date-time */
@@ -1649,6 +1658,7 @@ export interface components {
             myPlay?: components["schemas"]["PlayResultDto"] | null;
             /** Format: int32 */
             opponentChoosing?: number | null;
+            opponentPlay?: components["schemas"]["OpponentPlayDto"] | null;
             /** Format: int32 */
             opponentUnpicked: number;
             roles: string[];

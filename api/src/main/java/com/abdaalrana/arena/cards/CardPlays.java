@@ -18,6 +18,7 @@ import com.abdaalrana.arena.cards.CardPlayDtos.CardStateDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.ChoiceDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.ChoicesDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.IncomingDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.OpponentPlayDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayResultDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.SeriesCardsDto;
@@ -151,8 +152,11 @@ public class CardPlays {
         return new PlayResultDto(id, "applied", answer.summary());
     }
 
-    /** How long "choosing a card" lasts without the app renewing it (it renews every 25 seconds). */
-    static final Duration BROWSING = Duration.ofSeconds(45);
+    /**
+     * How long "choosing a card" lasts without the app renewing it (it renews every 8 seconds). Short, so it
+     * doesn't linger when their app went away without closing the cards (owner 2026-12-18).
+     */
+    static final Duration BROWSING = Duration.ofSeconds(20);
 
     /**
      * You opened or closed your cards in a game: your opponent sees you're choosing a card (how many you
@@ -251,7 +255,15 @@ public class CardPlays {
         // Your opponent has their cards open and hasn't picked: how many they hold (never which).
         Integer choosing = browsingNow(seriesId, g.opponent()) && !fx.lockedIn(seriesId, g.opponent(), game)
                 ? held(leagueId, g.opponent()).size() : null;
-        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing);
+        // The card they played this game (not one you undid): you see every card played, also one on themselves.
+        OpponentPlayDto theirs = jdbc.sql("""
+                select p.id, c.id, c.key, c.name, p.summary from card_plays p join cards c on c.id = p.card_id
+                where p.series_id = :s and p.game = :g and p.user_id = :o and p.state <> 'cancelled'
+                order by p.id desc limit 1""")
+                .param("s", seriesId).param("g", game).param("o", g.opponent())
+                .query((rs, n) -> new OpponentPlayDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5)))
+                .optional().orElse(null);
+        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing, theirs);
     }
 
     /** The card just played on you this game that you can still answer, with your cards that can. */

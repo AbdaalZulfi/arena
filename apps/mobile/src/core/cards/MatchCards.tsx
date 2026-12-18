@@ -22,8 +22,9 @@ const seen = new Set<number>();
 
 /**
  * Power cards in a tournament match (PLAN.md 3.9; owner 2026-12-18): the cards button on the match page
- * (with how many you can play), your cards in a bottom sheet to play from, and a card played on you
- * landing full screen with Respond or Let it go. Only yours: nobody sees another player's cards until
+ * (with how many you can play), your cards in a bottom sheet to play from, and every card your opponent
+ * plays landing full screen (owner 2026-12-18: also one they play on themselves, so you always know): with
+ * Respond or Let it go when one of your cards can answer it, OK otherwise. Only yours: nobody sees another player's cards until
  * they're played. `button` false: only the landing (the tournament's page, where there's no button).
  * `beside`: the button drawn to sit left of the page's main button (owner 2026-12-18: beside Lock in, as
  * spin again sits beside Face-off).
@@ -53,11 +54,15 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const ready = state.mine.filter((c) => c.ready).length;
   const incoming = focused && state.incoming && !seen.has(state.incoming.playId) ? state.incoming : null;
   const incomingCard = incoming ? (byId.get(incoming.cardId) ?? null) : null;
-
-  const letGo = (i: Incoming) => {
-    seen.add(i.playId);
+  // A card of theirs you can't answer (played on themselves, or you've already played or locked in).
+  const theirs = focused && !incoming && state.opponentPlay && !seen.has(state.opponentPlay.playId) ? state.opponentPlay : null;
+  const theirCard = theirs ? (byId.get(theirs.cardId) ?? null) : null;
+  const sawIt = (playId: number) => {
+    seen.add(playId);
     setTick((t) => t + 1);
   };
+
+  const letGo = (i: Incoming) => sawIt(i.playId);
 
   return (
     <>
@@ -92,6 +97,18 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
                   ? [{ label: 'Respond', onPress: () => setAnswering(incoming) }, { label: 'Let it go', quiet: true, onPress: () => letGo(incoming) }]
                   : [{ label: 'OK', onPress: () => letGo(incoming) }]} />
               } />
+          )}
+        </GestureHandlerRootView>
+      </Modal>
+
+      <Modal visible={!!theirs && !!theirCard && !shown && !landing} transparent animationType="fade" statusBarTranslucent
+        onRequestClose={() => {
+          if (theirs) sawIt(theirs.playId);
+        }}>
+        <GestureHandlerRootView style={styles.root}>
+          {theirs && theirCard && (
+            <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`} line={theirs.summary}
+              footer={<StageButtons actions={[{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />} />
           )}
         </GestureHandlerRootView>
       </Modal>

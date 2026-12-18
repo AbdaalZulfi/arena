@@ -36,12 +36,20 @@ public final class CardPlayDtos {
     }
 
     /**
+     * The card your opponent played this game, in the words anyone may read (owner 2026-12-18: you see every
+     * card they play, also one on themselves, so a card that can answer it gets its chance).
+     */
+    public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String summary) {
+    }
+
+    /**
      * Your cards in a tournament game (only yours). myPlay: the card you played this game. roles: what Call
      * the role can choose. opponentUnpicked: the face-down heroes Steal and Copycat choose from.
      * opponentChoosing: your opponent has their cards open now, and how many they hold (never which).
+     * opponentPlay: the card they played this game, once it's played.
      */
     public record SeriesCardsDto(int game, List<CardStateDto> mine, @ApiNullable PlayResultDto myPlay, @ApiNullable IncomingDto incoming,
-            int opponentUnpicked, List<String> roles, @ApiNullable Integer opponentChoosing) {
+            int opponentUnpicked, List<String> roles, @ApiNullable Integer opponentChoosing, @ApiNullable OpponentPlayDto opponentPlay) {
     }
 
     /** A card played in a tournament, for everyone (the feed). */
