@@ -26,11 +26,11 @@ import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
 
-/** How to get a card, in two plain lines. */
+/** How to get a card, in two plain lines (owner 2026-12-18: where it comes from, and the odds; nothing more). */
 export function howToGetIt(card: Card): [string, string] {
   return [
-    `Win a ${card.title} tournament with ${card.name} on the line.`,
-    `It's on the line about 1 time in ${card.oneIn}, and every time once someone has it.`,
+    `Win ${card.title} and scratch its pack.`,
+    `1 in ${card.oneIn} it's inside. Always, if someone holds it.`,
   ];
 }
 

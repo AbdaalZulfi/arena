@@ -1,0 +1,63 @@
+# The retired titles, and power-ups that could bring them back
+
+20 titles are active (each has a power-up and a border). 100 are retired: 50 that were in rotation until 2026-12-18, and 50 retired earlier. A title comes back when it gets a power-up and a border.
+
+Ideas only: nothing here is decided or built.
+
+## Four families of new power-ups
+
+**A. Rules inside the game (new).** Today's 20 cards all act inside Arena (hands, roles, picks). These act inside Mobile Legends itself. Arena can't see into the game, so each one is a rule shown on both players' match screens, and it has to be something the result screen proves (the scoreboard shows each player's battle spell and items).
+
+| Title | Power-up | What it does |
+|---|---|---|
+| The Battle Spell Belt | Spell Ban | Name one battle spell. Your opponent can't take it this game. |
+| The Execute Edict | Edict | You choose the battle spell your opponent must take this game. |
+| Flameshot Royalty | Twin Spell | Both of you must take the spell you name. |
+| The Blade of Despair | Item Ban | Name one item. Your opponent can't build it this game. |
+| The Immortality Shard | No Second Life | Nobody builds Immortality this game. |
+| Emperor of the Mid Lane | Mid Only | This game is fought in the mid lane only. |
+| Gold Lane Royalty | Gold Lane Only | Same, in the gold lane. |
+| Tyrant of the EXP Lane | EXP Lane Only | Same, in the EXP lane. |
+| First Blood Baron | Sudden Death | First kill wins this game. |
+| The Tower Breaker | Tower Race | First tower down wins this game. |
+
+**B. Against their cards.**
+
+| Title | Power-up | What it does |
+|---|---|---|
+| The Silent Blade | Silence | Your opponent can't play a card this game. |
+| The Shield Wall | Wall | Stops every card played on you for the whole match (Ward stops one). |
+| The Purify Prize | Purify | Clears every card and rule on you this game. |
+| Shutdown Specialist | Shutdown | Ends something of theirs that's still running (a Taunt, a Peek, a Shield's head start). |
+| Ace of Aces | Wildcard | Becomes a copy of any card played on you this tournament. |
+
+**C. Hands and matches.**
+
+| Title | Power-up | What it does |
+|---|---|---|
+| The Iron Gauntlet | Gauntlet | You pick, blind, which of their heroes they must play. |
+| The Arcane Diadem | Foresight | See this match's roles for every game before they're drawn. |
+| Late Game Legend | Decider | In a deciding game your hand is five heroes. |
+| Early Game Overlord | Opening | In game 1 of a match your hand is five heroes. |
+| The Underdog's Crown | Underdog | While you're behind in a match you get a fourth hero. |
+| Grandmaster of Grudges | Grudge | Lose a match to someone: the next time you meet them this season you start 1–0 up. |
+| The Draft Pick Diadem | Draft | This game both pick in turn from five open heroes instead of blind hands. |
+
+**D. Packs.**
+
+| Title | Power-up | What it does |
+|---|---|---|
+| Double Kill Duke | Second Scratch | Scratch a dud pack once more. |
+| The Healer's Halo | Mend | A card of yours that was frozen or warded is ready again. |
+| King of Kill Steals | Runner's Cut | Finish second in a tournament and you get a pack too. |
+
+## Every retired title
+
+**In rotation until 2026-12-18 (50):** Lord of the Land of Dawn, The Turtle Crown, Savage Supreme, The Mythic Throne, Mythical Glory, Warden of the Jungle, Emperor of the Mid Lane, Gold Lane Royalty, Tyrant of the EXP Lane, The Roam King, First Blood Baron, Shutdown Specialist, Late Game Legend, Early Game Overlord, Ace of Aces, Glory of Dawn, Grandmaster of Grudges, Banner of Moniyan, Crown of the Abyss, Champion of the Northern Vale, The Eruditio Prize, Cadia Riverlands Crown, Lord of the Celestial Palace, Sovereign of Vonetis, The Dragon Altar, Heir of the Land of Dawn, The Iron Gauntlet, The Golden Lane, The Silent Blade, The Shield Wall, The Healer's Halo, The Arcane Diadem, The 1v1 Throne, Duelist of Dawn, Showdown Sovereign, The Face-off Crown, The Spin Doctor, Crown of Wrath, Crown of Sloth, Crown of Lust, Godlike, The Legendary Streak, The Unstoppable, Abyss Walker, Dawnbreaker, Moonlit Champion, The Frost Crown, The Lion's Mane, The Final Stand, The Underdog's Crown.
+
+**Retired earlier (50):** Keeper of the Lord Pit, Immortal of Moniyan, The Buff Thief, Lord Slayer, Turtle Tamer, The Tower Breaker, The Base Raider, The Last Hit, The Elite Seal, Champion of the Arena, The Executioner, The Unkillable, King of Kill Steals, Monster of the Mid, Blade of Dawn, Fist of the Jungle, The Battle Spell Belt, The Purify Prize, Sprint Sovereign, The Execute Edict, The Inspire Insignia, Flameshot Royalty, Endless Battle Crown, The Blade of Despair, The Immortality Shard, The Blood Wings Badge, The Brawl Belt, Classic Champion, Ranked Royalty, The Draft Pick Diadem, The Custom Room Cup, The Lobby Legend, The Monster Kill, Double Kill Duke, Triple Kill Throne, Jungle Emperor, The Sacred Turtle, Sunfall Sovereign, The Ember Crown, The Storm Crown, The Thunder Belt, The Iron Lotus, The Jade Dragon, The Crimson Banner, The Obsidian Throne, The Golden Turtle, The Wolf King, The Phoenix Feather, The Serpent Crown, Warlord of the Watchtower.
+
+## To decide before building family A
+
+- What happens when someone breaks a rule (takes the banned spell): they lose that game?
+- Who says so: the other player reports it, or the admin settles it?
