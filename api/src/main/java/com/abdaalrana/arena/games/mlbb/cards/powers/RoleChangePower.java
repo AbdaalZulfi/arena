@@ -41,6 +41,15 @@ public abstract class RoleChangePower extends MlbbGamePower {
         return engine.activeRoles(g.leagueId()).isEmpty() || g.view().currentRole() == null ? "This league plays without roles." : null;
     }
 
+    /** The roles this match has had so far. */
+    protected Set<String> used(GameContext g) {
+        return new HashSet<>(heroes.cardGame(g.seriesId()).view().roles().stream().filter(Objects::nonNull).toList());
+    }
+
+    protected List<String> active(GameContext g) {
+        return engine.activeRoles(g.leagueId());
+    }
+
     @Override
     public String apply(GameContext g) {
         CardGame cg = heroes.cardGame(g.seriesId());

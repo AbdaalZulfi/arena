@@ -1113,11 +1113,14 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "state" : {
+            "type" : "string"
+          },
           "summary" : {
             "type" : "string"
           }
         },
-        "required" : [ "cardId", "key", "name", "playId", "summary" ],
+        "required" : [ "cardId", "key", "name", "playId", "state", "summary" ],
         "type" : "object"
       },
       "PackDto" : {
@@ -1225,6 +1228,10 @@
       },
       "PlayResultDto" : {
         "properties" : {
+          "cardId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "playId" : {
             "format" : "int64",
             "type" : "integer"
@@ -1236,7 +1243,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "playId", "state", "summary" ],
+        "required" : [ "cardId", "playId", "state", "summary" ],
         "type" : "object"
       },
       "PlayerDto" : {
@@ -3036,6 +3043,41 @@
           }
         },
         "tags" : [ "card-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/card-plays/{playId}/let-go" : {
+      "post" : {
+        "operationId" : "letGo",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "playId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlayResultDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-play-controller" ]
       }
     },
     "/v1/me/leagues/{leagueId}/card-plays/{playId}/respond" : {

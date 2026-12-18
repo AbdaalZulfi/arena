@@ -169,6 +169,16 @@ export function useCardActions(leagueId: number | null) {
     },
     onSettled: refresh,
   });
+  const letGo = useMutation({
+    mutationFn: async (v: { playId: number }) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/card-plays/{playId}/let-go', {
+        params: { path: { leagueId: leagueId!, playId: v.playId } },
+      });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't let the card go."));
+      return data;
+    },
+    onSettled: refresh,
+  });
   const use = useMutation({
     mutationFn: async (v: { key: string; choiceId: number }) => {
       const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/cards/{key}/use', {
@@ -183,6 +193,7 @@ export function useCardActions(leagueId: number | null) {
   return {
     play: play.mutateAsync,
     respond: respond.mutateAsync,
+    letGo: letGo.mutateAsync,
     use: use.mutateAsync,
   };
 }

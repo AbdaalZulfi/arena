@@ -29,6 +29,11 @@ public class CallTheRolePower extends RoleChangePower {
     }
 
     @Override
+    public void check(GameContext g) {
+        newRole(g, active(g), used(g));
+    }
+
+    @Override
     protected String newRole(GameContext g, List<String> active, Set<String> used) {
         if (g.role() == null || !active.contains(g.role()) || used.contains(g.role())) {
             throw ApiException.badRequest("VALIDATION", "Choose a role this match hasn't had.");

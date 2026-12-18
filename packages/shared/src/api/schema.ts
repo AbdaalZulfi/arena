@@ -532,6 +532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/leagues/{leagueId}/card-plays/{playId}/let-go": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["letGo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/leagues/{leagueId}/card-plays/{playId}/respond": {
         parameters: {
             query?: never;
@@ -1525,6 +1541,7 @@ export interface components {
             name: string;
             /** Format: int64 */
             playId: number;
+            state: string;
             summary: string;
         };
         PackDto: {
@@ -1566,6 +1583,8 @@ export interface components {
             role?: string | null;
         };
         PlayResultDto: {
+            /** Format: int64 */
+            cardId: number;
             /** Format: int64 */
             playId: number;
             state: string;
@@ -2662,6 +2681,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MyCardDto"][];
+                };
+            };
+        };
+    };
+    letGo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                playId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlayResultDto"];
                 };
             };
         };

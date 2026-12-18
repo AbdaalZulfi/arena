@@ -13,11 +13,13 @@ import java.util.random.RandomGenerator;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.abdaalrana.arena.auth.AuthUser;
+import com.abdaalrana.arena.cards.CardPlays;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.games.mlbb.MlbbModule;
@@ -57,11 +59,14 @@ public class TournamentHeroes {
     private final Clock clock;
     private final Notifier notifier;
     private final TournamentEngine engine;
+    /** Asked before a hero is locked in (a card may be waiting for an answer); lazy, since the cards know the hands. */
+    private final CardPlays cards;
     private final java.util.Map<String, HandRule> handRules = new java.util.HashMap<>();
 
     public TournamentHeroes(MlbbModule module, TournamentRepository tournaments, TournamentSeriesRepository series,
             CharacterRepository characters, EventLog events, JdbcClient jdbc, RandomGenerator random, Clock clock, Notifier notifier,
-            TournamentEngine engine, List<HandRule> handRules) {
+            TournamentEngine engine, List<HandRule> handRules, @Lazy CardPlays cards) {
+        this.cards = cards;
         for (HandRule r : handRules) this.handRules.put(r.key(), r);
         this.notifier = notifier;
         this.engine = engine;
@@ -153,6 +158,7 @@ public class TournamentHeroes {
         if (pick(seriesId, s.getPlayer1Id(), game) != null && pick(seriesId, s.getPlayer2Id(), game) != null) {
             throw ApiException.conflict("PICKS_SET", "Both heroes are in: they're set for this game.");
         }
+        cards.beforePick(leagueId, seriesId, player);
         Long opponent = player.equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
         HandRule.HandView view = handView(s, player, opponent, game, v.currentRole(), pick(seriesId, opponent, game));
         for (HandRule r : rulesInPlay(seriesId, game, player)) {

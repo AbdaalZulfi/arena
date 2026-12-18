@@ -7,6 +7,7 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { type Card, type SeriesCards, useBrowsing, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
+import { useToast } from '@/src/ui/Toast';
 import { CardStage, StageButtons } from '@/src/core/cards/CardViewer';
 import { CardBack, PowerCardLite } from '@/src/core/cards/PowerCard';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -23,8 +24,9 @@ const seen = new Set<number>();
 /**
  * Power cards in a tournament match (PLAN.md 3.9; owner 2026-12-18): the cards button on the match page
  * (with how many you can play), your cards in a bottom sheet to play from, and every card your opponent
- * plays landing full screen (owner 2026-12-18: also one they play on themselves, so you always know): with
- * Respond or Let it go when one of your cards can answer it, OK otherwise. Only yours: nobody sees another player's cards until
+ * plays landing full screen (owner 2026-12-18: also one they play on themselves, so you always know).
+ * A card played on you waits for you: Respond or Let it go when one of your cards can answer it, OK
+ * otherwise, and it only acts once you've let it go. A card you played on them shows "Waiting for" until then. Only yours: nobody sees another player's cards until
  * they're played. `button` false: only the landing (the tournament's page, where there's no button).
  * `beside`: the button drawn to sit left of the page's main button (owner 2026-12-18: beside Lock in, as
  * spin again sits beside Face-off).
@@ -39,6 +41,13 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const [answering, setAnswering] = useState<Incoming | null>(null);
   const [landing, setLanding] = useState<{ card: Card; title: string; line: string } | null>(null);
   const [, setTick] = useState<number>(0);
+  const actions = useCardActions(leagueId);
+  const toast = useToast();
+  const [letting, setLetting] = useState<boolean>(false);
+  // Your card waiting for their answer: which one, so what it did can show when they let it go; and
+  // whether you've put the waiting card away to look at the page.
+  const waitedFor = useRef<number | null>(null);
+  const [putAway, setPutAway] = useState<number | null>(null);
   const state = live.data;
   const byId = useMemo(() => new Map((deck.data ?? []).map((c) => [c.id, c])), [deck.data]);
   const shown = open || !!answering;
@@ -56,9 +65,25 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
     const t = setTimeout(() => setLanding(null), 2600);
     return () => clearTimeout(t);
   }, [landing]);
+  const mine = state?.myPlay ?? null;
+  useEffect(() => {
+    if (!mine) return;
+    if (mine.state === 'pending') {
+      waitedFor.current = mine.playId;
+      return;
+    }
+    if (waitedFor.current !== mine.playId) return;
+    waitedFor.current = null;
+    // Let through: what it did. Answered instead: their card lands, and says so.
+    const card = byId.get(mine.cardId);
+    if (mine.state === 'applied' && card) setLanding({ card, title: `${opponentName} let it go`, line: mine.summary });
+  }, [mine, byId, opponentName]);
   if (!state || !deck.data) return null;
   const ready = state.mine.filter((c) => c.ready).length;
-  const incoming = focused && state.incoming && !seen.has(state.incoming.playId) ? state.incoming : null;
+  // A card waiting on you stays until you answer it or let it go.
+  const incoming = focused && state.incoming ? state.incoming : null;
+  const waiting = focused && mine?.state === 'pending' && putAway !== mine.playId ? mine : null;
+  const waitingCard = waiting ? (byId.get(waiting.cardId) ?? null) : null;
   const incomingCard = incoming ? (byId.get(incoming.cardId) ?? null) : null;
   // A card of theirs you can't answer (played on themselves, or you've already played or locked in).
   const theirs = focused && !incoming && state.opponentPlay && !seen.has(state.opponentPlay.playId) ? state.opponentPlay : null;
@@ -68,7 +93,17 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
     setTick((t) => t + 1);
   };
 
-  const letGo = (i: Incoming) => sawIt(i.playId);
+  const letGo = async (i: Incoming) => {
+    setLetting(true);
+    try {
+      await actions.letGo({ playId: i.playId });
+      seen.add(i.playId);
+    } catch (e) {
+      toast.show({ message: (e as Error).message });
+    } finally {
+      setLetting(false);
+    }
+  };
 
   return (
     <>
@@ -91,18 +126,28 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
       )}
 
       {/* A card played on you lands, full screen. */}
-      <Modal visible={!!incoming && !!incomingCard && !shown} transparent animationType="fade" statusBarTranslucent
-        onRequestClose={() => {
-          if (incoming) letGo(incoming);
-        }}>
+      <Modal visible={!!incoming && !!incomingCard && !shown} transparent animationType="fade" statusBarTranslucent onRequestClose={() => undefined}>
         <GestureHandlerRootView style={styles.root}>
           {incoming && incomingCard && (
-            <CardStage key={incoming.playId} card={incomingCard} onClose={() => letGo(incoming)} title={`${opponentName} played`} line={incoming.summary}
+            // No line under it and nothing to close it with (owner 2026-12-18): the card says what it does, and it waits for you.
+            <CardStage key={incoming.playId} card={incomingCard} title={`${opponentName} played`}
               footer={
                 <StageButtons actions={incoming.answerable.length > 0
-                  ? [{ label: 'Respond', onPress: () => setAnswering(incoming) }, { label: 'Let it go', quiet: true, onPress: () => letGo(incoming) }]
-                  : [{ label: 'OK', onPress: () => letGo(incoming) }]} />
+                  ? [{ label: 'Respond', onPress: () => setAnswering(incoming) }, { label: 'Let it go', quiet: true, busy: letting, onPress: () => void letGo(incoming) }]
+                  : [{ label: 'OK', busy: letting, onPress: () => void letGo(incoming) }]} />
               } />
+          )}
+        </GestureHandlerRootView>
+      </Modal>
+
+      {/* Your card on them, waiting for their answer: no button; put it away to look at the page. */}
+      <Modal visible={!!waiting && !!waitingCard && !shown} transparent animationType="fade" statusBarTranslucent
+        onRequestClose={() => {
+          if (waiting) setPutAway(waiting.playId);
+        }}>
+        <GestureHandlerRootView style={styles.root}>
+          {waiting && waitingCard && (
+            <CardStage key={waiting.playId} card={waitingCard} onClose={() => setPutAway(waiting.playId)} title="You played" line={`Waiting for ${opponentName}.`} />
           )}
         </GestureHandlerRootView>
       </Modal>
@@ -113,7 +158,8 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         }}>
         <GestureHandlerRootView style={styles.root}>
           {theirs && theirCard && (
-            <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`} line={theirs.summary}
+            <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`}
+              line={theirs.state === 'blocked' ? theirs.summary : undefined}
               footer={<StageButtons actions={[{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />} />
           )}
         </GestureHandlerRootView>
@@ -126,11 +172,12 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           setOpen(false);
           setAnswering(null);
         }}
-        onDone={(card, line) => {
+        onDone={(card, line, waits) => {
           if (answering) seen.add(answering.playId);
           setOpen(false);
           setAnswering(null);
-          setLanding({ card, title: 'You played', line });
+          // A card on them waits for their answer: the waiting card shows instead of what it did.
+          if (!waits) setLanding({ card, title: 'You played', line });
         }} />
 
       {/* What your card did. */}
@@ -166,7 +213,7 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, opponentName, 
   opponentName: string;
   answering: Incoming | null;
   onClosed: () => void;
-  onDone: (card: Card, line: string) => void;
+  onDone: (card: Card, line: string, waits: boolean) => void;
 }) {
   const actions = useCardActions(leagueId);
   useBrowsing(leagueId, seriesId, open);
@@ -212,7 +259,7 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, opponentName, 
         : await actions.play({ seriesId, key: current.card.key, position: need === 'hero' ? hero : null, role: need === 'role' ? role : null });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       clear();
-      onDone(current.card, r.summary ?? '');
+      onDone(current.card, r.summary ?? '', r.state === 'pending');
     } catch (e) {
       setError((e as Error).message);
     } finally {

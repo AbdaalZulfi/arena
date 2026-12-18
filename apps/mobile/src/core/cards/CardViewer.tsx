@@ -77,7 +77,8 @@ export function StageButtons({ actions }: { actions: StageAction[] }) {
 export function CardStage({ card, mine, onClose, title, line, footer }: {
   card: Card;
   mine?: string | null;
-  onClose: () => void;
+  /** Left out: nothing closes it but its footer (a card waiting on you has to be answered or let go). */
+  onClose?: () => void;
   title?: string;
   line?: string;
   footer?: ReactNode;
@@ -156,7 +157,7 @@ export function CardStage({ card, mine, onClose, title, line, footer }: {
 
   return (
     <View style={styles.root}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
+      {onClose && <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />}
       {Platform.OS !== 'web' && <PhoneTilt x={tiltX} y={tiltY} dragging={dragging} />}
       <View pointerEvents="box-none" style={styles.centre}>
         {title && <Animated.Text style={[styles.title, chromeStyle]}>{title}</Animated.Text>}
@@ -180,7 +181,7 @@ export function CardStage({ card, mine, onClose, title, line, footer }: {
       </View>
 
       <Animated.View pointerEvents="box-none" style={[styles.top, { top: insets.top + space.sm }, chromeStyle]}>
-        <IconButton icon={X} label="Close" onPress={onClose} color="#E5E7EB" />
+        {onClose && <IconButton icon={X} label="Close" onPress={onClose} color="#E5E7EB" />}
       </Animated.View>
 
       <Animated.View pointerEvents="box-none" style={[styles.bottom, { bottom: insets.bottom + space.md }, chromeStyle]}>

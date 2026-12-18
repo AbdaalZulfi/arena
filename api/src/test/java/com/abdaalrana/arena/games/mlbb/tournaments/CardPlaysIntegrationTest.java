@@ -68,9 +68,35 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     private JsonNode played(Game g, Player p, String key) {
+        return played(g, p, key, Map.of());
+    }
+
+    /** Plays it and, when it waits for the other player's answer, has them let it go: what it did in the end. */
+    private JsonNode played(Game g, Player p, String key, Map<String, Object> body) {
+        MvcTestResult r = play(g, g.id(), p, key, body);
+        assertThat(r).hasStatusOk();
+        JsonNode sent = read(r);
+        if (!sent.get("state").asString().equals("pending")) return sent;
+        MvcTestResult through = letGo(g, sent.get("playId").asLong(), p == g.p1() ? g.p2() : g.p1());
+        assertThat(through).hasStatusOk();
+        return read(through);
+    }
+
+    /** Plays a card on the other player that now waits for their answer. */
+    private JsonNode waiting(Game g, Player p, String key) {
         MvcTestResult r = play(g, g.id(), p, key, Map.of());
         assertThat(r).hasStatusOk();
-        return read(r);
+        JsonNode sent = read(r);
+        assertThat(sent.get("state").asString()).isEqualTo("pending");
+        return sent;
+    }
+
+    private MvcTestResult letGo(Game g, long playId, Player p) {
+        return postJson("/v1/me/leagues/" + g.league().id() + "/card-plays/" + playId + "/let-go", Map.of(), p.token());
+    }
+
+    private String stateOf(long playId) {
+        return sql.sql("select state from card_plays where id = :p").param("p", playId).query(String.class).single();
     }
 
     /** What a play wrote down (card_effects), as "kind user hero". */
@@ -231,7 +257,7 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         give(g, g.p2(), "sabotage");
         apart(g);
         List<Long> twos = heroes(g, g.p2());
-        assertThat(play(g, g.id(), g.p1(), "copycat", Map.of("position", 2))).hasStatusOk();
+        played(g, g.p1(), "copycat", Map.of("position", 2));
         assertThat(heroes(g, g.p1())).hasSize(4).contains(twos.get(1));
         assertThat(heroes(g, g.p2())).isEqualTo(twos);
         played(g, g.p2(), "sabotage");
@@ -284,7 +310,7 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         for (JsonNode r : roles) if (!r.asString().equals(role)) chosen = r.asString();
         assertThat(chosen).isNotNull();
         assertError(play(g, g.id(), g.p1(), "call", Map.of("role", role)), 400, "VALIDATION");
-        assertThat(play(g, g.id(), g.p1(), "call", Map.of("role", chosen))).hasStatusOk();
+        played(g, g.p1(), "call", Map.of("role", chosen));
         assertThat(hand(g, g.id(), g.p1()).get("role").asString()).isEqualTo(chosen);
         assertThat(hand(g, g.id(), g.p2()).get("role").asString()).isEqualTo(chosen);
         played(g, g.p2(), "veto");
@@ -310,7 +336,44 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void freezeUndoesACardPlayedOnYou() {
+    void aCardOnYouWaitsUntilYouLetItGo() {
+        Game g = live();
+        give(g, g.p1(), "peek");
+        give(g, g.p2(), "reroll");
+        JsonNode sent = waiting(g, g.p1(), "peek");
+        long playId = sent.get("playId").asLong();
+        // Nothing has happened yet: no hand to see, and the one who played it can't lock in before the answer.
+        assertThat(hand(g, g.id(), g.p1()).get("opponentHeroIds")).isEmpty();
+        assertThat(cards(g, g.p1()).get("myPlay").get("state").asString()).isEqualTo("pending");
+        assertError(pick(g, g.p1(), heroes(g, g.p1()).get(0)), 409, "WAIT_FOR_ANSWER");
+        // The one it's on has nothing to answer with, and it still waits for them (nobody learns who holds what);
+        // no other card of theirs meanwhile.
+        JsonNode incoming = cards(g, g.p2()).get("incoming");
+        assertThat(incoming.get("playId").asLong()).isEqualTo(playId);
+        assertThat(incoming.get("answerable")).isEmpty();
+        assertThat(state(g, g.p2(), "reroll").get("reason").asString()).isEqualTo("Answer the card played on you first.");
+        assertError(letGo(g, playId, g.p1()), 409, "CANT_ANSWER");
+        JsonNode through = read(letGo(g, playId, g.p2()));
+        assertThat(through.get("state").asString()).isEqualTo("applied");
+        assertThat(ids(hand(g, g.id(), g.p1()).get("opponentHeroIds"))).isEqualTo(heroes(g, g.p2()));
+        assertThat(cards(g, g.p2()).get("incoming").isNull()).isTrue();
+        assertThat(cards(g, g.p2()).get("opponentPlay").get("playId").asLong()).isEqualTo(playId);
+        assertError(letGo(g, playId, g.p2()), 409, "CANT_ANSWER");
+        assertThat(pick(g, g.p1(), heroes(g, g.p1()).get(0))).hasStatusOk();
+    }
+
+    @Test
+    void lockingInYourHeroLetsACardOnYouThrough() {
+        Game g = live();
+        give(g, g.p1(), "peek");
+        long playId = waiting(g, g.p1(), "peek").get("playId").asLong();
+        assertThat(pick(g, g.p2(), heroes(g, g.p2()).get(0))).hasStatusOk();
+        assertThat(stateOf(playId)).isEqualTo("applied");
+        assertThat(ids(hand(g, g.id(), g.p1()).get("opponentHeroIds"))).isEqualTo(heroes(g, g.p2()));
+    }
+
+    @Test
+    void freezeStopsACardPlayedOnYouBeforeItActs() {
         Game g = live();
         give(g, g.p1(), "steal");
         give(g, g.p2(), "freeze");
@@ -318,19 +381,22 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         assertError(play(g, g.id(), g.p2(), "freeze", Map.of()), 409, "ANSWER_ONLY");
         List<Long> mine = heroes(g, g.p1());
         List<Long> theirs = heroes(g, g.p2());
-        played(g, g.p1(), "steal");
-        long stolen = heroes(g, g.p1()).get(3);
-        assertThat(pick(g, g.p1(), stolen)).hasStatusOk();
+        long playId = waiting(g, g.p1(), "steal").get("playId").asLong();
+        assertThat(heroes(g, g.p1())).isEqualTo(mine);
         JsonNode incoming = cards(g, g.p2()).get("incoming");
         assertThat(incoming.get("key").asString()).isEqualTo("steal");
+        assertThat(incoming.get("playId").asLong()).isEqualTo(playId);
         assertThat(incoming.get("answerable").get(0).asString()).isEqualTo("freeze");
-        String respond = "/v1/me/leagues/" + g.league().id() + "/card-plays/" + incoming.get("playId").asLong() + "/respond";
+        String respond = "/v1/me/leagues/" + g.league().id() + "/card-plays/" + playId + "/respond";
         assertThat(postJson(respond, Map.of("key", "freeze"), g.p2().token())).hasStatusOk();
+        // It never acted: both hands as they were, and the one who played it may pick now.
+        assertThat(stateOf(playId)).isEqualTo("cancelled");
         assertThat(heroes(g, g.p1())).isEqualTo(mine);
         assertThat(heroes(g, g.p2())).isEqualTo(theirs);
-        assertThat(hand(g, g.id(), g.p1()).get("pickedHeroId").isNull()).isTrue();
         assertThat(cards(g, g.p2()).get("incoming").isNull()).isTrue();
         assertError(postJson(respond, Map.of("key", "freeze"), g.p2().token()), 409, "CANT_ANSWER");
+        assertError(letGo(g, playId, g.p2()), 409, "CANT_ANSWER");
+        assertThat(pick(g, g.p1(), mine.get(0))).hasStatusOk();
     }
 
     @Test
@@ -340,7 +406,7 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         give(g, g.p2(), "mirror");
         apart(g);
         List<Long> mine = heroes(g, g.p1());
-        played(g, g.p1(), "steal");
+        waiting(g, g.p1(), "steal");
         long playId = cards(g, g.p2()).get("incoming").get("playId").asLong();
         assertThat(postJson("/v1/me/leagues/" + g.league().id() + "/card-plays/" + playId + "/respond", Map.of("key", "mirror"),
                 g.p2().token())).hasStatusOk();

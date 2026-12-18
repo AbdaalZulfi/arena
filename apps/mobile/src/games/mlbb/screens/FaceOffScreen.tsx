@@ -15,6 +15,7 @@ import { useStage } from '@/src/core/shell/Stage';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroPickerPanel } from '@/src/games/mlbb/heroes/HeroPickerPanel';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
+import { useSeriesCards } from '@/src/core/cards/api';
 import { MatchCards, OpponentChoosing } from '@/src/core/cards/MatchCards';
 import { gameOn, seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes, useHand, usePickHero } from '@/src/games/mlbb/tournaments/api';
@@ -124,6 +125,8 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const askOpponent = me?.role === 'ADMIN' && hand.data?.hand?.opponentPicked === false;
   const opponentHand = useHand(leagueId, seriesId, opponentId, playing && askOpponent);
   const pickHero = usePickHero(leagueId);
+  // A card of yours waiting for their answer: no locking in until they answer or let it go.
+  const awaiting = useSeriesCards(leagueId, seriesId, playing).data?.myPlay?.state === 'pending';
   const [chosen, setChosen] = useState<number | null>(null);
   const [pickBusy, setPickBusy] = useState<boolean>(false);
   const [handW, setHandW] = useState<number>(0);
@@ -312,7 +315,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const status = seriesId !== null && tournamentHeroes.isError
     ? (tournamentHeroes.error as Error).message
     : pickStage
-    ? mustWait ? `${nameOf(opponentId)} picks first.` : !locked ? 'Pick your hero.' : theyPicked ? 'Both in.' : `Waiting for ${nameOf(opponentId)}.`
+    ? awaiting ? `Waiting for ${nameOf(opponentId)}'s answer.` : mustWait ? `${nameOf(opponentId)} picks first.` : !locked ? 'Pick your hero.' : theyPicked ? 'Both in.' : `Waiting for ${nameOf(opponentId)}.`
     : !heroes.left || !heroes.right
     ? 'Pick both heroes.'
     : !started
@@ -658,7 +661,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
               <Button title="Pick for them" busy={pickBusy} onPress={() => void pickBlind()} />
             ) : (
               <Button title={locked && choice && choice.id !== locked.id ? 'Change' : locked ? 'Locked in' : 'Lock in'} busy={pickBusy}
-                disabled={!choice || mustWait || choice.id === locked?.id || (theyPicked && !!locked)} onPress={() => void lockIn()} />
+                disabled={!choice || mustWait || awaiting || choice.id === locked?.id || (theyPicked && !!locked)} onPress={() => void lockIn()} />
             )}
             </View>
           </View>

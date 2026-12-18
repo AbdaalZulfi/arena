@@ -24,7 +24,7 @@ public final class CardPlayDtos {
     }
 
     /** What happened, in one plain line. */
-    public record PlayResultDto(Long playId, String state, String summary) {
+    public record PlayResultDto(Long playId, Long cardId, String state, String summary) {
     }
 
     /** One of your cards in this game: ready to play, or why not. */
@@ -39,7 +39,7 @@ public final class CardPlayDtos {
      * The card your opponent played this game, in the words anyone may read (owner 2026-12-18: you see every
      * card they play, also one on themselves, so a card that can answer it gets its chance).
      */
-    public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String summary) {
+    public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String state, String summary) {
     }
 
     /**
