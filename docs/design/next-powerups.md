@@ -105,13 +105,32 @@ Suggested limits: once per tournament, epic. It never touches a card played on y
 
 ### Recharge needs a new idea (owner 2026-12-18)
 
-The owner doesn't like Recharge bringing a used power card back. Three ideas for its title (Revitalize Regent), not decided:
+The owner doesn't like Recharge bringing a used power card back, and asked for more and different effects than the first three (Revive, Echo, Trade-in). Ideas for its title (Revitalize Regent), none decided:
+
+**Coming back (revive)**
 
 | Idea | What it does | Limit | The risk |
 |---|---|---|---|
-| Revive (suggested) | A hero a card took out of your hand this game comes back. | Once per tournament | Useless unless they Steal or Sabotage you. |
-| Echo | Play the last card your opponent played in this tournament as your own, once. | Once per season | It's only as good as what they chose to play. |
+| Revive | A hero a card took out of your hand this game comes back. | Once per tournament | Useless unless they Steal or Sabotage you. |
+| Fresh legs | Every hero you've played in this tournament can be dealt to you again. | Once per tournament | Your next hand is still drawn at random. |
+| Rally | After a game you lost in a match: your next hand has four heroes. | Once per tournament | You have to lose a game first. |
+| Unbroken | A card of yours that was stopped this game (Ward, Freeze, Mirror) isn't spent: it's ready again. | Once per season | Only pays when they stop you. |
+
+**Turning theirs on them (echo)**
+
+| Idea | What it does | Limit | The risk |
+|---|---|---|---|
+| Echo | Play the last card your opponent played in this tournament as your own, once. | Once per season | Only as good as what they chose to play. |
+| Payback | A card that acted on you this game acts on them in the next game of the match. | Once per tournament | Needs a next game, and they see it coming. |
+| Borrow | Play one of your opponent's unplayed cards, drawn at random; they keep it. | Once per season | You don't know what you'll get, and it may not fit the moment. |
+
+**Something else**
+
+| Idea | What it does | Limit | The risk |
+|---|---|---|---|
 | Trade-in | Outside a match: give up one of your cards and draw a random one nobody holds. | Once per season | You may draw something worse. |
+| Clean slate | Both hands are thrown back and dealt again, same role. | Once per tournament | You may hand them a better hand than you get. |
+| All in | This game counts double for whoever wins it. | Once per season | Lose it and you're two down. |
 
 ### Rules for every power-up (owner 2026-12-18)
 
