@@ -65,8 +65,9 @@ public final class MlbbDtos {
      * the faces members picked (no entry: automatic), and the matches being played now.
      */
     /** artStyle: how the match page shows the heroes, "ink" or "painting" (LeagueSettingsController). */
+    /** standingBanIds: the heroes banned in every tournament (the game's own 1v1 bans), never dealt in a hand. */
     public record BootstrapDto(LeagueCoreDto core, List<RoleDto> roles, List<HeroDto> heroes, List<MatchDto> matches,
-            List<AvatarDto> avatars, List<LiveMatchDto> live, String artStyle) {
+            List<AvatarDto> avatars, List<LiveMatchDto> live, String artStyle, List<Long> standingBanIds) {
     }
 
     /** How the match page shows the heroes: "ink" (the painting under a light ink screen) or "painting" (alone). */

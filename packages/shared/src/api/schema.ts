@@ -1219,6 +1219,7 @@ export interface components {
             live: components["schemas"]["LiveMatchDto"][];
             matches: components["schemas"]["MatchDto"][];
             roles: components["schemas"]["RoleDto"][];
+            standingBanIds: number[];
         };
         BrowsingRequest: {
             open: boolean;
@@ -1364,6 +1365,7 @@ export interface components {
             seedCharacters: string;
             seedTitles?: string | null;
             shortName: string;
+            tournamentBans?: (string | null)[] | null;
         };
         GameDto: {
             /** Format: date-time */

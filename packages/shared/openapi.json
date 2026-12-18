@@ -187,9 +187,16 @@
               "$ref" : "#/components/schemas/RoleDto"
             },
             "type" : "array"
+          },
+          "standingBanIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
           }
         },
-        "required" : [ "artStyle", "avatars", "core", "heroes", "live", "matches", "roles" ],
+        "required" : [ "artStyle", "avatars", "core", "heroes", "live", "matches", "roles", "standingBanIds" ],
         "type" : "object"
       },
       "BrowsingRequest" : {
@@ -593,6 +600,13 @@
           },
           "shortName" : {
             "type" : "string"
+          },
+          "tournamentBans" : {
+            "items" : {
+              "type" : [ "string", "null" ],
+              "x-arena-nullable" : true
+            },
+            "type" : [ "array", "null" ]
           }
         },
         "required" : [ "accountFields", "characterNoun", "defaultRoles", "id", "name", "score", "seedCharacters", "shortName" ],

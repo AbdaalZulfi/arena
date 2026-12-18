@@ -90,7 +90,7 @@ public class TournamentHeroes {
         return banned(tournamentId);
     }
 
-    /** Replaces the bans; only while the tournament hasn't started. */
+    /** Replaces the bans; only while the tournament hasn't started. The game's own bans always stay on. */
     @Transactional
     public List<Long> setBans(Long leagueId, Long tournamentId, List<Long> heroIds, AuthUser admin) {
         module.requireLeague(leagueId);
@@ -98,7 +98,8 @@ public class TournamentHeroes {
         if (!Tournament.ANNOUNCED.equals(t.getStatus())) {
             throw ApiException.conflict("TOURNAMENT_STARTED", "Bans can only change before the tournament starts.");
         }
-        Set<Long> ids = new LinkedHashSet<>(heroIds == null ? List.of() : heroIds);
+        Set<Long> ids = new LinkedHashSet<>(module.standingBans());
+        if (heroIds != null) ids.addAll(heroIds);
         for (Long id : ids) {
             characters.findById(id).filter(c -> MlbbModule.GAME_ID.equals(c.getGameId()))
                     .orElseThrow(() -> ApiException.notFound("Hero"));

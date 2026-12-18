@@ -15,6 +15,7 @@ const SIZE = 56;
 /**
  * Banned heroes as a row of small portraits, each with a ban badge and its name under it. With
  * onRemove, tapping one unbans it; with onAdd, the row ends in a + avatar (user decision 2026-12-14).
+ * locked: the game's own bans (owner 2026-12-18: the heroes MLBB's 1v1 mode bans), which stay on.
  */
 export function BannedHeroes({
   heroIds,
@@ -22,7 +23,9 @@ export function BannedHeroes({
   roles,
   onRemove,
   onAdd,
+  locked = [],
 }: {
+  locked?: number[];
   heroIds: number[];
   heroes: Hero[];
   roles: Role[];
@@ -48,7 +51,7 @@ export function BannedHeroes({
             </Text>
           </>
         );
-        return onRemove ? (
+        return onRemove && !locked.includes(id) ? (
           <Pressable key={id} accessibilityRole="button" accessibilityLabel={`Unban ${hero.name}`} onPress={() => onRemove(id)}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
             {face}

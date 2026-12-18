@@ -90,6 +90,30 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
         throw new IllegalStateException("no picks row");
     }
 
+    /** The heroes MLBB's own 1v1 mode bans (games/mlbb.json). */
+    private List<Long> standing() {
+        List<Long> out = new ArrayList<>();
+        for (CharacterEntity c : characters.findByGameIdOrderByNameAsc("mlbb")) {
+            if (List.of("Chip", "Ling", "Yin").contains(c.getName())) out.add(c.getId());
+        }
+        return out;
+    }
+
+    @Test
+    void everyTournamentStartsWithTheGamesOwnBans() {
+        Setup s = announced();
+        League league = s.league();
+        String bans = mlbb(league) + "/tournaments/" + s.tournamentId() + "/bans";
+        assertThat(standing()).hasSize(3);
+        // Nobody set a ban: the three the 1v1 mode bans are there from the start.
+        assertThat(ids(read(get(bans, null)).get("heroIds"))).containsExactlyInAnyOrderElementsOf(standing());
+        // The admin can't take them off, only add to them.
+        assertThat(putJson(bans, Map.of("heroIds", List.of()), league.adminToken())).hasStatusOk();
+        assertThat(ids(read(get(bans, null)).get("heroIds"))).containsExactlyInAnyOrderElementsOf(standing());
+        // The app knows which they are before there is a tournament (the new-tournament page).
+        assertThat(ids(read(get(mlbb(league) + "/bootstrap", null)).get("standingBanIds"))).containsExactlyInAnyOrderElementsOf(standing());
+    }
+
     @Test
     void bansAreSetBeforeTheStartAndNeverInAHand() {
         Setup s = announced();
@@ -101,7 +125,10 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
         }
         assertThat(putJson(bans, Map.of("heroIds", banned), league.a().token())).hasStatus(403);
         assertThat(putJson(bans, Map.of("heroIds", banned), league.adminToken())).hasStatusOk();
-        assertThat(ids(read(get(bans, null)).get("heroIds"))).containsExactlyInAnyOrderElementsOf(banned);
+        // The admin's bans, and the game's own on top (they can't be taken off).
+        List<Long> all = new ArrayList<>(banned);
+        for (Long id : standing()) if (!all.contains(id)) all.add(id);
+        assertThat(ids(read(get(bans, null)).get("heroIds"))).containsExactlyInAnyOrderElementsOf(all);
 
         JsonNode t = start(s);
         assertError(putJson(bans, Map.of("heroIds", List.of()), league.adminToken()), 409, "TOURNAMENT_STARTED");

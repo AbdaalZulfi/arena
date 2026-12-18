@@ -29,6 +29,13 @@ public interface GameModule {
         return Optional.empty();
     }
 
+    /**
+     * Called in the same transaction when a tournament of this game is created: announced by the admin or
+     * by Arena itself, or a challenge (MLBB: the game's own bans go on it).
+     */
+    default void onTournamentCreated(Long tournamentId) {
+    }
+
     /** Called in the same transaction when the admin creates a league for this game. */
     default void onLeagueCreated(League league) {
     }
