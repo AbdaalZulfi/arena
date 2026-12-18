@@ -13,7 +13,7 @@ Ideas only: nothing here is decided or built.
 | The Battle Spell Belt | Spell Ban | Name one of the twelve battle spells. Your opponent can't take it this game. |
 | The Execute Edict | Edict | You choose the battle spell your opponent must take this game. |
 | Flameshot Royalty | Twin Spell | Both of you must take the spell you name. |
-| The Brawl Belt | Dead Weight | One of your opponent's six item slots is wasted this game: they must buy the item the card names (something of no use to them, such as a second pair of boots) and keep it to the end. |
+| The Brawl Belt | Dead Weight | Your opponent's first buy this game must be a Magic Necklace (the cheapest item in the shop, about 120 gold, a little mana regen), and they keep it to the end: not sold, not built into anything. It costs them little gold but holds one of their six slots (owner 2026-12-18: bought first, cheap, not too strong). |
 
 Not doing: item bans (too many items, too hard to check), lane or tower rules (1v1 has one lane and one turret).
 
@@ -57,4 +57,3 @@ Not doing: item bans (too many items, too hard to check), lane or tower rules (1
 
 - What happens when someone breaks a rule (takes the banned spell, sells the dead-weight item): they lose that game?
 - Who says so: the other player reports it, or the admin settles it?
-- Dead Weight's item: one fixed item for everyone (a second pair of boots is the simplest to check), or the card's player picks from a short list?
