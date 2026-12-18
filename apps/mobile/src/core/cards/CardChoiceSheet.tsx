@@ -2,7 +2,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
 import { Check } from 'lucide-react-native';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
@@ -19,11 +19,13 @@ import { Text } from '@/src/ui/Text';
  * card's own options (the spell cards: a battle spell). It opens by
  * itself when the card comes through; `ref.present()` opens it again. What it did shows on the match page.
  */
-export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName }: {
+export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionIcon }: {
   ref: RefObject<BottomSheetModal | null>;
   leagueId: number;
   seriesId: number;
   opponentName: string;
+  /** The picture beside one of a card's own options: the game module draws it (MLBB: a battle spell's icon). */
+  optionIcon?: (option: string) => ReactNode;
 }) {
   const deck = useCards(leagueId);
   const live = useSeriesCards(leagueId, seriesId, true);
@@ -104,8 +106,8 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName }: {
         </>
       )}
       {kind === 'option' && (
-        // Two columns, so a dozen fit without scrolling.
-        <View style={styles.options} accessibilityRole="radiogroup">
+        // One a line, each with its picture; the sheet scrolls (owner 2026-12-18).
+        <View accessibilityRole="radiogroup">
           {options.map((o) => (
             <Pressable key={o} accessibilityRole="radio" accessibilityState={{ checked: option === o }} accessibilityLabel={o}
               onPress={() => {
@@ -113,6 +115,7 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName }: {
                 Haptics.selectionAsync().catch(() => undefined);
               }}
               style={({ pressed }) => [styles.row, styles.option, option === o && styles.rowOn, pressed && styles.pressed]}>
+              {optionIcon?.(o)}
               <Text variant="subheading" numberOfLines={1} style={styles.flex}>{o}</Text>
               {option === o && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
             </Pressable>
@@ -130,8 +133,7 @@ const styles = StyleSheet.create({
   backOn: { borderColor: colors.accent },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.md, borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent' },
   rowOn: { borderColor: colors.border, backgroundColor: colors.surfaceRaised },
-  options: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.sm, rowGap: 2 },
-  option: { width: '48%', flexGrow: 1 },
+  option: { gap: space.md, minHeight: 56 },
   flex: { flex: 1 },
   pressed: { opacity: 0.85 },
 });

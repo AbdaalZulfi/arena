@@ -8,11 +8,11 @@ public final class PublicRoutes {
     /** Path prefixes whose GETs (and HEADs) are public: core reads and every game module's reads. */
     private static final String[] PREFIXES = {"/v1/games", "/v1/leagues", "/v1/players", "/v1/mlbb"};
 
-    /** Reads under a public prefix that still need sign-in: hero portraits are Moonton's artwork (PLAN.md 10). */
-    private static final String[] SIGNED_IN_PREFIXES = {"/v1/mlbb/portraits"};
+    /** Reads under a public prefix that still need sign-in: hero portraits and spell icons are Moonton's artwork (PLAN.md 10). */
+    private static final String[] SIGNED_IN_PREFIXES = {"/v1/mlbb/portraits", "/v1/mlbb/spell-icons"};
 
     /** The signed-in-only reads as ant patterns, for SecurityConfig (matched before PUBLIC_GETS). */
-    public static final String[] SIGNED_IN_GETS = {"/v1/mlbb/portraits/**"};
+    public static final String[] SIGNED_IN_GETS = {"/v1/mlbb/portraits/**", "/v1/mlbb/spell-icons/**"};
 
     /** The same as ant patterns, for SecurityConfig. */
     public static final String[] PUBLIC_GETS = patterns();

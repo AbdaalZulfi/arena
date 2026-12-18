@@ -17,9 +17,10 @@ import { HeroPickerPanel } from '@/src/games/mlbb/heroes/HeroPickerPanel';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { useCards, useSeriesCards } from '@/src/core/cards/api';
 import { CardChoiceSheet } from '@/src/core/cards/CardChoiceSheet';
-import { GameRules, MatchCards, OpponentChoosing } from '@/src/core/cards/MatchCards';
+import { MatchCards, OpponentChoosing } from '@/src/core/cards/MatchCards';
 import { gameOn, seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes, useHand, usePickHero } from '@/src/games/mlbb/tournaments/api';
+import { SpellIcon, SpellRule } from '@/src/games/mlbb/spells/SpellIcon';
 import { HeroChoices } from '@/src/games/mlbb/tournaments/HeroChoices';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
 import { DIAGONAL, RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/MatchPoster';
@@ -469,8 +470,6 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
               {nameOf(id)}
             </Text>
           </Pressable>
-          {/* A spell card's rule for this player this game, under their name until the game is saved. */}
-          {playing && seriesId !== null && <GameRules leagueId={leagueId} seriesId={seriesId} userId={id} end={right} />}
         </View>
 
         {panel === side && (
@@ -530,6 +529,8 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
           ) : pickStage && side !== mySide && seriesId !== null && !theyPicked ? (
             <OpponentChoosing leagueId={leagueId} seriesId={seriesId} fallback="" />
           ) : null}
+          {/* A spell card's rule for this player this game: at the bottom of their half, above the heroes, until the game is saved. */}
+          {playing && seriesId !== null && <SpellRule leagueId={leagueId} seriesId={seriesId} userId={id} end={right} />}
         </View>
         )}
       </View>
@@ -713,7 +714,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         )}
       </View>
 
-      {playing && seriesId !== null && <CardChoiceSheet ref={choiceSheet} leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} />}
+      {playing && seriesId !== null && <CardChoiceSheet ref={choiceSheet} leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} optionIcon={(spell) => <SpellIcon name={spell} size={40} />} />}
       <HeroPickerSheet
         ref={picker}
         heroes={boot.heroes}

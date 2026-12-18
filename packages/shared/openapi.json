@@ -4573,6 +4573,45 @@
         "tags" : [ "portrait-controller" ]
       }
     },
+    "/v1/mlbb/spell-icons/{name}" : {
+      "get" : {
+        "operationId" : "icon",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/png" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/webp" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "spell-icon-controller" ]
+      }
+    },
     "/v1/photos/{userId}" : {
       "get" : {
         "operationId" : "get",
