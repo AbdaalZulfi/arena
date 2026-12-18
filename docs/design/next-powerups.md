@@ -103,6 +103,16 @@ What lands on you, card by card: Fourth card, a fourth hero for you; Rampage, yo
 
 Suggested limits: once per tournament, epic. It never touches a card played on you (that's Ward, Freeze and Mirror). Answering uses up your one card for that game, as Freeze and Mirror do, and what lands on you isn't always welcome (a Reroll), so it has a cost.
 
+### Recharge needs a new idea (owner 2026-12-18)
+
+The owner doesn't like Recharge bringing a used power card back. Three ideas for its title (Revitalize Regent), not decided:
+
+| Idea | What it does | Limit | The risk |
+|---|---|---|---|
+| Revive (suggested) | A hero a card took out of your hand this game comes back. | Once per tournament | Useless unless they Steal or Sabotage you. |
+| Echo | Play the last card your opponent played in this tournament as your own, once. | Once per season | It's only as good as what they chose to play. |
+| Trade-in | Outside a match: give up one of your cards and draw a random one nobody holds. | Once per season | You may draw something worse. |
+
 ### Rules for every power-up (owner 2026-12-18)
 
 - No card may be too powerful, and none covers everything.
