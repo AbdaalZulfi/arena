@@ -91,6 +91,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
   const [busy, setBusy] = useState<boolean>(false);
   const [photoFor, setPhotoFor] = useState<{ person: Person; picked: Picked } | null>(null);
   const [photoBusy, setPhotoBusy] = useState<boolean>(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
   const inputSize = useScaled(15);
@@ -198,16 +199,17 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
   const useFor = async (square: Square) => {
     if (!photoFor) return;
     setPhotoBusy(true);
+    setPhotoError(null);
     try {
       const token = await session.accessToken();
-      if (!token) return toast.show({ message: 'Sign in again to change a photo.' });
+      if (!token) return setPhotoError('Sign in again to change a photo.');
       const err = await uploadPhoto(photoFor.picked, square, token, photoFor.person.member.userId);
-      if (err) return toast.show({ message: err });
+      if (err) return setPhotoError(err);
       await refresh();
       toast.show({ message: `${photoFor.person.member.name}'s photo is set.` });
       setPhotoFor(null);
-    } catch {
-      toast.show({ message: "Couldn't save the photo. Try again." });
+    } catch (e) {
+      setPhotoError(`Couldn't save the photo: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setPhotoBusy(false);
     }
@@ -316,7 +318,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
         onSave={rename}
         stack="push"
       />
-      {photoFor && <PhotoCropper picked={photoFor.picked} busy={photoBusy} onUse={(sq) => void useFor(sq)} onCancel={() => setPhotoFor(null)} />}
+      {photoFor && <PhotoCropper picked={photoFor.picked} busy={photoBusy} error={photoError} onUse={(sq) => void useFor(sq)} onCancel={() => { setPhotoFor(null); setPhotoError(null); }} />}
       <Sheet ref={sheet} title={title} stack="push" onDismiss={() => setView(null)}>
         {view?.kind === 'actions' && (
           <>

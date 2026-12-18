@@ -1461,6 +1461,8 @@ export interface components {
             name: string;
         };
         NextTournamentDto: {
+            /** Format: date-time */
+            at?: string | null;
             kind: string;
         };
         Noun: {

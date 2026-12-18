@@ -222,6 +222,10 @@ class TournamentsIntegrationTest extends IntegrationTest {
         MvcTestResult crowned = postJson(base(league) + "/" + t.get("id").asLong() + "/crown", Map.of("championId", league.a().userId()),
                 league.adminToken());
         assertThat(crowned).hasStatusOk();
+        // The app counts down to it: a day after this one ended.
+        JsonNode ended = read(get(base(league) + "/" + t.get("id").asLong(), null));
+        assertThat(java.time.Instant.parse(read(get(base(league) + "/next", null)).get("at").asString()))
+                .isEqualTo(java.time.Instant.parse(ended.get("endedAt").asString()).plus(java.time.Duration.ofDays(1)));
 
         // The job that runs a day later (TournamentEngine.scheduleNext): a new surprise, the same players in.
         service.announceNext(league.id(), t.get("id").asLong());
@@ -231,6 +235,9 @@ class TournamentsIntegrationTest extends IntegrationTest {
         assertThat(next.get("status").asString()).isEqualTo("announced");
         assertThat(next.get("format").asString()).isNotEqualTo(t.get("format").asString());
         assertThat(entrants(next)).contains(league.a().userId(), league.b().userId());
+
+        // While it's open there's nothing to count down to.
+        assertThat(read(get(base(league) + "/next", null)).get("at").isNull()).isTrue();
 
         // Run twice (a retry), or with a tournament already open: nothing more.
         service.announceNext(league.id(), t.get("id").asLong());

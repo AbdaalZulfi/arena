@@ -1071,6 +1071,10 @@
       },
       "NextTournamentDto" : {
         "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "kind" : {
             "type" : "string"
           }

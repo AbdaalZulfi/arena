@@ -21,6 +21,7 @@ import {
 } from '@/src/core/tournaments/api';
 import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
+import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
 import { Rematches } from '@/src/core/tournaments/Rematches';
@@ -67,6 +68,8 @@ export function EventsScreen() {
   const nameOf = (id: number | null | undefined) => core.data?.members.find((m) => m.userId === id)?.name ?? 'A player';
   const open = list.data.find(isOpen) ?? null;
   const nextUp = open ? null : nextUpLine(next.data?.kind);
+  // While none is on: a clock to when Arena announces the next one.
+  const countdown = !open && next.data?.at ? <NextCountdown kind={next.data.kind} at={next.data.at} /> : null;
   // For a few days after it ends, Events celebrates the champion (user decision 2026-12-14).
   const champion =
     list.data
@@ -78,7 +81,7 @@ export function EventsScreen() {
   if (wide) {
     return (
       <EventsWide leagueId={leagueId} gameId={current?.gameId} tournaments={list.data} holds={holds.data ?? []} members={core.data?.members ?? []}
-        roles={core.data?.game.definition.defaultRoles ?? []} open={open} champion={champion} nextUp={nextUp} myId={me?.id ?? null} isAdmin={admin}
+        roles={core.data?.game.definition.defaultRoles ?? []} open={open} champion={champion} nextUp={nextUp} next={!open && next.data?.at ? { kind: next.data.kind, at: next.data.at } : null} myId={me?.id ?? null} isAdmin={admin}
         canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} closesIn={closesIn} />
     );
   }
@@ -116,18 +119,13 @@ export function EventsScreen() {
           onRounds={() => router.push(`/tournaments/${open.id}`)}
         />
       ) : champion ? (
-        <>
-        <ChampionCard
-          tournament={champion}
-          leagueId={leagueId}
-          gameId={current?.gameId}
-          nameOf={nameOf}
-          isAdmin={admin}
-          onOpen={() => router.push(`/tournaments/${champion.id}`)}
-          onNew={() => router.push('/tournaments/new')}
-        />
-        {nextUp && <Text variant="small" muted style={styles.nextUp}>{nextUp}</Text>}
-        </>
+        <View style={styles.stack}>
+          <ChampionCard tournament={champion} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf}
+            onOpen={() => router.push(`/tournaments/${champion.id}`)} />
+          {countdown ?? (nextUp && <Text variant="small" muted style={styles.nextUp}>{nextUp}</Text>)}
+        </View>
+      ) : countdown ? (
+        countdown
       ) : (
         <>
         <EmptyState
@@ -157,58 +155,49 @@ function howWon(t: Tournament, nameOf: (id: number | null | undefined) => string
 }
 
 /** The latest champion, for a few days after the tournament ends: amber, theirs to enjoy. */
+/**
+ * The latest champion, for a few days after the tournament ends (owner 2026-12-18: no button, a better
+ * design): a poster in amber, their framed face, their name and the title. Tap it for the tournament.
+ */
 function ChampionCard({
   tournament: t,
   leagueId,
   gameId,
   nameOf,
-  isAdmin,
   onOpen,
-  onNew,
 }: {
   tournament: Tournament;
   leagueId: number;
   gameId: string | undefined;
   nameOf: (id: number | null | undefined) => string;
-  isAdmin: boolean;
   onOpen: () => void;
-  onNew: () => void;
 }) {
   const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
   const name = nameOf(t.championUserId);
   return (
-    <View style={styles.champCard}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${name} is the champion of ${t.title}. Open the tournament`} onPress={onOpen}
-        style={({ pressed }) => [styles.champTop, pressed && styles.openPressed]}>
-        <View style={styles.watermark} pointerEvents="none">
-          <Crown size={170} strokeWidth={1} color={colors.winnerTint} />
-        </View>
-        <Text variant="small" color={colors.winner}>
-          {`Champion · ${new Date(t.endedAt!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${name} is the champion of ${t.title}. ${howWon(t, nameOf)} Open the tournament`} onPress={onOpen}
+      style={({ pressed }) => [styles.champCard, pressed && styles.openPressed]}>
+      <View style={styles.watermark} pointerEvents="none">
+        <Crown size={260} strokeWidth={0.8} color={colors.winnerTint} />
+      </View>
+      <Text variant="small" color={colors.winner}>
+        {`Champion on ${new Date(t.endedAt!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`}
+      </Text>
+      <View style={styles.champRing}>
+        {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={112} /> : <View style={styles.faceStub} />}
+      </View>
+      <View style={styles.champWords}>
+        <Text fixed style={styles.champName} numberOfLines={1} adjustsFontSizeToFit>
+          {`♛ ${name}`}
         </Text>
-        <View style={styles.champRow}>
-          <View style={styles.champRing}>
-            {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={64} /> : <View style={styles.faceStub} />}
-          </View>
-          <View style={styles.flex}>
-            <Text fixed style={styles.champName} numberOfLines={1}>
-              {`♛ ${name}`}
-            </Text>
-            <Text fixed style={styles.champTitle} numberOfLines={2}>
-              {t.title}
-            </Text>
-          </View>
-        </View>
-        <Text variant="small" muted numberOfLines={1}>
-          {howWon(t, nameOf)}
+        <Text fixed style={styles.champTitle} numberOfLines={2}>
+          {t.title}
         </Text>
-      </Pressable>
-      {isAdmin && (
-        <View style={styles.champFoot}>
-          <Pill label="New tournament" onPress={onNew} primary />
-        </View>
-      )}
-    </View>
+      </View>
+      <Text variant="small" muted style={styles.center} numberOfLines={2}>
+        {howWon(t, nameOf)}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -359,13 +348,23 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceRaised },
   watermark: { position: 'absolute', right: -28, top: -12, opacity: 0.6, transform: [{ rotate: '12deg' }] },
   open: { gap: space.sm },
-  champCard: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.winnerEdge, backgroundColor: colors.surface, overflow: 'hidden' },
-  champTop: { padding: space.lg, gap: space.md, backgroundColor: colors.winnerTint },
-  champRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  champRing: { padding: 3, borderRadius: radius.full, borderWidth: 2, borderColor: colors.winner },
-  champName: { fontFamily: fonts.display, fontSize: 44, lineHeight: 46, color: colors.winner, letterSpacing: 0.5 },
-  champTitle: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, color: colors.text, letterSpacing: 0.3 },
-  champFoot: { padding: space.lg, paddingTop: space.md, alignItems: 'flex-end' },
+  stack: { gap: space.lg },
+  champCard: {
+    borderRadius: radius.surface,
+    borderWidth: 1,
+    borderColor: colors.winnerEdge,
+    backgroundColor: colors.winnerTint,
+    overflow: 'hidden',
+    alignItems: 'center',
+    paddingVertical: space.section,
+    paddingHorizontal: space.lg,
+    gap: space.md,
+  },
+  champRing: { padding: 4, borderRadius: radius.full, borderWidth: 2, borderColor: colors.winner },
+  champWords: { alignItems: 'center', alignSelf: 'stretch' },
+  champName: { fontFamily: fonts.display, fontSize: 64, lineHeight: 66, color: colors.winner, letterSpacing: 0.5, textAlign: 'center' },
+  champTitle: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, color: colors.text, letterSpacing: 0.4, textAlign: 'center' },
+  center: { textAlign: 'center' },
   openPressed: { opacity: 0.7 },
   topLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },

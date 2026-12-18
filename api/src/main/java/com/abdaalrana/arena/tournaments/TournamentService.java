@@ -90,7 +90,17 @@ public class TournamentService {
     public NextTournamentDto next(Long leagueId) {
         access.requireLeague(leagueId);
         boolean fight = fightTurn(leagueId) && !heldByWait(leagueId).isEmpty();
-        return new NextTournamentDto(fight ? "fight" : "new");
+        return new NextTournamentDto(fight ? "fight" : "new", nextAt(leagueId));
+    }
+
+    /** When the next tournament is announced: a day after the last one ended, unless one is open (a Challenge too). */
+    private Instant nextAt(Long leagueId) {
+        if (tournaments.hasOpen(leagueId) || seasons.findByLeagueIdAndCurrentTrue(leagueId).isEmpty()) return null;
+        return jdbc.sql("""
+                select ended_at from tournaments where league_id = :l and format <> 'challenge'
+                order by created_at desc, id desc limit 1""")
+                .param("l", leagueId).query((rs, n) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant())
+                .optional().map(ended -> ended.plus(TournamentEngine.NEXT_AFTER)).orElse(null);
     }
 
     @Transactional(readOnly = true)
