@@ -307,6 +307,14 @@ public class TournamentHeroes {
         jdbc.sql("delete from mlbb_hand_picks where series_id = :s and game >= :g").param("s", seriesId).param("g", game).update();
     }
 
+    /** Those of the heroes whose role (first or second) is this one; none when the game has no role. */
+    public List<Long> ofRole(Collection<Long> heroIds, String role) {
+        if (role == null || heroIds.isEmpty()) return List.of();
+        return characters.findAllById(heroIds).stream()
+                .filter(c -> role.equalsIgnoreCase(c.getPrimaryRole()) || role.equalsIgnoreCase(c.getSecondaryRole()))
+                .map(CharacterEntity::getId).toList();
+    }
+
     /** The heroes a player played in this tournament, the latest first. */
     public List<Long> playedInTournament(Long tournamentId, Long userId) {
         return jdbc.sql("""

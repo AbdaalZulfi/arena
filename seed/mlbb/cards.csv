@@ -18,4 +18,4 @@ ward,Ward,guard,epic,Holy Crystal Diadem,tournament,"The next card your opponent
 redo,Redo,guard,legendary,The Comeback Crown,season,Before the next game of a match: wipe the last game you lost and play it again. Once per season.
 shield,Shield,guard,epic,Aegis Bearer,title_fight,At the start of a match where you defend your title: you start one win up. Every title fight.
 freeze,Freeze,guard,epic,The Winter Crown,tournament,Cancel a card played on you. Once per tournament.
-secondwind,Second wind,guard,rare,The Vengeance Vow,tournament,"Bring back a hero you already played this tournament, straight into your hand. Once per tournament."
+secondwind,Second wind,guard,rare,The Vengeance Vow,tournament,Bring back a random hero you already played this tournament. Once per tournament.
