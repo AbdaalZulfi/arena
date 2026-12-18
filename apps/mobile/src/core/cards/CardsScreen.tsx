@@ -52,7 +52,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
     setTimeout(() => useSheet.current?.present(), 250);
   };
   const action: StageAction | undefined = mineOnly && open && open.play.timing === 'outside'
-    ? { label: `Use ${open.name}`, onPress: () => openUse(open) }
+    ? { label: 'Use', onPress: () => openUse(open) }
     : undefined;
 
   const show = (c: Card) => {

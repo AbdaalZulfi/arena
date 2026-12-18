@@ -58,7 +58,7 @@ export interface GameModuleScreens {
   TournamentRecap?: ComponentType<{ leagueId: number; tournamentId: number; userId: number; onClose: () => void }>;
   /** A player's season as a poster to share: this one, or the last while this one has hardly begun. */
   SeasonPoster?: ComponentType<{ leagueId: number; userId: number; onClose: () => void }>;
-  /** That poster small, width wide, for the profile on a desktop (it opens /poster to share). */
+  /** That poster small, width wide, on the Recaps page (it opens /poster to share). */
   PosterPreview?: ComponentType<{ leagueId: number; userId: number; width: number }>;
   /** A player's avatar on the profile card and sheet (MLBB: their hero face). */
   ProfileAvatar?: ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;

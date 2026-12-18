@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { Check, ChevronDown, ChevronLeft, ChevronUp, Clapperboard, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronLeft, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -95,11 +95,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const toast = useToast();
   const [cancelBusy, setCancelBusy] = useState<boolean>(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
-  // Its players see it told again (phase 6), from the header, never on the overview (owner 2026-12-18).
-  const hasRecap = !!t && t.status === 'finished' && !!me && !!current && !!gameModules[current.gameId]?.TournamentRecap && t.entries.some((e) => e.userId === me.id);
-  const recapButton = hasRecap && (
-    <IconButton icon={Clapperboard} label="Recap" onPress={() => router.push({ pathname: '/recap/tournament/[tournamentId]', params: { tournamentId: String(t.id) } })} />
-  );
   const canCancel = !!t && me?.role === 'ADMIN' && (t.status === 'announced' || t.status === 'live');
   const cancel = async () => {
     if (!t) return;
@@ -148,7 +143,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       <Animated.View style={[styles.flex, barStyle]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {t && <Text fixed style={styles.barTitle} numberOfLines={1}>{t.title}</Text>}
       </Animated.View>
-      {recapButton}
       {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
     </View>
   );
@@ -309,7 +303,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
                       : t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title'].filter(Boolean).join(' · ')}
                 </Text>
               </View>
-              {recapButton}
               {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
             </View>
             {wideBody}
