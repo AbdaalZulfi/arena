@@ -182,23 +182,23 @@ function ChampionCard({
       <View style={styles.watermark} pointerEvents="none">
         <Crown size={200} strokeWidth={0.8} color={colors.winnerTint} />
       </View>
-      {/* Their face on the left (no crown on it: owner 2026-12-18); the title, then who took it. */}
+      {/* The champion on the left (face, name under it); what they won on the right (the title, how they won it). Owner 2026-12-18. */}
       <View style={styles.champRow}>
-        <View style={styles.champFace}>
-          {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={92} /> : <View style={styles.faceStub} />}
-        </View>
-        <View style={styles.flex}>
-          <Text fixed style={styles.champTitle} numberOfLines={2} adjustsFontSizeToFit>
-            {t.title}
-          </Text>
-          <Text fixed style={styles.champName} numberOfLines={1}>
+        <View style={styles.champWho}>
+          {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={96} /> : <View style={styles.faceStub} />}
+          <Text fixed style={styles.champName} numberOfLines={1} adjustsFontSizeToFit>
             {name}
           </Text>
         </View>
+        <View style={styles.champWhat}>
+          <Text fixed style={styles.champTitle} numberOfLines={3} adjustsFontSizeToFit>
+            {t.title}
+          </Text>
+          <Text variant="small" muted numberOfLines={2}>
+            {howWon(t, nameOf)}
+          </Text>
+        </View>
       </View>
-      <Text variant="small" muted numberOfLines={2}>
-        {howWon(t, nameOf)}
-      </Text>
     </Pressable>
   );
 }
@@ -374,9 +374,10 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   champRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  champFace: { width: 92, height: 92 },
-  champTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, color: colors.text, letterSpacing: 0.5 },
-  champName: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, color: colors.winner, letterSpacing: 0.4 },
+  champWho: { width: 104, alignItems: 'center', gap: space.xs },
+  champWhat: { flex: 1, gap: space.sm },
+  champTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, letterSpacing: 0.5 },
+  champName: { fontFamily: fonts.display, fontSize: 20, lineHeight: 22, color: colors.winner, letterSpacing: 0.4, textAlign: 'center' },
   center: { textAlign: 'center' },
   openPressed: { opacity: 0.7 },
   topLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
