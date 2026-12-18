@@ -32,7 +32,11 @@ public final class Effects {
         /** A rule for this game inside the game itself: the user must take this (detail: a battle spell). */
         MUST_TAKE,
         /** The user can't take this in this game (detail). */
-        CANT_TAKE;
+        CANT_TAKE,
+        /** The user's first buy in this game is this, kept to the end (detail: an item). */
+        MUST_BUY,
+        /** If the user wins this game it counts as two (matchId: the game, once it's saved; amount 1: it did). */
+        COUNTS_TWICE;
 
         public String value() {
             return name().toLowerCase(Locale.ROOT);

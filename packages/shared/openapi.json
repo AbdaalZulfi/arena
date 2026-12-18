@@ -1144,6 +1144,12 @@
       },
       "OpponentPlayDto" : {
         "properties" : {
+          "answerable" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "cardId" : {
             "format" : "int64",
             "type" : "integer"
@@ -1165,7 +1171,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "cardId", "key", "name", "playId", "state", "summary" ],
+        "required" : [ "answerable", "cardId", "key", "name", "playId", "state", "summary" ],
         "type" : "object"
       },
       "PackDto" : {
@@ -1245,6 +1251,9 @@
           "prompt" : {
             "type" : [ "string", "null" ]
           },
+          "stops" : {
+            "type" : "boolean"
+          },
           "target" : {
             "type" : [ "string", "null" ]
           },
@@ -1252,7 +1261,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "mirrorable", "timing" ],
+        "required" : [ "mirrorable", "stops", "timing" ],
         "type" : "object"
       },
       "PlayRequest" : {

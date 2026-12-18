@@ -12,7 +12,7 @@ Emperor of the Mid Lane,yes,turtle/steel
 Gold Lane Royalty,yes,turtle/steel
 Tyrant of the EXP Lane,yes,turtle/steel
 The Roam King,yes,turtle/steel
-The Buff Thief,yes,
+The Buff Thief,,wheel/sapphire/jester-thief
 Lord Slayer,yes,
 Turtle Tamer,yes,
 The Tower Breaker,yes,
@@ -39,14 +39,14 @@ The Dragon Altar,yes,turtle/steel
 Heir of the Land of Dawn,yes,sparks/steel
 Champion of the Arena,yes,
 The Clash Belt,,aegis/ruby/bulwark-belt
-The Iron Gauntlet,yes,mane/steel
+The Iron Gauntlet,,aegis/ruby/bulwark-gauntlet
 The Golden Lane,yes,turtle/steel
 The Executioner,yes,
 The Unkillable,yes,
 King of Kill Steals,yes,
 The Clutch Crown,,wheel/amethyst/fortune-clutch
 Monster of the Mid,yes,
-The Silent Blade,yes,mane/steel
+The Silent Blade,,sparks/sapphire/scope-blade
 The Shield Wall,yes,aegis/steel
 The Healer's Halo,yes,mane/steel
 The Sharpshooter's Medal,,sparks/ruby/scope
@@ -69,8 +69,8 @@ The Blade of Despair,yes,
 The Immortality Shard,yes,
 The Winter Crown,,crystals/sapphire/frost
 Holy Crystal Diadem,,crystals/sapphire/crystal
-The Blood Wings Badge,yes,
-The Brawl Belt,yes,
+The Blood Wings Badge,,thorns/sapphire/phoenix-wings
+The Brawl Belt,,crystals/ruby/frost-brawl
 Classic Champion,yes,
 Ranked Royalty,yes,
 The Draft Pick Diadem,yes,
@@ -117,5 +117,5 @@ The Phoenix Feather,yes,
 The Lion's Mane,yes,mane/steel
 The Serpent Crown,yes,
 Warlord of the Watchtower,yes,
-The Final Stand,yes,aegis/steel
-The Underdog's Crown,yes,mane/steel
+The Final Stand,,crystals/amethyst/frost-stand
+The Underdog's Crown,,sparks/amethyst/storm-underdog

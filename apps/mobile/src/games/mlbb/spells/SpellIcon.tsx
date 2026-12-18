@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Sparkles } from 'lucide-react-native';
+import { Gem, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
@@ -44,6 +44,20 @@ export function SpellRule({ leagueId, seriesId, userId, end }: { leagueId: numbe
     <View style={[styles.rules, end && styles.end]}>
       {rules.map((r) => {
         const must = r.kind === 'must_take';
+        // Dead Weight: an item, not a spell. No picture of it, so a gem.
+        if (r.kind === 'must_buy') {
+          return (
+            <View key={r.kind + r.what} style={[styles.rule, end && styles.ruleEnd]} accessible accessibilityLabel={`First buy: ${r.what}, kept to the end`}>
+              <View style={[styles.icon, styles.item]}>
+                <Gem size={22} strokeWidth={2} color={colors.text} />
+              </View>
+              <View style={end && styles.end}>
+                <Text variant="small" style={styles.what}>First buy, kept</Text>
+                <Text fixed numberOfLines={1} style={styles.name}>{r.what}</Text>
+              </View>
+            </View>
+          );
+        }
         return (
           <View key={r.kind + r.what} style={[styles.rule, end && styles.ruleEnd]} accessible
             accessibilityLabel={must ? `Must take ${r.what} this game` : `Can't take ${r.what} this game`}>
@@ -62,6 +76,7 @@ export function SpellRule({ leagueId, seriesId, userId, end }: { leagueId: numbe
 const styles = StyleSheet.create({
   icon: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   dim: { opacity: 0.7 },
+  item: { width: 44, height: 44, borderRadius: 22 },
   rules: { gap: 6, marginTop: 6, alignItems: 'flex-start' },
   end: { alignItems: 'flex-end' },
   rule: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingLeft: 5, paddingRight: 12, borderRadius: 24, backgroundColor: 'rgba(17,24,39,0.78)' },

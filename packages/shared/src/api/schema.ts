@@ -1560,6 +1560,7 @@ export interface components {
             one: string;
         };
         OpponentPlayDto: {
+            answerable: string[];
             /** Format: int64 */
             cardId: number;
             key: string;
@@ -1597,6 +1598,7 @@ export interface components {
             choose?: string | null;
             mirrorable: boolean;
             prompt?: string | null;
+            stops: boolean;
             target?: string | null;
             timing: string;
         };

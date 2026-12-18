@@ -25,6 +25,14 @@ public interface GamePower extends CardPower {
         return false;
     }
 
+    /**
+     * Played on yourself, it can still be answered after it acted (Switcheroo, Deny, Leech): it only changes
+     * your own hand, so core can put your hand back and the other player can have what it does instead.
+     */
+    default boolean answerableAfter() {
+        return false;
+    }
+
     /** What you choose when you play it. */
     default Choose choose() {
         return Choose.NOTHING;

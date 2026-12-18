@@ -49,12 +49,22 @@ class CardPowersTest extends IntegrationTest {
         assertThat(orphans).as("powers whose card isn't in any deck").isEmpty();
     }
 
+    /**
+     * An answer is for one kind of card: Freeze and Mirror for a card played on you, never one your opponent
+     * played on themselves; Switcheroo, Deny and Leech the other way round, and only a card that says it
+     * can be answered after it acted.
+     */
     @Test
-    void answersOnlyAnswerCardsPlayedOnYou() {
+    void anAnswerIsForACardPlayedOnYouOrForOneTheyPlayedOnThemselves() {
         for (CardPower p : powers.all()) {
-            if (!(p instanceof GamePower g) || g.target() == GamePower.Target.OPPONENT) continue;
+            if (!(p instanceof GamePower g)) continue;
+            boolean onYou = g.target() == GamePower.Target.OPPONENT;
             for (CardPower a : powers.all()) {
-                if (a instanceof AnswerPower answer) assertThat(answer.answers(g)).as(a.key() + " answers " + g.key()).isFalse();
+                if (!(a instanceof AnswerPower answer)) continue;
+                boolean forOnYou = answer.on() == AnswerPower.On.ON_YOU;
+                if (forOnYou != onYou || (!onYou && !g.answerableAfter())) {
+                    assertThat(answer.answers(g)).as(a.key() + " answers " + g.key()).isFalse();
+                }
             }
         }
     }

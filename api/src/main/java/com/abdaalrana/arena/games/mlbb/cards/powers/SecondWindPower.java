@@ -36,6 +36,11 @@ public class SecondWindPower extends MlbbGamePower {
     }
 
     @Override
+    public boolean answerableAfter() {
+        return true;
+    }
+
+    @Override
     public String key() {
         return "secondwind";
     }

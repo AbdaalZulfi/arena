@@ -11,6 +11,7 @@ import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens'
 import { Button } from '@/src/ui/Button';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
+import { Wheel } from '@/src/ui/Wheel';
 
 /**
  * What a card of yours asks you to choose, once it's through (owner 2026-12-18: you play the card first,
@@ -71,7 +72,7 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
   };
 
   return (
-    <Sheet ref={ref} title={card?.name ?? 'Choose'} footer={<Button title={card?.name ?? 'Choose'} disabled={!ready} busy={busy} onPress={() => void go()} />}>
+    <Sheet ref={ref} title={card?.name ?? 'Choose'} fixed={kind === 'option'} footer={<Button title={card?.name ?? 'Choose'} disabled={!ready} busy={busy} onPress={() => void go()} />}>
       {kind === 'hero' && state && (
         <>
           <Text muted>{`Pick one of ${opponentName}'s heroes.`}</Text>
@@ -105,22 +106,15 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
           ))}
         </>
       )}
-      {kind === 'option' && (
-        // One a line, each with its picture; the sheet scrolls (owner 2026-12-18).
-        <View accessibilityRole="radiogroup">
-          {options.map((o) => (
-            <Pressable key={o} accessibilityRole="radio" accessibilityState={{ checked: option === o }} accessibilityLabel={o}
-              onPress={() => {
-                setOption(o);
-                Haptics.selectionAsync().catch(() => undefined);
-              }}
-              style={({ pressed }) => [styles.row, styles.option, option === o && styles.rowOn, pressed && styles.pressed]}>
+      {kind === 'option' && asking && (
+        // A wheel, as a phone's own picker (owner 2026-12-18): a small sheet, scroll to the one you mean.
+        <Wheel key={asking.playId} items={options} value={option} onChange={setOption} label={(o) => o}
+          render={(o) => (
+            <View style={styles.option}>
               {optionIcon?.(o)}
               <Text variant="subheading" numberOfLines={1} style={styles.flex}>{o}</Text>
-              {option === o && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
-            </Pressable>
-          ))}
-        </View>
+            </View>
+          )} />
       )}
       {error && <Text color={colors.danger}>{error}</Text>}
     </Sheet>
@@ -133,7 +127,7 @@ const styles = StyleSheet.create({
   backOn: { borderColor: colors.accent },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.md, borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent' },
   rowOn: { borderColor: colors.border, backgroundColor: colors.surfaceRaised },
-  option: { gap: space.md, minHeight: 56 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md },
   flex: { flex: 1 },
   pressed: { opacity: 0.85 },
 });

@@ -25,6 +25,11 @@ public abstract class GrowHandPower extends MlbbGamePower {
     protected abstract String said(GameContext g);
 
     @Override
+    public boolean answerableAfter() {
+        return true;
+    }
+
+    @Override
     public String apply(GameContext g) {
         CardGame cg = heroes.cardGame(g.seriesId());
         List<Long> hand = heroes.handFor(g.seriesId(), g.userId(), cg.game());

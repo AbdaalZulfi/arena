@@ -77,6 +77,19 @@ public class MlbbCardGameState implements CardGameState {
     }
 
     @Override
+    public void restoreFor(Long seriesId, Long userId, int game, String snapshot) {
+        if (snapshot == null) return;
+        List<Long> hand = new ArrayList<>();
+        for (String e : snapshot.split("\\|", -1)[1].split(",")) {
+            if (e.isEmpty()) continue;
+            String[] up = e.split(":");
+            if (Long.valueOf(up[0]).equals(userId)) hand.add(Long.valueOf(up[1]));
+        }
+        heroes.setHand(seriesId, userId, game, hand);
+        heroes.clearPick(seriesId, userId, game);
+    }
+
+    @Override
     public void restore(Long seriesId, int game, String snapshot) {
         if (snapshot == null) return;
         String[] parts = snapshot.split("\\|", -1);

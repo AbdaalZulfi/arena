@@ -34,7 +34,8 @@ public final class CardPlayDtos {
 
     /**
      * A rule a card put on this game inside the game itself, for both players to see: the user must take
-     * (kind must_take) or can't take (cant_take) this (what: a battle spell). Break it and you lose the game.
+     * (kind must_take) or can't take (cant_take) this (what: a battle spell), or must buy it first and keep it
+     * (must_buy; what: an item). Break it and you lose the game.
      */
     public record GameRuleDto(Long userId, String kind, String what) {
     }
@@ -45,9 +46,10 @@ public final class CardPlayDtos {
 
     /**
      * The card your opponent played this game, in the words anyone may read (owner 2026-12-18: you see every
-     * card they play, also one on themselves, so a card that can answer it gets its chance).
+     * card they play, also one on themselves, so a card that can answer it gets its chance). answerable:
+     * your cards that can answer it now (a card they played on themselves: Switcheroo, Deny, Leech).
      */
-    public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String state, String summary) {
+    public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String state, String summary, List<String> answerable) {
     }
 
     /**

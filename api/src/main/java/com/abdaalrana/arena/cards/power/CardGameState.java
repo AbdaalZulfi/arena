@@ -23,4 +23,7 @@ public interface CardGameState {
     String snapshot(Long seriesId, int game);
 
     void restore(Long seriesId, int game, String snapshot);
+
+    /** Puts one player's hand back as the snapshot has it and takes their pick back; the other player's stays. */
+    void restoreFor(Long seriesId, Long userId, int game, String snapshot);
 }

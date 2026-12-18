@@ -17,6 +17,8 @@ import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
 type Incoming = NonNullable<SeriesCards['incoming']>;
+/** The card you're answering: one played on you that waits, or one they played on themselves. */
+type Answering = Pick<Incoming, 'playId' | 'cardId' | 'name' | 'answerable'>;
 
 /** Cards played on you this session that you've seen land (answered or let go). */
 const seen = new Set<number>();
@@ -45,7 +47,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const focused = useIsFocused();
   const sheet = useRef<BottomSheetModal>(null);
   const [open, setOpen] = useState<boolean>(false);
-  const [answering, setAnswering] = useState<Incoming | null>(null);
+  const [answering, setAnswering] = useState<Answering | null>(null);
   // broken: a defence stopped that card, so it comes apart on its stage (owner 2026-12-18: every defence).
   const [landing, setLanding] = useState<{ card: Card; title: string; line?: string; broken?: boolean } | null>(null);
   const [, setTick] = useState<number>(0);
@@ -55,9 +57,19 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   // Your card waiting for their answer: which one, so what it did can show when they let it go; and
   // whether you've put the waiting card away to look at the page.
   const waitedFor = useRef<{ playId: number; chose: boolean } | null>(null);
+  // Your card that acted (one you played on yourself): if they answer it after, it breaks.
+  const acted = useRef<number | null>(null);
   const [putAway, setPutAway] = useState<number | null>(null);
   const state = live.data;
   const byId = useMemo(() => new Map((deck.data ?? []).map((c) => [c.id, c])), [deck.data]);
+  // The deck is kept for an hour: a card that came out since (you hold it, or they played it) isn't in it
+  // yet, so it's fetched again rather than left out.
+  const refetchDeck = deck.refetch;
+  const unknown = !!deck.data && !!state && [...state.mine.map((c) => c.cardId), state.incoming?.cardId, state.opponentPlay?.cardId, state.myPlay?.cardId]
+    .some((id) => id != null && !byId.has(id));
+  useEffect(() => {
+    if (unknown) void refetchDeck();
+  }, [unknown, refetchDeck]);
   const shown = open || !!answering;
   // Closing a sheet that was never opened leaves it unable to open, so only close one that is up.
   const up = useRef<boolean>(false);
@@ -76,6 +88,14 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const mine = state?.myPlay ?? null;
   useEffect(() => {
     if (!mine) return;
+    if (mine.state === 'applied') acted.current = mine.playId;
+    if (mine.state === 'cancelled' && acted.current === mine.playId) {
+      // It had acted and they answered it (Deny, Switcheroo): undone.
+      acted.current = null;
+      const undone = byId.get(mine.cardId);
+      if (undone) setLanding({ card: undone, title: `${opponentName} stopped it`, broken: true });
+      return;
+    }
     if (mine.state === 'pending' || mine.state === 'choosing') {
       // Still to come: their answer, or your choice (its own sheet, on the match page).
       waitedFor.current = { playId: mine.playId, chose: mine.state === 'choosing' };
@@ -173,8 +193,14 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         <GestureHandlerRootView style={styles.root}>
           {theirs && theirCard && (
             <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`} broken={theirs.state === 'blocked'}
-              line={theirs.state === 'blocked' || tells(theirCard) ? theirs.summary : undefined}
-              footer={<StageButtons actions={[{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />} />
+              line={theirs.state === 'blocked' || tells(theirCard) || theirCard.play.timing === 'answer' ? theirs.summary : undefined}
+              footer={
+                // A card they played on themselves that one of yours can answer (Switcheroo, Deny, Leech).
+                <StageButtons actions={theirs.answerable.length > 0
+                  ? [{ label: 'Respond', onPress: () => setAnswering({ playId: theirs.playId, cardId: theirs.cardId, name: theirs.name, answerable: theirs.answerable }) },
+                    { label: 'OK', quiet: true, onPress: () => sawIt(theirs.playId) }]
+                  : [{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />
+              } />
           )}
         </GestureHandlerRootView>
       </Modal>
@@ -191,8 +217,10 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           if (answering) seen.add(answering.playId);
           setOpen(false);
           setAnswering(null);
-          // Your answer stopped their card: theirs breaks, with what yours did under it.
-          if (stopped) setLanding({ card: stopped, title: 'You stopped it', line, broken: true });
+          // Your answer stopped their card: theirs breaks, with what yours did under it. One that lets
+          // theirs stand (Leech) lands as your own card.
+          if (stopped && card.play.stops) setLanding({ card: stopped, title: 'You stopped it', line, broken: true });
+          else if (stopped) setLanding({ card, title: 'You played', line });
           // A card on them waits for their answer, or for your choice: what it did shows once it has.
           // Stopped by a guard they had up (a Ward): yours breaks.
           else if (state !== 'pending' && state !== 'choosing') setLanding({ card, title: 'You played', line, broken: state === 'blocked' });
@@ -223,7 +251,7 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
   seriesId: number;
   state: SeriesCards;
   byId: Map<number, Card>;
-  answering: Incoming | null;
+  answering: Answering | null;
   onClosed: () => void;
   /** state: applied or blocked, it's done; pending or choosing, it waits (for their answer, or for your choice). */
   onDone: (card: Card, line: string, state: string) => void;

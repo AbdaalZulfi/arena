@@ -21,6 +21,7 @@ import com.abdaalrana.arena.games.GameDefinition;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.LiveMatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.MatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbModule;
+import com.abdaalrana.arena.games.mlbb.cards.LastStandRule;
 import com.abdaalrana.arena.games.mlbb.cards.RedoRule;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterEntity;
 import com.abdaalrana.arena.games.mlbb.heroes.CharacterRepository;
@@ -57,11 +58,13 @@ public class MatchWriteService {
     private final LiveMatches live;
     private final Clock clock;
     private final RedoRule redo;
+    private final LastStandRule lastStand;
 
     public MatchWriteService(LeagueAccess access, SeasonRepository seasons, MatchRepository matches,
             LeagueMemberRepository members, LeagueRoleRepository roles, CharacterRepository characters,
             UserRepository users, MlbbModule module, EventLog events, TournamentPlay play, TournamentHeroes tournamentHeroes,
-            LiveMatches live, Clock clock, RedoRule redo) {
+            LiveMatches live, Clock clock, RedoRule redo, LastStandRule lastStand) {
+        this.lastStand = lastStand;
         this.redo = redo;
         this.access = access;
         this.seasons = seasons;
@@ -126,6 +129,7 @@ public class MatchWriteService {
         if (req.seriesId() != null) {
             // A replay after a Redo: lost, and the wiped game counts again (before the bracket is brought up to date).
             redo.settle(leagueId, req.seriesId(), m.getId(), user.id());
+            lastStand.settle(req.seriesId(), m.getId());
             play.link(req.seriesId(), m.getId(), user.id());
         }
         return new Saved(dto, true);
@@ -185,6 +189,7 @@ public class MatchWriteService {
         matches.flush();
         events.record(leagueId, user.id(), "match.undone", new MatchRemoved(m.getId(), m.getMatchNo(), m.getSeasonId()));
         if (seriesId != null) redo.settle(leagueId, seriesId, null, user.id());
+        if (seriesId != null) lastStand.settle(seriesId, null);
         if (tournamentId != null) play.refresh(tournamentId, user.id());
     }
 
@@ -227,6 +232,7 @@ public class MatchWriteService {
         events.record(leagueId, user.id(), "match.updated", dto);
         if (resultChanges || killsChange) {
             if (seriesId != null && resultChanges) redo.settle(leagueId, seriesId, null, user.id());
+            if (seriesId != null && resultChanges) lastStand.settle(seriesId, null);
             Long tournamentId = play.tournamentOfMatch(m.getId());
             if (tournamentId != null) play.refresh(tournamentId, user.id());
         }
@@ -245,6 +251,7 @@ public class MatchWriteService {
         events.record(leagueId, user.id(), "match.deleted", new MatchRemoved(m.getId(), m.getMatchNo(), m.getSeasonId()));
         Long seriesId = play.seriesOfMatch(m.getId());
         if (seriesId != null) redo.settle(leagueId, seriesId, null, user.id());
+        if (seriesId != null) lastStand.settle(seriesId, null);
         Long tournamentId = play.tournamentOfMatch(m.getId());
         if (tournamentId != null) play.refresh(tournamentId, user.id());
     }

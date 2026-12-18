@@ -412,13 +412,26 @@ public class TournamentHeroes {
         jdbc.sql("select id from tournament_series where id = :s for update").param("s", s.getId()).query(Long.class).single();
         hand = handOf(s.getId(), userId, game);
         if (!hand.isEmpty()) return hand;
-        List<Long> dealt = deal(s, userId, game, role);
+        List<Long> dealt = new ArrayList<>(deal(s, userId, game, role));
         if (dealt.isEmpty()) throw ApiException.conflict("NO_HEROES", "There are no heroes left to deal.");
+        if (underdog(s, userId, game)) dealt.addAll(deal(s, userId, game, role, 1, dealt));
         for (int i = 0; i < dealt.size(); i++) {
             jdbc.sql("insert into mlbb_hands (series_id, user_id, game, position, character_id) values (:s, :u, :g, :p, :c)")
                     .param("s", s.getId()).param("u", userId).param("g", game).param("p", i + 1).param("c", dealt.get(i)).update();
         }
         return dealt;
+    }
+
+    /** Underdog, played in an earlier game of this match: a fourth hero in every game its player starts behind. */
+    private boolean underdog(TournamentSeries s, Long userId, int game) {
+        boolean played = jdbc.sql("""
+                select exists (select 1 from card_plays p join cards c on c.id = p.card_id
+                               where p.series_id = :s and p.user_id = :u and c.key = 'underdog' and p.state = 'applied' and p.game < :g)""")
+                .param("s", s.getId()).param("u", userId).param("g", game).query(Boolean.class).single();
+        if (!played) return false;
+        SeriesView v = now(s);
+        boolean first = userId.equals(s.getPlayer1Id());
+        return (first ? v.wins1() : v.wins2()) < (first ? v.wins2() : v.wins1());
     }
 
     /**
