@@ -120,7 +120,7 @@ export function ProfilePane() {
           <Pressable accessibilityRole="button" accessibilityLabel="Your poster, to share" onPress={() => router.push('/poster')} style={({ pressed }) => pressed && styles.pressed}>
             <Preview leagueId={current.id} userId={me.id} width={posterWidth} />
           </Pressable>
-          <Button title="Share poster" kind="quiet" onPress={() => router.push('/poster')} />
+          <Button title="Share" kind="quiet" onPress={() => router.push('/poster')} />
         </View>
       )}
     </View>

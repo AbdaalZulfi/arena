@@ -13,7 +13,7 @@ interface Props {
   busy?: boolean;
 }
 
-/** Text buttons are only for primary actions (Spin, Face-off, Save match, Sign in, Done). */
+/** Text buttons are only for primary actions (Spin, Face-off, Save, Sign in, Done), each a short verb (owner 2026-12-18: "Pick", not "Pick your hero"). */
 export function Button({ title, onPress, kind = 'primary', disabled, busy }: Props) {
   // Disabled is solid and quiet, never see-through: over a role colour or a picture it stays one clean shape.
   const off = !!disabled && !busy;

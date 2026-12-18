@@ -105,7 +105,7 @@ export function PhotoCropper({ picked, busy, onUse, onCancel }: {
           </GestureDetector>
         </View>
         <View style={styles.footer}>
-          <Button title="Use photo" busy={busy} onPress={use} />
+          <Button title="Use" busy={busy} onPress={use} />
           <Button title="Cancel" kind="quiet" onPress={onCancel} disabled={busy} />
         </View>
       </GestureHandlerRootView>

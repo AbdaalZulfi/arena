@@ -3,10 +3,10 @@ import { StatusBar } from 'expo-status-bar';
 import { X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { Burst, countIn, FillingBar, PageIn, PressIn, Slam, Stamp, startOf, useCountUp, Wipe } from '@/src/games/mlbb/season/motion';
 import type { Item, Page } from '@/src/games/mlbb/season/pages';
 import { useInk } from '@/src/games/mlbb/season/useSeason';
 import { useLayout } from '@/src/theme/layout';
@@ -48,6 +48,8 @@ export function StoryPlayer({ pages: given, loading, failed, poster, onClose }: 
   const spec = useMemo<string>(() => JSON.stringify(given ?? []), [given]);
   const pages = useMemo<Page[]>(() => JSON.parse(spec) as Page[], [spec]);
   const [at, setAt] = useState<number>(0);
+  // Which way the last page was turned: the next one comes in from that side.
+  const [direction, setDirection] = useState<number>(1);
   const page = pages[Math.min(at, pages.length - 1)];
   // The next page's hero is fetched while this one is read.
   useInk(pages[at + 1]?.hero?.id ?? null);
@@ -58,6 +60,7 @@ export function StoryPlayer({ pages: given, loading, failed, poster, onClose }: 
       if (next < 0) return;
       if (next >= pages.length) return onClose();
       if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setDirection(step);
       setAt(next);
     },
     [at, pages.length, onClose],
@@ -95,16 +98,20 @@ export function StoryPlayer({ pages: given, loading, failed, poster, onClose }: 
           <View style={[styles.posterPage, { paddingTop: top, paddingBottom: bottom }]}>
             {poster?.(window.height - top - bottom - (wide ? 0 : 72))}
           </View>
-        ) : wide ? (
-          <SpreadView key={page.key} page={page} width={width} height={window.height} top={top} bottom={bottom} desktop={desktop} />
         ) : (
-          <PageView key={page.key} page={page} width={width} height={window.height} top={top} bottom={bottom} />
+          <PageIn key={page.key} direction={direction}>
+            {wide ? (
+              <SpreadView page={page} width={width} height={window.height} top={top} bottom={bottom} desktop={desktop} />
+            ) : (
+              <PageView page={page} width={width} height={window.height} top={top} bottom={bottom} />
+            )}
+          </PageIn>
         )}
 
         <View style={[styles.bars, wide && styles.barsWide, { top: insets.top + (wide ? 22 : 12) }]} pointerEvents="none">
-          {pages.map((p, i) => (
-            <View key={p.key} style={[styles.bar, i <= at && styles.barOn]} />
-          ))}
+          {pages.map((p, i) =>
+            i === at ? <FillingBar key={`${p.key}-on`} style={styles.bar} on={styles.barOn} /> : <View key={p.key} style={[styles.bar, i < at && styles.barOn]} />,
+          )}
         </View>
         {/* On the poster page only its edges turn the page, so Share stays tappable. */}
         <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={at === 0} onPress={() => go(-1)}
@@ -158,6 +165,8 @@ function PageView({ page, width, height, top, bottom }: { page: Page; width: num
   }, [page, full, room]);
   const words = useMemo<number>(() => stackHeight(page.items, column), [page, column]);
   const { grid } = useInk(page.hero?.id ?? null);
+  const burstX = space.edge + column / 2;
+  const burstY = height - bottom - words;
 
   const hero = useMemo(() => {
     if (!grid || !page.hero) return null;
@@ -169,20 +178,20 @@ function PageView({ page, width, height, top, bottom }: { page: Page; width: num
   return (
     <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={textOf(page.items)}>
       {hero && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <PressIn>
           <Print box={{ width, height }} shapes={hero.still} press />
-        </View>
+        </PressIn>
       )}
       {hero && hero.loose.length > 0 && (
         <Slam index={2} from={-26} style={StyleSheet.absoluteFill}>
           <Print box={{ width, height }} shapes={hero.loose} />
         </Slam>
       )}
+      {/* Behind the words, so the dust never covers them. */}
+      {page.burst && <Burst x={burstX} y={burstY + landingAt(page.items, column)} delay={startOf(landing(page.items)) + 260} />}
       <View style={[styles.words, { bottom, left: space.edge, width: full }]} pointerEvents="none">
         {page.items.map((item, i) => (
-          <Slam key={i} index={i} from={i % 2 ? 46 : -46}>
-            <ItemView item={item} width={column} />
-          </Slam>
+          <Placed key={i} item={item} index={i} width={column} />
         ))}
       </View>
     </View>
@@ -208,6 +217,8 @@ function SpreadView({ page, width, height, top, bottom, desktop }: { page: Page;
   }, [page, full, room]);
   const words = useMemo<number>(() => stackHeight(page.items, column), [page, column]);
   const { grid } = useInk(page.hero?.id ?? null);
+  const burstX = (desktop ? half + 8 : edge) + column / 2;
+  const burstY = desktop ? Math.max(top, (height - words) / 2) : wordsTop;
 
   const hero = useMemo(() => {
     if (!grid || !page.hero) return null;
@@ -224,40 +235,57 @@ function SpreadView({ page, width, height, top, bottom, desktop }: { page: Page;
   return (
     <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={textOf(page.items)}>
       {hero && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <PressIn>
           <Print box={{ width, height }} shapes={hero.still} press />
-        </View>
+        </PressIn>
       )}
       {hero && hero.loose.length > 0 && (
         <Slam index={2} from={-26} style={StyleSheet.absoluteFill}>
           <Print box={{ width, height }} shapes={hero.loose} />
         </Slam>
       )}
+      {/* Behind the words, so the dust never covers them. */}
+      {page.burst && <Burst x={burstX} y={burstY + landingAt(page.items, column)} delay={startOf(landing(page.items)) + 260} />}
       <View
         style={[styles.words, desktop ? { left: half + 8, top: Math.max(top, (height - words) / 2) } : { left: edge, top: wordsTop }, { width: full }]}
         pointerEvents="none">
         {page.items.map((item, i) => (
-          <Slam key={i} index={i} from={i % 2 ? 46 : -46}>
-            <ItemView item={item} width={column} />
-          </Slam>
+          <Placed key={i} item={item} index={i} width={column} />
         ))}
       </View>
     </View>
   );
 }
 
-/** Each line is slapped onto the sheet from the side, one after the other. */
-function Slam({ index, from, style, children }: { index: number; from: number; style?: object; children: ReactNode }) {
-  const still = useReducedMotion();
-  const t = useSharedValue<number>(still ? 1 : 0);
-  useEffect(() => {
-    t.value = withDelay(120 + index * 80, withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) }));
-  }, [t, index]);
-  const moving = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateX: (1 - t.value) * from }] }));
-  return <Animated.View style={[style, moving]}>{children}</Animated.View>;
+/** The item a burst of gold comes from: the first gold bar (the crown), else the third item. */
+const landing = (items: Item[]) => {
+  const at = items.findIndex((i) => i.kind === 'line' && i.bar && i.ink === INK.gold);
+  return at < 0 ? Math.min(2, items.length - 1) : at;
+};
+
+/** How far down the words that item's middle is. */
+const landingAt = (items: Item[], width: number) => {
+  const at = landing(items);
+  return items.slice(0, at).reduce((sum, i) => sum + heightOf(i, width) + GAP, 0) + heightOf(items[at]!, width) / 2;
+};
+
+/** An item, brought in: a gold bar (a crown, a champion) stamped down, everything else slapped on from the side. */
+function Placed({ item, index, width }: { item: Item; index: number; width: number }) {
+  if (item.kind === 'line' && item.bar && item.ink === INK.gold) {
+    return (
+      <Stamp index={index}>
+        <ItemView item={item} width={width} index={index} stamped />
+      </Stamp>
+    );
+  }
+  return (
+    <Slam index={index} from={index % 2 ? 46 : -46}>
+      <ItemView item={item} width={width} index={index} />
+    </Slam>
+  );
 }
 
-function ItemView({ item, width }: { item: Item; width: number }) {
+function ItemView({ item, width, index, stamped }: { item: Item; width: number; index: number; stamped?: boolean }) {
   const height = heightOf(item, width);
   if (item.kind === 'gap') return <View style={{ height }} />;
   if (item.kind === 'say') {
@@ -269,16 +297,31 @@ function ItemView({ item, width }: { item: Item; width: number }) {
       </View>
     );
   }
-  if (item.kind === 'strip') return <Strip results={item.results} width={width} />;
-  if (item.kind === 'tally') return <Tally count={item.count} ink={item.ink} width={width} />;
+  if (item.kind === 'strip') return <Strip results={item.results} width={width} index={index} />;
+  if (item.kind === 'tally') return <Tally count={item.count} ink={item.ink} width={width} index={index} />;
+  if (item.count) return <CountedLine item={item} width={width} height={height} index={index} stamped={stamped} />;
+  return <Line item={item} text={item.text} width={width} height={height} index={index} stamped={stamped} />;
+}
+
+type LineItem = Extract<Item, { kind: 'line' }>;
+
+/** A line whose numbers tick up from nothing, set at the size the last number gets. */
+function CountedLine({ item, ...rest }: { item: LineItem; width: number; height: number; index: number; stamped?: boolean }) {
+  const p = useCountUp(rest.index);
+  return <Line item={item} text={countIn(item.text, p)} {...rest} />;
+}
+
+function Line({ item, text, width, height, index, stamped }: { item: LineItem; text: string; width: number; height: number; index: number; stamped?: boolean }) {
   const pad = item.bar ? BAR_PAD : 0;
   // Round letters reach a little over the line and a comma hangs under it: the drawing has room for both.
   const over = Math.ceil(height * 0.04);
-  const type = setLine(item.text, width - pad * 2, { x: pad, y: pad + over, maxHeight: item.maxHeight });
+  const size = setLine(item.text, width - pad * 2, { maxHeight: item.maxHeight }).height;
+  const type = setLine(text, width - pad * 2, { x: pad, y: pad + over, maxHeight: size });
   return (
     <View style={{ height }}>
+      {/* A bar is rolled on under its words; a stamped one lands whole. */}
+      {item.bar && (stamped ? <View style={[StyleSheet.absoluteFill, { backgroundColor: item.ink }]} /> : <Wipe index={index} width={width} height={height} color={item.ink} />)}
       <Svg width={width} height={Math.ceil(height * 1.25) + over} style={{ position: 'absolute', top: -over }}>
-        {item.bar && <Path d={rect(0, over, width, height)} fill={item.ink} />}
         <Path d={type.d} fill={item.bar ? INK.sheet : item.ink} />
       </Svg>
     </View>
@@ -286,11 +329,20 @@ function ItemView({ item, width }: { item: Item; width: number }) {
 }
 
 /** Every match in order: a win stands tall and gold, a loss is a stub. */
-function Strip({ results, width }: { results: boolean[]; width: number }) {
+function Strip({ results, width, index }: { results: boolean[]; width: number; index: number }) {
+  // Each match rises in turn, left to right.
+  const p = useCountUp(index, 300 + results.length * 28);
   const step = width / results.length;
   const gap = Math.min(2, step * 0.25);
   const bars = (won: boolean) =>
-    results.map((r, i) => (r === won ? rect(i * step, won ? 0 : STRIP * 0.78, step - gap, won ? STRIP : STRIP * 0.22) : '')).join('');
+    results
+      .map((r, i) => {
+        const g = Math.min(1, Math.max(0, (p * (results.length + 3) - i) / 3));
+        if (r !== won || g === 0) return '';
+        const h = (won ? STRIP : STRIP * 0.22) * g;
+        return rect(i * step, STRIP - h, step - gap, h);
+      })
+      .join('');
   return (
     <Svg width={width} height={STRIP}>
       <Path d={bars(false)} fill={INK.loss} />
@@ -308,13 +360,16 @@ function tallySize(count: number, width: number) {
 }
 
 /** Wins counted the old way: four strokes and a slash. */
-function Tally({ count, ink, width }: { count: number; ink: string; width: number }) {
+function Tally({ count, ink, width, index }: { count: number; ink: string; width: number; index: number }) {
   const { groups, columns, cell, height } = tallySize(count, width);
+  // Marked one stroke at a time, the way you'd count.
+  const shown = Math.round(useCountUp(index, 200 + count * 45) * count);
   let d = '';
   for (let g = 0; g < groups; g++) {
     const left = (g % columns) * cell * 1.18;
     const down = Math.floor(g / columns) * cell * 1.05;
-    const marks = Math.min(5, count - g * 5);
+    const marks = Math.min(5, count - g * 5, shown - g * 5);
+    if (marks <= 0) break;
     for (let i = 0; i < Math.min(4, marks); i++) {
       const x = left + cell * (0.14 + i * 0.22);
       d += `M${x + cell * 0.03} ${down + cell * (0.06 + ((i * 7 + g * 5) % 5) * 0.012)}L${x} ${down + cell * 0.94}`;

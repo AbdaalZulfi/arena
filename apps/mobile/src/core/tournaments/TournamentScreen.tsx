@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronLeft, ChevronUp, Clapperboard, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -95,6 +95,11 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const toast = useToast();
   const [cancelBusy, setCancelBusy] = useState<boolean>(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  // Its players see it told again (phase 6), from the header, never on the overview (owner 2026-12-18).
+  const hasRecap = !!t && t.status === 'finished' && !!me && !!current && !!gameModules[current.gameId]?.TournamentRecap && t.entries.some((e) => e.userId === me.id);
+  const recapButton = hasRecap && (
+    <IconButton icon={Clapperboard} label="Recap" onPress={() => router.push({ pathname: '/recap/tournament/[tournamentId]', params: { tournamentId: String(t.id) } })} />
+  );
   const canCancel = !!t && me?.role === 'ADMIN' && (t.status === 'announced' || t.status === 'live');
   const cancel = async () => {
     if (!t) return;
@@ -143,6 +148,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       <Animated.View style={[styles.flex, barStyle]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {t && <Text fixed style={styles.barTitle} numberOfLines={1}>{t.title}</Text>}
       </Animated.View>
+      {recapButton}
       {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
     </View>
   );
@@ -162,7 +168,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
     <Bracket tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} scoreLabel={core.data?.game.definition.score.label ?? 'points'}
       roles={roles} myId={me?.id ?? null} width={width} />
   );
-  const hasRecap = !!me && !!current && !!gameModules[current.gameId]?.TournamentRecap && t.entries.some((e) => e.userId === me.id);
   const championBlock = t.status === 'finished' && (
     <View style={styles.champion}>
       <Text variant="small" muted>
@@ -176,15 +181,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
             ? `Took the title from ${nameOf(t.defenderUserId)}.`
             : 'First to hold this title in the league.'}
       </Text>
-      {/* Its players see it told again (phase 6); it opened once by itself when it ended. */}
-      {hasRecap && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Your recap of this tournament"
-          onPress={() => router.push({ pathname: '/recap/tournament/[tournamentId]', params: { tournamentId: String(t.id) } })}
-          style={({ pressed }) => [styles.recapRow, pressed && styles.pressed]}>
-          <Text style={styles.flex}>Your recap</Text>
-          <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-        </Pressable>
-      )}
     </View>
   );
   const rounds = (wideAs?: { width: number; parts: Part[]; playedColumns?: 1 | 2; horizontal?: boolean }) => hasRounds && (
@@ -225,13 +221,13 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         <Sheet ref={menuSheet} title={t.title} onDismiss={() => setMenuError(null)}>
           <View style={styles.menu}>
             {t.status === 'announced' && (
-              <MenuRow icon={Play} title="Start it now" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Everyone in plays; entries close.'}
+              <MenuRow icon={Play} title="Start" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Everyone in plays; entries close.'}
                 disabled={t.entries.length < 2} busy={menuBusy === 'start'} onPress={() => void startNow()} />
             )}
             {t.status === 'live' && (
-              <MenuRow icon={Crown} title="Crown the champion" summary="Settle it by hand." onPress={() => openFromMenu(crownSheet)} />
+              <MenuRow icon={Crown} title="Crown" summary="Settle it by hand." onPress={() => openFromMenu(crownSheet)} />
             )}
-            <MenuRow icon={CircleX} title="Cancel the tournament" summary="Nobody wins the title." danger divider onPress={() => openFromMenu(cancelSheet)} />
+            <MenuRow icon={CircleX} title="Cancel" summary="Nobody wins the title." danger divider onPress={() => openFromMenu(cancelSheet)} />
           </View>
           {menuError && <Text color={colors.danger}>{menuError}</Text>}
         </Sheet>
@@ -247,13 +243,13 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
             ))}
           </View>
           {menuError && <Text color={colors.danger}>{menuError}</Text>}
-          <Button title={champion ? `Crown ${nameOf(champion)}` : 'Pick the winner'} disabled={champion === null} busy={menuBusy === 'crown'} onPress={() => void crown()} />
+          <Button title='Crown' disabled={champion === null} busy={menuBusy === 'crown'} onPress={() => void crown()} />
         </Sheet>
   
         <Sheet ref={cancelSheet} title="Cancel the tournament?">
           <Text muted>Nobody wins {t.title}. It stays as it is.</Text>
           {cancelError && <Text color={colors.danger}>{cancelError}</Text>}
-          <Button title="Cancel it" kind="danger" busy={cancelBusy} onPress={cancel} />
+          <Button title="Cancel" kind="danger" busy={cancelBusy} onPress={cancel} />
         </Sheet>
     </>
   );
@@ -313,6 +309,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
                       : t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title'].filter(Boolean).join(' · ')}
                 </Text>
               </View>
+              {recapButton}
               {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
             </View>
             {wideBody}
@@ -542,7 +539,7 @@ function Actions({
     );
   } else if (isMember && entriesOpen(t)) {
     buttons.push(
-      <Button key="join" title={joined ? 'Leave' : "I'm in"} kind={joined ? 'quiet' : 'primary'} busy={busy === 'join'}
+      <Button key="join" title={joined ? 'Leave' : 'Join'} kind={joined ? 'quiet' : 'primary'} busy={busy === 'join'}
         onPress={() => run('join', () => act(t.id, joined ? 'leave' : 'join'))} />,
     );
   }
@@ -550,7 +547,7 @@ function Actions({
   // No entry deadline (user decision 2026-12-17): the admin starts it when everyone's in.
   if (isAdmin && t.status === 'announced') {
     buttons.push(
-      <Button key="start" title={t.entries.length < 2 ? 'Start (needs two players)' : 'Start the tournament'} disabled={t.entries.length < 2} busy={starting}
+      <Button key="start" title='Start' disabled={t.entries.length < 2} busy={starting}
         onPress={onStart} />,
     );
   }
@@ -576,7 +573,6 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, fontSize: 52, lineHeight: 54, color: colors.text, letterSpacing: 0.5 },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   champion: { gap: space.xs, padding: space.lg, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },
-  recapRow: { flexDirection: 'row', alignItems: 'center', minHeight: space.touch, marginTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.winnerEdge },
   championName: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, color: colors.winner },
   flex: { flex: 1 },
   tabs: { flexDirection: 'row', gap: space.xs, padding: space.xs, borderRadius: radius.surface, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

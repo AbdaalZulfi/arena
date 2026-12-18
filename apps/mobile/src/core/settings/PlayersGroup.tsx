@@ -386,7 +386,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
               <Chip label="Player" on={role === 'PLAYER'} onPress={() => setRole('PLAYER')} />
               <Chip label="Admin" on={role === 'ADMIN'} onPress={() => setRole('ADMIN')} />
             </View>
-            <Button title="Let them sign in" onPress={() => giveLogin(view.person)} busy={busy} />
+            <Button title="Give login" onPress={() => giveLogin(view.person)} busy={busy} />
           </>
         )}
 
@@ -406,7 +406,7 @@ export function PlayersGroup({ leagueId }: { leagueId: number }) {
                 }}
               />
             </View>
-            <Button title="Share invite" onPress={() => shareInvite(view)} />
+            <Button title="Share" onPress={() => shareInvite(view)} />
             <Button title="Done" kind="quiet" onPress={() => sheet.current?.dismiss()} />
           </>
         )}

@@ -55,8 +55,8 @@ export function Rematches({ titleId, style }: { titleId?: number; style?: object
             <Swords size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
             <Text fixed style={styles.title} numberOfLines={2}>{`Win ${r.title} back`}</Text>
           </View>
-          <Text muted>{blocked ?? 'One rematch this season, best of 3.'}</Text>
-          <Button title={`Rematch ${nameOf(r.holderId)}`} onPress={() => void call(r.id)} busy={busy === r.id} disabled={!!blocked || busy !== null} />
+          <Text muted>{blocked ?? `Against ${nameOf(r.holderId)}, best of 3. Once a season.`}</Text>
+          <Button title="Rematch" onPress={() => void call(r.id)} busy={busy === r.id} disabled={!!blocked || busy !== null} />
         </View>
       ))}
     </View>

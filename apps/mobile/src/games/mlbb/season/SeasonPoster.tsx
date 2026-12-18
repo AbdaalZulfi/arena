@@ -141,8 +141,8 @@ export function PosterWithShare({ view, maxHeight, press = true }: { view: Seaso
           {settled && <Print key={grid ? 'ink' : 'type'} ref={svg} box={POSTER} shapes={shapes} sheet press={press} label={`${view.name}'s ${view.season.name} poster`} />}
         </View>
         <View style={styles.actions}>
-          <PosterAction icon={Share2} title="Share poster" filled onPress={share} busy={busy} disabled={!settled} />
-          {Platform.OS === 'web' && <PosterAction icon={Download} title="Save picture" onPress={save} disabled={!settled} />}
+          <PosterAction icon={Share2} title="Share" filled onPress={share} busy={busy} disabled={!settled} />
+          {Platform.OS === 'web' && <PosterAction icon={Download} title="Save" onPress={save} disabled={!settled} />}
         </View>
       </View>
     );
@@ -155,7 +155,7 @@ export function PosterWithShare({ view, maxHeight, press = true }: { view: Seaso
         {settled && <Print key={grid ? 'ink' : 'type'} ref={svg} box={POSTER} shapes={shapes} sheet press={press} label={`${view.name}'s ${view.season.name} poster`} />}
       </View>
       <View style={[styles.action, { width: w }]}>
-        <PressButton title="Share poster" onPress={share} busy={busy} disabled={!settled} />
+        <PressButton title="Share" onPress={share} busy={busy} disabled={!settled} />
       </View>
     </View>
   );

@@ -171,7 +171,7 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
     }
   };
 
-  const label = !current ? '' : answering ? `Answer with ${current.card.name}` : `Play ${current.card.name}`;
+  const label = !current ? '' : answering ? 'Answer' : 'Play';
   const blocked = !current?.ready || (need === 'hero' && hero == null) || (need === 'role' && role == null);
 
   return (

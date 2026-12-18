@@ -535,7 +535,7 @@ function FaceOff({ leagueId, boot, roleName, leftId, rightId, seriesId }: FaceOf
         {!compact && (
           <View style={wide ? styles.footButton : undefined}>
             <Button
-              title={started ? 'Save match' : 'Start'}
+              title={started ? 'Save' : 'Start'}
               onPress={() => (started ? void save() : start())}
               disabled={started ? !ready : !heroes.left || !heroes.right}
               busy={saving}

@@ -5,7 +5,8 @@ import { INK } from '@/src/ui/press/press';
 
 /** One thing on a recap page, top to bottom. */
 export type Item =
-  | { kind: 'line'; text: string; ink: string; bar?: boolean; maxHeight?: number }
+  /** count: its numbers tick up from nothing. */
+  | { kind: 'line'; text: string; ink: string; bar?: boolean; maxHeight?: number; count?: boolean }
   | { kind: 'gap'; height: number }
   | { kind: 'strip'; results: boolean[] }
   | { kind: 'tally'; count: number; ink: string }
@@ -17,11 +18,13 @@ export interface Page {
   /** A hero printed above the words. crumble: falling apart. */
   hero?: { id: number; ink: string; crumble?: boolean };
   poster?: true;
+  /** Gold dust bursts from its crown: a page you won. */
+  burst?: boolean;
 }
 
 const { paper, gold, red, faint } = INK;
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-const line = (text: string, ink: string = paper, rest: { bar?: boolean; maxHeight?: number } = {}): Item => ({ kind: 'line', text, ink, ...rest });
+const line = (text: string, ink: string = paper, rest: { bar?: boolean; maxHeight?: number; count?: boolean } = {}): Item => ({ kind: 'line', text, ink, ...rest });
 const say = (text: string): Item => ({ kind: 'say', text });
 
 /**
@@ -37,6 +40,7 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
   const shown = table.map((r, i) => ({ ...r, place: i + 1 })).filter((r, i) => i < 3 || r.userId === userId);
   pages.push({
     key: 'over',
+    burst: view.champion,
     items: [
       line(season.name),
       line('is over'),
@@ -48,9 +52,10 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
 
   pages.push({
     key: 'record',
+    burst: view.champion,
     items: [
       ...(view.champion ? [line(`${season.name} champion`, gold, { bar: true })] : [line('You went')]),
-      line(`${me.wins}–${me.losses}`, view.champion ? gold : paper),
+      line(`${me.wins}–${me.losses}`, view.champion ? gold : paper, { count: true }),
       { kind: 'gap', height: 10 },
       { kind: 'strip', results: story.results },
       say(`You won ${formatWinPct(me.wins, me.played).replace('.0%', '%')} of your matches.${story.bestStreak > 1 ? ` Longest run: ${story.bestStreak} in a row.` : ''}`),
@@ -65,7 +70,7 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
       items: [
         line('Your most played hero', paper, { bar: true }),
         line(heroName(main.characterId), paper, { maxHeight: 130 }),
-        line(`${main.picks} matches, ${n(main.wins, 'win', 'wins')}`),
+        line(`${main.picks} matches, ${n(main.wins, 'win', 'wins')}`, paper, { count: true }),
         say(main.wins === main.picks ? 'Never lost together.' : same ? 'Loyal. Not smart.' : 'Through good and bad.'),
       ],
     });
@@ -79,7 +84,7 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
       items: [
         line('The hero that carried you', paper, { bar: true }),
         line(heroName(carry.characterId), paper, { maxHeight: 130 }),
-        line(`${n(carry.wins, 'win', 'wins')} in ${n(carry.picks, 'match', 'matches')}`),
+        line(`${n(carry.wins, 'win', 'wins')} in ${n(carry.picks, 'match', 'matches')}`, paper, { count: true }),
         say(carry.wins === carry.picks ? 'Never lost together.' : main && carry.characterId !== main.characterId ? 'Not your most played. Your most wins.' : 'More wins than any other.'),
       ],
     });
@@ -112,7 +117,7 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
         ...(less > 0 ? [{ kind: 'tally', count: less, ink: even ? paper : faint } as Item] : []),
         { kind: 'gap', height: 12 },
         ...(even ? [line('Dead even with'), name] : up ? [line('You owned'), name] : [name, line('owned you')]),
-        line(`${more}–${less}`, up ? gold : paper, { bar: true }),
+        line(`${more}–${less}`, up ? gold : paper, { bar: true, count: true }),
       ],
     });
   }
@@ -122,8 +127,9 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
   if (played > 0) {
     pages.push({
       key: 'tournaments',
+      burst: won.length > 0,
       items: [
-        line(String(played), paper, { maxHeight: 170 }),
+        line(String(played), paper, { maxHeight: 170, count: true }),
         line(played === 1 ? 'tournament' : 'tournaments'),
         { kind: 'gap', height: 14 },
         ...won.slice(0, 4).map((title, i) => line(`♛ ${title}`, gold, { bar: i === 0 })),
@@ -143,6 +149,7 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
   if (taken.length === 1) {
     pages.push({
       key: 'titles',
+      burst: taken[0]!.kept,
       items: [
         line('You took'),
         ...taken[0]!.title.split(' ').reduce<string[]>((rows, w) => {
@@ -159,6 +166,7 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
   } else if (taken.length > 1) {
     pages.push({
       key: 'titles',
+      burst: held.length > 0,
       items: [
         line('You took', paper),
         line(`${taken.length} titles`, paper),
@@ -170,6 +178,7 @@ export function recapPages(view: SeasonView, userId: number): Page[] {
   } else if (held.length > 0) {
     pages.push({
       key: 'titles',
+      burst: true,
       items: [line('Still yours'), ...held.slice(0, 4).map((t) => line(`♛ ${t}`, gold, { bar: true })), say('Nobody could take it from you.')],
     });
   } else {

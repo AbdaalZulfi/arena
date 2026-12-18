@@ -231,7 +231,7 @@ function closesIn(iso: string | null | undefined): string {
 /**
  * The tournament that's on (user decision 2026-12-14: concise). One top line (format and countdown or
  * live), the title over a faded trophy, the defender only when there is one, and one row: the faces of
- * who's in and the one action (I'm in, Leave, or Play your next match).
+ * who's in and the one action (Join, Leave, or Play).
  */
 function OpenCard({
   tournament: t,
@@ -327,7 +327,7 @@ function OpenCard({
         ) : canJoin && open && myId !== null && myId === t.defenderUserId ? (
           <Text variant="small" muted>You're defending</Text>
         ) : canJoin && open ? (
-          <Pill label={joined ? 'Leave' : "I'm in"} onPress={toggle} primary={!joined} busy={busy} />
+          <Pill label={joined ? 'Leave' : 'Join'} onPress={toggle} primary={!joined} busy={busy} />
         ) : null}
       </View>
       {error && <Text variant="small" color={colors.danger}>{error}</Text>}

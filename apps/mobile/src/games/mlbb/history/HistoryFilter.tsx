@@ -170,8 +170,8 @@ export function HistoryFilterSheet({ ref, boot, filter, onChange, count }: Sheet
       )}
 
       <View style={styles.footer}>
-        <Button title={count === 1 ? 'Show 1 match' : `Show ${count} matches`} onPress={() => ref.current?.dismiss()} />
-        {filterCount(filter) > 0 && <Button title="Clear filters" kind="quiet" onPress={() => onChange(NO_FILTER)} />}
+        <Button title={`Show ${count}`} onPress={() => ref.current?.dismiss()} />
+        {filterCount(filter) > 0 && <Button title="Clear" kind="quiet" onPress={() => onChange(NO_FILTER)} />}
       </View>
     </Sheet>
   );

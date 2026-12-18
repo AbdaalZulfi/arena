@@ -36,7 +36,7 @@ export interface TournamentView {
 
 const { paper, gold, red, faint } = INK;
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-const line = (text: string, ink: string = paper, rest: { bar?: boolean; maxHeight?: number } = {}): Item => ({ kind: 'line', text, ink, ...rest });
+const line = (text: string, ink: string = paper, rest: { bar?: boolean; maxHeight?: number; count?: boolean } = {}): Item => ({ kind: 'line', text, ink, ...rest });
 const say = (text: string): Item => ({ kind: 'say', text });
 
 /**
@@ -94,6 +94,7 @@ export function tournamentPages(view: TournamentView, userId: number): Page[] {
   const last = road[road.length - 1];
   pages.push({
     key: 'over',
+    burst: mine,
     items: [
       line(t.title, paper, { maxHeight: 96 }),
       { kind: 'gap', height: 16 },
@@ -121,7 +122,7 @@ export function tournamentPages(view: TournamentView, userId: number): Page[] {
       key: 'final',
       items: [
         line('The final', paper, { bar: true }),
-        line(`${nameOf(champ)} ${score} ${nameOf(loserOf(s))}`, paper, { maxHeight: 70 }),
+        line(`${nameOf(champ)} ${score} ${nameOf(loserOf(s))}`, paper, { maxHeight: 70, count: true }),
         { kind: 'gap', height: 10 },
         ...(ahead ? [line(ahead, faint, { maxHeight: 34 })] : []),
         ...final.games.map((m, i) => line(`${head + i + 1}. ${nameOf(m.winnerId)} on ${hero(m, m.winnerId)}`, m.winnerId === champ ? gold : faint, { maxHeight: 40 })),
@@ -173,7 +174,7 @@ export function tournamentPages(view: TournamentView, userId: number): Page[] {
       items: [
         line('The hero that carried you', paper, { bar: true }),
         line(heroName(carry.characterId), paper, { maxHeight: 130 }),
-        line(`${n(carry.wins, 'win', 'wins')} in ${n(carry.picks, 'game', 'games')}`),
+        line(`${n(carry.wins, 'win', 'wins')} in ${n(carry.picks, 'game', 'games')}`, paper, { count: true }),
         say(carry.wins === carry.picks ? 'Never let you down.' : 'Did the heavy lifting.'),
       ],
     });
@@ -201,7 +202,7 @@ export function tournamentPages(view: TournamentView, userId: number): Page[] {
     pages.push({
       key: 'cards',
       items: [
-        line(n(cards.length, 'card', 'cards'), paper, { maxHeight: 150 }),
+        line(n(cards.length, 'card', 'cards'), paper, { maxHeight: 150, count: true }),
         line('played', paper, { bar: true }),
         { kind: 'gap', height: 10 },
         ...shown.map((c) => line(`${nameOf(c.userId)}: ${c.name}${c.state === 'blocked' ? ', warded' : c.state === 'cancelled' ? ', undone' : ''}`, c.state === 'applied' ? paper : faint, { maxHeight: 40 })),

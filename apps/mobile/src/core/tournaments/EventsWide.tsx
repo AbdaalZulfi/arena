@@ -109,7 +109,7 @@ export function EventsWide(p: Props) {
 /**
  * The tournament that's on, as a poster (prototype `.lv`): its title big in Bebas, the next match's role
  * cut on the diagonal with both players' heroes printed in ink behind (you on the left), VS, and the one
- * action for the viewer. Before it starts: who's in and I'm in / Leave. For a few days after: the champion in amber.
+ * action for the viewer. Before it starts: who's in and Join / Leave. For a few days after: the champion in amber.
  */
 function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, gameId, roles, myId, isAdmin, canJoin, nameOf, howWon, closesIn, onOpen, onNew }: Props & {
   tournament: Tournament;
@@ -175,7 +175,7 @@ function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, ga
         : action === 'open' ? <Big label="Open" onPress={onOpen} quiet />
           : action === 'wait' ? <Text muted>Waiting</Text>
             : canJoin && entriesOpen(t) && myId !== null && myId === t.defenderUserId ? <Text muted>You're defending</Text>
-              : canJoin && entriesOpen(t) ? <Big label={joined ? 'Leave' : "I'm in"} onPress={() => void toggle()} quiet={joined} busy={busy} />
+              : canJoin && entriesOpen(t) ? <Big label={joined ? 'Leave' : 'Join'} onPress={() => void toggle()} quiet={joined} busy={busy} />
                 : null;
 
   return (

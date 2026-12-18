@@ -27,7 +27,7 @@ function tile(boot: MlbbBootstrap, hero: Hero, size: number, extra?: { selected?
 }
 
 /**
- * The bottom of a Your turn card (user decision 2026-12-14): Pick your hero opens a sheet with your
+ * The bottom of a Your turn card (user decision 2026-12-14): Pick opens a sheet with your
  * three; once you've locked in, the card shows your hero (only to you) with Change; once both are in,
  * Play. The opponent's hero never shows here.
  */
@@ -127,14 +127,14 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Pick your hero" onPress={open}
               style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
-              <Text variant="label" color={colors.onAccent} numberOfLines={1}>Pick your hero</Text>
+              <Text variant="label" color={colors.onAccent} numberOfLines={1}>Pick</Text>
               <ChevronRight size={16} strokeWidth={2.5} color={colors.onAccent} />
             </Pressable>
           </>
         )}
       </View>
 
-      <Sheet ref={sheet} title="Pick your hero">
+      <Sheet ref={sheet} title="Pick">
         <Text variant="small" muted>
           {`${data.role ?? series.role ?? 'This'} round, only you see these`}
         </Text>
@@ -155,7 +155,7 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
           You can change it until both of you are in.
         </Text>
         {error && <Text color={colors.danger}>{error}</Text>}
-        <Button title={wait ? `${opponentName} picks first` : choice ? `Lock in ${choice.name}` : 'Pick one'} disabled={!choice || wait} busy={busy} onPress={() => void lock()} />
+        <Button title={wait ? 'Wait' : 'Lock in'} disabled={!choice || wait} busy={busy} onPress={() => void lock()} />
       </Sheet>
     </>
   );
