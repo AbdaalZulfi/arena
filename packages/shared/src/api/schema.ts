@@ -1307,6 +1307,7 @@ export interface components {
             seriesId: number;
         };
         FrameDto: {
+            border?: string | null;
             colour: string;
             label: string;
             ornament: string;

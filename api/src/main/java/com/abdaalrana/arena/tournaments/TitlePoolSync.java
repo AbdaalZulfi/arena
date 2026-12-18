@@ -62,7 +62,7 @@ public class TitlePoolSync implements ApplicationRunner {
 
     /**
      * One row of a seed file: the title, whether it is retired ("yes" in the retired column) and its frame
-     * ("ornament/colour", PLAN.md 9.3d; empty for retired ones).
+     * ("ornament/colour" or "ornament/colour/border", PLAN.md 9.3d).
      */
     record SeedTitle(String name, boolean retired, String frame) {
 
@@ -115,7 +115,7 @@ public class TitlePoolSync implements ApplicationRunner {
             boolean retired = columns >= 2 && cells.length > 1 && cells[1].trim().equalsIgnoreCase("yes");
             String frame = columns >= 3 && cells.length > 2 && !cells[2].isBlank() ? cells[2].trim() : null;
             if (name.length() > 60) throw new IllegalStateException(where + ": title too long: " + name);
-            if (frame != null && !frame.matches("[a-z]+/[a-z]+")) throw new IllegalStateException(where + ": bad frame for " + name);
+            if (frame != null && !frame.matches("[a-z]+/[a-z]+(/[a-z-]+)?")) throw new IllegalStateException(where + ": bad frame for " + name);
             out.add(new SeedTitle(name, retired, frame));
         }
         return out;

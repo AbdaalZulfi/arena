@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { API_URL } from '@/src/core/config';
 import { TitleFrame, FRAME_COLOURS, frameColour } from '@/src/core/faces/TitleFrame';
@@ -17,6 +18,20 @@ export const initialsOf = (name: string) => {
 
 /** Ornaments only from this size; smaller faces show the frame as a ring in its colour. */
 const ORNAMENT_FROM = 40;
+
+/**
+ * Animated borders (owner 2026-12-18; made in tools/borders, served with the website from /borders): an
+ * image BORDER_BOX times the face's width, laid over it. `<id>.webp` moves, `<id>.png` is its still for
+ * small faces and Reduce Motion; `<id>-inner.*` fills the circle behind initials when there's no photo.
+ */
+export const BORDER_BOX = 1.36;
+/** Faces this big and bigger move; lists of small faces stay still (battery). */
+const MOVES_FROM = 64;
+const BORDERS_VERSION = 1;
+const BORDERS =
+  Platform.OS === 'web' ? '/borders' : API_URL.endsWith('/api') ? `${API_URL.slice(0, -4)}/borders` : 'https://arena.abdaalrana.com/borders';
+export const borderImage = (id: string, moving: boolean, inner = false) =>
+  `${BORDERS}/${id}${inner ? '-inner' : ''}.${moving ? 'webp' : 'png'}?v=${BORDERS_VERSION}`;
 
 /** A player's photo for signed-in users (PLAN.md 9.3d); null for guests or players without one. */
 function usePhoto(userId: number, version: number | null | undefined) {
@@ -43,17 +58,32 @@ function usePhoto(userId: number, version: number | null | undefined) {
  * initials, inside the frame of the title they wear. crowned: the amber ring of the leader, when they
  * wear no frame.
  */
-export function Face({ userId, name, size, crowned }: { userId: number; name: string; size: number; crowned?: boolean }) {
+export function Face({ userId, name, size, crowned, border: shown, still }: {
+  userId: number;
+  name: string;
+  size: number;
+  crowned?: boolean;
+  /** Show this border instead of the one they wear (the Change border picker); null: none. */
+  border?: string | null;
+  /** Never moves, whatever its size (a grid of choices). */
+  still?: boolean;
+}) {
   const { current } = useLeague();
   const core = useLeagueCore(current?.id ?? null);
   const member = core.data?.members.find((m) => m.userId === userId);
   const source = usePhoto(userId, member?.photo);
   const [failed, setFailed] = useState<boolean>(false);
-  const frame = member?.frame ?? null;
-  const ornaments = !!frame && size >= ORNAMENT_FROM;
-  // The photo sits inside the frame: 70% of the box with ornaments, else inside a thin ring.
-  const ring = frame && !ornaments ? 2 : crowned ? 2 : 1;
-  const inner = ornaments ? Math.round(size * 0.7) : size - ring * 2;
+  const [noBorder, setNoBorder] = useState<string | null>(null);
+  const calm = useReducedMotion();
+  const frame = shown !== undefined ? null : (member?.frame ?? null);
+  // The border image, unless it couldn't be loaded (then the drawn frame, as before borders).
+  const wanted = shown !== undefined ? shown : (member?.frame?.border ?? null);
+  const border = wanted && wanted !== noBorder && size >= 28 ? wanted : null;
+  const moving = !still && !calm && size >= MOVES_FROM;
+  const ornaments = !border && !!frame && size >= ORNAMENT_FROM;
+  // The photo sits inside the frame: the border's clear circle, 70% of the box with ornaments, else inside a thin ring.
+  const ring = border ? 0 : frame && !ornaments ? 2 : crowned ? 2 : 1;
+  const inner = border ? Math.round(size / BORDER_BOX) : ornaments ? Math.round(size * 0.7) : size - ring * 2;
   const ringColour = frame ? FRAME_COLOURS[frameColour(frame.colour)].mid : crowned ? colors.winner : colors.track;
   const photo = source && !failed;
 
@@ -63,16 +93,24 @@ export function Face({ userId, name, size, crowned }: { userId: number; name: st
         style={[
           styles.face,
           { width: inner, height: inner, borderRadius: inner / 2, left: (size - inner) / 2, top: (size - inner) / 2 },
-          !ornaments && { borderWidth: ring, borderColor: ringColour },
+          !ornaments && !border && { borderWidth: ring, borderColor: ringColour },
         ]}>
         {photo ? (
           <Image source={source} style={styles.fill} contentFit="cover" cachePolicy="disk" onError={() => setFailed(true)} />
         ) : (
-          <Text fixed style={[styles.initials, { fontSize: Math.round(inner * 0.34) }]}>
-            {initialsOf(name)}
-          </Text>
+          <>
+            {/* No photo: the border paints the circle behind the initials too. */}
+            {border && <Image source={borderImage(border, moving, true)} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" autoplay={moving} />}
+            <Text fixed style={[styles.initials, border && styles.onBorder, { fontSize: Math.round(inner * 0.34) }]}>
+              {initialsOf(name)}
+            </Text>
+          </>
         )}
       </View>
+      {border && (
+        <Image source={borderImage(border, moving)} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="disk" autoplay={moving}
+          onError={() => setNoBorder(border)} pointerEvents="none" />
+      )}
       {ornaments && frame && <TitleFrame ornament={frame.ornament} colour={frame.colour} size={size} />}
     </View>
   );
@@ -82,4 +120,6 @@ const styles = StyleSheet.create({
   face: { position: 'absolute', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surfaceRaised },
   fill: { width: '100%', height: '100%' },
   initials: { fontFamily: fonts.extraBold, color: colors.text, letterSpacing: 0.5 },
+  // Over a border's inner picture (dark in every theme): white, with a shadow to stand off it.
+  onBorder: { color: '#F9FAFB', textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
 });

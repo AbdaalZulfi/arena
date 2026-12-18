@@ -509,6 +509,9 @@
       },
       "FrameDto" : {
         "properties" : {
+          "border" : {
+            "type" : [ "string", "null" ]
+          },
           "colour" : {
             "type" : "string"
           },
