@@ -216,6 +216,8 @@ const webSnap = Platform.OS === 'web' ? ({ scrollSnapType: 'x mandatory' } as ob
 const webSnapCard = Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as object) : null;
 
 type Avatar = ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
+/** A face on a fight card. No ring around it (owner 2026-12-18): the title's border is its edge. */
+const FACE = 88;
 
 /** A fight card: the round's role, both faces with their pick badge, a big VS, and the module's panel. */
 function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ...p }: ItemProps & { series: Series; width: number; panel: ReactNode; snap: boolean; horizontal?: boolean; avatar?: Avatar }) {
@@ -227,7 +229,7 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
   const side = (uid: number | null | undefined, picked: boolean, you: boolean) => (
     <View style={styles.side}>
       <View style={styles.faceRing}>
-        {Face && uid != null ? <Face leagueId={p.leagueId} userId={uid} name={p.nameOf(uid)} size={72} /> : <View style={styles.faceStub} />}
+        {Face && uid != null ? <Face leagueId={p.leagueId} userId={uid} name={p.nameOf(uid)} size={FACE} /> : <View style={styles.faceStub} />}
         <View style={[styles.badge, picked ? styles.badgeOk : styles.badgeNo]}>
           {picked ? <Check size={13} strokeWidth={3} color={colors.onAccent} /> : <Lock size={12} strokeWidth={2.5} color={colors.textMuted} />}
         </View>
@@ -474,9 +476,9 @@ const styles = StyleSheet.create({
   matchHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   duel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm },
   side: { alignItems: 'center', gap: 4, width: 110 },
-  faceRing: { borderRadius: 40, borderWidth: 3, borderColor: colors.border },
-  faceStub: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.surfaceRaised },
-  badge: { position: 'absolute', right: -4, bottom: -4, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.surface },
+  faceRing: { width: FACE, height: FACE },
+  faceStub: { width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: colors.surfaceRaised },
+  badge: { position: 'absolute', right: 0, bottom: 0, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.surface },
   badgeOk: { backgroundColor: colors.accent },
   badgeNo: { backgroundColor: colors.surfaceRaised },
   sideName: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, color: colors.text, letterSpacing: 0.4, marginTop: 4 },

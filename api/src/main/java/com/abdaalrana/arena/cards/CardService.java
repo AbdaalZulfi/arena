@@ -161,6 +161,11 @@ public class CardService {
                 .param("l", leagueId).param("u", userId).query(Boolean.class).single();
     }
 
+    /** The card leaves whoever holds it: nobody holds it until it's won again (a card that's used up when played). */
+    public void take(Long leagueId, Long cardId) {
+        end(leagueId, cardId);
+    }
+
     private void end(Long leagueId, Long cardId) {
         jdbc.sql("update card_holds set until = :now where league_id = :l and card_id = :c and until is null")
                 .param("now", Timestamp.from(clock.instant())).param("l", leagueId).param("c", cardId).update();

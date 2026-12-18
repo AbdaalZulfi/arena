@@ -50,16 +50,11 @@ public class TournamentController {
         return service.next(leagueId);
     }
 
-    /** Your rematches after a title lost to a Challenge (only yours). */
-    @GetMapping("/v1/me/leagues/{leagueId}/rematches")
-    public TournamentDtos.RematchesDto rematches(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId) {
-        return service.rematches(leagueId, user.id());
-    }
-
-    /** Your one rematch for a title you lost to a Challenge: a best of 3 against its holder, live at once. */
-    @PostMapping("/v1/me/leagues/{leagueId}/rematches/{rematchId}")
-    public TournamentDto rematch(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @PathVariable Long rematchId) {
-        return service.rematch(leagueId, rematchId, user);
+    /** A Challenge waiting for its other title: the holder picks which of the challenger's they play for. */
+    @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/stake")
+    public TournamentDto stake(@PathVariable Long leagueId, @PathVariable Long id, @Valid @RequestBody TournamentDtos.StakeRequest body,
+            @AuthenticationPrincipal AuthUser user) {
+        return service.stake(leagueId, id, body.titleId(), user);
     }
 
     @GetMapping("/v1/leagues/{leagueId}/tournaments/{id}")

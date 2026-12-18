@@ -19,7 +19,10 @@ export function PlayTournamentCard({ leagueId, boot }: { leagueId: number; boot:
   const openMatch = useOpenMatch(MatchReveal);
   const { me } = useSession();
   const list = useTournaments(leagueId);
-  const live = list.data?.find((t) => t.status === 'live');
+  // A Challenge can be live beside the tournament: yours first, then the tournament.
+  const lives = list.data?.filter((t) => t.status === 'live') ?? [];
+  const live = lives.find((t) => !!me && t.series.some((s) => s.winnerId == null && (s.player1Id === me.id || s.player2Id === me.id)))
+    ?? lives.find((t) => t.format !== 'challenge') ?? lives[0];
   const picks = useSeriesPicks(leagueId, live?.id ?? null);
   const playing = useLiveMatches(boot).map((l) => l.match);
   if (!live || !me || !picks) return null;

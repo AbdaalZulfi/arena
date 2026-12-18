@@ -330,6 +330,8 @@ export function placeholders(t: Tournament, s: Series, nameOf: (id: number | nul
 
 /** Where a series sits: "Round 2", "Qualifier round 1", "Rung 1", "The final", "Decider", "Upper final", "Grand final". */
 export function seriesLabel(t: Tournament, s: Series): string {
+  // A Challenge is its one match.
+  if (t.format === 'challenge') return 'Challenge';
   if (s.stage === 'decider') return 'Decider';
   if (s.stage === 'grand') return 'Grand final';
   if (s.stage === 'upper' || s.stage === 'lower') {
@@ -360,36 +362,16 @@ export function gameOn(s: Series): { game: number; score: string } | null {
   return { game: s.headStart1 + s.headStart2 + played + 1, score: `${s.wins1}–${s.wins2}` };
 }
 
-export type Rematches = components['schemas']['RematchesDto'];
-
 /**
- * Your rematches after a title lost to a Challenge (owner decision 2026-12-18), and why none can be
- * called now (only yours). Under ['tournaments', leagueId] so any tournament change refreshes it.
+ * A Challenge waiting for its second title (owner 2026-12-18): its holder picks which of the challenger's
+ * titles they play for. Resolves to an error message, or null when it's picked and the Challenge is on.
  */
-export function useRematches(leagueId: number | null) {
-  const api = useApi();
-  const { me } = useSession();
-  return useQuery({
-    queryKey: ['tournaments', leagueId, 'rematches', me?.id ?? null],
-    enabled: leagueId !== null && !!me,
-    queryFn: async () => {
-      const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/rematches', { params: { path: { leagueId: leagueId! } } });
-      if (error || !data) throw new Error('Could not load your rematches');
-      return data;
-    },
-  });
-}
-
-/** Calls one of your rematches: resolves to the tournament it starts, or throws its message. */
-export function useCallRematch(leagueId: number | null) {
+export function usePickStake(leagueId: number) {
   const api = useApi();
   const client = useQueryClient();
-  return useCallback(async (rematchId: number): Promise<Tournament> => {
-    const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/rematches/{rematchId}', {
-      params: { path: { leagueId: leagueId!, rematchId } },
-    });
-    void client.invalidateQueries({ queryKey: ['tournaments', leagueId] });
-    if (error || !data) throw new Error(apiMessage(error, "Couldn't call the rematch."));
-    return data;
+  return useCallback(async (id: number, titleId: number): Promise<string | null> => {
+    const result = await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/stake', { params: { path: { leagueId, id } }, body: { titleId } });
+    await client.invalidateQueries({ queryKey: ['tournaments', leagueId] });
+    return result.response.ok ? null : apiMessage(result.error, "Couldn't reach Arena. Try again.");
   }, [api, client, leagueId]);
 }

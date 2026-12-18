@@ -10,7 +10,7 @@ import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
-import { Rematches } from '@/src/core/tournaments/Rematches';
+import { Challenges } from '@/src/core/tournaments/Challenges';
 import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
 import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -68,19 +68,19 @@ export function EventsWide(p: Props) {
   ) : p.nextUp && <Text variant="small" muted style={styles.nextUp}>{p.nextUp}</Text>;
   const card = shown ? (
     <View>
-    <Rematches style={styles.rematches} />
+    <Challenges style={styles.challenges} />
     <EventCard {...p} tournament={shown} finished={!p.open} height={desktop ? 430 : 400} titleSize={!desktop ? 84 : slim ? 72 : 92}
       onOpen={() => router.push(`/tournaments/${shown.id}`)} />
     {nextUp}
     </View>
   ) : p.next ? (
     <View>
-    <Rematches style={styles.rematches} />
+    <Challenges style={styles.challenges} />
     {nextUp}
     </View>
   ) : (
     <View>
-    <Rematches style={styles.rematches} />
+    <Challenges style={styles.challenges} />
     <EmptyState
       icon={Trophy}
       title="No tournament on"
@@ -280,7 +280,7 @@ export function PastRows({ leagueId, gameId, tournaments, nameOf, heading = true
 }
 
 const styles = StyleSheet.create({
-  rematches: { marginBottom: space.lg },
+  challenges: { marginBottom: space.lg },
   nextUp: { textAlign: 'center', marginTop: space.md },
   countdown: { marginTop: space.lg },
   root: { flex: 1, backgroundColor: colors.bg },

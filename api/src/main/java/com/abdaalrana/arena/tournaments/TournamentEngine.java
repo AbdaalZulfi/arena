@@ -68,12 +68,10 @@ public class TournamentEngine {
     private final CardService cards;
     private final CardPacks packs;
     private final JobScheduler jobs;
-    private final TitleRematches rematches;
 
     public TournamentEngine(TournamentSeriesRepository seriesRepo, JdbcClient jdbc, RandomGenerator random,
-            EventLog events, Clock clock, TournamentPushes pushes, JobScheduler jobs, CardService cards, TitleRematches rematches, CardPacks packs) {
+            EventLog events, Clock clock, TournamentPushes pushes, JobScheduler jobs, CardService cards, CardPacks packs) {
         this.packs = packs;
-        this.rematches = rematches;
         this.pushes = pushes;
         this.cards = cards;
         this.jobs = jobs;
@@ -106,10 +104,10 @@ public class TournamentEngine {
             return;
         }
         if (Bracket.CHALLENGE.equals(t.getFormat())) {
-            // One match, best of 3: a ladder of one rung, so it plays and ends like the Climb's final.
+            // One match, best of 5 (owner 2026-12-18): a ladder of one rung, so it plays and ends like the Climb's final.
             String role = drawRoles(t.getLeagueId(), 1, Set.of()).get(0);
             seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.CLIMB, 1, 1, role, entrants.get(0), entrants.get(1),
-                    Bracket.BRACKET_WINS));
+                    Bracket.FINAL_WINS));
             return;
         }
         // The Climb: a qualifier (none with two players), then the ladder.
@@ -532,6 +530,16 @@ public class TournamentEngine {
         jobs.<TournamentService>schedule(t.getStartsAt(), s -> s.autoStart(leagueId, id));
     }
 
+    /** How long the holder has to pick which of the challenger's titles they play for; then Arena draws one. */
+    static final java.time.Duration STAKE_WINDOW = java.time.Duration.ofHours(24);
+
+    /** A Challenge waits for its stake: when the wait runs out, Arena draws it (TournamentService.drawStake). */
+    public void scheduleStake(Tournament t) {
+        Long leagueId = t.getLeagueId();
+        Long id = t.getId();
+        jobs.<TournamentService>schedule(t.getStakeDueAt(), s -> s.drawStake(leagueId, id));
+    }
+
     /** A tournament ended: the next one is announced NEXT_AFTER later, by a job (TournamentService.announceNext). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void scheduleNext(Tournament t) {
@@ -604,11 +612,36 @@ public class TournamentEngine {
                     .param("league", t.getLeagueId()).param("title", t.getTitleId()).param("user", championId)
                     .param("tournament", t.getId()).param("now", at).update();
         }
-        // The champion's pack (a Challenge moves only the title: no pack).
+        // The champion's pack. A Challenge has its own, further down: for the title its winner took.
         if (!Bracket.CHALLENGE.equals(t.getFormat())) packs.make(t.getLeagueId(), t.getId(), t.getTitleId(), championId, t.getCardOnLine());
-        String dethroned = Bracket.CHALLENGE.equals(t.getFormat()) ? rematches.challengeEnded(t, championId, holder) : null;
+        // A Challenge has the challenger's title on the line too (owner 2026-12-18): the holder who wins takes it.
+        Long challenger = t.getCreatedBy();
+        boolean stakeLost = Bracket.CHALLENGE.equals(t.getFormat()) && t.getStakeTitleId() != null && challenger != null
+                && !championId.equals(challenger);
+        if (stakeLost) {
+            int ended = jdbc.sql("""
+                    update title_holds set until = :now where league_id = :league and title_id = :title and until is null and user_id = :u""")
+                    .param("now", at).param("league", t.getLeagueId()).param("title", t.getStakeTitleId()).param("u", challenger).update();
+            // Only if it was still theirs to lose.
+            if (ended > 0) {
+                jdbc.sql("""
+                        insert into title_holds (league_id, title_id, user_id, tournament_id, since)
+                        values (:league, :title, :user, :tournament, :now)""")
+                        .param("league", t.getLeagueId()).param("title", t.getStakeTitleId()).param("user", championId)
+                        .param("tournament", t.getId()).param("now", at).update();
+            } else {
+                stakeLost = false;
+            }
+        }
+        // A title won in a Challenge comes with its power card (owner 2026-12-18): a pack for the title the
+        // winner took. The challenger takes the holder's; the holder takes the challenger's.
+        if (Bracket.CHALLENGE.equals(t.getFormat())) {
+            Long taken = !Objects.equals(championId, holder) ? t.getTitleId() : stakeLost ? t.getStakeTitleId() : null;
+            if (taken != null) packs.makeForWinner(t.getLeagueId(), t.getId(), taken, championId);
+        }
         events.record(t.getLeagueId(), actorId, "tournament.finished", new TournamentChanged(t.getId(), t.getStatus()));
-        pushes.champion(t, championId, holder, dethroned);
+        pushes.champion(t, championId, holder, null);
+        if (stakeLost) pushes.stakeTaken(t, championId, challenger);
         scheduleNext(t);
     }
 }

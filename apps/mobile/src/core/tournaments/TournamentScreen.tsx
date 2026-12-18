@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
-import { Rematches } from '@/src/core/tournaments/Rematches';
+import { Challenges } from '@/src/core/tournaments/Challenges';
 import { OnTheLine } from '@/src/core/cards/OnTheLine';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
@@ -184,8 +184,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   );
   const panel = Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />;
   const how = <HowItWorks format={t.format} players={t.entries.length} />;
-  // The one who lost the title to this Challenge can call their rematch from here (the push opens it).
-  const rematch = t.format === 'challenge' && t.status === 'finished' ? <Rematches titleId={t.titleId} /> : null;
+  // A Challenge: who called out whom and the two titles; while it waits, its holder picks the second one here.
+  const challenge = t.format === 'challenge' ? <Challenges tournamentId={t.id} /> : null;
   // With rounds, everyone is in the Bracket's table.
   const players = !hasRounds && (
     <Group title={`Players · ${t.entries.length}`}>
@@ -222,7 +222,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         ))}
         <Sheet ref={menuSheet} title={t.title} onDismiss={() => setMenuError(null)}>
           <View style={styles.menu}>
-            {t.status === 'announced' && (
+            {t.status === 'announced' && t.format !== 'challenge' && (
               <MenuRow icon={Play} title="Start" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Everyone in plays; entries close.'}
                 disabled={t.entries.length < 2} busy={menuBusy === 'start'} onPress={() => void startNow()} />
             )}
@@ -268,7 +268,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       </View>
       <View style={[styles.stack, { width: sideW }]}>
         {rounds({ width: sideW, parts: ['stage', 'turn', 'others', 'played'] })}
-        {rematch}
+        {challenge}
         {panel}
         {how}
         {hasRounds && actions}
@@ -279,7 +279,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       {rounds({ width: pageW, parts: ['turn'], horizontal: true })}
       {hasRounds && bracket(Math.min(pageW, TOWER_MAX))}
       {rounds({ width: pageW, parts: ['stage', 'others', 'played'], playedColumns: 2 })}
-      {rematch}
+      {challenge}
         {panel}
       {how}
       {players}
@@ -378,7 +378,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
           <>
             {championBlock}
             {t.format !== 'challenge' && <OnTheLine leagueId={leagueId} titleId={t.titleId} finished={t.status === 'finished'} />}
-            {rematch}
+            {challenge}
         {panel}
             {how}
             {players}
@@ -403,9 +403,9 @@ const STEPS: Record<string, string[]> = {
   ],
   challenge: [
     'Called out with the Challenge card: the holder has to defend.',
-    'One match, best of 3. Every game has its own role and new hands.',
-    'Win it and the title is yours. Only the title is on the line.',
-    'Lose a title to a Challenge and you get one rematch that season.',
+    'Both put a title on the line. The holder picks which of the challenger\'s.',
+    'One match, best of 5. Every game has its own role and new hands.',
+    'No power cards in it. The winner takes the other\'s title and its power-up.',
   ],
   double_elim: [
     'Group stage: everyone plays everyone once. It sets the seeds.',
@@ -427,7 +427,7 @@ const GIST: Record<string, string> = {
   climb: 'Qualifier, then climb the ladder to the title.',
   round_robin: 'Everyone plays everyone. Most wins takes it.',
   double_elim: 'Lose twice and you\'re out. Grand final best of 5.',
-  challenge: 'One match, best of 3, for the title.',
+  challenge: 'Best of 5, title against title, no cards.',
 };
 
 /**
@@ -531,6 +531,8 @@ function Actions({
     else if (done) toast.show({ message: done });
   };
 
+  // A Challenge is between the two of them: nobody joins it or starts it by hand.
+  if (t.format === 'challenge') return null;
   const buttons: ReactNode[] = [];
   if (isMember && entriesOpen(t) && myId !== null && myId === t.defenderUserId) {
     buttons.push(

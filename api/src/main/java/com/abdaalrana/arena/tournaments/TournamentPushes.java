@@ -93,7 +93,7 @@ public class TournamentPushes {
         champion(t, championId, previousHolder, null);
     }
 
-    /** dethroned: what the one who lost the title is told instead of the usual (the rematch after a Challenge). */
+    /** dethroned: what the one who lost the title is told instead of the usual. */
     void champion(Tournament t, Long championId, Long previousHolder, String dethroned) {
         String champ = name(championId);
         String title = title(t);
@@ -108,21 +108,33 @@ public class TournamentPushes {
         notifier.toLeague(t.getLeagueId(), told, "♛ " + champ + " took " + title, body, path(t));
     }
 
-    /** A Challenge (or a rematch) is on: the holder has to defend, the rest of the league hears of it. */
-    void challenged(Tournament t, Long challengerId, Long holderId, boolean rematch) {
+    /** A Challenge is on: the holder has to defend, the rest of the league hears of it. */
+    void challenged(Tournament t, Long challengerId, Long holderId) {
         String who = name(challengerId);
         String title = title(t);
-        notifier.toUsers(List.of(holderId), who + (rematch ? " wants " + title + " back" : " challenged you for " + title),
-                "Best of 3, starting now. Pick your hero.", path(t));
-        notifier.toLeague(t.getLeagueId(), List.of(challengerId, holderId), who + (rematch ? " called a rematch" : " challenged " + name(holderId)),
-                (rematch ? "For " + title + " against " + name(holderId) : "Best of 3 for " + title) + ".", path(t));
+        String stake = titleName(t.getStakeTitleId());
+        notifier.toUsers(List.of(holderId), who + " challenged you for " + title,
+                "Best of 5, no cards. Win and " + stake + " is yours too.", path(t));
+        notifier.toUsers(List.of(challengerId), "Your Challenge is on", "Best of 5 for " + title + ". " + stake + " is on the line.", path(t));
+        notifier.toLeague(t.getLeagueId(), List.of(challengerId, holderId), who + " challenged " + name(holderId),
+                "Best of 5: " + title + " against " + stake + ".", path(t));
     }
 
-    /** A card went with a title after a Challenge: the one who has it now. Only they hear of it. */
-    void cardHandedOver(Long leagueId, Long cardId, Long toUserId, Long fromUserId, Long titleId) {
-        String card = cards.ref(cardId).map(c -> c.name()).orElse("A card");
-        String title = jdbc.sql("select name from titles where id = :id").param("id", titleId).query(String.class).single();
-        notifier.toUsers(List.of(toUserId), card + " is yours", name(fromUserId) + " didn't win " + title + " back.", "/cards/mine");
+    /** A Challenge waits for its other title: the holder picks which of the challenger's they play for. */
+    void stakeAsked(Tournament t, Long challengerId, Long holderId) {
+        notifier.toUsers(List.of(holderId), name(challengerId) + " challenged you for " + title(t),
+                "Pick which of their titles you play for.", path(t));
+    }
+
+    /** A Challenge ended and the challenger lost: their title on the line went to the holder. */
+    void stakeTaken(Tournament t, Long championId, Long challengerId) {
+        String stake = titleName(t.getStakeTitleId());
+        notifier.toUsers(List.of(championId), "♛ " + stake + " is yours too", "They put it on the line and lost it.", path(t));
+        notifier.toUsers(List.of(challengerId), name(championId) + " took " + stake + " from you", "You put it on the line.", path(t));
+    }
+
+    private String titleName(Long titleId) {
+        return titleId == null ? "a title" : jdbc.sql("select name from titles where id = :id").param("id", titleId).query(String.class).single();
     }
 
     // ------------------------------------------------------------------ helpers
