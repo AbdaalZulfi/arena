@@ -41,7 +41,11 @@ export async function uploadPhoto(picked: Picked, square: Square, token: string,
   // The picture as the image tool reads it: its size can differ from what the picker said (an Android
   // camera photo stored sideways with a rotation tag), so the square is carried over as a share of each
   // side and kept inside the picture in whole pixels. A crop past an edge fails on the phone.
-  const full = await ImageManipulator.manipulate(picked.uri).renderAsync();
+  let full = await ImageManipulator.manipulate(picked.uri).renderAsync();
+  // Read sideways (width and height swapped against what was shown): turned upright first, a quarter turn
+  // clockwise (how a phone stores a portrait photo), so the square lands where it was placed.
+  const swapped = picked.width !== picked.height && (full.width > full.height) !== (picked.width > picked.height);
+  if (swapped) full = await ImageManipulator.manipulate(full).rotate(90).renderAsync();
   const fit = cropIn(full.width, full.height, picked, square);
   const ctx = ImageManipulator.manipulate(full);
   ctx.crop(fit);

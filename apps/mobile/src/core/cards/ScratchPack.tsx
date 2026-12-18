@@ -24,8 +24,7 @@ const ROWS = 12;
 
 /**
  * A pack scratched open (owner 2026-12-18): the foil over the card; scratch it off with a finger. What's
- * inside was decided when the pack was made, so it's asked for as the screen opens; scratching only
- * shows it. Halfway scratched, the rest falls away: the card is yours, or it was a dud.
+ * inside was decided when the pack was made; the first scratch opens it, the rest only shows it. Halfway scratched, the rest falls away: the card is yours, or it was a dud.
  */
 export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: number; pack: Pack; card: Card | undefined; onClose: () => void }) {
   const insets = useSafeAreaInsets();
@@ -42,14 +41,32 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
   const cover = useSharedValue<number>(pack.openedAt != null ? 0 : 1);
   const pop = useSharedValue<number>(1);
 
-  // Asked for once: the answer was fixed when the pack was made.
+  // Opened on the first scratch (not when the screen shows: closing it unscratched leaves it sealed).
+  // The answer was fixed when the pack was made; it's asked for once.
+  const started = useRef<boolean>(pack.openedAt != null);
+  const [waiting, setWaiting] = useState<boolean>(false);
+  const start = () => {
+    if (started.current) return;
+    started.current = true;
+    open.mutate(pack.id, { onSuccess: (p) => setWon(p.won ?? false), onError: () => (started.current = false) });
+  };
+  // Scratched enough (or all) before the answer came: it falls away as soon as it's here.
   useEffect(() => {
-    if (pack.openedAt != null) return;
-    open.mutate(pack.id, { onSuccess: (p) => setWon(p.won ?? false) });
-  }, [pack.id]);
+    if (waiting && won !== null) {
+      setWaiting(false);
+      show();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, won]);
 
   const reveal = () => {
     if (revealed) return;
+    start();
+    if (won === null) return setWaiting(true);
+    show();
+  };
+
+  const show = () => {
     setRevealed(true);
     cover.value = withTiming(0, { duration: still ? 0 : 450, easing: Easing.out(Easing.cubic) });
     if (!still) pop.value = withSequence(withTiming(1.06, { duration: 180 }), withSpring(1, { damping: 9, stiffness: 160 }));
@@ -59,7 +76,8 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
   };
 
   const scratchAt = (x: number, y: number) => {
-    if (revealed || won === null) return;
+    if (revealed) return;
+    start();
     setPoints((ps) => {
       const last = ps[ps.length - 1];
       if (last && Math.hypot(last.x - x, last.y - y) < 6) return ps;
@@ -129,7 +147,7 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
           ) : (
             <View style={styles.hint}>
               <Text muted>Scratch it with your finger</Text>
-              <IconButton icon={Sparkles} label="Scratch it all" onPress={reveal} disabled={won === null} />
+              <IconButton icon={Sparkles} label="Scratch it all" onPress={reveal} disabled={waiting} />
             </View>
           )}
         </View>

@@ -245,6 +245,9 @@ class TournamentsIntegrationTest extends IntegrationTest {
         JsonNode ended = read(get(base(league) + "/" + t.get("id").asLong(), null));
         assertThat(java.time.Instant.parse(read(get(base(league) + "/next", null)).get("at").asString()))
                 .isEqualTo(java.time.Instant.parse(ended.get("endedAt").asString()).plus(java.time.Duration.ofDays(1)));
+        // Over an hour late (the job couldn't announce it): no countdown.
+        clock.advance(java.time.Duration.ofHours(26));
+        assertThat(read(get(base(league) + "/next", null)).get("at").isNull()).isTrue();
 
         // The job that runs a day later (TournamentEngine.scheduleNext): a new surprise, the same players in.
         service.announceNext(league.id(), t.get("id").asLong());

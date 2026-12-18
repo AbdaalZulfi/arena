@@ -369,7 +369,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         ) : (
           <>
             {championBlock}
-            {t.format !== 'challenge' && <OnTheLine leagueId={leagueId} titleId={t.titleId} />}
+            {t.format !== 'challenge' && <OnTheLine leagueId={leagueId} titleId={t.titleId} finished={t.status === 'finished'} />}
             {rematch}
         {panel}
             {how}

@@ -57,7 +57,8 @@ class FrameIntegrationTest extends IntegrationTest {
         assertError(putJson(wears, Map.of("wears", "title", "titleId", first), league.c().token()), 400, "NOT_YOURS");
         assertError(putJson(wears, Map.of("wears", "champion"), league.c().token()), 400, "NOT_YOURS");
 
-        // Lose the worn title (the next tournament is its title fight): the frame falls back to automatic, gold.
+        // Lose the worn title (it comes back after a new title in between): the frame falls back to automatic, gold.
+        assertThat(win(league, league.b())).isNotEqualTo(first);
         long fight = win(league, league.c());
         assertThat(fight).isEqualTo(first);
         assertThat(frame(league, league.b()).get("colour").asString()).isEqualTo("gold");

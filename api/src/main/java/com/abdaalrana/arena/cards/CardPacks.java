@@ -2,7 +2,6 @@ package com.abdaalrana.arena.cards;
 
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.random.RandomGenerator;
@@ -66,21 +65,23 @@ public class CardPacks {
     /** Your packs, unopened first, then the ones you opened (newest first). What's inside shows once it's opened. */
     @Transactional(readOnly = true)
     public List<PackDto> mine(Long leagueId, Long userId) {
+        return packs("p.league_id = :l and p.user_id = :u order by p.opened_at is not null, coalesce(p.opened_at, p.created_at) desc, p.id desc limit 60",
+                Map.of("l", leagueId, "u", userId));
+    }
+
+    private List<PackDto> packs(String where, Map<String, Object> params) {
         Map<Long, CardRefDto> refs = cards.refs();
-        List<PackDto> out = new ArrayList<>();
-        jdbc.sql("""
+        return jdbc.sql("""
                 select p.id, p.tournament_id, ti.name, p.inside, p.created_at, p.opened_at, p.card_id
                 from card_packs p join tournaments t on t.id = p.tournament_id join titles ti on ti.id = t.title_id
-                where p.league_id = :l and p.user_id = :u
-                order by p.opened_at is not null, coalesce(p.opened_at, p.created_at) desc, p.id desc limit 60""")
-                .param("l", leagueId).param("u", userId)
+                where """ + " " + where)
+                .params(params)
+                // What it's for shows from the start; whether it was inside only once it's scratched.
                 .query((rs, n) -> {
                     boolean opened = rs.getTimestamp(6) != null;
-                    // What it's for shows from the start; whether it was inside only once it's scratched.
-                    return out.add(new PackDto(rs.getLong(1), rs.getLong(2), rs.getString(3), refs.get(rs.getLong(7)), rs.getTimestamp(5).toInstant(),
-                            opened ? rs.getTimestamp(6).toInstant() : null, opened ? rs.getBoolean(4) : null));
+                    return new PackDto(rs.getLong(1), rs.getLong(2), rs.getString(3), refs.get(rs.getLong(7)), rs.getTimestamp(5).toInstant(),
+                            opened ? rs.getTimestamp(6).toInstant() : null, opened ? rs.getBoolean(4) : null);
                 }).list();
-        return out;
     }
 
     /** Scratches your pack: its card is yours (taken from whoever holds it), or it was a dud. Again: the same. */
@@ -106,6 +107,6 @@ public class CardPacks {
             // Your screens and its old holder's refresh; it never says which card or whose.
             events.record(leagueId, userId, "card.pack", Map.of());
         }
-        return mine(leagueId, userId).stream().filter(x -> x.id().equals(packId)).findFirst().orElseThrow();
+        return packs("p.id = :p", Map.of("p", packId)).get(0);
     }
 }

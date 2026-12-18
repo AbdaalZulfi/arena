@@ -93,14 +93,19 @@ public class TournamentService {
         return new NextTournamentDto(fight ? "fight" : "new", nextAt(leagueId));
     }
 
-    /** When the next tournament is announced: a day after the last one ended, unless one is open (a Challenge too). */
+    /**
+     * When the next tournament is announced: a day after the last one ended, unless one is open (a Challenge
+     * too) or it's over an hour late.
+     */
     private Instant nextAt(Long leagueId) {
         if (tournaments.hasOpen(leagueId) || seasons.findByLeagueIdAndCurrentTrue(leagueId).isEmpty()) return null;
         return jdbc.sql("""
                 select ended_at from tournaments where league_id = :l and format <> 'challenge'
                 order by created_at desc, id desc limit 1""")
                 .param("l", leagueId).query((rs, n) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant())
-                .optional().map(ended -> ended.plus(TournamentEngine.NEXT_AFTER)).orElse(null);
+                .optional().map(ended -> ended.plus(TournamentEngine.NEXT_AFTER))
+                // Long overdue (the job couldn't announce it): no countdown, the admin announces one.
+                .filter(at -> at.plus(java.time.Duration.ofHours(1)).isAfter(clock.instant())).orElse(null);
     }
 
     @Transactional(readOnly = true)
