@@ -1,7 +1,5 @@
-import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import * as Haptics from 'expo-haptics';
 import { ChevronRight, Play } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useSession } from '@/src/core/session/SessionProvider';
@@ -9,27 +7,24 @@ import type { Series } from '@/src/core/tournaments/api';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { useHand, usePickHero } from '@/src/games/mlbb/tournaments/api';
-import { HeroChoices } from '@/src/games/mlbb/tournaments/HeroChoices';
 import { colors, radius, space } from '@/src/theme/tokens';
-import { Button } from '@/src/ui/Button';
 import { roleFill } from '@/src/ui/roleIcons';
-import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
 
-function tile(boot: MlbbBootstrap, hero: Hero, size: number, extra?: { selected?: boolean }) {
+function tile(boot: MlbbBootstrap, hero: Hero, size: number) {
   const look = boot.roles.find((r) => r.name === hero.primaryRole);
   return (
     <HeroTile bare name={hero.name} fill={roleFill(hero.primaryRole, look?.color)} size={size}
-      portraitId={hero.hasPortrait ? hero.id : null} selected={extra?.selected} />
+      portraitId={hero.hasPortrait ? hero.id : null} />
   );
 }
 
 /**
- * The bottom of a Your turn card (user decision 2026-12-14): Pick opens a sheet with your
- * three; once you've locked in, the card shows your hero (only to you) with Change; once both are in,
- * Play. The opponent's hero never shows here.
+ * The bottom of a Your turn card: Pick opens the match page, where you pick (owner 2026-12-18: no pick
+ * sheet, one place for a match); once you've locked in, the card shows your hero (only to you) with
+ * Change; once both are in, Play. All three open the match page. The opponent's hero never shows here.
  */
 export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
   leagueId: number;
@@ -47,51 +42,26 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
   const opponentHand = useHand(leagueId, series.id, opponentId ?? null, askOpponent);
   const pick = usePickHero(leagueId);
   const [blindBusy, setBlindBusy] = useState<boolean>(false);
-  const sheet = useRef<BottomSheetModal>(null);
-  const [chosen, setChosen] = useState<number | null>(null);
-  const [busy, setBusy] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
   const data = hand.data?.hand;
   if (!boot.data || !data) return <View style={styles.panel} />;
   const b = boot.data;
-  const heroes = data.heroIds.map((id) => b.heroes.find((h) => h.id === id)).filter((h): h is Hero => !!h);
   const mine = b.heroes.find((h) => h.id === data.pickedHeroId) ?? null;
   const both = !!mine && data.opponentPicked;
-  const choice = heroes.find((h) => h.id === (chosen ?? data.pickedHeroId)) ?? null;
-  // Power cards: Peek shows their hand, Taunt makes you wait for their pick and then shows it.
-  const theirs = data.opponentHeroIds.map((id) => b.heroes.find((h) => h.id === id)).filter((h): h is Hero => !!h);
-  const theirPick = b.heroes.find((h) => h.id === data.opponentPickId) ?? null;
   const wait = data.waitForOpponent;
-
-  const open = () => {
-    setChosen(data.pickedHeroId ?? null);
-    setError(null);
-    sheet.current?.present();
-  };
-  const lock = async () => {
-    if (!choice) return;
-    setBusy(true);
-    const e = await pick(series.id, choice.id, myId);
-    setBusy(false);
-    if (e) return setError(e);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-    sheet.current?.dismiss();
-  };
 
   const pickBlind = async () => {
     if (opponentId == null) return;
     setBlindBusy(true);
-    setError(await pick(series.id, null, opponentId));
+    await pick(series.id, null, opponentId);
     setBlindBusy(false);
   };
   const blind = !!mine && askOpponent && opponentHand.data?.code === 'OPPONENT_HAND';
 
   return (
-    <>
       <View style={styles.panel}>
         {mine ? (
           <>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${mine.name}. ${both ? 'Locked in' : 'Change your hero'}`} disabled={both} onPress={open}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${mine.name}. ${both ? 'Locked in' : 'Change your hero'}`} disabled={both} onPress={onPlay}>
               {tile(b, mine, 40)}
             </Pressable>
             <View style={styles.flex}>
@@ -114,7 +84,7 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
                 <Text variant="label" color={colors.onAccent}>Pick for them</Text>
               </Pressable>
             ) : (
-              <Pressable accessibilityRole="button" accessibilityLabel="Change your hero" onPress={open}
+              <Pressable accessibilityRole="button" accessibilityLabel="Change your hero" onPress={onPlay}
                 style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}>
                 <Text variant="label">Change</Text>
               </Pressable>
@@ -125,7 +95,7 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
             <Text variant="small" muted style={styles.flex} numberOfLines={1}>
               {wait ? `${opponentName} picks first.` : data.opponentPicked ? `${opponentName} is locked in.` : `${opponentName} hasn't picked.`}
             </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Pick your hero" onPress={open}
+            <Pressable accessibilityRole="button" accessibilityLabel="Pick your hero" onPress={onPlay}
               style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
               <Text variant="label" color={colors.onAccent} numberOfLines={1}>Pick</Text>
               <ChevronRight size={16} strokeWidth={2.5} color={colors.onAccent} />
@@ -133,31 +103,6 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
           </>
         )}
       </View>
-
-      <Sheet ref={sheet} title="Pick">
-        <Text variant="small" muted>
-          {`${data.role ?? series.role ?? 'This'} round, only you see these`}
-        </Text>
-        <HeroChoices boot={b} heroes={heroes} chosenId={choice?.id ?? null} onChoose={setChosen} />
-        {theirPick && (
-          <View style={styles.theirs}>
-            {tile(b, theirPick, 40)}
-            <Text variant="small" style={styles.flex}>{`${opponentName} picked ${theirPick.name}.`}</Text>
-          </View>
-        )}
-        {theirs.length > 0 && (
-          <View style={styles.theirs}>
-            <Text variant="small" muted>{`${opponentName}'s hand`}</Text>
-            {theirs.map((h) => <View key={h.id}>{tile(b, h, 36)}</View>)}
-          </View>
-        )}
-        <Text variant="small" muted style={styles.center}>
-          You can change it until both of you are in.
-        </Text>
-        {error && <Text color={colors.danger}>{error}</Text>}
-        <Button title={wait ? 'Wait' : 'Lock in'} disabled={!choice || wait} busy={busy} onPress={() => void lock()} />
-      </Sheet>
-    </>
   );
 }
 
@@ -167,6 +112,4 @@ const styles = StyleSheet.create({
   primary: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, backgroundColor: colors.accent },
   quiet: { height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.8 },
-  center: { textAlign: 'center' },
-  theirs: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });

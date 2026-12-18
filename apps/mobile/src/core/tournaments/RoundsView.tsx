@@ -255,7 +255,7 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
         </Text>
       )}
       {p.myId != null && p.t.status === 'live' && (
-        <MatchCards leagueId={p.leagueId} seriesId={s.id} opponentName={p.nameOf(meFirst ? s.player2Id : s.player1Id)} />
+        <MatchCards button={false} leagueId={p.leagueId} seriesId={s.id} opponentName={p.nameOf(meFirst ? s.player2Id : s.player1Id)} />
       )}
     </View>
   );

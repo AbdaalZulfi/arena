@@ -1,16 +1,18 @@
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
-import { Layers, X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
+import { Check, Layers } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Card, type SeriesCards, useBrowsing, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
-import { CardDial } from '@/src/core/cards/CardDial';
 import { CardStage, StageButtons } from '@/src/core/cards/CardViewer';
-import { CARD_RATIO, CardBack } from '@/src/core/cards/PowerCard';
-import { colors, fonts, space } from '@/src/theme/tokens';
+import { CardBack, PowerCardLite } from '@/src/core/cards/PowerCard';
+import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
+import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
 type Incoming = NonNullable<SeriesCards['incoming']>;
@@ -19,23 +21,35 @@ type Incoming = NonNullable<SeriesCards['incoming']>;
 const seen = new Set<number>();
 
 /**
- * Power cards in a tournament match (PLAN.md 3.9; user decisions 2026-12-17): the cards button on your
- * Your turn card (top right, with how many you can play), your collection to swipe through and play
- * from, and a card played on you landing full screen with Respond or Let it go. Only yours: nobody sees
- * another player's cards until they're played.
+ * Power cards in a tournament match (PLAN.md 3.9; owner 2026-12-18): the cards button on the match page
+ * (with how many you can play), your cards in a bottom sheet to play from, and a card played on you
+ * landing full screen with Respond or Let it go. Only yours: nobody sees another player's cards until
+ * they're played. `button` false: only the landing (the tournament's page, where there's no button).
  */
-export function MatchCards({ leagueId, seriesId, opponentName }: { leagueId: number; seriesId: number; opponentName: string }) {
+export function MatchCards({ leagueId, seriesId, opponentName, button = true }: { leagueId: number; seriesId: number; opponentName: string; button?: boolean }) {
   const deck = useCards(leagueId);
   const live = useSeriesCards(leagueId, seriesId, true);
+  // The match page sits over the tournament's page, and both hold this: only the one in front shows a card.
+  const focused = useIsFocused();
+  const sheet = useRef<BottomSheetModal>(null);
   const [open, setOpen] = useState<boolean>(false);
   const [answering, setAnswering] = useState<Incoming | null>(null);
   const [landing, setLanding] = useState<{ card: Card; title: string; line: string } | null>(null);
   const [, setTick] = useState<number>(0);
   const state = live.data;
   const byId = useMemo(() => new Map((deck.data ?? []).map((c) => [c.id, c])), [deck.data]);
+  const shown = open || !!answering;
+  // Closing a sheet that was never opened leaves it unable to open, so only close one that is up.
+  const up = useRef<boolean>(false);
+  useEffect(() => {
+    if (shown === up.current) return;
+    up.current = shown;
+    if (shown) sheet.current?.present();
+    else sheet.current?.dismiss();
+  }, [shown]);
   if (!state || !deck.data) return null;
   const ready = state.mine.filter((c) => c.ready).length;
-  const incoming = state.incoming && !seen.has(state.incoming.playId) ? state.incoming : null;
+  const incoming = focused && state.incoming && !seen.has(state.incoming.playId) ? state.incoming : null;
   const incomingCard = incoming ? (byId.get(incoming.cardId) ?? null) : null;
 
   const letGo = (i: Incoming) => {
@@ -45,7 +59,7 @@ export function MatchCards({ leagueId, seriesId, opponentName }: { leagueId: num
 
   return (
     <>
-      {state.mine.length > 0 && (
+      {button && state.mine.length > 0 && (
         <View>
           <IconButton icon={Layers} label={`Your power cards, ${ready} ready`} onPress={() => setOpen(true)} />
           {ready > 0 && (
@@ -57,7 +71,7 @@ export function MatchCards({ leagueId, seriesId, opponentName }: { leagueId: num
       )}
 
       {/* A card played on you lands, full screen. */}
-      <Modal visible={!!incoming && !!incomingCard && !answering && !open} transparent animationType="fade" statusBarTranslucent
+      <Modal visible={!!incoming && !!incomingCard && !shown} transparent animationType="fade" statusBarTranslucent
         onRequestClose={() => {
           if (incoming) letGo(incoming);
         }}>
@@ -73,9 +87,10 @@ export function MatchCards({ leagueId, seriesId, opponentName }: { leagueId: num
         </GestureHandlerRootView>
       </Modal>
 
-      <Collection visible={open || !!answering} leagueId={leagueId} seriesId={seriesId} state={state} byId={byId} opponentName={opponentName}
+      <CardsSheet ref={sheet} open={shown} leagueId={leagueId} seriesId={seriesId} state={state} byId={byId} opponentName={opponentName}
         answering={answering}
-        onClose={() => {
+        onClosed={() => {
+          up.current = false;
           setOpen(false);
           setAnswering(null);
         }}
@@ -87,7 +102,7 @@ export function MatchCards({ leagueId, seriesId, opponentName }: { leagueId: num
         }} />
 
       {/* What your card did. */}
-      <Modal visible={!!landing} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setLanding(null)}>
+      <Modal visible={!!landing && focused} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setLanding(null)}>
         <GestureHandlerRootView style={styles.root}>
           {landing && (
             <CardStage card={landing.card} onClose={() => setLanding(null)} title={landing.title} line={landing.line}
@@ -105,26 +120,26 @@ function needs(card: Card): 'hero' | 'role' | null {
 }
 
 /**
- * Your cards on a dial (owner, 2026-12-18), centered on the screen: swipe to turn it, the front card is the
- * one you play; the ones you can play lit, the rest dark with why. When answering a card played on you,
- * only the cards that can answer it are lit.
+ * Your cards in a bottom sheet (owner 2026-12-18: the dial you swiped was hard to use): one row a card,
+ * the ones you can play first, the rest dimmed with why. Tap one, choose what it asks for under it, and
+ * the button at the bottom plays it. When answering a card played on you, only the cards that can
+ * answer it are lit.
  */
-function Collection({ visible, leagueId, seriesId, state, byId, opponentName, answering, onClose, onDone }: {
-  visible: boolean;
+function CardsSheet({ ref, open, leagueId, seriesId, state, byId, opponentName, answering, onClosed, onDone }: {
+  ref: RefObject<BottomSheetModal | null>;
+  open: boolean;
   leagueId: number;
   seriesId: number;
   state: SeriesCards;
   byId: Map<number, Card>;
   opponentName: string;
   answering: Incoming | null;
-  onClose: () => void;
+  onClosed: () => void;
   onDone: (card: Card, line: string) => void;
 }) {
-  const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
   const actions = useCardActions(leagueId);
-  useBrowsing(leagueId, seriesId, visible);
-  const [index, setIndex] = useState<number>(0);
+  useBrowsing(leagueId, seriesId, open);
+  const [key, setKey] = useState<string | null>(null);
   const [hero, setHero] = useState<number | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -140,17 +155,21 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
     })
     .filter((x): x is { card: Card; ready: boolean; reason: string | null } => !!x)
     .sort((a, b) => Number(b.ready) - Number(a.ready));
-  // The front card as big as fits between the header, what you choose below it and the button.
-  const room = height - insets.top - insets.bottom - HEAD - BUTTON - BELOW * 2 - space.md * 4;
-  const cardW = Math.floor(Math.min(width * 0.58, room / (CARD_RATIO * 1.08), 300));
-  const pickCard = (i: number) => {
-    setIndex(i);
+  const current = cards.find((c) => c.ready && c.card.key === key) ?? null;
+  const need = current && !answering ? needs(current.card) : null;
+  const choose = (k: string) => {
+    setKey(k);
+    setHero(null);
+    setRole(null);
+    setError(null);
+    Haptics.selectionAsync().catch(() => undefined);
+  };
+  const clear = () => {
+    setKey(null);
     setHero(null);
     setRole(null);
     setError(null);
   };
-  const current = cards[Math.min(index, cards.length - 1)];
-  const need = current && !answering && current.ready ? needs(current.card) : null;
 
   const go = async () => {
     if (!current) return;
@@ -161,8 +180,7 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
         ? await actions.respond({ playId: answering.playId, key: current.card.key })
         : await actions.play({ seriesId, key: current.card.key, position: need === 'hero' ? hero : null, role: need === 'role' ? role : null });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      setHero(null);
-      setRole(null);
+      clear();
       onDone(current.card, r.summary ?? '');
     } catch (e) {
       setError((e as Error).message);
@@ -170,34 +188,33 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
       setBusy(false);
     }
   };
-
-  const label = !current ? '' : answering ? 'Answer' : 'Play';
-  const blocked = !current?.ready || (need === 'hero' && hero == null) || (need === 'role' && role == null);
+  const blocked = !current || (need === 'hero' && hero == null) || (need === 'role' && role == null);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <GestureHandlerRootView style={styles.root}>
-        <View style={[styles.sheet, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.lg }]}>
-          <View style={styles.head}>
-            <Text fixed style={styles.title} numberOfLines={1}>{answering ? `Answer ${answering.name}` : 'Your cards'}</Text>
-            <IconButton icon={X} label="Close" onPress={onClose} color="#E5E7EB" />
-          </View>
-          {/* The card dead center between the header and the button; what you choose hangs just under it. */}
-          <View style={styles.middle}>
-            <View>
-            <CardDial cards={cards} index={Math.min(index, Math.max(0, cards.length - 1))} onIndex={pickCard} cardW={cardW} />
-
-          <View style={styles.below}>
-            {cards.length > 1 && (
-              <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                {cards.map((c, i) => <View key={c.card.id} style={[styles.dot, i === index && styles.dotOn]} />)}
+    <Sheet ref={ref} title={answering ? `Answer ${answering.name}` : 'Your cards'} snapPoints={['85%']}
+      onDismiss={() => {
+        clear();
+        onClosed();
+      }}
+      footer={<Button title={answering ? 'Answer' : 'Play'} disabled={blocked} busy={busy} onPress={() => void go()} />}>
+      {cards.map(({ card, ready, reason }) => {
+        const on = current?.card.key === card.key;
+        return (
+          <View key={card.id} style={[styles.row, on && styles.rowOn, !ready && styles.rowOff]}>
+            <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !ready }} disabled={!ready}
+              accessibilityLabel={ready ? `${card.name}. ${card.description}` : `${card.name}. ${reason ?? 'Not ready'}`}
+              onPress={() => choose(card.key)} style={({ pressed }) => [styles.rowHead, pressed && styles.pressed]}>
+              <PowerCardLite card={card} width={44} />
+              <View style={styles.flex}>
+                <Text variant="subheading" numberOfLines={1}>{card.name}</Text>
+                <Text variant="small" muted numberOfLines={2}>{ready ? card.description : reason}</Text>
               </View>
-            )}
-            {current && !current.ready && <Text fixed style={styles.reason}>{current.reason}</Text>}
-            {need === 'hero' && (
+              {on && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+            </Pressable>
+            {on && need === 'hero' && (
               <View style={styles.choice}>
-                <Text fixed style={styles.ask}>{`Pick one of ${opponentName}'s heroes`}</Text>
-                <View style={styles.backs}>
+                <Text variant="small" muted>{`Pick one of ${opponentName}'s heroes`}</Text>
+                <View style={styles.options}>
                   {Array.from({ length: state.opponentUnpicked }, (_, i) => i + 1).map((n) => (
                     <Pressable key={n} accessibilityRole="radio" accessibilityState={{ checked: hero === n }} accessibilityLabel={`Hero ${n}, face down`}
                       onPress={() => setHero(n)} style={[styles.back, hero === n && styles.backOn]}>
@@ -207,40 +224,26 @@ function Collection({ visible, leagueId, seriesId, state, byId, opponentName, an
                 </View>
               </View>
             )}
-            {need === 'role' && (
+            {on && need === 'role' && (
               <View style={styles.choice}>
-                <Text fixed style={styles.ask}>Choose the role</Text>
-                <View style={styles.roles}>
+                <Text variant="small" muted>Choose the role</Text>
+                <View style={styles.options}>
                   {state.roles.map((r) => (
                     <Pressable key={r} accessibilityRole="radio" accessibilityState={{ checked: role === r }} onPress={() => setRole(r)}
                       style={[styles.role, role === r && styles.roleOn]}>
-                      <Text fixed style={[styles.roleText, role === r && styles.roleTextOn]}>{r}</Text>
+                      <Text variant="label" color={role === r ? colors.onAccent : colors.text}>{r}</Text>
                     </Pressable>
                   ))}
                 </View>
               </View>
             )}
-            {error && <Text fixed style={styles.error}>{error}</Text>}
+            {on && error && <Text variant="small" color={colors.danger}>{error}</Text>}
           </View>
-            </View>
-          </View>
-
-          {current && (
-            <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: blocked, busy }} disabled={blocked || busy}
-              onPress={() => void go()} style={({ pressed }) => [styles.primary, blocked && styles.primaryOff, (pressed || busy) && styles.pressed]}>
-              <Text fixed style={[styles.primaryText, blocked && styles.primaryTextOff]}>{label}</Text>
-            </Pressable>
-          )}
-        </View>
-      </GestureHandlerRootView>
-    </Modal>
+        );
+      })}
+    </Sheet>
   );
 }
-
-/** Heights the dial leaves room for: the header row, what you choose under the card, the button. */
-const HEAD = 48;
-const BELOW = 130;
-const BUTTON = 52;
 
 /**
  * Under your opponent's face: "Choosing a card" with the backs of the cards they hold (how many, never
@@ -273,29 +276,16 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#05070D' },
   count: { position: 'absolute', top: 4, right: 4, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   countText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.onAccent },
-  sheet: { flex: 1, gap: space.md },
-  head: { minHeight: HEAD, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.lg, paddingRight: space.md },
-  title: { fontFamily: fonts.display, fontSize: 34, lineHeight: 38, letterSpacing: 0.6, color: '#F9FAFB', flexShrink: 1 },
-  middle: { flex: 1, justifyContent: 'center' },
-  below: { position: 'absolute', top: '100%', left: 0, right: 0, marginTop: space.md, alignItems: 'center', gap: space.md, paddingHorizontal: space.lg },
-  dots: { flexDirection: 'row', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#374151' },
-  dotOn: { backgroundColor: '#E5E7EB' },
-  reason: { fontSize: 15, color: '#9CA3AF', textAlign: 'center' },
-  choice: { alignItems: 'center', gap: space.sm },
-  ask: { fontSize: 14, color: '#D1D5DB' },
-  backs: { flexDirection: 'row', gap: space.sm },
+  row: { borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent', padding: space.sm, gap: space.md },
+  rowOn: { borderColor: colors.border, backgroundColor: colors.surfaceRaised },
+  rowOff: { opacity: 0.45 },
+  rowHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  flex: { flex: 1 },
+  choice: { gap: space.sm },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   back: { padding: 3, borderRadius: 6, borderWidth: 2, borderColor: 'transparent' },
   backOn: { borderColor: colors.accent },
-  roles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm },
-  role: { height: 40, paddingHorizontal: space.lg, borderRadius: 8, borderWidth: 1, borderColor: '#374151', alignItems: 'center', justifyContent: 'center' },
-  roleOn: { backgroundColor: '#F9FAFB', borderColor: '#F9FAFB' },
-  roleText: { fontFamily: fonts.bold, fontSize: 14, color: '#E5E7EB' },
-  roleTextOn: { color: '#111827' },
-  error: { fontSize: 14, color: colors.danger, textAlign: 'center' },
-  primary: { marginHorizontal: space.lg, height: 52, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  primaryOff: { backgroundColor: '#1F2937' },
-  primaryText: { fontFamily: fonts.bold, fontSize: 17, color: colors.onAccent },
-  primaryTextOff: { color: '#6B7280' },
+  role: { height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  roleOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   pressed: { opacity: 0.8 },
 });
