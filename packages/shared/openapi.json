@@ -319,6 +319,12 @@
           "key" : {
             "type" : "string"
           },
+          "options" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "ready" : {
             "type" : "boolean"
           },
@@ -326,7 +332,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "cardId", "key", "ready" ],
+        "required" : [ "cardId", "key", "options", "ready" ],
         "type" : "object"
       },
       "ChoiceDto" : {
@@ -622,6 +628,22 @@
           }
         },
         "required" : [ "connectorEnabled", "definition" ],
+        "type" : "object"
+      },
+      "GameRuleDto" : {
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "what" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "userId", "what" ],
         "type" : "object"
       },
       "GiveLoginRequest" : {
@@ -1239,6 +1261,9 @@
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
+          "option" : {
+            "type" : [ "string", "null" ]
+          },
           "position" : {
             "format" : "int32",
             "type" : [ "integer", "null" ]
@@ -1497,9 +1522,15 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "rules" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GameRuleDto"
+            },
+            "type" : "array"
           }
         },
-        "required" : [ "game", "mine", "opponentUnpicked", "roles" ],
+        "required" : [ "game", "mine", "opponentUnpicked", "roles", "rules" ],
         "type" : "object"
       },
       "SeriesDto" : {

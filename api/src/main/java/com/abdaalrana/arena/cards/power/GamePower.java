@@ -1,5 +1,7 @@
 package com.abdaalrana.arena.cards.power;
 
+import java.util.List;
+
 /**
  * A card played in a tournament game, before you pick your hero (even if your opponent has).
  */
@@ -26,6 +28,11 @@ public interface GamePower extends CardPower {
     /** What you choose when you play it. */
     default Choose choose() {
         return Choose.NOTHING;
+    }
+
+    /** What Choose.OPTION chooses from, by name (MLBB: the battle spells). */
+    default List<String> options(GameContext g) {
+        return List.of();
     }
 
     /** It stops the next card your opponent plays on you this game (Ward). */
@@ -60,8 +67,11 @@ public interface GamePower extends CardPower {
         SELF, OPPONENT
     }
 
-    /** NOTHING; THEIR_HERO: one of the opponent's face-down heroes (GameContext.position); ROLE: a role. */
+    /**
+     * NOTHING; THEIR_HERO: one of the opponent's face-down heroes (GameContext.position); ROLE: a role;
+     * OPTION: one of the card's own options (GameContext.option).
+     */
     enum Choose {
-        NOTHING, THEIR_HERO, ROLE
+        NOTHING, THEIR_HERO, ROLE, OPTION
     }
 }

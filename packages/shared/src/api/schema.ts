@@ -1252,6 +1252,7 @@ export interface components {
             /** Format: int64 */
             cardId: number;
             key: string;
+            options: string[];
             ready: boolean;
             reason?: string | null;
         };
@@ -1354,6 +1355,12 @@ export interface components {
             charactersSyncedAt?: string | null;
             connectorEnabled: boolean;
             definition: components["schemas"]["GameDefinition"];
+        };
+        GameRuleDto: {
+            kind: string;
+            /** Format: int64 */
+            userId: number;
+            what: string;
         };
         GiveLoginRequest: {
             /** @enum {string} */
@@ -1580,6 +1587,7 @@ export interface components {
         PlayRequest: {
             /** Format: int64 */
             heroId?: number | null;
+            option?: string | null;
             /** Format: int32 */
             position?: number | null;
             role?: string | null;
@@ -1670,6 +1678,7 @@ export interface components {
             /** Format: int32 */
             opponentUnpicked: number;
             roles: string[];
+            rules: components["schemas"]["GameRuleDto"][];
         };
         SeriesDto: {
             games: components["schemas"]["SeriesGameDto"][];

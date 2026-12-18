@@ -152,7 +152,7 @@ export function useCardActions(leagueId: number | null) {
       // Nothing is chosen with the play: a card that asks for a choice asks once it's through.
       const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/series/{seriesId}/cards/{key}/play', {
         params: { path: { leagueId: leagueId!, seriesId: v.seriesId, key: v.key } },
-        body: { position: null, role: null, heroId: null },
+        body: { position: null, role: null, heroId: null, option: null },
       });
       if (error || !data) throw new Error(apiMessage(error, "Couldn't play the card."));
       return data;
@@ -181,10 +181,10 @@ export function useCardActions(leagueId: number | null) {
     onSettled: refresh,
   });
   const choose = useMutation({
-    mutationFn: async (v: { playId: number; position?: number | null; role?: string | null }) => {
+    mutationFn: async (v: { playId: number; position?: number | null; role?: string | null; option?: string | null }) => {
       const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/card-plays/{playId}/choose', {
         params: { path: { leagueId: leagueId!, playId: v.playId } },
-        body: { position: v.position ?? null, role: v.role ?? null, heroId: null },
+        body: { position: v.position ?? null, role: v.role ?? null, heroId: null, option: v.option ?? null },
       });
       if (error || !data) throw new Error(apiMessage(error, "Couldn't choose."));
       return data;

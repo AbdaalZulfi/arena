@@ -15,9 +15,10 @@ public final class CardPlayDtos {
 
     /**
      * Playing a card. position: which of the opponent's face-down heroes (1-based; Steal, Copycat), else
-     * one at random; role: Call the role; heroId: Second wind's hero, else the one played most recently.
+     * one at random; role: Call the role; heroId: Second wind's hero, else the one played most recently;
+     * option: one of the card's own options (a battle spell).
      */
-    public record PlayRequest(@ApiNullable Integer position, @ApiNullable String role, @ApiNullable Long heroId) {
+    public record PlayRequest(@ApiNullable Integer position, @ApiNullable String role, @ApiNullable Long heroId, @ApiNullable String option) {
     }
 
     public record RespondRequest(@NotBlank String key) {
@@ -27,8 +28,15 @@ public final class CardPlayDtos {
     public record PlayResultDto(Long playId, Long cardId, String state, String summary) {
     }
 
-    /** One of your cards in this game: ready to play, or why not. */
-    public record CardStateDto(Long cardId, String key, boolean ready, @ApiNullable String reason) {
+    /** One of your cards in this game: ready to play, or why not. options: what it lets you choose from (else empty). */
+    public record CardStateDto(Long cardId, String key, boolean ready, @ApiNullable String reason, List<String> options) {
+    }
+
+    /**
+     * A rule a card put on this game inside the game itself, for both players to see: the user must take
+     * (kind must_take) or can't take (cant_take) this (what: a battle spell). Break it and you lose the game.
+     */
+    public record GameRuleDto(Long userId, String kind, String what) {
     }
 
     /** A card just played on you that you can still answer (before you pick). answerable: your cards that can. */
@@ -46,10 +54,12 @@ public final class CardPlayDtos {
      * Your cards in a tournament game (only yours). myPlay: the card you played this game. roles: what Call
      * the role can choose. opponentUnpicked: the face-down heroes Steal and Copycat choose from.
      * opponentChoosing: your opponent has their cards open now, and how many they hold (never which).
-     * opponentPlay: the card they played this game, once it's played.
+     * opponentPlay: the card they played this game, once it's played. rules: what cards made of this game
+     * inside the game itself, for either player.
      */
     public record SeriesCardsDto(int game, List<CardStateDto> mine, @ApiNullable PlayResultDto myPlay, @ApiNullable IncomingDto incoming,
-            int opponentUnpicked, List<String> roles, @ApiNullable Integer opponentChoosing, @ApiNullable OpponentPlayDto opponentPlay) {
+            int opponentUnpicked, List<String> roles, @ApiNullable Integer opponentChoosing, @ApiNullable OpponentPlayDto opponentPlay,
+            List<GameRuleDto> rules) {
     }
 
     /** A card played in a tournament, for everyone (the feed). */

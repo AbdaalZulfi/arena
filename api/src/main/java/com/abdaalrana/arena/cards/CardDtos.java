@@ -32,7 +32,7 @@ public final class CardDtos {
     /**
      * How a card is played, from its power. timing: game (in a game, before you pick), answer (only as an
      * answer to a card played on you) or outside (from your cards, outside a game). In a game: target
-     * (self or opponent), choose (nothing, their_hero or role), mirrorable. Outside: prompt, the question
+     * (self or opponent), choose (nothing, their_hero, role or option), mirrorable. Outside: prompt, the question
      * its choices answer.
      */
     public record PlayDto(String timing, @ApiNullable String target, @ApiNullable String choose, boolean mirrorable,

@@ -12,6 +12,9 @@ copycat,Copycat,rival,rare,Crown of Pride,tournament,"Copy one of your opponent'
 mirror,Mirror,guard,legendary,Seven Sins Supreme,season,When a card is played on you: bounce it back at your opponent instead. Once per season.
 taunt,Taunt,rival,epic,Have a Nice Day,tournament,"Your opponent has to lock in first, and you see their hero before you pick yours. Once per tournament."
 challenge,Challenge,rival,ghost,The Clash Belt,once,"Call out a title holder for a best of 5, another title of yours against theirs. The winner takes the title and its power-up. Used up when you play it."
+spellban,Spell Ban,rival,rare,The Battle Spell Belt,tournament,"Name a battle spell. Your opponent can't take it this game. Once per tournament."
+edict,Edict,rival,epic,The Execute Edict,tournament,"You choose the battle spell your opponent takes this game. Once per tournament."
+twinspell,Twin Spell,role,rare,Flameshot Royalty,tournament,"Name a battle spell. Both of you take it this game. Once per tournament."
 call,Call the role,role,epic,Arrival Ace,tournament,"Choose this game's role yourself; both hands are dealt again. Once per tournament."
 veto,Veto,role,rare,Flicker Lord,tournament,"Send the drawn role back for a new one; both hands are dealt again. Once per tournament."
 ward,Ward,guard,epic,Holy Crystal Diadem,tournament,"The next card your opponent plays on you this game fails. Once per tournament."

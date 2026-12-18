@@ -1,7 +1,7 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
-import { Check, Layers } from 'lucide-react-native';
+import { Ban, Check, Layers, WandSparkles } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -25,7 +25,8 @@ const seen = new Set<number>();
  * What the card did isn't on the card itself, so whoever it was played on is told once it has acted: which
  * hero or role was chosen, or the role a Veto drew (owner 2026-12-18: the page shouldn't just change).
  */
-const tells = (card: Card): boolean => card.play.choose === 'their_hero' || card.play.choose === 'role' || card.kind === 'role';
+const tells = (card: Card): boolean =>
+  card.play.choose === 'their_hero' || card.play.choose === 'role' || card.play.choose === 'option' || card.kind === 'role';
 
 /**
  * Power cards in a tournament match (PLAN.md 3.9; owner 2026-12-18): the cards button on the match page
@@ -305,6 +306,31 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
  * Under your opponent's face: "Choosing a card" with the backs of the cards they hold (how many, never
  * which) while they have their cards open; otherwise fallback.
  */
+/**
+ * What cards made of this game inside the game itself for one player (the spell cards): "No Flicker",
+ * "Must take Execute". Both players see both; break it and you lose the game (owner 2026-12-18). Nothing
+ * when there's no rule, or for anyone who isn't one of the two players.
+ */
+export function GameRules({ leagueId, seriesId, userId, end }: { leagueId: number; seriesId: number; userId: number; end?: boolean }) {
+  const live = useSeriesCards(leagueId, seriesId, true);
+  const rules = (live.data?.rules ?? []).filter((r) => r.userId === userId);
+  if (rules.length === 0) return null;
+  return (
+    <View style={end ? styles.rulesEnd : styles.rules}>
+      {rules.map((r) => {
+        const must = r.kind === 'must_take';
+        const Icon = must ? WandSparkles : Ban;
+        return (
+          <View key={r.kind + r.what} style={styles.rule} accessible accessibilityLabel={must ? `Must take ${r.what} this game` : `Can't take ${r.what} this game`}>
+            <Icon size={14} strokeWidth={2.5} color={colors.text} />
+            <Text variant="small" style={styles.ruleText}>{must ? `Must take ${r.what}` : `No ${r.what}`}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 export function OpponentChoosing({ leagueId, seriesId, fallback }: { leagueId: number; seriesId: number; fallback: string }) {
   const live = useSeriesCards(leagueId, seriesId, true);
   const count = live.data?.opponentChoosing ?? null;
@@ -328,6 +354,10 @@ const styles = StyleSheet.create({
   choosing: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   fan: { height: 22 },
   fanCard: { position: 'absolute', top: 0 },
+  rules: { alignItems: 'flex-start', gap: 2, marginTop: 2 },
+  rulesEnd: { alignItems: 'flex-end', gap: 2, marginTop: 2 },
+  rule: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  ruleText: { fontFamily: fonts.bold, color: colors.text },
   choosingText: { color: colors.text },
   root: { flex: 1, backgroundColor: '#05070D' },
   count: { position: 'absolute', top: 4, right: 4, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },

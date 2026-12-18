@@ -23,6 +23,10 @@ const DRAW: Record<string, Draw> = {
   challenge: (s, _c) => `<path d="M10 38L34 14M34 14l4-6M38 38L14 14M14 14l-4-6" ${s}/><path d="M8 32l8 8M32 40l8-8" ${s}/>`,
   secondwind: (s, _c) => `<path d="M8 18h22a6 6 0 1 0-6-6M8 26h28a6 6 0 1 1-6 6M8 34h12" ${s}/>`,
   clutch: (s, c) => `<g transform="rotate(-10 24 28)"><rect x="12" y="16" width="24" height="24" rx="4" ${s}/><circle cx="24" cy="28" r="2.6" fill="${c}"/></g><path d="M15 12l3-6 6 4 6-4 3 6" ${s} stroke-width="2"/>`,
+  // The spell cards: a spell is a four-point spark. Struck out; sealed on an order; two of them.
+  spellban: (s, _c) => `<circle cx="24" cy="24" r="17" ${s}/><path d="M24 13l2.8 8.2L35 24l-8.2 2.8L24 35l-2.8-8.2L13 24l8.2-2.8z" ${s} stroke-width="1.8"/><path d="M36 12L12 36" ${s}/>`,
+  edict: (s, c) => `<rect x="11" y="6" width="26" height="36" rx="3" ${s}/><path d="M17 14h14M17 20h14" ${s} stroke-width="2"/><path d="M24 24l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="${c}"/>`,
+  twinspell: (s, _c) => `<path d="M15 9l2.7 8.3L26 20l-8.3 2.7L15 31l-2.7-8.3L4 20l8.3-2.7z" ${s}/><path d="M33 19l2.5 7.5L43 29l-7.5 2.5L33 39l-2.5-7.5L23 29l7.5-2.5z" ${s}/>`,
   // A card torn down the middle and stitched whole again.
   unbroken: (s, _c) => `<rect x="12" y="7" width="24" height="34" rx="3" ${s}/><path d="M25 7l-4 9 6 7-6 8 3 10" ${s} stroke-width="1.8"/><path d="M18 15h10M20 24h10M17 33h10" ${s} stroke-width="2"/>`,
   copycat: (s, _c) => `<rect x="7" y="12" width="16" height="24" rx="3" ${s}/><rect x="25" y="12" width="16" height="24" rx="3" ${s}/><path d="M15 21l-3 3 3 3M33 21l3 3-3 3" ${s} stroke-width="1.8"/>`,

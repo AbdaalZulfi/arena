@@ -5,7 +5,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.http.HttpStatus;
@@ -17,6 +19,7 @@ import com.abdaalrana.arena.cards.CardPlayDtos.CardPlayDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.CardStateDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.ChoiceDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.ChoicesDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.GameRuleDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.IncomingDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.OpponentPlayDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayRequest;
@@ -265,6 +268,7 @@ public class CardPlays {
             case NOTHING -> true;
             case THEIR_HERO -> req != null && req.position() != null;
             case ROLE -> req != null && req.role() != null;
+            case OPTION -> req != null && req.option() != null;
         };
     }
 
@@ -278,17 +282,19 @@ public class CardPlays {
                 .param("s", seriesId).param("g", game).param("u", userId).query(Boolean.class).single();
     }
 
-    /** What was chosen with a card (a face-down hero, a role, a hero), kept while it waits: "position|role|hero". */
+    /** What was chosen with a card (a face-down hero, a role, a hero, an option), kept while it waits: "position|role|hero|option". */
     private static String write(PlayRequest r) {
         if (r == null) return null;
-        return (r.position() == null ? "" : r.position()) + "|" + (r.role() == null ? "" : r.role()) + "|" + (r.heroId() == null ? "" : r.heroId());
+        return (r.position() == null ? "" : r.position()) + "|" + (r.role() == null ? "" : r.role()) + "|" + (r.heroId() == null ? "" : r.heroId())
+                + "|" + (r.option() == null ? "" : r.option());
     }
 
     private static PlayRequest read(String s) {
         if (s == null) return null;
         String[] parts = s.split("\\|", -1);
+        // Three parts: a play that was waiting when options arrived.
         return new PlayRequest(parts[0].isEmpty() ? null : Integer.valueOf(parts[0]), parts[1].isEmpty() ? null : parts[1],
-                parts[2].isEmpty() ? null : Long.valueOf(parts[2]));
+                parts[2].isEmpty() ? null : Long.valueOf(parts[2]), parts.length < 4 || parts[3].isEmpty() ? null : parts[3]);
     }
 
     /**
@@ -380,7 +386,8 @@ public class CardPlays {
                 }
                 case GAME -> whyNot(g, c, ctx);
             };
-            mine.add(new CardStateDto(c.id(), c.key(), why == null, why));
+            List<String> options = c.power() instanceof GamePower gp && gp.choose() == GamePower.Choose.OPTION ? gp.options(ctx) : List.of();
+            mine.add(new CardStateDto(c.id(), c.key(), why == null, why, options));
         }
         PlayResultDto myPlay = jdbc.sql("""
                 select id, card_id, state, summary from card_plays where series_id = :s and game = :g and user_id = :u
@@ -402,7 +409,45 @@ public class CardPlays {
                 .param("s", seriesId).param("g", game).param("o", g.opponent())
                 .query((rs, n) -> new OpponentPlayDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)))
                 .optional().orElse(null);
-        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing, theirs);
+        return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing, theirs,
+                rules(seriesId, game));
+    }
+
+    /**
+     * The rules cards put on a game inside the game itself (battle spells), as they stand: the newest card
+     * wins (owner's cards, my call 2026-12-18). Being made to take something replaces what you had to take
+     * before and lifts a ban on it; being banned from what you had to take frees you from taking it.
+     */
+    @Transactional(readOnly = true)
+    public List<GameRuleDto> rules(Long seriesId, int game) {
+        record Row(Long userId, String kind, String what) {
+        }
+        List<Row> rows = jdbc.sql("""
+                select e.user_id, e.kind, e.detail from card_effects e join card_plays p on p.id = e.play_id
+                where p.series_id = :s and p.game = :g and p.state = 'applied' and e.kind in ('must_take', 'cant_take')
+                  and e.user_id is not null and e.detail is not null
+                order by e.id""")
+                .param("s", seriesId).param("g", game)
+                .query((rs, n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+        Map<Long, String> must = new LinkedHashMap<>();
+        Map<Long, List<String>> cant = new LinkedHashMap<>();
+        for (Row r : rows) {
+            List<String> banned = cant.computeIfAbsent(r.userId(), k -> new ArrayList<>());
+            if ("must_take".equals(r.kind())) {
+                must.put(r.userId(), r.what());
+                banned.remove(r.what());
+            } else {
+                if (!banned.contains(r.what())) banned.add(r.what());
+                if (r.what().equals(must.get(r.userId()))) must.remove(r.userId());
+            }
+        }
+        List<GameRuleDto> out = new ArrayList<>();
+        must.forEach((u, what) -> out.add(new GameRuleDto(u, "must_take", what)));
+        // Made to take one spell: what else is banned says nothing more.
+        cant.forEach((u, list) -> {
+            if (!must.containsKey(u)) list.forEach(what -> out.add(new GameRuleDto(u, "cant_take", what)));
+        });
+        return out;
     }
 
     /** The card waiting on you this game (answer it or let it go), with your cards that can answer it. */
@@ -558,7 +603,8 @@ public class CardPlays {
 
     private GameContext context(Game g, PlayRequest req) {
         return new GameContext(g.t().getLeagueId(), g.t(), g.s(), g.v(), g.me(), g.opponent(), name(g.me()), name(g.opponent()),
-                req == null ? null : req.position(), req == null ? null : req.role(), req == null ? null : req.heroId(), new Effects());
+                req == null ? null : req.position(), req == null ? null : req.role(), req == null ? null : req.heroId(),
+                req == null ? null : req.option(), new Effects());
     }
 
     private void lockSeries(Long seriesId) {
@@ -635,10 +681,10 @@ public class CardPlays {
     private void saveEffects(Long playId, Effects effects) {
         for (Effect e : effects.all()) {
             jdbc.sql("""
-                    insert into card_effects (play_id, kind, user_id, hero_id, role, match_id, card_id, amount)
-                    values (:p, :k, :u, :h, :r, :m, :c, :a)""")
+                    insert into card_effects (play_id, kind, user_id, hero_id, role, match_id, card_id, amount, detail)
+                    values (:p, :k, :u, :h, :r, :m, :c, :a, :d)""")
                     .param("p", playId).param("k", e.kind().value()).param("u", e.userId()).param("h", e.heroId()).param("r", e.role())
-                    .param("m", e.matchId()).param("c", e.cardId()).param("a", e.amount()).update();
+                    .param("m", e.matchId()).param("c", e.cardId()).param("a", e.amount()).param("d", e.detail()).update();
         }
     }
 

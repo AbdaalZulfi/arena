@@ -19,5 +19,8 @@
   { "id": "crystal", "theme": "crystal", "title": "Holy Crystal Diadem" },
   { "id": "scope", "theme": "scope", "title": "The Sharpshooter's Medal" },
   { "id": "jester", "theme": "jester", "title": "Have a Nice Day" },
+  { "id": "crystal-spell", "theme": "crystal", "hue": 140, "title": "The Battle Spell Belt" },
+  { "id": "wild-edict", "theme": "wild", "hue": 90, "title": "The Execute Edict" },
+  { "id": "phoenix-flameshot", "theme": "phoenix", "hue": 100, "title": "Flameshot Royalty" },
   { "id": "royal", "theme": "royal", "title": "Season champion" }
 ]

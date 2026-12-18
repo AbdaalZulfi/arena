@@ -15,7 +15,8 @@ import { Text } from '@/src/ui/Text';
 /**
  * What a card of yours asks you to choose, once it's through (owner 2026-12-18: you play the card first,
  * the other player answers or lets it pass, and only then you choose; each kind of choice has its own
- * sheet): one of their face-down heroes (Steal, Copycat, Sabotage), or a role (Call the role). It opens by
+ * sheet): one of their face-down heroes (Steal, Copycat, Sabotage), a role (Call the role), or one of the
+ * card's own options (the spell cards: a battle spell). It opens by
  * itself when the card comes through; `ref.present()` opens it again. What it did shows on the match page.
  */
 export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName }: {
@@ -30,6 +31,7 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName }: {
   const focused = useIsFocused();
   const [hero, setHero] = useState<number | null>(null);
   const [role, setRole] = useState<string | null>(null);
+  const [option, setOption] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const state = live.data;
@@ -43,18 +45,20 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName }: {
     opened.current = askingId;
     setHero(null);
     setRole(null);
+    setOption(null);
     setError(null);
     ref.current?.present();
   }, [askingId, focused, ref]);
 
-  const kind = card?.play.choose === 'their_hero' ? 'hero' : card?.play.choose === 'role' ? 'role' : null;
-  const ready = (kind === 'hero' && hero != null) || (kind === 'role' && role != null);
+  const kind = card?.play.choose === 'their_hero' ? 'hero' : card?.play.choose === 'role' ? 'role' : card?.play.choose === 'option' ? 'option' : null;
+  const options = (asking && state?.mine.find((c) => c.cardId === asking.cardId)?.options) || [];
+  const ready = (kind === 'hero' && hero != null) || (kind === 'role' && role != null) || (kind === 'option' && option != null);
   const go = async () => {
     if (!asking || !ready) return;
     setBusy(true);
     setError(null);
     try {
-      await actions.choose({ playId: asking.playId, position: kind === 'hero' ? hero : null, role: kind === 'role' ? role : null });
+      await actions.choose({ playId: asking.playId, position: kind === 'hero' ? hero : null, role: kind === 'role' ? role : null, option: kind === 'option' ? option : null });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       ref.current?.dismiss();
     } catch (e) {
@@ -99,6 +103,22 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName }: {
           ))}
         </>
       )}
+      {kind === 'option' && (
+        // Two columns, so a dozen fit without scrolling.
+        <View style={styles.options} accessibilityRole="radiogroup">
+          {options.map((o) => (
+            <Pressable key={o} accessibilityRole="radio" accessibilityState={{ checked: option === o }} accessibilityLabel={o}
+              onPress={() => {
+                setOption(o);
+                Haptics.selectionAsync().catch(() => undefined);
+              }}
+              style={({ pressed }) => [styles.row, styles.option, option === o && styles.rowOn, pressed && styles.pressed]}>
+              <Text variant="subheading" numberOfLines={1} style={styles.flex}>{o}</Text>
+              {option === o && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+            </Pressable>
+          ))}
+        </View>
+      )}
       {error && <Text color={colors.danger}>{error}</Text>}
     </Sheet>
   );
@@ -110,6 +130,8 @@ const styles = StyleSheet.create({
   backOn: { borderColor: colors.accent },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.md, borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent' },
   rowOn: { borderColor: colors.border, backgroundColor: colors.surfaceRaised },
+  options: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.sm, rowGap: 2 },
+  option: { width: '48%', flexGrow: 1 },
   flex: { flex: 1 },
   pressed: { opacity: 0.85 },
 });
