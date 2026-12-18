@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useCards } from '@/src/core/cards/api';
+import { KIND_COLOURS } from '@/src/core/cards/PowerCard';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
@@ -145,6 +146,17 @@ export function EventsScreen() {
 
 const CHAMPION_DAYS = 3;
 
+/** After the champion's name, how they won: " beat Rauf 2–1 in the final.", " defended it.", " is the first to hold it." */
+function wonLine(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
+  const champ = t.championUserId;
+  const final = [...t.series].reverse().find((s) => (s.stage === 'climb' || s.stage === 'decider') && s.winnerId === champ);
+  if (final) {
+    const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
+    return ` beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the final.`;
+  }
+  return t.defenderUserId === champ ? ' defended it.' : t.defenderUserId ? ` took it from ${nameOf(t.defenderUserId)}.` : ' is the first to hold it.';
+}
+
 /** One line on how the champion won: the final's score, or the table. */
 function howWon(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
   const champ = t.championUserId;
@@ -176,29 +188,31 @@ function ChampionCard({
 }) {
   const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
   const name = nameOf(t.championUserId);
+  // The card takes the colour of the title that was won: its power-up's kind (owner 2026-12-18: gold is
+  // the season champion's alone). A title without a power-up: plain.
+  const deck = useCards(leagueId);
+  const kind = deck.data?.find((x) => x.titleId === t.titleId)?.kind;
+  const hue = kind ? KIND_COLOURS[kind] : undefined;
+  const edge = hue?.mid ?? colors.border;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${name} is the champion of ${t.title}. ${howWon(t, nameOf)} Open the tournament`} onPress={onOpen}
-      style={({ pressed }) => [styles.champCard, pressed && styles.openPressed]}>
+      style={({ pressed }) => [styles.champCard, { borderColor: edge, backgroundColor: hue ? `${hue.mid}24` : colors.surface }, pressed && styles.openPressed]}>
       <View style={styles.watermark} pointerEvents="none">
-        <Crown size={200} strokeWidth={0.8} color={colors.winnerTint} />
+        <Crown size={200} strokeWidth={0.8} color={hue ? `${hue.mid}33` : colors.border} />
       </View>
-      {/* Their face on the left (no crown on it: owner 2026-12-18); the title, then who took it. */}
+      {/* A small face on the left; the title, and under it one sentence that starts with their name (owner 2026-12-18). */}
       <View style={styles.champRow}>
-        <View style={styles.champFace}>
-          {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={92} /> : <View style={styles.faceStub} />}
-        </View>
-        <View style={styles.flex}>
+        {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={72} /> : <View style={styles.faceStub} />}
+        <View style={styles.champWhat}>
           <Text fixed style={styles.champTitle} numberOfLines={2} adjustsFontSizeToFit>
             {t.title}
           </Text>
-          <Text fixed style={styles.champName} numberOfLines={1}>
-            {name}
+          <Text variant="small" muted numberOfLines={2}>
+            <Text variant="small" style={styles.champName} color={hue?.ink ?? colors.text}>{name}</Text>
+            {wonLine(t, nameOf)}
           </Text>
         </View>
       </View>
-      <Text variant="small" muted numberOfLines={2}>
-        {howWon(t, nameOf)}
-      </Text>
     </Pressable>
   );
 }
@@ -367,16 +381,14 @@ const styles = StyleSheet.create({
   champCard: {
     borderRadius: radius.surface,
     borderWidth: 1,
-    borderColor: colors.winnerEdge,
-    backgroundColor: colors.winnerTint,
     overflow: 'hidden',
     padding: space.lg,
     gap: space.md,
   },
   champRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  champFace: { width: 92, height: 92 },
-  champTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, color: colors.text, letterSpacing: 0.5 },
-  champName: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, color: colors.winner, letterSpacing: 0.4 },
+  champWhat: { flex: 1, gap: space.xs },
+  champTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, letterSpacing: 0.5 },
+  champName: { fontFamily: fonts.bold },
   center: { textAlign: 'center' },
   openPressed: { opacity: 0.7 },
   topLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
