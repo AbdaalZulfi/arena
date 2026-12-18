@@ -182,13 +182,10 @@ function ChampionCard({
       <View style={styles.watermark} pointerEvents="none">
         <Crown size={200} strokeWidth={0.8} color={colors.winnerTint} />
       </View>
-      {/* Their face on the left, wearing the crown; the title, then who took it (owner 2026-12-18). */}
+      {/* Their face on the left (no crown on it: owner 2026-12-18); the title, then who took it. */}
       <View style={styles.champRow}>
         <View style={styles.champFace}>
           {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={92} /> : <View style={styles.faceStub} />}
-          <View style={styles.champCrown} pointerEvents="none">
-            <Crown size={34} strokeWidth={2} color={colors.winner} fill={colors.winner} />
-          </View>
         </View>
         <View style={styles.flex}>
           <Text fixed style={styles.champTitle} numberOfLines={2} adjustsFontSizeToFit>
@@ -376,10 +373,8 @@ const styles = StyleSheet.create({
     padding: space.lg,
     gap: space.md,
   },
-  champRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginTop: space.lg },
+  champRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
   champFace: { width: 92, height: 92 },
-  // The crown sits on their head, a little askew.
-  champCrown: { position: 'absolute', top: -22, left: 0, right: 0, alignItems: 'center', transform: [{ rotate: '-10deg' }, { translateX: -6 }] },
   champTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, color: colors.text, letterSpacing: 0.5 },
   champName: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, color: colors.winner, letterSpacing: 0.4 },
   center: { textAlign: 'center' },
