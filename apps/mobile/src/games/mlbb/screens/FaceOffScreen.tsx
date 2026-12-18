@@ -502,8 +502,6 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
       <View style={[styles.bar, { paddingTop: insets.top + space.xs }]}>
         <IconButton icon={ChevronLeft} label="Back to the draw" onPress={leave} />
         <View style={styles.flex} />
-        {/* Your power cards, until the fight starts: played before you lock in. */}
-        {playing && seriesId !== null && !started && <MatchCards leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} />}
         {/* Small windows: the action is a round button up here. Bigger screens: a full-width one at the bottom. */}
         {compact && heroes.left && heroes.right ? (
           <Pressable
@@ -626,14 +624,18 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         <Text variant="label" numberOfLines={1} muted={!error} color={error ? colors.danger : undefined} style={styles.center} accessibilityLiveRegion="polite">
           {error ?? status}
         </Text>
-        {pickStage ? (
-          <View style={wide ? styles.footButton : undefined}>
+        {pickStage && seriesId !== null ? (
+          // Your power cards beside Lock in (owner 2026-12-18), as spin again sits beside Face-off.
+          <View style={[styles.pickRow, wide && styles.footButton]}>
+            <MatchCards beside leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} />
+            <View style={styles.flex}>
             {blind && choice?.id === locked?.id ? (
               <Button title="Pick for them" busy={pickBusy} onPress={() => void pickBlind()} />
             ) : (
               <Button title={locked && choice && choice.id !== locked.id ? 'Change' : locked ? 'Locked in' : 'Lock in'} busy={pickBusy}
                 disabled={!choice || mustWait || choice.id === locked?.id || (theyPicked && !!locked)} onPress={() => void lockIn()} />
             )}
+            </View>
           </View>
         ) : !compact && (
           <View style={wide ? styles.footButton : undefined}>
@@ -676,6 +678,7 @@ const halo = (r: number) => (Platform.OS === 'android' || themeName === 'light' 
 const styles = StyleSheet.create({
   hand: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm },
   theirHand: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   root: { flex: 1, backgroundColor: colors.bg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm, zIndex: 3 },
   title: { fontFamily: fonts.display, color: colors.text, textAlign: 'center', letterSpacing: 0.5, ...halo(16) },

@@ -25,8 +25,10 @@ const seen = new Set<number>();
  * (with how many you can play), your cards in a bottom sheet to play from, and a card played on you
  * landing full screen with Respond or Let it go. Only yours: nobody sees another player's cards until
  * they're played. `button` false: only the landing (the tournament's page, where there's no button).
+ * `beside`: the button drawn to sit left of the page's main button (owner 2026-12-18: beside Lock in, as
+ * spin again sits beside Face-off).
  */
-export function MatchCards({ leagueId, seriesId, opponentName, button = true }: { leagueId: number; seriesId: number; opponentName: string; button?: boolean }) {
+export function MatchCards({ leagueId, seriesId, opponentName, button = true, beside }: { leagueId: number; seriesId: number; opponentName: string; button?: boolean; beside?: boolean }) {
   const deck = useCards(leagueId);
   const live = useSeriesCards(leagueId, seriesId, true);
   // The match page sits over the tournament's page, and both hold this: only the one in front shows a card.
@@ -61,7 +63,14 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true }: 
     <>
       {button && state.mine.length > 0 && (
         <View>
-          <IconButton icon={Layers} label={`Your power cards, ${ready} ready`} onPress={() => setOpen(true)} />
+          {beside ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Your power cards, ${ready} ready`} onPress={() => setOpen(true)}
+              style={({ pressed }) => [styles.beside, pressed && styles.pressed]}>
+              <Layers size={iconSize.md} strokeWidth={2.25} color={colors.text} />
+            </Pressable>
+          ) : (
+            <IconButton icon={Layers} label={`Your power cards, ${ready} ready`} onPress={() => setOpen(true)} />
+          )}
           {ready > 0 && (
             <View pointerEvents="none" style={styles.count}>
               <Text fixed style={styles.countText}>{ready}</Text>
@@ -288,4 +297,5 @@ const styles = StyleSheet.create({
   role: { height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   roleOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   pressed: { opacity: 0.8 },
+  beside: { width: 48, height: 48, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
 });
