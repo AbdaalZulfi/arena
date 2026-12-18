@@ -21,6 +21,7 @@ public interface TournamentRepository extends JpaRepository<Tournament, Long> {
     @Query("select t from Tournament t where t.id = :id and t.leagueId = :leagueId")
     Optional<Tournament> lock(@Param("id") Long id, @Param("leagueId") Long leagueId);
 
-    @Query("select count(t) > 0 from Tournament t where t.leagueId = :leagueId and t.status in ('announced', 'live')")
+    /** A tournament is announced or live. Challenges don't count: one runs beside whatever is open. */
+    @Query("select count(t) > 0 from Tournament t where t.leagueId = :leagueId and t.status in ('announced', 'live') and t.format <> 'challenge'")
     boolean hasOpen(@Param("leagueId") Long leagueId);
 }

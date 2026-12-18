@@ -87,7 +87,25 @@ public final class TournamentDtos {
             @ApiNullable Instant endedAt,
             List<SeriesDto> series,
             /** The power card on the line (PLAN.md 3.9); null: none this time. */
-            @ApiNullable CardRefDto cardOnLine) {
+            @ApiNullable CardRefDto cardOnLine,
+            /** A Challenge's other title on the line; null for every other tournament. */
+            @ApiNullable StakeDto stake) {
+    }
+
+    /**
+     * A Challenge has two titles on the line (owner 2026-12-18): the holder's (the tournament's title)
+     * and one of the challenger's, picked by the holder. titleId null: not picked yet, and choices is what
+     * the holder picks from; dueAt: when Arena draws one itself.
+     */
+    public record StakeDto(Long challengerId, @ApiNullable Long titleId, @ApiNullable String title, List<StakeChoiceDto> choices,
+            @ApiNullable Instant dueAt) {
+    }
+
+    public record StakeChoiceDto(Long titleId, String title) {
+    }
+
+    /** The holder picks which of the challenger's titles they play for. */
+    public record StakeRequest(@jakarta.validation.constraints.NotNull Long titleId) {
     }
 
     /** One hold of a title: current when until is null. */
@@ -100,14 +118,6 @@ public final class TournamentDtos {
             @ApiNullable Instant until,
             int defences,
             @ApiNullable FrameDto frame) {
-    }
-
-    /** Your rematch for a title you lost to a Challenge: one, this season, against its holder now. */
-    public record RematchDto(Long id, Long titleId, String title, Long holderId) {
-    }
-
-    /** Your rematches (only yours), and why none can be called now (null: they can). */
-    public record RematchesDto(@ApiNullable String reason, List<RematchDto> rematches) {
     }
 
     /** Payload of the tournament.* events. */

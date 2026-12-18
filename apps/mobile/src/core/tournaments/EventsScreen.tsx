@@ -26,7 +26,7 @@ import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
 import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
-import { Rematches } from '@/src/core/tournaments/Rematches';
+import { Challenges } from '@/src/core/tournaments/Challenges';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -68,7 +68,8 @@ export function EventsScreen() {
   if (list.isError) return <StateView message="Couldn't load the tournaments." action={{ label: 'Try again', onPress: () => void list.refetch() }} />;
 
   const nameOf = (id: number | null | undefined) => core.data?.members.find((m) => m.userId === id)?.name ?? 'A player';
-  const open = list.data.find(isOpen) ?? null;
+  // The tournament that's on. A Challenge runs beside it and has its own card above (owner 2026-12-18).
+  const open = list.data.find((t) => isOpen(t) && t.format !== 'challenge') ?? null;
   const nextUp = open ? null : nextUpLine(next.data?.kind);
   // While none is on: a clock to when Arena announces the next one.
   const countdown = !open && next.data?.at ? <NextCountdown kind={next.data.kind} at={next.data.at} /> : null;
@@ -104,7 +105,7 @@ export function EventsScreen() {
         ))}
       </View>
 
-      {tab === 'tournament' && <Rematches style={styles.rematches} />}
+      {tab === 'tournament' && <Challenges style={styles.challenges} />}
       {tab === 'hall' ? (
         <HallOfFame leagueId={leagueId} gameId={current?.gameId} members={core.data?.members ?? []} holds={holds.data ?? []}
           tournaments={list.data} myId={me?.id ?? null} />
@@ -226,7 +227,8 @@ function closesIn(iso: string | null | undefined): string {
   const ms = new Date(iso).getTime() - Date.now();
   if (ms <= 0) return 'starting';
   // The last hour counts down by the second (it starts by itself).
-  if (ms < 3_600_000) return `starts in ${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+  // Said with its units (owner 2026-12-18 read "51:23" as hours).
+  if (ms < 3_600_000) return `starts in ${Math.floor(ms / 60000)}m ${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}s`;
   const m = Math.floor(ms / 60000);
   const d = Math.floor(m / 1440);
   const h = Math.floor((m % 1440) / 60);
@@ -365,7 +367,7 @@ function Pill({ label, onPress, primary, busy }: { label: string; onPress: () =>
 }
 
 const styles = StyleSheet.create({
-  rematches: { marginBottom: space.lg },
+  challenges: { marginBottom: space.lg },
   nextUp: { textAlign: 'center', marginTop: space.md },
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: space.edge, gap: space.section, paddingBottom: space.section * 2 },

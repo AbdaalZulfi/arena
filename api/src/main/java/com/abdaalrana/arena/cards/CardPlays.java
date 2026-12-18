@@ -39,6 +39,7 @@ import com.abdaalrana.arena.cards.power.OutsidePower.Used;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.notifications.Notifier;
+import com.abdaalrana.arena.tournaments.Bracket;
 import com.abdaalrana.arena.tournaments.Tournament;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
 import com.abdaalrana.arena.tournaments.TournamentEngine;
@@ -444,6 +445,8 @@ public class CardPlays {
     private String whyNot(Game g, Card c, GameContext ctx) {
         int game = g.number();
         if (g.v().decided()) return "This match is over.";
+        // A Challenge is played raw (owner 2026-12-18): the Challenge card is the only power-up in it.
+        if (Bracket.CHALLENGE.equals(g.t().getFormat())) return "A Challenge is played without cards.";
         // Cards are open until both heroes are in; then they're set and the game is on (owner 2026-12-18).
         CardGameState picks = state(g.t().getLeagueId());
         if (picks.lockedIn(g.s().getId(), g.me(), game) && picks.lockedIn(g.s().getId(), g.opponent(), game)) return "Both heroes are in.";
@@ -471,6 +474,10 @@ public class CardPlays {
         String why;
         Object value;
         switch (c.cooldown()) {
+            case "once" -> {
+                // Used up when it's played (it leaves its holder), so there's nothing to wait out.
+                return null;
+            }
             case "tournament", "title_fight" -> {
                 if (t == null) return null;
                 scope = "tournament_id = :v";
