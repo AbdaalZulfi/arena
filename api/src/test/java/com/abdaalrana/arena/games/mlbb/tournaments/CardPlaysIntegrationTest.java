@@ -411,6 +411,26 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void callTheRoleAsksForItsRoleOnceItsThrough() {
+        Game g = live();
+        give(g, g.p1(), "call");
+        String role = hand(g, g.id(), g.p1()).get("role").asString();
+        String other = null;
+        for (JsonNode r : cards(g, g.p1()).get("roles")) if (!r.asString().equals(role)) other = r.asString();
+        assertThat(other).isNotNull();
+        // Played the way the app plays it, with no role yet: it waits, then asks.
+        long playId = waiting(g, g.p1(), "call").get("playId").asLong();
+        assertThat(read(letGo(g, playId, g.p2())).get("state").asString()).isEqualTo("choosing");
+        assertThat(hand(g, g.id(), g.p2()).get("role").asString()).isEqualTo(role);
+        // The role this game already has is no choice; the card still asks.
+        assertError(choose(g, playId, g.p1(), Map.of("role", role)), 400, "VALIDATION");
+        assertThat(stateOf(playId)).isEqualTo("choosing");
+        assertThat(read(choose(g, playId, g.p1(), Map.of("role", other))).get("state").asString()).isEqualTo("applied");
+        assertThat(hand(g, g.id(), g.p1()).get("role").asString()).isEqualTo(other);
+        assertThat(hand(g, g.id(), g.p2()).get("role").asString()).isEqualTo(other);
+    }
+
+    @Test
     void aCardOnALockedInPlayerAsksForItsChoiceAtOnce() {
         Game g = live();
         give(g, g.p1(), "steal");

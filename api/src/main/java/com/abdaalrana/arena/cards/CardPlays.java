@@ -104,7 +104,9 @@ public class CardPlays {
         GameContext ctx = context(g, req);
         String why = whyNot(g, card, ctx);
         if (why != null) throw ApiException.conflict("CANT_PLAY", why);
-        power.check(ctx);
+        // A choice sent along is checked now; one still to come (the app asks after the card is through) is
+        // checked when it's made.
+        if (chosen(power, req)) power.check(ctx);
         boolean onThem = power.target() == GamePower.Target.OPPONENT;
         Long target = onThem ? g.opponent() : null;
         if (onThem && guardUp(g)) {
