@@ -57,3 +57,24 @@ Not doing: item bans (too many items, too hard to check), lane or tower rules (1
 
 - What happens when someone breaks a rule (takes the banned spell, sells the dead-weight item): they lose that game?
 - Who says so: the other player reports it, or the admin settles it?
+
+## Balance: attacks against stoppers (owner 2026-12-18)
+
+A stopper (Ward, Freeze, Mirror) only matters when someone attacks, and answering a card uses up your own card for that game, so stoppers should stay scarce: about one for every three attacks.
+
+| | Attack | Stops a card | For you | Changes the game | Attacks per stopper |
+|---|---|---|---|---|---|
+| Active now (20) | 7 | 3 | 8 | 2 | 2.3 |
+| With every first idea (39) | 12 | 7 | 16 | 4 | 1.7 |
+| Suggested mix (39) | 14 | 5 | 16 | 4 | 2.8 |
+
+Suggested mix: drop Wall and Shutdown, keep Silence and Purify, and add two attacks:
+
+| Title | Power-up | What it does |
+|---|---|---|
+| The Spin Doctor | Shuffle | Your opponent's hand is thrown back and dealt again. |
+| The Executioner | Exile | The hero your opponent won with last game can't be in their hand for the rest of the match. |
+
+## Cards from the wheel (for later)
+
+Everyday matches off the wheel could earn a pack too, for common cards only: a streak pack for five wheel wins in a row, and a comeback pack for five losses in a row so it isn't only the best player who collects them. There are only three common cards today (Reroll, Fourth card, Clutch), so this needs more commons among the new power-ups first.
