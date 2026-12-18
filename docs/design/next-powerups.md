@@ -90,9 +90,9 @@ While testing Fourth card the owner asked whether it can be answered. It can't: 
 
 The owner: "whatever the user is applying on himself will be switched". They play Rampage on themselves, you have Switcheroo, and the five heroes are yours instead.
 
-Two ways it could work (not decided):
+**Decided by the owner (2026-12-18): it's an answer, played after, like Freeze.** So when this is built, a card you play on yourself waits for the other player's answer too (Respond or Let it go), always, whether or not they hold Switcheroo, so nobody learns what the other holds. The other way was considered and not chosen:
 
-| | Set before, like Ward (suggested) | Answer after, like Freeze |
+| | Set before, like Ward (not chosen) | Answer after, like Freeze (chosen) |
 |---|---|---|
 | How | You play it first. The next card your opponent plays on themselves this game lands on you instead. | Their self-played card waits for your answer; you answer with Switcheroo. |
 | Speed | Nothing waits: self-played cards keep acting at once. | Every Reroll and Fourth card waits for the other player, every time. |
@@ -101,7 +101,7 @@ Two ways it could work (not decided):
 
 What lands on you, card by card: Fourth card, a fourth hero for you; Rampage, your hand of five; Reroll and Clutch, your hand is thrown back and dealt again (which you may not want); Second wind, a hero you played comes back to you.
 
-Suggested limits: once per tournament, epic. It never touches a card played on you (that's Ward, Freeze and Mirror).
+Suggested limits: once per tournament, epic. It never touches a card played on you (that's Ward, Freeze and Mirror). Answering uses up your one card for that game, as Freeze and Mirror do, and what lands on you isn't always welcome (a Reroll), so it has a cost.
 
 ### Rules for every power-up (owner 2026-12-18)
 
