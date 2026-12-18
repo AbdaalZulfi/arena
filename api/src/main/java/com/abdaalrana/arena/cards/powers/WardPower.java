@@ -2,6 +2,7 @@ package com.abdaalrana.arena.cards.powers;
 
 import org.springframework.stereotype.Component;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.cards.power.GamePower;
 
@@ -21,6 +22,7 @@ public class WardPower implements GamePower {
 
     @Override
     public String apply(GameContext g) {
+        g.effects().to(Kind.GUARD, g.userId());
         return g.me() + " raised a Ward.";
     }
 }

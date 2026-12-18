@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.games.mlbb.cards.MlbbGamePower;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
@@ -42,6 +43,7 @@ public class SwapPower extends MlbbGamePower {
         heroes.setHand(g.seriesId(), g.opponentId(), game, mine);
         heroes.clearPick(g.seriesId(), g.userId(), game);
         heroes.clearPick(g.seriesId(), g.opponentId(), game);
+        g.effects().to(Kind.HANDS_SWAPPED, g.opponentId());
         return g.me() + " swapped hands with " + g.them() + ". Both pick again.";
     }
 }

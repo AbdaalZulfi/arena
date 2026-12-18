@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.games.mlbb.cards.MlbbGamePower;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
@@ -48,6 +49,7 @@ public abstract class RoleChangePower extends MlbbGamePower {
         Set<String> used = new HashSet<>(cg.view().roles().stream().filter(Objects::nonNull).toList());
         String role = newRole(g, engine.activeRoles(g.leagueId()), used);
         engine.setRole(g.seriesId(), cg.game(), role);
+        g.effects().role(role);
         heroes.clearFrom(g.seriesId(), cg.game());
         heroes.cardGame(g.seriesId());
         return said(g, cg.role(), role);

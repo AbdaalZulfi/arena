@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.OutsideContext;
 import com.abdaalrana.arena.cards.power.OutsidePower;
 import com.abdaalrana.arena.tournaments.Tournament;
@@ -54,6 +55,7 @@ public class ChallengePower implements OutsidePower {
         Tournament t = tournaments.challenge(o.leagueId(), titleId, o.userId(), false);
         Long s = series.findByTournamentIdOrderByRoundAscSlotAsc(t.getId()).get(0).getId();
         String title = jdbc.sql("select name from titles where id = :t").param("t", titleId).query(String.class).single();
+        o.effects().to(Kind.TITLE_CHALLENGED, t.getDefenderUserId());
         String summary = o.me() + " challenged " + name(t.getDefenderUserId()) + " for " + title + ".";
         return new Used(summary, summary, t.getId(), s, t.getDefenderUserId(), null);
     }

@@ -73,6 +73,12 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         return read(r);
     }
 
+    /** What a play wrote down (card_effects), as "kind user hero". */
+    private List<String> effects(long playId) {
+        return sql.sql("select kind, user_id, hero_id from card_effects where play_id = :p order by id").param("p", playId)
+                .query((rs, n) -> rs.getString(1) + " " + rs.getObject(2) + " " + rs.getObject(3)).list();
+    }
+
     private JsonNode hand(Game g, long seriesId, Player p) {
         MvcTestResult r = get("/v1/mlbb/leagues/" + g.league().id() + "/series/" + seriesId + "/hand", p.token());
         assertThat(r).hasStatusOk();
@@ -214,6 +220,8 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         Long taken = theirs.stream().filter(h -> !left.contains(h)).findFirst().orElseThrow();
         assertThat(heroes(g, g.p1())).hasSize(4).contains(taken);
         assertThat(hand(g, g.id(), g.p2()).get("pickedHeroId").asLong()).isEqualTo(theirPick);
+        // Written down privately, hero and all.
+        assertThat(effects(r.get("playId").asLong())).containsExactly("hero_taken " + g.p2().userId() + " " + taken, "hero_added " + g.p1().userId() + " " + taken);
     }
 
     @Test
@@ -338,6 +346,10 @@ class CardPlaysIntegrationTest extends IntegrationTest {
                 g.p2().token())).hasStatusOk();
         List<Long> after = heroes(g, g.p1());
         assertThat(after).hasSize(2);
+        long bounce = sql.sql("select id from card_plays where response_to = :p").param("p", playId).query(Long.class).single();
+        Long lost = mine.stream().filter(h -> !after.contains(h)).findFirst().orElseThrow();
+        assertThat(effects(bounce)).containsExactly("card_undone " + g.p1().userId() + " null", "hero_taken " + g.p1().userId() + " " + lost,
+                "hero_added " + g.p2().userId() + " " + lost);
         assertThat(mine).containsAll(after);
         assertThat(heroes(g, g.p2())).hasSize(4);
     }

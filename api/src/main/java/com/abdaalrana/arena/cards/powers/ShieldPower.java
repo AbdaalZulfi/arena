@@ -3,6 +3,7 @@ package com.abdaalrana.arena.cards.powers;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.cards.power.GamePower;
 
@@ -35,6 +36,7 @@ public class ShieldPower implements GamePower {
     public String apply(GameContext g) {
         String side = g.userId().equals(g.series().getPlayer1Id()) ? "head_start1" : "head_start2";
         jdbc.sql("update tournament_series set " + side + " = " + side + " + 1 where id = :s").param("s", g.seriesId()).update();
+        g.effects().amount(Kind.HEAD_START, g.userId(), 1);
         return g.me() + " raised a Shield: one win up.";
     }
 }

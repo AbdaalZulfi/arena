@@ -28,6 +28,8 @@ import com.abdaalrana.arena.cards.power.AnswerPower.Incoming;
 import com.abdaalrana.arena.cards.power.CardGameState;
 import com.abdaalrana.arena.cards.power.CardPower;
 import com.abdaalrana.arena.cards.power.CardPowers;
+import com.abdaalrana.arena.cards.power.Effects;
+import com.abdaalrana.arena.cards.power.Effects.Effect;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.cards.power.GamePower;
 import com.abdaalrana.arena.cards.power.OutsideContext;
@@ -113,6 +115,7 @@ public class CardPlays {
         int countsFor = power.countsFor(ctx);
         String summary = power.apply(ctx);
         Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "applied", null, null, summary, snapshot);
+        saveEffects(id, ctx.effects());
         after(g, userId, target, ctx.me() + " played " + card.name(), summary);
         return new PlayResultDto(id, "applied", summary);
     }
@@ -143,6 +146,7 @@ public class CardPlays {
         Answer answer = power.answer(ctx, new Incoming(incoming, played.name(), p.userId()));
         Long id = insert(leagueId, card.id(), userId, p.userId(), g.t().getId(), p.seriesId(), g.number(), answer.effect(), "applied", playId,
                 null, answer.summary(), null);
+        saveEffects(id, ctx.effects());
         after(g, userId, p.userId(), ctx.me() + " answered with " + card.name(), answer.summary());
         return new PlayResultDto(id, "applied", answer.summary());
     }
@@ -201,8 +205,9 @@ public class CardPlays {
         String why = whyNot(card, power, ctx);
         if (why != null) throw ApiException.conflict("CANT_PLAY", why);
         Used used = power.use(ctx, choiceId);
-        insert(leagueId, card.id(), userId, used.targetUserId(), used.tournamentId(), used.seriesId(), null, key, "applied", null,
+        Long id = insert(leagueId, card.id(), userId, used.targetUserId(), used.tournamentId(), used.seriesId(), null, key, "applied", null,
                 used.targetCardId(), used.summary(), null);
+        saveEffects(id, ctx.effects());
         // Your other screens refresh; the event never says which card (nobody knows your cards).
         events.record(leagueId, userId, "card.used", new CardUsed(used.tournamentId()));
         return new UseResultDto(used.message(), used.tournamentId());
@@ -394,7 +399,7 @@ public class CardPlays {
 
     private GameContext context(Game g, PlayRequest req) {
         return new GameContext(g.t().getLeagueId(), g.t(), g.s(), g.v(), g.me(), g.opponent(), name(g.me()), name(g.opponent()),
-                req == null ? null : req.position(), req == null ? null : req.role(), req == null ? null : req.heroId());
+                req == null ? null : req.position(), req == null ? null : req.role(), req == null ? null : req.heroId(), new Effects());
     }
 
     private void lockSeries(Long seriesId) {
@@ -465,6 +470,17 @@ public class CardPlays {
                 .param("s", seriesId).param("g", game).param("e", effect).param("st", state).param("r", responseTo)
                 .param("tc", targetCard).param("sum", summary).param("snap", snapshot).param("at", Timestamp.from(clock.instant()))
                 .query(Long.class).single();
+    }
+
+    /** What the play changed, as its power wrote it down (card_effects). */
+    private void saveEffects(Long playId, Effects effects) {
+        for (Effect e : effects.all()) {
+            jdbc.sql("""
+                    insert into card_effects (play_id, kind, user_id, hero_id, role, match_id, card_id, amount)
+                    values (:p, :k, :u, :h, :r, :m, :c, :a)""")
+                    .param("p", playId).param("k", e.kind().value()).param("u", e.userId()).param("h", e.heroId()).param("r", e.role())
+                    .param("m", e.matchId()).param("c", e.cardId()).param("a", e.amount()).update();
+        }
     }
 
     /** Everyone's screens refresh; the player it hit hears about it. */

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.random.RandomGenerator;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.games.mlbb.cards.MlbbCardGameState;
@@ -74,12 +75,14 @@ public abstract class TakeAHeroPower extends MlbbGamePower {
             List<Long> left = new ArrayList<>(heroes.handFor(g.seriesId(), g.opponentId(), game));
             left.remove(hero);
             heroes.setHand(g.seriesId(), g.opponentId(), game, left);
+            g.effects().hero(Kind.HERO_TAKEN, g.opponentId(), hero);
         }
         List<Long> mine = heroes.handFor(g.seriesId(), g.userId(), game);
         if (keeps() && !mine.contains(hero)) {
             List<Long> next = new ArrayList<>(mine);
             next.add(hero);
             heroes.setHand(g.seriesId(), g.userId(), game, next);
+            g.effects().hero(Kind.HERO_ADDED, g.userId(), hero);
         }
         return said(g);
     }

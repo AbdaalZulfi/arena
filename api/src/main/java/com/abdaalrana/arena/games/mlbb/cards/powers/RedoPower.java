@@ -7,6 +7,7 @@ import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.games.mlbb.cards.MlbbGamePower;
@@ -70,6 +71,7 @@ public class RedoPower extends MlbbGamePower {
         events.record(g.leagueId(), g.userId(), "match.deleted", jdbc.sql("select id, match_no, season_id from matches where id = :m").param("m", last)
                 .query((rs, n) -> new MatchRemoved(rs.getLong(1), rs.getInt(2), rs.getLong(3))).single());
         play.refresh(g.tournamentId(), g.userId());
+        g.effects().match(Kind.GAME_WIPED, last);
         return g.me() + " wiped the last game: it's played again, same role, new hands.";
     }
 
