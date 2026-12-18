@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { type Card, useCardFeed, useCards } from '@/src/core/cards/api';
 import { CardViewer } from '@/src/core/cards/CardViewer';
-import { PowerCard } from '@/src/core/cards/PowerCard';
+import { PowerCardLite } from '@/src/core/cards/PowerCard';
 import { space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
@@ -32,7 +32,7 @@ export function MatchCardPlays({ leagueId, tournamentId, seriesId, head = 0 }: {
             {newGame && <Text variant="small" muted style={styles.game}>{p.game == null ? 'Before the match' : `Game ${head + p.game}`}</Text>}
             <Pressable accessibilityRole="button" accessibilityLabel={`${p.name}. ${p.summary ?? ''}`} onPress={() => setOpen(card)}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-              <PowerCard card={card} width={34} />
+              <PowerCardLite card={card} width={34} />
               <View style={styles.words}>
                 <Text variant="label" numberOfLines={1}>{p.name}{p.state === 'blocked' ? ', stopped by a Ward' : p.state === 'cancelled' ? ', answered' : ''}</Text>
                 {p.summary && <Text variant="small" muted>{p.summary}</Text>}

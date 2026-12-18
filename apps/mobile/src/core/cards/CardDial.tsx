@@ -5,7 +5,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, interpolate, Extrapolation, type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { type Card } from '@/src/core/cards/api';
-import { CARD_RATIO, PowerCard } from '@/src/core/cards/PowerCard';
+import { CARD_RATIO, PowerCardLite } from '@/src/core/cards/PowerCard';
 
 /** How far apart cards sit on the dial, and its radius in card widths (the pivot is below the front card). */
 const ANGLE = (24 * Math.PI) / 180;
@@ -116,7 +116,7 @@ function DialItem({ card, ready, i, pos, cardW, front, onPress }: {
     <Animated.View style={[styles.item, { width: cardW, marginLeft: -cardW / 2 }, style]}>
       <Pressable accessibilityRole="button" accessibilityLabel={front ? card.name : `Bring ${card.name} forward`}
         accessibilityState={{ selected: front, disabled: !ready }} onPress={front ? undefined : onPress}>
-        <PowerCard card={card} width={cardW} />
+        <PowerCardLite card={card} width={cardW} />
         <Animated.View pointerEvents="none" style={[styles.shade, { borderRadius: (11 * cardW) / 228 }, shade]} />
       </Pressable>
     </Animated.View>

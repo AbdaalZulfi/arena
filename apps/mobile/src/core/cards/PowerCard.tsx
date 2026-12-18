@@ -1,7 +1,7 @@
-import { useId, useMemo } from 'react';
+import { memo, useId, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import { SvgXml } from 'react-native-svg';
+import { parse, SvgAst, SvgXml } from 'react-native-svg';
 
 import { emblemBody } from '@/src/core/cards/emblems';
 import { fonts } from '@/src/theme/tokens';
@@ -238,6 +238,55 @@ export function PowerCard({ card, width = W, light, twinkle }: {
     </Scaled>
   );
 }
+
+/** Drawings by their XML, parsed once: the same drawing mounted again (a list scrolling) costs no parsing. */
+const parsed = new Map<string, ReturnType<typeof parse>>();
+function Drawing({ xml, width, height, style, label }: { xml: string; width: number; height: number; style?: object; label?: string }) {
+  let ast = parsed.get(xml);
+  if (ast === undefined) {
+    ast = parse(xml);
+    parsed.set(xml, ast);
+  }
+  return <SvgAst ast={ast} override={{ width, height, style, accessibilityLabel: label }} />;
+}
+
+/**
+ * A card for grids, lists and small spots (owner 2026-12-18: the page of twenty cards lagged): the same
+ * face with three drawings instead of seven and nothing animating, parsed once per card and kept as one
+ * GPU picture while it scrolls. The full card (the gleam, the moving foil, the twinkle) is for looking at
+ * one card: the viewer and the scratch reveal.
+ */
+export const PowerCardLite = memo(function PowerCardLite({ card, width = W }: { card: CardFace; width?: number }) {
+  // Ids from the card, not the mount, so its drawings are the same strings every time (the parse cache).
+  const uid = `k${card.key.replace(/[^a-zA-Z0-9]/g, '')}`;
+  const finish = finishOf(card);
+  const m = KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!;
+  const foil = foilXml(finish, card.kind, uid);
+  return (
+    <View renderToHardwareTextureAndroid shouldRasterizeIOS>
+      <Scaled width={width}>
+        <Drawing xml={edgeXml(card.kind, uid)} width={W} height={H} style={StyleSheet.absoluteFill} />
+        <View style={[styles.inner, { borderColor: m.dark }]}>
+          <View style={styles.head}>
+            <Drawing xml={nameXml(card, finish, uid)} width={174} height={34} label={card.name} />
+            <Text fixed style={styles.kind}>{m.label}</Text>
+          </View>
+          <View style={[styles.art, { borderColor: m.dark }]}>
+            <Drawing xml={artXml(card, uid)} width={ART_W} height={ART_H} />
+            {/* The foil where the light usually rests, still. */}
+            {foil && (
+              <View pointerEvents="none" style={[styles.foil, { transform: [{ translateX: -ART_W / 2 - 0.3 * ART_W * 0.5 }] }]}>
+                <Drawing xml={foil} width={ART_W * 2} height={ART_H} />
+              </View>
+            )}
+          </View>
+          <Text fixed style={styles.text}>{card.description}</Text>
+          <Text fixed style={styles.footer} numberOfLines={1}>♛ {card.title}</Text>
+        </View>
+      </Scaled>
+    </View>
+  );
+});
 
 /** The back of a card, the same for every card: what an opponent sees you holding. */
 export function CardBack({ width = W, light }: { width?: number; light?: SharedValue<number> }) {

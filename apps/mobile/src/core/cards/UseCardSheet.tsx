@@ -5,7 +5,7 @@ import { useState, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useCardActions, useCardChoices, useCards, type Card } from '@/src/core/cards/api';
-import { PowerCard } from '@/src/core/cards/PowerCard';
+import { PowerCardLite } from '@/src/core/cards/PowerCard';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { gameModules } from '@/src/games/registry';
@@ -63,7 +63,7 @@ export function UseCardSheet({ ref, card }: { ref: RefObject<BottomSheetModal | 
             <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{ selected: on }}
               accessibilityLabel={c.userId != null ? `${c.label}, ${nameOf(c.userId)}` : c.label} onPress={() => setPicked(c.id)}
               style={({ pressed }) => [styles.row, on && styles.rowOn, pressed && styles.pressed]}>
-              {shown ? <PowerCard card={shown} width={34} /> : null}
+              {shown ? <PowerCardLite card={shown} width={34} /> : null}
               {c.userId != null && Avatar && leagueId ? <Avatar leagueId={leagueId} userId={c.userId} name={nameOf(c.userId)} size={40} /> : null}
               <View style={styles.flex}>
                 <Text variant="subheading" numberOfLines={1}>{c.label}</Text>
