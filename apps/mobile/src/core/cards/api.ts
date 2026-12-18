@@ -40,6 +40,37 @@ export function useMyCards(leagueId: number | null) {
   });
 }
 
+export type Pack = components['schemas']['PackDto'];
+
+/** Your packs (only yours), unopened first. Under the tournaments key: a tournament won brings one. */
+export function usePacks(leagueId: number | null) {
+  const api = useApi();
+  const { me } = useSession();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'packs', me?.id ?? null],
+    enabled: leagueId !== null && !!me,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/packs', { params: { path: { leagueId: leagueId! } } });
+      if (error || !data) throw new Error('Could not load your packs');
+      return data;
+    },
+  });
+}
+
+/** Scratches a pack open: what was inside (won), and your cards and packs refresh. */
+export function useOpenPack(leagueId: number | null) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (packId: number) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/packs/{packId}/open', { params: { path: { leagueId: leagueId!, packId } } });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't open the pack."));
+      return data;
+    },
+    onSettled: () => void client.invalidateQueries({ queryKey: ['tournaments', leagueId] }),
+  });
+}
+
 export const KIND_ORDER = ['luck', 'rival', 'role', 'guard'] as const;
 
 export type SeriesCards = components['schemas']['SeriesCardsDto'];

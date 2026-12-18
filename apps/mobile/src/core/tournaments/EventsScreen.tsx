@@ -3,6 +3,7 @@ import { Crown, History, Layers, Plus, Trophy } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
+import { useCards } from '@/src/core/cards/api';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
@@ -245,6 +246,9 @@ function OpenCard({
   onRounds: () => void;
 }) {
   const act = useTournamentAction(leagueId);
+  // Its power-up: the title's card (a Challenge has none).
+  const deck = useCards(leagueId);
+  const powerUp = t.format === 'challenge' ? null : (deck.data?.find((c) => c.titleId === t.titleId) ?? null);
   const openMatch = useOpenMatch(gameId ? gameModules[gameId]?.MatchReveal : undefined);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -291,10 +295,10 @@ function OpenCard({
           <Text variant="small" muted>{`${nameOf(t.defenderUserId)} defends it`}</Text>
         </View>
       )}
-      {t.cardOnLine && (
+      {powerUp && (
         <View style={styles.defender}>
           <Layers size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-          <Text variant="small" muted>{`On the line: ${t.cardOnLine.name}`}</Text>
+          <Text variant="small" muted>{`Power-up: ${powerUp.name}`}</Text>
         </View>
       )}
       </Pressable>
