@@ -86,6 +86,29 @@ While testing Fourth card the owner asked whether it can be answered. It can't: 
 - So the counters for self-played cards are new cards of their own, to design later; Freeze, Mirror and Ward stay as they are.
 - A card you play on yourself would then have to wait for the other player's answer, like a card played on them does today.
 
+### Switcheroo: the first counter for self-played cards (owner's idea, 2026-12-18)
+
+The owner: "whatever the user is applying on himself will be switched". They play Rampage on themselves, you have Switcheroo, and the five heroes are yours instead.
+
+Two ways it could work (not decided):
+
+| | Set before, like Ward (suggested) | Answer after, like Freeze |
+|---|---|---|
+| How | You play it first. The next card your opponent plays on themselves this game lands on you instead. | Their self-played card waits for your answer; you answer with Switcheroo. |
+| Speed | Nothing waits: self-played cards keep acting at once. | Every Reroll and Fourth card waits for the other player, every time. |
+| Mind game | They see you played it, so they think twice before using a card on themselves this game. | They can't know you hold it. |
+| Risk for you | Wasted if they play nothing on themselves. | None. |
+
+What lands on you, card by card: Fourth card, a fourth hero for you; Rampage, your hand of five; Reroll and Clutch, your hand is thrown back and dealt again (which you may not want); Second wind, a hero you played comes back to you.
+
+Suggested limits: once per tournament, epic. It never touches a card played on you (that's Ward, Freeze and Mirror).
+
+### Rules for every power-up (owner 2026-12-18)
+
+- No card may be too powerful, and none covers everything.
+- Every card has a real limit: once a round, once a tournament or once a season.
+- Playing a card should carry a risk, so a player thinks twice before using it.
+
 ## Spin packs: common cards from everyday matches (owner 2026-12-18, an idea)
 
 Two kinds of pack:
