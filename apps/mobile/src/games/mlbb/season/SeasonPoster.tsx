@@ -34,10 +34,26 @@ function posterSeason(boot: MlbbBootstrap | undefined, userId: number): number |
  * The poster's shapes, redrawn only when what it says or the face changes: the season view is a new
  * object on every live update, its words mostly aren't.
  */
-function usePosterShapes(view: SeasonView | null, grid: InkGrid | null) {
-  const spec = view ? JSON.stringify(posterSpec(view)) : null;
-  return useMemo(() => (spec ? posterShapes(JSON.parse(spec) as PosterSpec, grid) : []), [spec, grid]);
+function usePosterShapes(spec: PosterSpec | null, grid: InkGrid | null) {
+  const key = spec ? JSON.stringify(spec) : null;
+  return useMemo(() => (key ? posterShapes(JSON.parse(key) as PosterSpec, grid) : []), [key, grid]);
 }
+
+/** A poster to share: what it says, the hero printed on it, its file name and what a screen reader says. */
+export interface Poster {
+  spec: PosterSpec;
+  hero: number | null;
+  file: string;
+  label: string;
+}
+
+/** A season's poster. */
+export const seasonPoster = (view: SeasonView): Poster => ({
+  spec: posterSpec(view),
+  hero: view.posterHero,
+  file: posterFile(view),
+  label: `${view.name}'s ${view.season.name} poster`,
+});
 
 /** The actions column beside the poster on a desktop. */
 const ACTIONS = 280;
@@ -58,7 +74,7 @@ export function SeasonPoster({ leagueId, userId, onClose }: { leagueId: number; 
         <IconButton icon={X} label="Close" onPress={onClose} color={season.view ? INK.paper : colors.text} />
       </View>
       {season.view ? (
-        <PosterWithShare view={season.view} maxHeight={height - insets.top - insets.bottom - (wide ? 80 : 160)} />
+        <PosterWithShare poster={seasonPoster(season.view)} maxHeight={height - insets.top - insets.bottom - (wide ? 80 : 160)} />
       ) : season.loading ? (
         <StateView loading />
       ) : (
@@ -76,7 +92,7 @@ export function SeasonPosterPreview({ leagueId, userId, width }: { leagueId: num
   const boot = useMlbbBootstrap(leagueId).data;
   const { view } = useSeason(leagueId, posterSeason(boot, userId), userId);
   const { grid, settled } = useInk(view?.posterHero ?? null);
-  const shapes = usePosterShapes(view, grid);
+  const shapes = usePosterShapes(view ? posterSpec(view) : null, grid);
   // Nothing to show (no season, or not drawn yet): no empty sheet on the profile.
   if (!view || !settled) return null;
   return (
@@ -87,15 +103,15 @@ export function SeasonPosterPreview({ leagueId, userId, width }: { leagueId: num
 }
 
 /** The poster as big as it fits, and the button that shares it as a picture. */
-export function PosterWithShare({ view, maxHeight, press = true }: { view: SeasonView; maxHeight: number; press?: boolean }) {
+export function PosterWithShare({ poster, maxHeight, press = true }: { poster: Poster; maxHeight: number; press?: boolean }) {
   const toast = useToast();
   const { width } = useWindowDimensions();
   const { wide, desktop } = useLayout();
   const svg = useRef<Svg>(null);
-  const { grid, settled } = useInk(view.posterHero);
+  const { grid, settled } = useInk(poster.hero);
   const [busy, setBusy] = useState<boolean>(false);
-  const shapes = usePosterShapes(view, grid);
-  const file = posterFile(view);
+  const shapes = usePosterShapes(poster.spec, grid);
+  const file = poster.file;
   const picture = useMemo<Picture>(
     () => ({
       svg: toSvg(POSTER.width, POSTER.height, shapes),
@@ -138,7 +154,7 @@ export function PosterWithShare({ view, maxHeight, press = true }: { view: Seaso
     return (
       <View style={[styles.wrap, desktop ? styles.beside : styles.below]}>
         <View style={[styles.poster, { width: pw, height: (pw * POSTER.height) / POSTER.width }]}>
-          {settled && <Print key={grid ? 'ink' : 'type'} ref={svg} box={POSTER} shapes={shapes} sheet press={press} label={`${view.name}'s ${view.season.name} poster`} />}
+          {settled && <Print key={grid ? 'ink' : 'type'} ref={svg} box={POSTER} shapes={shapes} sheet press={press} label={poster.label} />}
         </View>
         <View style={styles.actions}>
           <PosterAction icon={Share2} title="Share" filled onPress={share} busy={busy} disabled={!settled} />
@@ -152,7 +168,7 @@ export function PosterWithShare({ view, maxHeight, press = true }: { view: Seaso
   return (
     <View style={styles.wrap}>
       <View style={[styles.poster, { width: w, height: (w * POSTER.height) / POSTER.width }]}>
-        {settled && <Print key={grid ? 'ink' : 'type'} ref={svg} box={POSTER} shapes={shapes} sheet press={press} label={`${view.name}'s ${view.season.name} poster`} />}
+        {settled && <Print key={grid ? 'ink' : 'type'} ref={svg} box={POSTER} shapes={shapes} sheet press={press} label={poster.label} />}
       </View>
       <View style={[styles.action, { width: w }]}>
         <PressButton title="Share" onPress={share} busy={busy} disabled={!settled} />

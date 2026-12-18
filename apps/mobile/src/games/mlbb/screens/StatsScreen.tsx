@@ -7,6 +7,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
 import { SeasonBand } from '@/src/core/season/SeasonBand';
+import { useSession } from '@/src/core/session/SessionProvider';
+import { GuestNote } from '@/src/core/shell/GuestNote';
 import { useTournaments } from '@/src/core/tournaments/api';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
@@ -33,6 +35,8 @@ import { Text } from '@/src/ui/Text';
 export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const boot = useMlbbBootstrap(leagueId);
   const router = useRouter();
+  // Guests see the standings only (owner 2026-12-18: a taste, not everything).
+  const guest = !useSession().me;
   const { size, desktop, wide, gutter, pageWidth } = useLayout();
   const [seasonId, setSeasonId] = useState<number | null>(null);
   const [view, setView] = useState<StatsSheetView | null>(null);
@@ -115,9 +119,9 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const isOn = (v: StatsSheetView) =>
     wide && !!shown && (shown.kind === 'rivalry' && v.kind === 'rivalry' ? shown.aId === v.aId && shown.bId === v.bId : shown.kind === 'player' && v.kind === 'player' && shown.userId === v.userId);
 
-  const book = <RecordBook records={records} nameOf={nameOf} faceOf={faceOf} roles={data.roles} columns={size === 'tablet' ? 2 : 1} />;
+  const book = guest ? null : <RecordBook records={records} nameOf={nameOf} faceOf={faceOf} roles={data.roles} columns={size === 'tablet' ? 2 : 1} />;
   const cards = size === 'tablet' && pairs.length <= 3;
-  const list = pairs.length > 0 && (
+  const list = !guest && pairs.length > 0 && (
     <View>
       <Text variant="subheading" accessibilityRole="header" style={styles.h}>
         Rivalries
@@ -133,7 +137,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
     </View>
   );
 
-  const pane = wide && stats && shown && (
+  const pane = !guest && wide && stats && shown && (
     <View style={styles.pane}>
       {shown.kind === 'rivalry' ? (
         (() => {
@@ -177,8 +181,9 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
               faceOf={faceOf}
               roles={data.roles}
               selectedId={wide && shown?.kind === 'player' ? shown.userId : null}
-              onOpen={(userId) => open({ kind: 'player', userId })}
+              onOpen={(userId) => (guest ? undefined : open({ kind: 'player', userId }))}
             />
+            {guest && <GuestNote text="Sign in for rivalries, the record book and every player's season." />}
             {desktop ? (
               <View style={styles.columns}>
                 <View style={[styles.side, pageWidth < 1100 && styles.sideSlim]}>
@@ -197,7 +202,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
           </>
         )}
       </ScrollView>
-      {stats && !wide && <StatsSheet ref={sheet} view={view} boot={data} stats={stats} seasonName={seasonName} />}
+      {stats && !wide && !guest && <StatsSheet ref={sheet} view={view} boot={data} stats={stats} seasonName={seasonName} />}
     </>
   );
 }

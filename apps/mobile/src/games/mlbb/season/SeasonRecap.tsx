@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
 import { recapPages, type Page } from '@/src/games/mlbb/season/pages';
-import { PosterWithShare } from '@/src/games/mlbb/season/SeasonPoster';
+import { PosterWithShare, seasonPoster } from '@/src/games/mlbb/season/SeasonPoster';
 import { StoryPlayer } from '@/src/games/mlbb/season/StoryPlayer';
 import { useSeason } from '@/src/games/mlbb/season/useSeason';
 
@@ -21,6 +21,6 @@ export function SeasonRecap({ leagueId, seasonId, userId, onClose }: Props) {
   const pages = useMemo<Page[] | null>(() => (view ? recapPages(view, userId) : null), [view, userId]);
   return (
     <StoryPlayer pages={pages} loading={loading} failed="Couldn't load the season." onClose={onClose}
-      poster={(maxHeight) => view && <PosterWithShare view={view} maxHeight={maxHeight} />} />
+      poster={(maxHeight) => view && <PosterWithShare poster={seasonPoster(view)} maxHeight={maxHeight} />} />
   );
 }
