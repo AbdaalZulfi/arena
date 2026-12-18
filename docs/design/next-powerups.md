@@ -6,20 +6,16 @@ Ideas only: nothing here is decided or built.
 
 ## Four families of new power-ups
 
-**A. Rules inside the game (new).** Today's 20 cards all act inside Arena (hands, roles, picks). These act inside Mobile Legends itself. Arena can't see into the game, so each one is a rule shown on both players' match screens, and it has to be something the result screen proves (the scoreboard shows each player's battle spell and items).
+**A. Rules inside the game (new, kept small).** Today's 20 cards all act inside Arena (hands, roles, picks). These act inside Mobile Legends itself. Matches are the game's 1v1 mode: one lane, one turret each, and you win by three kills first or by taking the turret. So nothing here touches lanes or the win condition; it's about battle spells and one wasted item slot (owner 2026-12-18). Arena can't see into the game, so each one is a rule shown on both players' match screens, and it has to be something the result screen proves (the scoreboard shows each player's battle spell and items).
 
 | Title | Power-up | What it does |
 |---|---|---|
-| The Battle Spell Belt | Spell Ban | Name one battle spell. Your opponent can't take it this game. |
+| The Battle Spell Belt | Spell Ban | Name one of the twelve battle spells. Your opponent can't take it this game. |
 | The Execute Edict | Edict | You choose the battle spell your opponent must take this game. |
 | Flameshot Royalty | Twin Spell | Both of you must take the spell you name. |
-| The Blade of Despair | Item Ban | Name one item. Your opponent can't build it this game. |
-| The Immortality Shard | No Second Life | Nobody builds Immortality this game. |
-| Emperor of the Mid Lane | Mid Only | This game is fought in the mid lane only. |
-| Gold Lane Royalty | Gold Lane Only | Same, in the gold lane. |
-| Tyrant of the EXP Lane | EXP Lane Only | Same, in the EXP lane. |
-| First Blood Baron | Sudden Death | First kill wins this game. |
-| The Tower Breaker | Tower Race | First tower down wins this game. |
+| The Brawl Belt | Dead Weight | One of your opponent's six item slots is wasted this game: they must buy the item the card names (something of no use to them, such as a second pair of boots) and keep it to the end. |
+
+Not doing: item bans (too many items, too hard to check), lane or tower rules (1v1 has one lane and one turret).
 
 **B. Against their cards.**
 
@@ -59,5 +55,6 @@ Ideas only: nothing here is decided or built.
 
 ## To decide before building family A
 
-- What happens when someone breaks a rule (takes the banned spell): they lose that game?
+- What happens when someone breaks a rule (takes the banned spell, sells the dead-weight item): they lose that game?
 - Who says so: the other player reports it, or the admin settles it?
+- Dead Weight's item: one fixed item for everyone (a second pair of boots is the simplest to check), or the card's player picks from a short list?
