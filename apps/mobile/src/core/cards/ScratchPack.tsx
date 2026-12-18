@@ -1,11 +1,11 @@
 import * as Haptics from 'expo-haptics';
 import { Sparkles, X } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Modal, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, G, Line, LinearGradient, Mask, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, G, Line, LinearGradient, Mask, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
 import { useOpenPack, type Card, type Pack } from '@/src/core/cards/api';
 import { CARD_RATIO, CardBack, PowerCard } from '@/src/core/cards/PowerCard';
@@ -13,6 +13,8 @@ import { colors, fonts, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /** How big a fingertip scratches. */
 const TIP = 26;
@@ -34,10 +36,13 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
   const cardW = Math.min(width - space.edge * 2, 300);
   const cardH = Math.round(cardW * CARD_RATIO);
 
-  const [points, setPoints] = useState<{ x: number; y: number }[]>([]);
   const [revealed, setRevealed] = useState<boolean>(pack.openedAt != null);
   const [won, setWon] = useState<boolean | null>(pack.won ?? null);
-  const hit = useRef<Set<number>>(new Set());
+  // The scratching lives on the UI thread (owner 2026-12-18: it wasn't smooth): one thick line that grows
+  // under the finger, and the cells it has covered. React hears of it only when enough is scratched.
+  const line = useSharedValue<string>('');
+  const cells = useSharedValue<number[]>([]);
+  const over = useSharedValue<boolean>(pack.openedAt != null);
   const cover = useSharedValue<number>(pack.openedAt != null ? 0 : 1);
   const pop = useSharedValue<number>(1);
 
@@ -67,6 +72,7 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
   };
 
   const show = () => {
+    over.value = true;
     setRevealed(true);
     cover.value = withTiming(0, { duration: still ? 0 : 450, easing: Easing.out(Easing.cubic) });
     if (!still) pop.value = withSequence(withTiming(1.06, { duration: 180 }), withSpring(1, { damping: 9, stiffness: 160 }));
@@ -75,36 +81,47 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
     }
   };
 
-  const scratchAt = (x: number, y: number) => {
-    if (revealed) return;
-    start();
-    setPoints((ps) => {
-      const last = ps[ps.length - 1];
-      if (last && Math.hypot(last.x - x, last.y - y) < 6) return ps;
-      return [...ps, { x, y }];
-    });
+  const tick = () => {
+    if (Platform.OS !== 'web') void Haptics.selectionAsync();
+  };
+  const scratchAt = (x: number, y: number, first: boolean) => {
+    'worklet';
+    if (over.value) return;
+    line.value += first ? `M${x.toFixed(1)} ${y.toFixed(1)}l0.1 0` : `L${x.toFixed(1)} ${y.toFixed(1)}`;
     // Count the cells under the fingertip.
-    const before = hit.current.size;
+    const seen = cells.value;
+    let next: number[] | null = null;
     for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const cx = ((c + 0.5) * cardW) / COLS;
+      for (let k = 0; k < COLS; k++) {
+        const cx = ((k + 0.5) * cardW) / COLS;
         const cy = ((r + 0.5) * cardH) / ROWS;
-        if (Math.hypot(cx - x, cy - y) <= TIP) hit.current.add(r * COLS + c);
+        const id = r * COLS + k;
+        if (Math.hypot(cx - x, cy - y) <= TIP && !seen.includes(id) && !(next && next.includes(id))) {
+          next = next ?? seen.slice();
+          next.push(id);
+        }
       }
     }
-    if (hit.current.size > before && Platform.OS !== 'web' && hit.current.size % 4 === 0) void Haptics.selectionAsync();
-    if (hit.current.size / (COLS * ROWS) >= ENOUGH) reveal();
+    if (!next) return;
+    cells.value = next;
+    if (next.length % 4 === 0) runOnJS(tick)();
+    if (next.length / (COLS * ROWS) >= ENOUGH) {
+      over.value = true;
+      runOnJS(reveal)();
+    }
   };
 
   const scratch = Gesture.Pan()
-    .runOnJS(true)
     .minDistance(0)
-    .onBegin((e) => scratchAt(e.x, e.y))
-    .onUpdate((e) => scratchAt(e.x, e.y));
+    .onBegin((e) => {
+      runOnJS(start)();
+      scratchAt(e.x, e.y, true);
+    })
+    .onUpdate((e) => scratchAt(e.x, e.y, false));
+  const scratched = useAnimatedProps(() => ({ d: line.value }));
 
   const coverStyle = useAnimatedStyle(() => ({ opacity: cover.value }));
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
-  const holes = useMemo(() => points.map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={TIP} fill="black" />), [points]);
   const name = pack.card.name;
 
   return (
@@ -130,7 +147,7 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
             <GestureDetector gesture={scratch}>
               <Animated.View style={[StyleSheet.absoluteFill, coverStyle]} pointerEvents={revealed ? 'none' : 'auto'}
                 accessible accessibilityLabel={`A sealed pack for ${name}. Scratch it`}>
-                <Foil width={cardW} height={cardH} title={pack.title} holes={holes} />
+                <Foil width={cardW} height={cardH} title={pack.title} scratched={scratched} />
               </Animated.View>
             </GestureDetector>
           </Animated.View>
@@ -156,8 +173,8 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
   );
 }
 
-/** The silver foil over a pack, with the holes scratched in it. */
-function Foil({ width, height, title, holes }: { width: number; height: number; title: string; holes: ReactNode }) {
+/** The silver foil over a pack, with what's been scratched off it: one thick line, drawn on the UI thread. */
+function Foil({ width, height, title, scratched }: { width: number; height: number; title: string; scratched: ComponentProps<typeof AnimatedPath>['animatedProps'] }) {
   const lines = useMemo(() => {
     const out = [];
     for (let x = -height; x < width; x += 14) out.push(<Line key={x} x1={x} y1={height} x2={x + height} y2={0} stroke="#FFFFFF" strokeOpacity={0.08} strokeWidth={4} />);
@@ -174,7 +191,7 @@ function Foil({ width, height, title, holes }: { width: number; height: number; 
         </LinearGradient>
         <Mask id="scratched" x="0" y="0" width={width} height={height} maskUnits="userSpaceOnUse">
           <Rect x="0" y="0" width={width} height={height} fill="white" />
-          {holes}
+          <AnimatedPath animatedProps={scratched} stroke="black" strokeWidth={TIP * 2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </Mask>
       </Defs>
       <G mask="url(#scratched)">
