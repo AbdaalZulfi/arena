@@ -107,6 +107,14 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         return postJson("/v1/me/leagues/" + g.league().id() + "/card-plays/" + playId + "/let-go", Map.of(), p.token());
     }
 
+    /** How many heroes in the hands of this match aren't of the role. */
+    private int outOfRole(Game g, String role) {
+        return sql.sql("""
+                select count(*) from mlbb_hands h join characters c on c.id = h.character_id
+                where h.series_id = :s and lower(c.primary_role) <> lower(:r) and lower(coalesce(c.secondary_role, '')) <> lower(:r)""")
+                .param("s", g.id()).param("r", role).query(Integer.class).single();
+    }
+
     private String stateOf(long playId) {
         return sql.sql("select state from card_plays where id = :p").param("p", playId).query(String.class).single();
     }
@@ -330,8 +338,10 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         played(g, g.p1(), "call", Map.of("role", chosen));
         assertThat(hand(g, g.id(), g.p1()).get("role").asString()).isEqualTo(chosen);
         assertThat(hand(g, g.id(), g.p2()).get("role").asString()).isEqualTo(chosen);
+        assertThat(outOfRole(g, chosen)).isZero();
         played(g, g.p2(), "veto");
         String vetoed = hand(g, g.id(), g.p2()).get("role").asString();
+        assertThat(outOfRole(g, vetoed)).isZero();
         // Never the role it vetoes (the one before Call the role, no game played in it, may come back).
         assertThat(vetoed).isNotEqualTo(chosen);
     }
@@ -428,6 +438,8 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         assertThat(read(choose(g, playId, g.p1(), Map.of("role", other))).get("state").asString()).isEqualTo("applied");
         assertThat(hand(g, g.id(), g.p1()).get("role").asString()).isEqualTo(other);
         assertThat(hand(g, g.id(), g.p2()).get("role").asString()).isEqualTo(other);
+        // The new hands are of the new role, not the one the game had.
+        assertThat(outOfRole(g, other)).isZero();
     }
 
     @Test

@@ -474,6 +474,9 @@ public class TournamentEngine {
     public void setRole(Long seriesId, int game, String role) {
         if (game == 1) {
             jdbc.sql("update tournament_series set role = :r where id = :s").param("r", role).param("s", seriesId).update();
+            // The match as already read in this transaction has to say so too: the hands dealt next in it
+            // (a role card deals both again at once) take the role from there.
+            seriesRepo.findById(seriesId).ifPresent(s -> s.setRole(role));
         } else {
             jdbc.sql("""
                     insert into tournament_series_games (series_id, game, role) values (:s, :g, :r)
