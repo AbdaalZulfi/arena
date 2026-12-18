@@ -3045,6 +3045,51 @@
         "tags" : [ "card-controller" ]
       }
     },
+    "/v1/me/leagues/{leagueId}/card-plays/{playId}/choose" : {
+      "post" : {
+        "operationId" : "choose_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "playId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlayRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlayResultDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-play-controller" ]
+      }
+    },
     "/v1/me/leagues/{leagueId}/card-plays/{playId}/let-go" : {
       "post" : {
         "operationId" : "letGo",

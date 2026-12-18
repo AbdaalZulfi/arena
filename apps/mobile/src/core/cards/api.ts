@@ -148,10 +148,11 @@ export function useCardActions(leagueId: number | null) {
     void client.invalidateQueries({ queryKey: ['mlbb', 'picks', leagueId] });
   };
   const play = useMutation({
-    mutationFn: async (v: { seriesId: number; key: string; position?: number | null; role?: string | null }) => {
+    mutationFn: async (v: { seriesId: number; key: string }) => {
+      // Nothing is chosen with the play: a card that asks for a choice asks once it's through.
       const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/series/{seriesId}/cards/{key}/play', {
         params: { path: { leagueId: leagueId!, seriesId: v.seriesId, key: v.key } },
-        body: { position: v.position ?? null, role: v.role ?? null, heroId: null },
+        body: { position: null, role: null, heroId: null },
       });
       if (error || !data) throw new Error(apiMessage(error, "Couldn't play the card."));
       return data;
@@ -179,6 +180,17 @@ export function useCardActions(leagueId: number | null) {
     },
     onSettled: refresh,
   });
+  const choose = useMutation({
+    mutationFn: async (v: { playId: number; position?: number | null; role?: string | null }) => {
+      const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/card-plays/{playId}/choose', {
+        params: { path: { leagueId: leagueId!, playId: v.playId } },
+        body: { position: v.position ?? null, role: v.role ?? null, heroId: null },
+      });
+      if (error || !data) throw new Error(apiMessage(error, "Couldn't choose."));
+      return data;
+    },
+    onSettled: refresh,
+  });
   const use = useMutation({
     mutationFn: async (v: { key: string; choiceId: number }) => {
       const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/cards/{key}/use', {
@@ -194,6 +206,7 @@ export function useCardActions(leagueId: number | null) {
     play: play.mutateAsync,
     respond: respond.mutateAsync,
     letGo: letGo.mutateAsync,
+    choose: choose.mutateAsync,
     use: use.mutateAsync,
   };
 }

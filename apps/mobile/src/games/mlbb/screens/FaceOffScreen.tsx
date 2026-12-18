@@ -15,7 +15,8 @@ import { useStage } from '@/src/core/shell/Stage';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroPickerPanel } from '@/src/games/mlbb/heroes/HeroPickerPanel';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
-import { useSeriesCards } from '@/src/core/cards/api';
+import { useCards, useSeriesCards } from '@/src/core/cards/api';
+import { CardChoiceSheet } from '@/src/core/cards/CardChoiceSheet';
 import { MatchCards, OpponentChoosing } from '@/src/core/cards/MatchCards';
 import { gameOn, seriesLabel, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes, useHand, usePickHero } from '@/src/games/mlbb/tournaments/api';
@@ -126,7 +127,12 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const opponentHand = useHand(leagueId, seriesId, opponentId, playing && askOpponent);
   const pickHero = usePickHero(leagueId);
   // A card of yours waiting for their answer: no locking in until they answer or let it go.
-  const awaiting = useSeriesCards(leagueId, seriesId, playing).data?.myPlay?.state === 'pending';
+  const myCard = useSeriesCards(leagueId, seriesId, playing).data?.myPlay ?? null;
+  const awaiting = myCard?.state === 'pending';
+  // Through, and it asks you to choose (one of their heroes, a role): its own sheet, opened from here too.
+  const choosing = myCard?.state === 'choosing';
+  const choosingCard = useCards(choosing ? leagueId : null).data?.find((c) => c.id === myCard?.cardId)?.name ?? 'card';
+  const choiceSheet = useRef<BottomSheetModal>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   const [pickBusy, setPickBusy] = useState<boolean>(false);
   const [handW, setHandW] = useState<number>(0);
@@ -315,7 +321,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const status = seriesId !== null && tournamentHeroes.isError
     ? (tournamentHeroes.error as Error).message
     : pickStage
-    ? awaiting ? `Waiting for ${nameOf(opponentId)}'s answer.` : mustWait ? `${nameOf(opponentId)} picks first.` : !locked ? 'Pick your hero.' : theyPicked ? 'Both in.' : `Waiting for ${nameOf(opponentId)}.`
+    ? awaiting ? `Waiting for ${nameOf(opponentId)}'s answer.` : choosing ? `Choose for your ${choosingCard}.` : mustWait ? `${nameOf(opponentId)} picks first.` : !locked ? 'Pick your hero.' : theyPicked ? 'Both in.' : `Waiting for ${nameOf(opponentId)}.`
     : !heroes.left || !heroes.right
     ? 'Pick both heroes.'
     : !started
@@ -657,7 +663,9 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
           <View style={[styles.pickRow, wide && styles.footButton]}>
             <MatchCards beside leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} />
             <View style={styles.flex}>
-            {blind && choice?.id === locked?.id ? (
+            {choosing ? (
+              <Button title="Choose" onPress={() => choiceSheet.current?.present()} />
+            ) : blind && choice?.id === locked?.id ? (
               <Button title="Pick for them" busy={pickBusy} onPress={() => void pickBlind()} />
             ) : (
               <Button title={locked && choice && choice.id !== locked.id ? 'Change' : locked ? 'Locked in' : 'Lock in'} busy={pickBusy}
@@ -677,6 +685,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         )}
       </View>
 
+      {playing && seriesId !== null && <CardChoiceSheet ref={choiceSheet} leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} />}
       <HeroPickerSheet
         ref={picker}
         heroes={boot.heroes}

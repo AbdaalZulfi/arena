@@ -46,7 +46,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const [letting, setLetting] = useState<boolean>(false);
   // Your card waiting for their answer: which one, so what it did can show when they let it go; and
   // whether you've put the waiting card away to look at the page.
-  const waitedFor = useRef<number | null>(null);
+  const waitedFor = useRef<{ playId: number; chose: boolean } | null>(null);
   const [putAway, setPutAway] = useState<number | null>(null);
   const state = live.data;
   const byId = useMemo(() => new Map((deck.data ?? []).map((c) => [c.id, c])), [deck.data]);
@@ -68,15 +68,17 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const mine = state?.myPlay ?? null;
   useEffect(() => {
     if (!mine) return;
-    if (mine.state === 'pending') {
-      waitedFor.current = mine.playId;
+    if (mine.state === 'pending' || mine.state === 'choosing') {
+      // Still to come: their answer, or your choice (its own sheet, on the match page).
+      waitedFor.current = { playId: mine.playId, chose: mine.state === 'choosing' };
       return;
     }
-    if (waitedFor.current !== mine.playId) return;
+    const was = waitedFor.current;
+    if (!was || was.playId !== mine.playId) return;
     waitedFor.current = null;
-    // Let through: what it did. Answered instead: their card lands, and says so.
+    // Through and done: what it did. Answered instead: their card lands, and says so.
     const card = byId.get(mine.cardId);
-    if (mine.state === 'applied' && card) setLanding({ card, title: `${opponentName} let it go`, line: mine.summary });
+    if (mine.state === 'applied' && card) setLanding({ card, title: was.chose ? 'You played' : `${opponentName} let it go`, line: mine.summary });
   }, [mine, byId, opponentName]);
   if (!state || !deck.data) return null;
   const ready = state.mine.filter((c) => c.ready).length;
@@ -165,19 +167,19 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         </GestureHandlerRootView>
       </Modal>
 
-      <CardsSheet ref={sheet} open={shown} leagueId={leagueId} seriesId={seriesId} state={state} byId={byId} opponentName={opponentName}
+      <CardsSheet ref={sheet} open={shown} leagueId={leagueId} seriesId={seriesId} state={state} byId={byId}
         answering={answering}
         onClosed={() => {
           up.current = false;
           setOpen(false);
           setAnswering(null);
         }}
-        onDone={(card, line, waits) => {
+        onDone={(card, line, settled) => {
           if (answering) seen.add(answering.playId);
           setOpen(false);
           setAnswering(null);
-          // A card on them waits for their answer: the waiting card shows instead of what it did.
-          if (!waits) setLanding({ card, title: 'You played', line });
+          // A card on them waits for their answer, or for your choice: what it did shows once it has.
+          if (settled) setLanding({ card, title: 'You played', line });
         }} />
 
       {/* What your card did. */}
@@ -192,34 +194,27 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   );
 }
 
-/** What you choose when you play the card (its play.choose): one of the opponent's face-down heroes, or a role. */
-function needs(card: Card): 'hero' | 'role' | null {
-  return card.play.choose === 'their_hero' ? 'hero' : card.play.choose === 'role' ? 'role' : null;
-}
-
 /**
  * Your cards in a bottom sheet (owner 2026-12-18: the dial you swiped was hard to use): one row a card,
- * the ones you can play first, the rest dimmed with why. Tap one, choose what it asks for under it, and
- * the button at the bottom plays it. When answering a card played on you, only the cards that can
- * answer it are lit.
+ * the ones you can play first, the rest dimmed with why. Tap one and the button at the bottom plays it;
+ * nothing else is chosen here (a card that asks for a choice asks once it's through, in its own sheet).
+ * When answering a card played on you, only the cards that can answer it are lit.
  */
-function CardsSheet({ ref, open, leagueId, seriesId, state, byId, opponentName, answering, onClosed, onDone }: {
+function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onClosed, onDone }: {
   ref: RefObject<BottomSheetModal | null>;
   open: boolean;
   leagueId: number;
   seriesId: number;
   state: SeriesCards;
   byId: Map<number, Card>;
-  opponentName: string;
   answering: Incoming | null;
   onClosed: () => void;
-  onDone: (card: Card, line: string, waits: boolean) => void;
+  /** settled: it did what it does at once; otherwise it waits (for their answer, or for your choice). */
+  onDone: (card: Card, line: string, settled: boolean) => void;
 }) {
   const actions = useCardActions(leagueId);
   useBrowsing(leagueId, seriesId, open);
   const [key, setKey] = useState<string | null>(null);
-  const [hero, setHero] = useState<number | null>(null);
-  const [role, setRole] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -234,18 +229,8 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, opponentName, 
     .filter((x): x is { card: Card; ready: boolean; reason: string | null } => !!x)
     .sort((a, b) => Number(b.ready) - Number(a.ready));
   const current = cards.find((c) => c.ready && c.card.key === key) ?? null;
-  const need = current && !answering ? needs(current.card) : null;
-  const choose = (k: string) => {
-    setKey(k);
-    setHero(null);
-    setRole(null);
-    setError(null);
-    Haptics.selectionAsync().catch(() => undefined);
-  };
   const clear = () => {
     setKey(null);
-    setHero(null);
-    setRole(null);
     setError(null);
   };
 
@@ -256,17 +241,16 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, opponentName, 
     try {
       const r = answering
         ? await actions.respond({ playId: answering.playId, key: current.card.key })
-        : await actions.play({ seriesId, key: current.card.key, position: need === 'hero' ? hero : null, role: need === 'role' ? role : null });
+        : await actions.play({ seriesId, key: current.card.key });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       clear();
-      onDone(current.card, r.summary ?? '', r.state === 'pending');
+      onDone(current.card, r.summary ?? '', r.state !== 'pending' && r.state !== 'choosing');
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
-  const blocked = !current || (need === 'hero' && hero == null) || (need === 'role' && role == null);
 
   return (
     <Sheet ref={ref} title={answering ? `Answer ${answering.name}` : 'Your cards'} snapPoints={['85%']}
@@ -274,14 +258,19 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, opponentName, 
         clear();
         onClosed();
       }}
-      footer={<Button title={answering ? 'Answer' : 'Play'} disabled={blocked} busy={busy} onPress={() => void go()} />}>
+      footer={<Button title={answering ? 'Answer' : 'Play'} disabled={!current} busy={busy} onPress={() => void go()} />}>
       {cards.map(({ card, ready, reason }) => {
         const on = current?.card.key === card.key;
         return (
           <View key={card.id} style={[styles.row, on && styles.rowOn, !ready && styles.rowOff]}>
             <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !ready }} disabled={!ready}
               accessibilityLabel={ready ? `${card.name}. ${card.description}` : `${card.name}. ${reason ?? 'Not ready'}`}
-              onPress={() => choose(card.key)} style={({ pressed }) => [styles.rowHead, pressed && styles.pressed]}>
+              onPress={() => {
+                setKey(card.key);
+                setError(null);
+                Haptics.selectionAsync().catch(() => undefined);
+              }}
+              style={({ pressed }) => [styles.rowHead, pressed && styles.pressed]}>
               <PowerCardLite card={card} width={44} />
               <View style={styles.flex}>
                 <Text variant="subheading" numberOfLines={1}>{card.name}</Text>
@@ -289,32 +278,6 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, opponentName, 
               </View>
               {on && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
             </Pressable>
-            {on && need === 'hero' && (
-              <View style={styles.choice}>
-                <Text variant="small" muted>{`Pick one of ${opponentName}'s heroes`}</Text>
-                <View style={styles.options}>
-                  {Array.from({ length: state.opponentUnpicked }, (_, i) => i + 1).map((n) => (
-                    <Pressable key={n} accessibilityRole="radio" accessibilityState={{ checked: hero === n }} accessibilityLabel={`Hero ${n}, face down`}
-                      onPress={() => setHero(n)} style={[styles.back, hero === n && styles.backOn]}>
-                      <CardBack width={46} />
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
-            {on && need === 'role' && (
-              <View style={styles.choice}>
-                <Text variant="small" muted>Choose the role</Text>
-                <View style={styles.options}>
-                  {state.roles.map((r) => (
-                    <Pressable key={r} accessibilityRole="radio" accessibilityState={{ checked: role === r }} onPress={() => setRole(r)}
-                      style={[styles.role, role === r && styles.roleOn]}>
-                      <Text variant="label" color={role === r ? colors.onAccent : colors.text}>{r}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
             {on && error && <Text variant="small" color={colors.danger}>{error}</Text>}
           </View>
         );
@@ -359,12 +322,6 @@ const styles = StyleSheet.create({
   rowOff: { opacity: 0.45 },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },
-  choice: { gap: space.sm },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  back: { padding: 3, borderRadius: 6, borderWidth: 2, borderColor: 'transparent' },
-  backOn: { borderColor: colors.accent },
-  role: { height: 40, paddingHorizontal: space.lg, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  roleOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   pressed: { opacity: 0.8 },
   beside: { width: 48, height: 48, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
 });

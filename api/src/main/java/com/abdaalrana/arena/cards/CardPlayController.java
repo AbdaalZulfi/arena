@@ -78,6 +78,14 @@ public class CardPlayController {
         return plays.letGo(leagueId, playId, user.id());
     }
 
+    /** What a card of yours that's through asks you to choose (a face-down hero, a role). */
+    @PostMapping("/v1/me/leagues/{leagueId}/card-plays/{playId}/choose")
+    public PlayResultDto choose(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @PathVariable Long playId,
+            @RequestBody PlayRequest body) {
+        access.requireLeague(leagueId);
+        return plays.choose(leagueId, playId, body, user.id());
+    }
+
     /** A card used outside a game: what it can be used on, or why not now (only yours). */
     @GetMapping("/v1/me/leagues/{leagueId}/cards/{key}/choices")
     public ChoicesDto choices(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @PathVariable String key) {

@@ -76,10 +76,22 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         MvcTestResult r = play(g, g.id(), p, key, body);
         assertThat(r).hasStatusOk();
         JsonNode sent = read(r);
-        if (!sent.get("state").asString().equals("pending")) return sent;
+        if (!sent.get("state").asString().equals("pending")) return chosen(g, p, sent);
         MvcTestResult through = letGo(g, sent.get("playId").asLong(), p == g.p1() ? g.p2() : g.p1());
         assertThat(through).hasStatusOk();
-        return read(through);
+        return chosen(g, p, read(through));
+    }
+
+    /** A card that asks for a choice asks once it's through: the first of what's there. */
+    private JsonNode chosen(Game g, Player p, JsonNode r) {
+        if (!r.get("state").asString().equals("choosing")) return r;
+        MvcTestResult done = choose(g, r.get("playId").asLong(), p, Map.of("position", 1));
+        assertThat(done).hasStatusOk();
+        return read(done);
+    }
+
+    private MvcTestResult choose(Game g, long playId, Player p, Map<String, Object> body) {
+        return postJson("/v1/me/leagues/" + g.league().id() + "/card-plays/" + playId + "/choose", body, p.token());
     }
 
     /** Plays a card on the other player that now waits for their answer. */
@@ -360,6 +372,48 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         assertThat(cards(g, g.p2()).get("opponentPlay").get("playId").asLong()).isEqualTo(playId);
         assertError(letGo(g, playId, g.p2()), 409, "CANT_ANSWER");
         assertThat(pick(g, g.p1(), heroes(g, g.p1()).get(0))).hasStatusOk();
+    }
+
+    @Test
+    void aCardThatAsksForAChoiceAsksOnceItsThrough() {
+        Game g = live();
+        give(g, g.p1(), "steal");
+        apart(g);
+        List<Long> mine = heroes(g, g.p1());
+        List<Long> theirs = heroes(g, g.p2());
+        // Played without choosing: it waits for their answer first.
+        long playId = waiting(g, g.p1(), "steal").get("playId").asLong();
+        JsonNode through = read(letGo(g, playId, g.p2()));
+        assertThat(through.get("state").asString()).isEqualTo("choosing");
+        // Let through and not chosen yet: nothing taken, and whoever played it chooses before locking in.
+        assertThat(heroes(g, g.p1())).isEqualTo(mine);
+        assertThat(heroes(g, g.p2())).isEqualTo(theirs);
+        assertThat(cards(g, g.p1()).get("myPlay").get("state").asString()).isEqualTo("choosing");
+        assertThat(cards(g, g.p2()).get("incoming").isNull()).isTrue();
+        assertError(pick(g, g.p1(), mine.get(0)), 409, "CHOOSE_FIRST");
+        assertError(choose(g, playId, g.p2(), Map.of("position", 2)), 409, "CANT_CHOOSE");
+        JsonNode done = read(choose(g, playId, g.p1(), Map.of("position", 2)));
+        assertThat(done.get("state").asString()).isEqualTo("applied");
+        assertThat(heroes(g, g.p1())).hasSize(4).contains(theirs.get(1));
+        assertThat(heroes(g, g.p2())).containsExactly(theirs.get(0), theirs.get(2));
+        assertError(choose(g, playId, g.p1(), Map.of("position", 1)), 409, "CANT_CHOOSE");
+    }
+
+    @Test
+    void aCardOnALockedInPlayerAsksForItsChoiceAtOnce() {
+        Game g = live();
+        give(g, g.p1(), "steal");
+        apart(g);
+        List<Long> theirs = heroes(g, g.p2());
+        assertThat(pick(g, g.p2(), theirs.get(0))).hasStatusOk();
+        MvcTestResult r = play(g, g.id(), g.p1(), "steal", Map.of());
+        assertThat(r).hasStatusOk();
+        JsonNode sent = read(r);
+        assertThat(sent.get("state").asString()).isEqualTo("choosing");
+        // Never their pick: the two they haven't picked are what there is to choose from.
+        JsonNode done = read(choose(g, sent.get("playId").asLong(), g.p1(), Map.of("position", 2)));
+        assertThat(done.get("state").asString()).isEqualTo("applied");
+        assertThat(heroes(g, g.p1())).hasSize(4).contains(theirs.get(2));
     }
 
     @Test
