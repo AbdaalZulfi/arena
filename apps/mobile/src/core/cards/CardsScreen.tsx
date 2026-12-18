@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { ChevronLeft, LibraryBig } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
@@ -10,7 +10,7 @@ import { KIND_ORDER, useCards, useMyCards, usePacks, type Card, type Pack } from
 import { ScratchPack } from '@/src/core/cards/ScratchPack';
 import { UseCardSheet } from '@/src/core/cards/UseCardSheet';
 import { CardViewer, type StageAction } from '@/src/core/cards/CardViewer';
-import { CardBack, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
+import { CardBack, KIND_COLOURS, PowerCardLite } from '@/src/core/cards/PowerCard';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
@@ -65,64 +65,77 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
     setOpen(c);
   };
   const sealed = (packs.data ?? []).filter((p) => p.openedAt == null);
-  // The cards, by kind, cards wide.
-  const grid = (cards: Card[], w: number, captions: boolean) =>
-    KIND_ORDER.map((kind) => {
-      const of = cards.filter((x) => x.kind === kind);
-      if (of.length === 0) return null;
-      return (
-        <View key={kind} style={styles.section}>
-          <View style={styles.kindHead}>
-            <Text fixed style={[styles.kind, { color: KIND_COLOURS[kind]!.ink }]}>{KIND_COLOURS[kind]!.label}</Text>
-            <Text muted variant="small">{of.length === 1 ? '1 card' : `${of.length} cards`}</Text>
-          </View>
-          <View style={[styles.grid, { gap: space.lg }]}>
-            {of.map((x) => (
-              <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`${x.name}. ${x.description}`} onPress={() => show(x)}
-                style={({ pressed }) => [{ width: w }, pressed && styles.pressed]}>
-                <PowerCard card={x} width={w} />
-                {captions && mineOnly && myIds.get(x.id) && <Text variant="small" muted style={styles.caption} numberOfLines={1}>Won in {myIds.get(x.id)}</Text>}
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      );
-    });
+  // The page as rows (a kind's heading, then its cards a row at a time), so only the rows on screen are
+  // built: twenty cards at once made the page lag (owner 2026-12-18).
+  type Line = { key: string; kind?: string; count?: number; cards?: Card[] };
+  const lines: Line[] = [];
+  for (const kind of KIND_ORDER) {
+    const of = shown.filter((x) => x.kind === kind);
+    if (of.length === 0) continue;
+    lines.push({ key: `h-${kind}`, kind, count: of.length });
+    for (let i = 0; i < of.length; i += columns) lines.push({ key: `${kind}-${i}`, cards: of.slice(i, i + columns) });
+  }
+  const renderLine = ({ item }: { item: Line }) =>
+    item.cards ? (
+      <View style={[styles.cards, { width: content }]}>
+        {item.cards.map((x) => (
+          <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`${x.name}. ${x.description}`} onPress={() => show(x)}
+            style={({ pressed }) => [{ width: cardW }, pressed && styles.pressed]}>
+            <PowerCardLite card={x} width={cardW} />
+            {mineOnly && myIds.get(x.id) && <Text variant="small" muted style={styles.caption} numberOfLines={1}>Won in {myIds.get(x.id)}</Text>}
+          </Pressable>
+        ))}
+      </View>
+    ) : (
+      <View style={[styles.kindHead, styles.kindLine, { width: content }]}>
+        <Text fixed style={[styles.kind, { color: KIND_COLOURS[item.kind!]!.ink }]}>{KIND_COLOURS[item.kind!]!.label}</Text>
+        <Text muted variant="small">{item.count === 1 ? '1 card' : `${item.count} cards`}</Text>
+      </View>
+    );
 
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.section, paddingHorizontal: gutter }}>
-        <View style={[styles.page, { width: content }]}>
-          <View style={styles.top}>
-            <IconButton icon={ChevronLeft} label="Back" onPress={back} />
-            {mineOnly && <IconButton icon={LibraryBig} label="Every card" onPress={() => router.push('/cards/all')} />}
-          </View>
-          <Text fixed style={styles.title} accessibilityRole="header">{mineOnly ? 'My packs' : 'Power cards'}</Text>
-          <Text muted>
-            {mineOnly
-              ? shown.length === 0 && sealed.length === 0 ? 'Nothing yet. Win a tournament for a pack.' : 'Only you can see these.'
-              : `${deck.data.length} cards. Win them in tournaments.`}
-          </Text>
-          {sealed.length > 0 && (
-            <View style={styles.section}>
-              <View style={styles.kindHead}>
-                <Text fixed style={styles.kind}>To scratch</Text>
-                <Text muted variant="small">{sealed.length === 1 ? '1 pack' : `${sealed.length} packs`}</Text>
-              </View>
-              <View style={[styles.grid, { gap: space.lg }]}>
-                {sealed.map((p) => (
-                  <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`A pack from ${p.title}. Scratch it`} onPress={() => setScratching(p)}
-                    style={({ pressed }) => [{ width: cardW }, pressed && styles.pressed]}>
-                    <CardBack width={cardW} />
-                    <Text variant="small" muted style={styles.caption} numberOfLines={1}>{p.title}</Text>
-                  </Pressable>
-                ))}
-              </View>
+      <FlatList
+        data={lines}
+        keyExtractor={(l) => l.key}
+        renderItem={renderLine}
+        initialNumToRender={3}
+        maxToRenderPerBatch={2}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
+        contentContainerStyle={{ paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.section, paddingHorizontal: gutter }}
+        ListHeaderComponent={
+          <View style={[styles.page, { width: content }]}>
+            <View style={styles.top}>
+              <IconButton icon={ChevronLeft} label="Back" onPress={back} />
+              {mineOnly && <IconButton icon={LibraryBig} label="Every card" onPress={() => router.push('/cards/all')} />}
             </View>
-          )}
-          {grid(shown, cardW, true)}
-        </View>
-      </ScrollView>
+            <Text fixed style={styles.title} accessibilityRole="header">{mineOnly ? 'My packs' : 'Power cards'}</Text>
+            <Text muted>
+              {mineOnly
+                ? shown.length === 0 && sealed.length === 0 ? 'Nothing yet. Win a tournament for a pack.' : 'Only you can see these.'
+                : `${deck.data.length} cards. Win them in tournaments.`}
+            </Text>
+            {sealed.length > 0 && (
+              <View style={styles.section}>
+                <View style={styles.kindHead}>
+                  <Text fixed style={styles.kind}>To scratch</Text>
+                  <Text muted variant="small">{sealed.length === 1 ? '1 pack' : `${sealed.length} packs`}</Text>
+                </View>
+                <View style={[styles.grid, { gap: space.lg }]}>
+                  {sealed.map((p) => (
+                    <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`A pack from ${p.title}. Scratch it`} onPress={() => setScratching(p)}
+                      style={({ pressed }) => [{ width: cardW }, pressed && styles.pressed]}>
+                      <CardBack width={cardW} />
+                      <Text variant="small" muted style={styles.caption} numberOfLines={1}>{p.title}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
+          </View>
+        }
+      />
       <CardViewer card={open} mine={mineOnly && open ? (myIds.get(open.id) ?? null) : undefined} onClose={() => setOpen(null)}
         action={action} />
       <UseCardSheet ref={useSheet} card={using} />
@@ -142,6 +155,8 @@ const styles = StyleSheet.create({
   kindHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: space.sm },
   kind: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: 0.5 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  cards: { flexDirection: 'row', gap: space.lg, alignSelf: 'center', marginTop: space.md },
+  kindLine: { alignSelf: 'center', marginTop: space.lg },
   pressed: { opacity: 0.85 },
   caption: { marginTop: space.xs, textAlign: 'center' },
   allLink: { alignSelf: 'center', marginTop: space.section, minHeight: space.touch, justifyContent: 'center' },

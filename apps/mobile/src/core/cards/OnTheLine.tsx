@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useCards } from '@/src/core/cards/api';
 import { CardViewer } from '@/src/core/cards/CardViewer';
-import { PowerCard } from '@/src/core/cards/PowerCard';
+import { PowerCardLite } from '@/src/core/cards/PowerCard';
 import { space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
@@ -20,7 +20,7 @@ export function OnTheLine({ leagueId, titleId, finished }: { leagueId: number; t
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`Power-up: ${card.name}. The champion scratches a pack for it. Read the card`} onPress={() => setOpen(true)}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-        <PowerCard card={card} width={44} />
+        <PowerCardLite card={card} width={44} />
         <View style={styles.words}>
           <Text variant="small" muted>Power-up</Text>
           <Text variant="subheading" numberOfLines={1}>{card.name}</Text>
