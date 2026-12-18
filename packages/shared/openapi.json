@@ -631,6 +631,13 @@
       },
       "HandDto" : {
         "properties" : {
+          "copiedHeroIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
           "game" : {
             "format" : "int32",
             "type" : "integer"
@@ -681,7 +688,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "game", "heroIds", "opponentHeroIds", "opponentPicked", "playerId", "seriesId", "taken", "waitForOpponent" ],
+        "required" : [ "copiedHeroIds", "game", "heroIds", "opponentHeroIds", "opponentPicked", "playerId", "seriesId", "taken", "waitForOpponent" ],
         "type" : "object"
       },
       "HeroDto" : {

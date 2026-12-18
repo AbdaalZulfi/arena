@@ -1377,6 +1377,7 @@ export interface components {
             username: string;
         };
         HandDto: {
+            copiedHeroIds: number[];
             /** Format: int32 */
             game: number;
             heroIds: number[];

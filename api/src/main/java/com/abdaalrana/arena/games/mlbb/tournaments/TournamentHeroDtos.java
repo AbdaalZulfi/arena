@@ -35,9 +35,11 @@ public final class TournamentHeroDtos {
      * opponentPickId, their hero once you've played Taunt and they've picked; waitForOpponent, Taunt played
      * and they haven't picked yet. taken: heroes a card took out of this hand this game (owner 2026-12-18:
      * they stay in sight, marked, so the hand doesn't just shrink), with the card that did it.
+     * copiedHeroIds: heroes of this hand a card copied into the other player's this game, marked too.
      */
     public record HandDto(Long seriesId, Long playerId, List<Long> heroIds, @ApiNullable Long pickedHeroId, boolean opponentPicked,
-            int game, @ApiNullable String role, List<Long> opponentHeroIds, @ApiNullable Long opponentPickId, boolean waitForOpponent, List<TakenHeroDto> taken) {
+            int game, @ApiNullable String role, List<Long> opponentHeroIds, @ApiNullable Long opponentPickId, boolean waitForOpponent, List<TakenHeroDto> taken,
+            List<Long> copiedHeroIds) {
     }
 
     /** A hero a card took out of your hand, and the card's key (steal, sabotage). */

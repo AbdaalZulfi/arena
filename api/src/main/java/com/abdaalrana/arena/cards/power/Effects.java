@@ -15,6 +15,8 @@ public final class Effects {
         HERO_TAKEN,
         /** A hero joined the user's hand. */
         HERO_ADDED,
+        /** A hero of the user's hand was copied into the other player's; the user keeps it. */
+        HERO_COPIED,
         /** A hero the user threw back. */
         HERO_REMOVED,
         HANDS_SWAPPED,

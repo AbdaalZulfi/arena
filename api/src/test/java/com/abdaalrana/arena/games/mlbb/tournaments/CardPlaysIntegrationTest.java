@@ -272,6 +272,11 @@ class CardPlaysIntegrationTest extends IntegrationTest {
         played(g, g.p1(), "copycat", Map.of("position", 2));
         assertThat(heroes(g, g.p1())).hasSize(4).contains(twos.get(1));
         assertThat(heroes(g, g.p2())).isEqualTo(twos);
+        // Whoever was copied sees which hero it was; whoever copied gets no mark.
+        JsonNode copied = hand(g, g.id(), g.p2()).get("copiedHeroIds");
+        assertThat(copied).hasSize(1);
+        assertThat(copied.get(0).asLong()).isEqualTo(twos.get(1));
+        assertThat(hand(g, g.id(), g.p1()).get("copiedHeroIds")).isEmpty();
         played(g, g.p2(), "sabotage");
         assertThat(heroes(g, g.p1())).hasSize(3);
     }

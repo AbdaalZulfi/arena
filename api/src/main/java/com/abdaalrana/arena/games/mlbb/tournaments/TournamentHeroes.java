@@ -141,8 +141,14 @@ public class TournamentHeroes {
                 .param("s", seriesId).param("g", game).param("u", player)
                 .query((rs, n) -> new TakenHeroDto(rs.getLong(1), rs.getString(2))).list().stream()
                 .filter(t -> !mine.contains(t.heroId())).toList();
+        List<Long> copied = jdbc.sql("""
+                select distinct e.hero_id from card_effects e join card_plays p on p.id = e.play_id
+                where p.series_id = :s and p.game = :g and p.state = 'applied' and e.kind = 'hero_copied' and e.user_id = :u
+                  and e.hero_id is not null""")
+                .param("s", seriesId).param("g", game).param("u", player)
+                .query(Long.class).list().stream().filter(mine::contains).toList();
         return new HandDto(seriesId, player, mine, pick(seriesId, player, game), opponentPick != null, game, v.currentRole(),
-                view.opponentHeroIds(), view.shownPick(), view.waiting(), taken);
+                view.opponentHeroIds(), view.shownPick(), view.waiting(), taken, copied);
     }
 
     /**
@@ -198,7 +204,7 @@ public class TournamentHeroes {
         }
         if (blind) {
             // Never the hand or the pick back: the admin may be this player's opponent.
-            return new HandDto(seriesId, player, List.of(), null, pick(seriesId, opponent, game) != null, game, v.currentRole(), List.of(), null, false, List.of());
+            return new HandDto(seriesId, player, List.of(), null, pick(seriesId, opponent, game) != null, game, v.currentRole(), List.of(), null, false, List.of(), List.of());
         }
         return hand(leagueId, seriesId, player, user);
     }
