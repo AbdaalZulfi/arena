@@ -65,6 +65,21 @@ export function useTournament(leagueId: number | null, id: number | null) {
   });
 }
 
+/** Every finished tournament you played, however old (your recaps). Under the tournaments key. */
+export function usePlayedTournaments(leagueId: number | null) {
+  const api = useApi();
+  const { me } = useSession();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'played', me?.id ?? null],
+    enabled: leagueId !== null && !!me,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/tournaments/played', { params: { path: { leagueId: leagueId! } } });
+      if (error || !data) throw new Error('Could not load your tournaments');
+      return data;
+    },
+  });
+}
+
 /**
  * Whether the next tournament will be a title fight or for a new title (PLAN.md 3.9: they take turns).
  * Under the tournaments key, so anything that refreshes the list refreshes this too.

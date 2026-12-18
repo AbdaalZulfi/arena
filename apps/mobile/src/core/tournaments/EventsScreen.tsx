@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     gap: space.md,
   },
-  champRing: { padding: 4, borderRadius: radius.full, borderWidth: 2, borderColor: colors.winner },
+  champRing: { padding: 4 },
   champWords: { alignItems: 'center', alignSelf: 'stretch' },
   champName: { fontFamily: fonts.display, fontSize: 64, lineHeight: 66, color: colors.winner, letterSpacing: 0.5, textAlign: 'center' },
   champTitle: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, color: colors.text, letterSpacing: 0.4, textAlign: 'center' },

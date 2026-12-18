@@ -17,10 +17,9 @@ import com.abdaalrana.arena.events.ArenaEvent;
 
 /**
  * The rematch after a Challenge (owner decision 2026-12-18): whoever loses a title to a Challenge may
- * call one rematch that season, a best of 3 against the one who took it. If they held the title's power
- * card, it stays theirs when they win the title back, and goes to the one who took it when they lose the
- * rematch or the season ends without one. Every dethroned holder gets the rematch, so a rematch never
- * tells anyone who holds the card.
+ * call one rematch that season, a best of 3 against the one who took it. Only the title moves: cards come
+ * from packs (owner 2026-12-18), so a rematch made since carries no card. One made before packs that
+ * carries one still hands it over the old way.
  */
 @Component
 public class TitleRematches {
@@ -64,20 +63,15 @@ public class TitleRematches {
             return null;
         }
         if (holderBefore == null || championId.equals(holderBefore)) return null;
-        Long card = jdbc.sql("""
-                select h.card_id from card_holds h join cards c on c.id = h.card_id
-                where h.league_id = :l and h.user_id = :u and h.until is null and c.title_id = :title""")
-                .param("l", t.getLeagueId()).param("u", holderBefore).param("title", t.getTitleId())
-                .query(Long.class).optional().orElse(null);
+        // Only the title moves (owner 2026-12-18): cards come from packs, so a rematch carries no card.
+        Long card = null;
         jdbc.sql("""
                 insert into title_rematches (league_id, title_id, challenge_id, season_id, user_id, holder_id, card_id, created_at)
                 values (:l, :title, :t, :season, :u, :holder, :card, :at)""")
                 .param("l", t.getLeagueId()).param("title", t.getTitleId()).param("t", t.getId()).param("season", t.getSeasonId())
                 .param("u", holderBefore).param("holder", championId).param("card", card)
                 .param("at", Timestamp.from(clock.instant())).update();
-        String cardName = card == null ? null : cards.ref(card).map(c -> c.name()).orElse(null);
-        return cardName == null ? "One rematch this season to win it back."
-                : "One rematch this season to win it back, or " + cardName + " goes too.";
+        return "One rematch this season to win it back.";
     }
 
     /** An admin cancelled a rematch: the chance isn't spent. */

@@ -38,6 +38,12 @@ public class TournamentController {
         return service.list(leagueId);
     }
 
+    /** Every finished tournament you played, newest first, however old (your recaps). Only yours. */
+    @GetMapping("/v1/me/leagues/{leagueId}/tournaments/played")
+    public List<TournamentDto> played(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId) {
+        return service.played(leagueId, user.id());
+    }
+
     /** Whether the next tournament announced will be a title fight or for a new title (PLAN.md 3.9). */
     @GetMapping("/v1/leagues/{leagueId}/tournaments/next")
     public NextTournamentDto next(@PathVariable Long leagueId) {
