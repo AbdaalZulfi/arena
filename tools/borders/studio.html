@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arena border studio</title>
+<style>
+  body { margin: 0; background: #111827; color: #F9FAFB; font: 14px/1.4 system-ui, sans-serif; }
+  .row { display: flex; gap: 40px; align-items: flex-end; justify-content: center; padding: 40px; flex-wrap: wrap; }
+  .cell { text-align: center; color: #9CA3AF; }
+  canvas { display: block; margin: 0 auto 10px; }
+</style>
+</head>
+<body>
+<div class="row" id="row"></div>
+<script src="engine.js"></script>
+<script src="themes/phoenix.js"></script>
+<script>
+// ?theme=phoenix. Live: the border over a face at the app's sizes (profile, match, row: rows don't move).
+// Render mode (?render=1): render.mjs drives renderFrame() frame by frame.
+const q = new URLSearchParams(location.search);
+const theme = THEMES[q.get('theme') || 'phoenix'];
+const SIZE = Number(q.get('size') || 512);
+const border = document.createElement('canvas');
+border.width = border.height = SIZE;
+const bctx = border.getContext('2d');
+
+/** The face under the border: a photo-like disc with initials (the app puts the player's photo here). */
+function drawFace(ctx, size, initials = 'AB') {
+  const c = size / 2;
+  const r = FACE_R * c;
+  const g = ctx.createLinearGradient(0, c - r, 0, c + r);
+  g.addColorStop(0, '#3B4A63');
+  g.addColorStop(1, '#1F2937');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(c, c, r, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = `700 ${Math.round(r * 0.72)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(initials, c, c + r * 0.04);
+}
+
+let withInner = q.get('inner') === '1';
+/** Initials alone (over the theme's inner circle). */
+function drawInitials(ctx, size, initials = 'AB') {
+  const c = size / 2;
+  const r = FACE_R * c;
+  ctx.fillStyle = '#FFF4E6';
+  ctx.font = `700 ${Math.round(r * 0.72)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(255,120,40,0.8)';
+  ctx.shadowBlur = r * 0.12;
+  ctx.fillText(initials, c, c + r * 0.04);
+  ctx.shadowBlur = 0;
+}
+
+function frameAt(t, inner = withInner) {
+  bctx.clearRect(0, 0, SIZE, SIZE);
+  theme.draw(bctx, t, { gem: q.get('gem') || undefined });
+  // No photo: the border paints the circle behind the initials too (after: drawing clears the face).
+  if (inner && theme.inner) theme.inner(bctx, t);
+  return border;
+}
+
+/** One frame as a PNG: the border alone (transparent), or over a face on the app's background. */
+window.renderFrame = (i, n, withFace, outSize, inner) => {
+  const b = frameAt(i / n, !!inner);
+  const out = document.createElement('canvas');
+  out.width = out.height = outSize || SIZE;
+  const o = out.getContext('2d');
+  if (withFace) {
+    o.fillStyle = '#111827';
+    o.fillRect(0, 0, out.width, out.height);
+    if (!inner) drawFace(o, out.width);
+  }
+  o.drawImage(b, 0, 0, out.width, out.height);
+  if (withFace && inner) drawInitials(o, out.width);
+  return out.toDataURL('image/png');
+};
+window.themeInfo = { id: theme.id, seconds: theme.seconds, fps: theme.fps };
+
+if (!q.get('render')) {
+  const sizes = [{ px: 300, label: 'Profile' }, { px: 150, label: 'Match' }, { px: 48, label: 'Row (still)', still: true }];
+  const row = document.getElementById('row');
+  const views = sizes.map((s) => {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = s.px * devicePixelRatio;
+    cv.style.width = cv.style.height = s.px + 'px';
+    cell.append(cv, s.label);
+    row.append(cell);
+    return { ...s, ctx: cv.getContext('2d'), cv };
+  });
+  const start = performance.now();
+  const tick = (now) => {
+    const t = (((now - start) / 1000) % theme.seconds) / theme.seconds;
+    for (const v of views) {
+      if (v.still && v.done) continue;
+      const b = frameAt(v.still ? 0.13 : t);
+      v.ctx.clearRect(0, 0, v.cv.width, v.cv.height);
+      drawFace(v.ctx, v.cv.width);
+      v.ctx.drawImage(b, 0, 0, v.cv.width, v.cv.height);
+      v.done = true;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

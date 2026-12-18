@@ -1,0 +1,14 @@
+{
+  "name": "arena-borders",
+  "private": true,
+  "description": "Arena's border studio: designs each title's animated border and exports it (animated WebP, still PNG, preview).",
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs",
+    "studio": "node studio.mjs"
+  },
+  "devDependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "playwright": "^1.49.0"
+  }
+}
