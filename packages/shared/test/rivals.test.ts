@@ -69,19 +69,19 @@ describe("a rivalry", () => {
 describe("the record book", () => {
   it("holds the reference season's records", () => {
     expect(recordBook(seasonOne, PLAYERS)).toEqual([
-      { value: "11", what: "wins in a row", holders: [RAUF] },
-      { value: "16", what: "wins without dying", holders: [RAUF] },
-      { value: "4–2", what: "when one kill decides it", holders: [RAUF, ARSALAN] },
-      { value: "7", what: "losses in a row", holders: [ABDAAL, ARSALAN] },
+      { key: "streak", count: 11, value: "11", what: "wins in a row", holders: [RAUF] },
+      { key: "flawless", count: 16, value: "16", what: "wins without dying", holders: [RAUF] },
+      { key: "clutch", count: 4, value: "4–2", what: "when one kill decides it", holders: [RAUF, ARSALAN] },
+      { key: "losing", count: 7, value: "7", what: "losses in a row", holders: [ABDAAL, ARSALAN] },
     ]);
   });
 
   it("needs five one-kill matches for the close record and leaves out what nobody has", () => {
     const ms = [m(1, 1, 2, 1, 1, 0), m(2, 1, 2, 1, 2, 1)];
     expect(recordBook(ms, [1, 2])).toEqual([
-      { value: "2", what: "wins in a row", holders: [1] },
-      { value: "1", what: "win without dying", holders: [1] },
-      { value: "2", what: "losses in a row", holders: [2] },
+      { key: "streak", count: 2, value: "2", what: "wins in a row", holders: [1] },
+      { key: "flawless", count: 1, value: "1", what: "win without dying", holders: [1] },
+      { key: "losing", count: 2, value: "2", what: "losses in a row", holders: [2] },
     ]);
     expect(recordBook([], [1, 2])).toEqual([]);
   });

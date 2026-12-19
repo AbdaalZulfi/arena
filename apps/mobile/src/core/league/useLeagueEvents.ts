@@ -37,6 +37,12 @@ function coreKeys(kind: string, leagueId: number): QueryKey[] {
   }
 }
 
+/** Everything cached of a league: core's own data and its game module's (what a pull to refresh, or a stream that was away, asks for again). */
+export function leagueKeys(leagueId: number, gameId: string | null | undefined): QueryKey[] {
+  const moduleKeys = gameId ? gameModules[gameId]?.eventKeys : undefined;
+  return [...coreKeys('*', leagueId), ...(moduleKeys?.('*', leagueId) ?? [])];
+}
+
 /**
  * Live updates for the league on screen (PLAN.md 6.2, acceptance: a match saved on one phone shows on
  * another within 2 s). One stream per open league. Each event refetches only what it changes: core's own

@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { ChevronRight, Trophy } from 'lucide-react-native';
 import { useId, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import type { ReactElement } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type RefreshControlProps } from 'react-native';
 import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
 
 import { entriesOpen, FORMAT_NAMES, isOpen, month, nextSeries, seriesLabel, useTournamentAction, type TitleHold, type Tournament } from '@/src/core/tournaments/api';
@@ -44,6 +45,8 @@ interface Props {
   nameOf: (id: number | null | undefined) => string;
   howWon: (t: Tournament) => string;
   closesIn: (iso: string | null | undefined) => string;
+  /** Pull to refresh, as on phones. */
+  refresh: ReactElement<RefreshControlProps>;
 }
 
 /**
@@ -92,11 +95,11 @@ export function EventsWide(p: Props) {
   );
   const list = past.length > 0 && <PastRows leagueId={p.leagueId} gameId={p.gameId} tournaments={past} nameOf={p.nameOf} />;
   const hall = (width: number, split: boolean) => (
-    <HallOfFame leagueId={p.leagueId} gameId={p.gameId} members={p.members} holds={p.holds} tournaments={p.tournaments} myId={p.myId} width={width} split={split} />
+    <HallOfFame members={p.members} holds={p.holds} tournaments={p.tournaments} myId={p.myId} width={width} split={split} />
   );
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingHorizontal: gutter }]}>
+    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingHorizontal: gutter }]} refreshControl={p.refresh}>
       {desktop ? (
         <View style={[styles.columns, { gap }]}>
           <View style={styles.main}>

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-nativ
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroArt } from '@/src/games/mlbb/HeroArt';
+import type { ArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { HeroInk } from '@/src/games/mlbb/HeroInk';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { useLayout } from '@/src/theme/layout';
@@ -34,17 +35,19 @@ interface Props {
   nameOf: (id: number) => string;
   faceOf: (id: number) => Hero | null;
   roles: MlbbBootstrap['roles'];
+  /** The league's ink over the paintings (Settings › Manage), as on the match page. */
+  artInk: ArtInk;
   onOpen: (userId: number) => void;
   selectedId?: number | null;
 }
 
 /**
- * The top of Stats (PLAN.md 8.4, 2026-12-17): the leader big, their hero of the season in ink behind, then
+ * The top of Stats (PLAN.md 8.4, 2026-12-17): the leader big, their hero of the season in ink beside them, then
  * one row per player. Wins only (owner 2026-12-19: "what does 6-2 mean?", then "I don't want to showcase the
  * losses ... I can do the math by myself"): no losses, and no line saying what it takes to move up. Grows
  * by one row per player.
  */
-export function Board({ rows, matches, champion, nameOf, faceOf, onOpen, selectedId }: Props) {
+export function Board({ rows, matches, champion, nameOf, faceOf, artInk, onOpen, selectedId }: Props) {
   const { size, desktop } = useLayout();
   const phone = size === 'phone';
   const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
@@ -68,10 +71,13 @@ export function Board({ rows, matches, champion, nameOf, faceOf, onOpen, selecte
         onPress={() => onOpen(top.userId)}
         style={({ pressed }) => [styles.lead, desktop && styles.leadWide, (pressed || selectedId === top.userId) && styles.on]}>
         <View style={styles.leadPrint} onLayout={onBox}>
-          {/* The hero's painting in its own colours, fading into the page (owner 2026-12-19: the dotted print was
-              "too many dots and dead colours"); the print only for a hero that has no painting. */}
+          {/* The hero as the match page shows it (owner 2026-12-19: "the bit masking one, but give it more
+              colours and link it to the ink setting"): its painting with the ink dots printed over it, or the
+              painting alone when the admin turns the ink off. The box is bigger than the card, so the painting
+              runs off its top, bottom and right and only fades towards the words. A hero without a painting
+              gets the ink print alone. */}
           {face && box.width > 0 && (
-            <HeroArt hero={face} width={box.width} height={box.height} centerY={0.3} hold={0.5}
+            <HeroArt hero={face} ink={artInk} width={box.width} height={box.height} centerY={0.32} hold={0.62} opacity={artInk ? 0.92 : 1}
               fallback={face.hasPortrait ? <HeroInk heroId={face.id} width={box.width} height={box.height} ink={colors.text} focusY={0.2} fadeFrom={0.55} fadeSides={0.22} /> : null} />
           )}
         </View>
@@ -88,11 +94,9 @@ export function Board({ rows, matches, champion, nameOf, faceOf, onOpen, selecte
               {top.wins === 1 ? 'win' : 'wins'}
             </Text>
           </View>
+          {/* Their latest results, without a label (owner 2026-12-19: no words up here). */}
           <View style={styles.formLine}>
             <FormSquares results={form(matches, top.userId, 10)} size={phone ? 14 : 16} />
-            <Text variant="small" muted>
-              last 10
-            </Text>
           </View>
         </View>
       </Pressable>
@@ -137,11 +141,12 @@ const styles = StyleSheet.create({
   board: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.surface, overflow: 'hidden' },
   boardPhone: { borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 0, marginHorizontal: -space.edge },
   boardWide: { flexDirection: 'row' },
-  lead: { minHeight: 290, justifyContent: 'flex-end' },
-  leadWide: { flex: 1, minHeight: 300 },
+  // As tall as its words (owner 2026-12-19: "the card height is way too huge").
+  lead: { justifyContent: 'flex-end', overflow: 'hidden' },
+  leadWide: { flex: 1, minHeight: 260 },
   on: { backgroundColor: colors.surfaceRaised },
-  leadPrint: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '70%' },
-  leadText: { padding: 24, paddingTop: 40 },
+  leadPrint: { position: 'absolute', right: -56, top: -64, bottom: -64, width: '78%' },
+  leadText: { padding: 24, paddingTop: 20, paddingBottom: 20 },
   leadName: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 28 },
   record: { fontFamily: fonts.display, fontSize: 132, lineHeight: 120, paddingTop: 14, letterSpacing: -2, color: colors.winner },
   recordPhone: { fontSize: 112, lineHeight: 102 },
@@ -149,7 +154,7 @@ const styles = StyleSheet.create({
   recordWord: { fontFamily: fonts.display, fontSize: 52, lineHeight: 52, letterSpacing: 0.5, marginBottom: 6 },
   recordWordPhone: { fontSize: 44, lineHeight: 44, marginBottom: 4 },
   unit: { fontFamily: fonts.display, fontSize: 18, lineHeight: 30, color: colors.text, letterSpacing: 0.4 },
-  formLine: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
+  formLine: { flexDirection: 'row', marginTop: space.sm },
   form: { flexDirection: 'row', gap: 4 },
   stretch: { alignSelf: 'stretch' },
   win: { backgroundColor: colors.winner },

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Crown, History, Layers, Plus, Trophy } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useCards } from '@/src/core/cards/api';
 import { KIND_COLOURS } from '@/src/core/cards/PowerCard';
@@ -21,6 +21,7 @@ import {
   useTournaments,
   type Tournament,
 } from '@/src/core/tournaments/api';
+import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
 import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
@@ -49,6 +50,7 @@ export function EventsScreen() {
   const list = useTournaments(leagueId);
   const next = useNextTournament(leagueId);
   const holds = useTitleHolds(leagueId);
+  const refresh = useLeagueRefresh(leagueId, current?.gameId);
   const admin = me?.role === 'ADMIN';
   const [tab, setTab] = useState<'tournament' | 'hall'>('tournament');
   const { wide } = useLayout();
@@ -85,7 +87,7 @@ export function EventsScreen() {
     return (
       <EventsWide leagueId={leagueId} gameId={current?.gameId} tournaments={list.data} holds={holds.data ?? []} members={core.data?.members ?? []}
         roles={core.data?.game.definition.defaultRoles ?? []} open={open} champion={champion} nextUp={nextUp} next={!open && next.data?.at ? { kind: next.data.kind, at: next.data.at } : null} myId={me?.id ?? null} isAdmin={admin}
-        canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} closesIn={closesIn} />
+        canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} closesIn={closesIn} refresh={refresh} />
     );
   }
 
@@ -93,7 +95,7 @@ export function EventsScreen() {
     <ScrollView
       style={styles.root}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={colors.textMuted} />}>
+      refreshControl={refresh}>
       <View style={styles.tabs} accessibilityRole="tablist">
         {(['tournament', 'hall'] as const).map((k) => (
           <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
@@ -107,7 +109,7 @@ export function EventsScreen() {
 
       {tab === 'tournament' && <Challenges style={styles.challenges} />}
       {tab === 'hall' ? (
-        <HallOfFame leagueId={leagueId} gameId={current?.gameId} members={core.data?.members ?? []} holds={holds.data ?? []}
+        <HallOfFame members={core.data?.members ?? []} holds={holds.data ?? []}
           tournaments={list.data} myId={me?.id ?? null} />
       ) : open ? (
         <OpenCard

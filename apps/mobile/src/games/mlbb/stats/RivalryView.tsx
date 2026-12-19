@@ -1,113 +1,99 @@
 import type { Rivalry } from '@arena/shared';
-import { useState, useId } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Line, Polygon } from 'react-native-svg';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
-import { HeroArt } from '@/src/games/mlbb/HeroArt';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
-import { colors, fonts, radius, roleLine, space } from '@/src/theme/tokens';
+import { colors, fonts, roleLine, space } from '@/src/theme/tokens';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
 
-/** How tall a rivalry's strip is, and how wide each hero's painting stands in it. */
-const STRIP_H = 132;
-const ART_W = 150;
-
 /**
- * A rivalry in the list (PLAN.md 8.4; owner 2026-12-19, his pick of two looks: "go with the paintings"): a
- * small fight poster. The hero each has beaten the other with most, as its painting in full colour, the two
- * facing each other in the middle (the one behind dimmed); each name over their wins against the other at
- * the outer edges, the one ahead in amber. Wins only, in words. Tablets keep the card: both faces, the
- * score and one line.
+ * Two players and the line between them (owner 2026-12-19: "having the profile over here would make much
+ * more sense ... some kind of a diagonal cut ... tug of war"). Each player's own face at their end with
+ * their name under it; their wins against the other stand on either side of a leaning line, and the line
+ * stands where the wins put it: pushed towards whoever is behind, the ground won in amber. Level: the line
+ * in the middle and no amber. No heroes here: a rivalry is between two people.
  */
-export function RivalryRow({ r, nameOf, faceOf, onPress, selected, card }: {
+function Tug({ r, nameOf, big }: { r: Rivalry; nameOf: (id: number) => string; big?: boolean }) {
+  const [w, setW] = useState<number>(0);
+  const h = big ? 176 : 112;
+  const face = big ? 88 : 56;
+  const total = r.aWins + r.bWins;
+  // Where the line stands, as a share of the width: the middle when level, never into a face.
+  const at = Math.min(0.64, Math.max(0.36, 0.5 + ((total === 0 ? 0.5 : r.aWins / total) - 0.5) * 0.6));
+  const x = Math.round(w * at);
+  const lean = Math.round(h * 0.14);
+  const lead = r.aWins > r.bWins ? 'a' : r.bWins > r.aWins ? 'b' : null;
+  const tone = (mine: number, theirs: number) => (mine > theirs ? colors.winner : mine === theirs ? colors.text : colors.textMuted);
+  const who = (id: number, right: boolean) => (
+    <View style={[styles.tugWho, right ? styles.tugWhoRight : styles.tugWhoLeft, { width: face + 28 }]}>
+      <PlayerFace userId={id} name={nameOf(id)} size={face} />
+      <Text style={[styles.tugName, big && styles.tugNameBig]} numberOfLines={1}>
+        {nameOf(id)}
+      </Text>
+    </View>
+  );
+  return (
+    <View style={{ height: h }} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
+      {w > 0 && (
+        <>
+          <Svg style={StyleSheet.absoluteFill} width={w} height={h} pointerEvents="none">
+            {lead && (
+              <Polygon
+                points={lead === 'a' ? `0,0 ${x + lean},0 ${x - lean},${h} 0,${h}` : `${x + lean},0 ${w},0 ${w},${h} ${x - lean},${h}`}
+                fill={colors.winner}
+                fillOpacity={0.13}
+              />
+            )}
+            <Line x1={x + lean} y1={0} x2={x - lean} y2={h} stroke={lead ? colors.winnerEdge : colors.border} strokeWidth={2} />
+          </Svg>
+          <View pointerEvents="none" style={[styles.tugNoBox, { right: w - x + 14 }]}>
+            <Text fixed style={[styles.tugNo, big && styles.tugNoBig]} color={tone(r.aWins, r.bWins)}>{r.aWins}</Text>
+          </View>
+          <View pointerEvents="none" style={[styles.tugNoBox, { left: x + 14 }]}>
+            <Text fixed style={[styles.tugNo, big && styles.tugNoBig]} color={tone(r.bWins, r.aWins)}>{r.bWins}</Text>
+          </View>
+        </>
+      )}
+      {who(r.aId, false)}
+      {who(r.bId, true)}
+    </View>
+  );
+}
+
+/** A rivalry in the list (PLAN.md 8.4): the tug between its two players; a tap opens it. */
+export function RivalryRow({ r, nameOf, onPress, selected }: {
   r: Rivalry;
   nameOf: (id: number) => string;
-  /** The hero that stands for a player in this rivalry. */
-  faceOf: (id: number) => Hero | null;
-  roles: MlbbBootstrap['roles'];
   onPress: () => void;
   selected?: boolean;
-  /** Tablets: a bordered card in a row of three. */
-  card?: boolean;
 }) {
   const a = nameOf(r.aId);
   const b = nameOf(r.bId);
-  const lead = r.aWins > r.bWins;
-  const [w, setW] = useState<number>(0);
-  if (!card) {
-    const tone = (wins: number, other: number) => (wins > other ? colors.winner : wins === other ? colors.text : colors.textMuted);
-    const words = (id: number, wins: number, other: number, right: boolean) => (
-      <View style={[styles.stripSide, right && styles.stripRight]}>
-        <Text style={styles.stripName} numberOfLines={1}>{nameOf(id)}</Text>
-        <Text fixed style={styles.stripNo} color={tone(wins, other)}>
-          {wins}
-          <Text fixed style={styles.stripUnit} color={tone(wins, other)}>{wins === 1 ? ' win' : ' wins'}</Text>
-        </Text>
-      </View>
-    );
-    const label = `${a} ${r.aWins} ${r.aWins === 1 ? 'win' : 'wins'}, ${b} ${r.bWins}. Open the rivalry`;
-    const half = Math.round(w / 2);
-    // Narrower in a narrow column (the list beside a rivalry on a desktop), so the words keep their room.
-    const artW = Math.round(Math.min(ART_W, w * 0.4));
-    const art = (id: number, wins: number, other: number, right: boolean) => {
-      const hero = faceOf(id);
-      if (!hero || half === 0) return null;
-      return (
-        // The two paintings stand in the middle, facing each other; the words keep the outer edges.
-        <View pointerEvents="none" style={[styles.stripArt, { width: artW, left: right ? half - 6 : half - artW + 6 }, wins < other && styles.behind]}>
-          <HeroArt hero={hero} width={artW} height={STRIP_H} centerY={0.28} hold={0.42} />
-        </View>
-      );
-    };
-    return (
-      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-        onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}
-        style={({ pressed }) => [styles.strip, (pressed || selected) && styles.on]}>
-        {art(r.aId, r.aWins, r.bWins, false)}
-        {art(r.bId, r.bWins, r.aWins, true)}
-        {words(r.aId, r.aWins, r.bWins, false)}
-        {words(r.bId, r.bWins, r.aWins, true)}
-      </Pressable>
-    );
-  }
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${a} ${r.aWins}, ${b} ${r.bWins}. ${r.line}. Open the rivalry`}
+      accessibilityLabel={`${a} ${r.aWins} ${r.aWins === 1 ? 'win' : 'wins'}, ${b} ${r.bWins}. Open the rivalry`}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, styles.card, (pressed || selected) && styles.on]}>
-      <View style={styles.rowTop}>
-        <PlayerFace userId={r.aId} name={a} size={46} />
-        <View style={styles.flex}>
-          <Text fixed style={[styles.score, styles.scoreCard]} color={colors.textMuted}>
-            <Text fixed style={[styles.score, styles.scoreCard]} color={lead ? colors.winner : colors.textMuted}>{r.aWins}</Text>
-            {' – '}
-            {r.bWins}
-          </Text>
-        </View>
-        <PlayerFace userId={r.bId} name={b} size={46} />
-      </View>
-      <Text variant="small" muted style={styles.center} numberOfLines={1}>
-        {r.line}
-      </Text>
+      style={({ pressed }) => [styles.strip, (pressed || selected) && styles.on]}>
+      <Tug r={r} nameOf={nameOf} />
     </Pressable>
   );
 }
 
 /**
- * One rivalry in depth (PLAN.md 8.4): both heroes big with the score, one line, who owns which round
- * as a leaning tower, the last six as hero pairs, and the record when one kill decides it.
+ * One rivalry in depth (PLAN.md 8.4): the tug between the two, big, one line, who owns which round as a
+ * leaning tower, the last six as the pairs of heroes they played, and the record when one kill decides it.
  */
-export function RivalryView({ r, boot, nameOf, faceOf, wide }: {
+export function RivalryView({ r, boot, nameOf, wide }: {
   r: Rivalry;
   boot: MlbbBootstrap;
   nameOf: (id: number) => string;
-  faceOf: (id: number) => Hero | null;
   /** Big screens: the tower and the last six side by side. */
   wide?: boolean;
 }) {
@@ -115,56 +101,14 @@ export function RivalryView({ r, boot, nameOf, faceOf, wide }: {
   const a = nameOf(r.aId);
   const b = nameOf(r.bId);
   const heroOf = (id: number | null) => (id === null ? null : (boot.heroes.find((h) => h.id === id) ?? null));
-  const half = Math.floor(w / 2);
   // The tower and the last six side by side only when the pane has room for both.
   const split = !!wide && w >= 620;
-  const duelH = wide ? 290 : 230;
-  // Who's ahead: amber for the leader only; level, neither is amber nor dimmed.
-  const standing = (mine: number, theirs: number): 'ahead' | 'level' | 'behind' => (mine > theirs ? 'ahead' : mine === theirs ? 'level' : 'behind');
-  const fadeId = `duel${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const onLayout = (e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width);
-
-  const side = (id: number, wins: number, place: 'ahead' | 'level' | 'behind', right: boolean) => {
-    const hero = faceOf(id);
-    const role = hero ? boot.roles.find((x) => x.name === hero.primaryRole) : undefined;
-    return (
-      <View style={[styles.half, { width: half, height: duelH }]}>
-        {hero && half > 0 && (
-          // The hero's 500 px painting, faded at its edges (user decision 2026-12-17); the portrait until it loads.
-          <HeroArt
-            hero={hero}
-            width={half}
-            height={duelH}
-            centerY={0.3}
-            hold={0.5}
-            fallback={<HeroTile name={hero.name} fill={roleFill(hero.primaryRole, role?.color)} size={Math.max(half, duelH)} portraitId={hero.hasPortrait ? hero.id : null} bare />}
-          />
-        )}
-        {place === 'behind' && <View style={styles.dim} />}
-        <Svg style={styles.fade} width="100%" height="100%" pointerEvents="none">
-          <Defs>
-            <LinearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0.3" stopColor={colors.bg} stopOpacity={0} />
-              <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${fadeId})`} />
-        </Svg>
-        <View style={[styles.duelText, right && styles.right]}>
-          <Text style={styles.duelName}>{nameOf(id)}</Text>
-          <Text fixed style={[styles.big, wide && styles.bigWide]} color={place === 'ahead' ? colors.winner : place === 'level' ? colors.text : colors.textMuted}>
-            {wins}
-          </Text>
-        </View>
-      </View>
-    );
-  };
 
   return (
     <View onLayout={onLayout} accessible={false}>
-      <View style={[styles.duel, { height: duelH }]} accessible accessibilityLabel={`${a} ${r.aWins}, ${b} ${r.bWins}`}>
-        {w > 0 && side(r.aId, r.aWins, standing(r.aWins, r.bWins), false)}
-        {w > 0 && side(r.bId, r.bWins, standing(r.bWins, r.aWins), true)}
+      <View style={styles.duel} accessible accessibilityLabel={`${a} ${r.aWins}, ${b} ${r.bWins}`}>
+        <Tug r={r} nameOf={nameOf} big />
       </View>
       <View style={[styles.body, wide && styles.bodyWide]}>
         <Text style={styles.say}>{r.say}.</Text>
@@ -240,31 +184,19 @@ export function RivalryView({ r, boot, nameOf, faceOf, wide }: {
 }
 
 const styles = StyleSheet.create({
-  row: { paddingVertical: 13, paddingHorizontal: 14, gap: space.sm },
-  strip: { height: STRIP_H, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', overflow: 'hidden', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: space.edge, paddingBottom: 10 },
-  stripArt: { position: 'absolute', top: 0, height: STRIP_H },
-  behind: { opacity: 0.45 },
-  stripSide: { maxWidth: '46%', zIndex: 1 },
-  stripRight: { alignItems: 'flex-end' },
-  stripName: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 22 },
-  stripNo: { fontFamily: fonts.display, fontSize: 60, lineHeight: 56, paddingTop: 6 },
-  stripUnit: { fontFamily: fonts.display, fontSize: 20, lineHeight: 56, letterSpacing: 0.4 },
-  card: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.surface, paddingHorizontal: 12 },
-  on: { backgroundColor: colors.surface },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  score: { fontFamily: fonts.display, fontSize: 42, lineHeight: 42, textAlign: 'center', paddingTop: 4 },
-  scoreCard: { fontSize: 34, lineHeight: 36 },
-  center: { textAlign: 'center' },
+  strip: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, overflow: 'hidden' },
+  on: { backgroundColor: colors.surfaceRaised },
+  tugWho: { position: 'absolute', top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  tugWhoLeft: { left: 10 },
+  tugWhoRight: { right: 10 },
+  tugName: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 18 },
+  tugNameBig: { fontSize: 18, lineHeight: 22 },
+  tugNoBox: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
+  tugNo: { fontFamily: fonts.display, fontSize: 60, lineHeight: 58, paddingTop: 6 },
+  tugNoBig: { fontSize: 104, lineHeight: 98, paddingTop: 10 },
   flex: { flex: 1 },
-  duel: { flexDirection: 'row', overflow: 'hidden' },
-  half: { overflow: 'hidden', justifyContent: 'flex-end' },
-  dim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, opacity: 0.6 },
-  fade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
-  duelText: { position: 'absolute', left: 20, right: 20, bottom: 6 },
+  duel: { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, overflow: 'hidden' },
   right: { textAlign: 'right', alignItems: 'flex-end' },
-  duelName: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
-  big: { fontFamily: fonts.display, fontSize: 96, lineHeight: 92, paddingTop: 8 },
-  bigWide: { fontSize: 112, lineHeight: 104 },
   body: { paddingTop: space.md, paddingBottom: space.section },
   bodyWide: { paddingHorizontal: 24 },
   say: { paddingBottom: space.md },

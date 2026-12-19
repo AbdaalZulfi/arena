@@ -107,24 +107,20 @@ export function SeasonBand({ name, endsAt, endedAt, race, overtime, bleed = 0 }:
     );
   }
 
+  // One quiet line (owner 2026-12-19: "it has way too much height"): when it ends on the left, the count on the right.
   return (
     <View style={[styles.band, styles.row]} accessible accessibilityLabel={label}>
-      <View style={styles.when}>
-        <Text variant="label" muted>
-          {name} ends
-        </Text>
-        <Text variant="body" style={styles.bold} numberOfLines={1}>
-          {on}
-        </Text>
-      </View>
+      <Text variant="label" muted numberOfLines={1} style={styles.when}>
+        {name} ends <Text variant="label" style={styles.bold}>{on}</Text>
+      </Text>
       <View style={styles.count}>
-        <Text fixed style={styles.big}>
+        <Text fixed style={styles.small}>
           {clock.days}
         </Text>
-        <Text fixed style={[styles.unit, { color: colors.textMuted }]}>
+        <Text fixed style={[styles.smallUnit, { color: colors.textMuted }]}>
           d
         </Text>
-        <Text fixed style={styles.big}>
+        <Text fixed style={styles.small}>
           {clock.clock}
         </Text>
       </View>
@@ -133,13 +129,15 @@ export function SeasonBand({ name, endsAt, endedAt, race, overtime, bleed = 0 }:
 }
 
 const styles = StyleSheet.create({
-  band: { paddingTop: space.sm, paddingBottom: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  // The page puts its usual gap under it; the line sits closer to what it's about.
+  band: { paddingTop: space.xs, marginBottom: -space.md },
   row: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md },
-  when: { flexShrink: 1, gap: 2 },
+  when: { flexShrink: 1 },
+  small: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, color: colors.text, fontVariant: ['tabular-nums'] },
+  smallUnit: { fontFamily: fonts.display, fontSize: 15, lineHeight: 26, marginRight: 6 },
   bold: { fontFamily: fonts.bold },
   count: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   big: { fontFamily: fonts.display, fontSize: 40, lineHeight: 40, color: colors.text, fontVariant: ['tabular-nums'] },
-  unit: { fontFamily: fonts.display, fontSize: 20, lineHeight: 20, marginRight: space.sm },
   clock: { fontFamily: fonts.display, fontSize: 28, lineHeight: 30, fontVariant: ['tabular-nums'] },
   banner: { backgroundColor: colors.accent, paddingVertical: space.md, gap: space.xs },
   onBanner: { color: colors.onAccent, fontSize: 48, lineHeight: 46 },

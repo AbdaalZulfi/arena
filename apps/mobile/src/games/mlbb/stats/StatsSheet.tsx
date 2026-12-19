@@ -28,7 +28,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { NetWinsChart } from '@/src/games/mlbb/stats/NetWinsChart';
-import { faceOf } from '@/src/games/mlbb/faces';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { RivalryView } from '@/src/games/mlbb/stats/RivalryView';
 import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
@@ -105,7 +104,7 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
       <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section }]}>
         {view?.kind === 'player' && <PlayerView userId={view.userId} boot={boot} stats={stats} seasonName={seasonName} nameOf={nameOf} />}
         {view?.kind === 'rivalry' && (
-          <RivalryView r={rivalry(stats.matches, view.aId, view.bId, nameOf)} boot={boot} nameOf={nameOf} faceOf={(id) => faceOf(boot, stats.matches, id)} />
+          <RivalryView r={rivalry(stats.matches, view.aId, view.bId, nameOf)} boot={boot} nameOf={nameOf} />
         )}
       </BottomSheetScrollView>
     </BottomSheetModal>
