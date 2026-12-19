@@ -1233,6 +1233,9 @@
           "choose" : {
             "type" : [ "string", "null" ]
           },
+          "inMatch" : {
+            "type" : "boolean"
+          },
           "mirrorable" : {
             "type" : "boolean"
           },
@@ -1255,7 +1258,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "mirrorable", "options", "stops", "timing" ],
+        "required" : [ "inMatch", "mirrorable", "options", "stops", "timing" ],
         "type" : "object"
       },
       "PlayRequest" : {

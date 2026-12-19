@@ -240,6 +240,23 @@ class NewCardsIntegrationTest extends IntegrationTest {
         assertError(respond(other, onYou, other.p2(), "deny"), 409, "CANT_ANSWER");
     }
 
+    @Test
+    void unbrokenIsReadyInAMatchOnceACardOfYoursWasStopped() {
+        Game g = live(1);
+        give(g, g.p1(), "unbroken");
+        give(g, g.p1(), "peek");
+        give(g, g.p2(), "ward");
+        assertThat(card(g, g.p1(), "unbroken").get("ready").asBoolean()).isFalse();
+        assertThat(card(g, g.p1(), "unbroken").get("reason").asString()).isEqualTo("None of your cards was stopped in a tournament that's on.");
+
+        // Their Ward stops your Peek: now Unbroken can bring it back, from the match's own cards.
+        played(g, g.p2(), "ward");
+        MvcTestResult peek = play(g, g.p1(), "peek");
+        assertThat(peek).hasStatusOk();
+        assertThat(read(peek).get("state").asString()).isEqualTo("blocked");
+        assertThat(card(g, g.p1(), "unbroken").get("ready").asBoolean()).isTrue();
+    }
+
     // ------------------------------------------------------------------ the other four
 
     @Test

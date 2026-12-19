@@ -1594,6 +1594,7 @@ export interface components {
         };
         PlayDto: {
             choose?: string | null;
+            inMatch: boolean;
             mirrorable: boolean;
             options: string[];
             prompt?: string | null;

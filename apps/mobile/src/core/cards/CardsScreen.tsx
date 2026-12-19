@@ -57,7 +57,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
     setOpen(null);
     setTimeout(() => useSheet.current?.present(), 250);
   };
-  const action: StageAction | undefined = mineOnly && open && open.play.timing === 'outside'
+  const action: StageAction | undefined = mineOnly && open && open.play.timing === 'outside' && !open.play.inMatch
     ? { label: 'Use', onPress: () => openUse(open) }
     : undefined;
 

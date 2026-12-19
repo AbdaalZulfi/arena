@@ -1,7 +1,7 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
-import { Check, Layers } from 'lucide-react-native';
+import { Check, Layers, Lock } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -10,6 +10,7 @@ import { type Card, type SeriesCards, useBrowsing, useCardActions, useCards, use
 import { useToast } from '@/src/ui/Toast';
 import { CardStage, StageButtons } from '@/src/core/cards/CardViewer';
 import { limitOf, withoutLimit } from '@/src/core/cards/limits';
+import { UseCardSheet } from '@/src/core/cards/UseCardSheet';
 import { CardBack, PowerCardLite } from '@/src/core/cards/PowerCard';
 import { colors, fonts, iconSize, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -48,6 +49,14 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const sheet = useRef<BottomSheetModal>(null);
   const [open, setOpen] = useState<boolean>(false);
   const [answering, setAnswering] = useState<Incoming | null>(null);
+  // A card that's used, not played on the game (Unbroken): its own sheet, once your cards have closed.
+  const useSheet = useRef<BottomSheetModal>(null);
+  const [using, setUsing] = useState<{ card: Card; at: number } | null>(null);
+  useEffect(() => {
+    if (!using) return;
+    const t = setTimeout(() => useSheet.current?.present(), 250);
+    return () => clearTimeout(t);
+  }, [using]);
   // broken: a defence stopped that card, so it comes apart on its stage (owner 2026-12-18: every defence).
   const [landing, setLanding] = useState<{ card: Card; title: string; line?: string; broken?: boolean } | null>(null);
   const [, setTick] = useState<number>(0);
@@ -190,6 +199,10 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
 
       <CardsSheet ref={sheet} open={shown} leagueId={leagueId} seriesId={seriesId} state={state} byId={byId}
         answering={answering}
+        onUse={(card) => {
+          setOpen(false);
+          setUsing({ card, at: Date.now() });
+        }}
         onClosed={() => {
           up.current = false;
           setOpen(false);
@@ -207,6 +220,8 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           // Stopped by a guard they had up (a Ward): yours breaks.
           else if (state !== 'pending' && state !== 'choosing') setLanding({ card, title: 'You played', line, broken: state === 'blocked' });
         }} />
+
+      <UseCardSheet ref={useSheet} card={using?.card ?? null} />
 
       {/* What your card did. */}
       <Modal visible={!!landing && focused} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setLanding(null)}>
@@ -226,7 +241,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
  * nothing else is chosen here (a card that asks for a choice asks once it's through, in its own sheet).
  * When answering a card played on you, only the cards that can answer it are lit.
  */
-function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onClosed, onDone }: {
+function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onUse, onClosed, onDone }: {
   ref: RefObject<BottomSheetModal | null>;
   open: boolean;
   leagueId: number;
@@ -234,6 +249,8 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
   state: SeriesCards;
   byId: Map<number, Card>;
   answering: Incoming | null;
+  /** A card that's used, not played on the game: the caller opens its own sheet. */
+  onUse: (card: Card) => void;
   onClosed: () => void;
   /** state: applied or blocked, it's done; pending or choosing, it waits (for their answer, or for your choice). */
   onDone: (card: Card, line: string, state: string) => void;
@@ -241,6 +258,8 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
   const actions = useCardActions(leagueId);
   useBrowsing(leagueId, seriesId, open);
   const [key, setKey] = useState<string | null>(null);
+  // The locked card whose reason is showing.
+  const [asked, setAsked] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -257,11 +276,17 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
   const current = cards.find((c) => c.ready && c.card.key === key) ?? null;
   const clear = () => {
     setKey(null);
+    setAsked(null);
     setError(null);
   };
 
   const go = async () => {
     if (!current) return;
+    if (current.card.play.timing === 'outside') {
+      const card = current.card;
+      clear();
+      return onUse(card);
+    }
     setBusy(true);
     setError(null);
     try {
@@ -288,26 +313,39 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
       {cards.map(({ card, ready, reason }) => {
         const on = current?.card.key === card.key;
         const limit = limitOf(card.cooldown);
+        // Locked: something it needs isn't there yet. Tap it and it says what (owner 2026-12-19: a lock, not
+        // a line of text under every card). An answer that just waits for a card to answer has no lock.
+        const locked = !ready && !!reason;
+        const told = locked && asked === card.key;
         return (
-          <View key={card.id} style={[styles.row, on && styles.rowOn, !ready && styles.rowOff]}>
-            <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !ready }} disabled={!ready}
-              accessibilityLabel={ready ? `${card.name}. ${card.description}` : `${card.name}. ${reason ?? 'Not ready'}`}
+          <View key={card.id} style={[styles.row, on && styles.rowOn]}>
+            <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !ready }} disabled={!ready && !locked}
+              accessibilityLabel={ready ? `${card.name}. ${card.description}` : locked ? `${card.name}. Locked. ${reason}` : `${card.name}. ${card.description}. Not now`}
               onPress={() => {
-                setKey(card.key);
+                if (ready) setKey(card.key);
+                else setAsked(told ? null : card.key);
                 setError(null);
                 Haptics.selectionAsync().catch(() => undefined);
               }}
               style={({ pressed }) => [styles.rowHead, pressed && styles.pressed]}>
-              {/* The one you've picked is ticked on its own picture, so the words keep the row's whole width (owner 2026-12-19). */}
+              {/* Ticked or locked on its own picture, so the words keep the row's whole width. */}
+              {/* A card you can't play now is dimmed, its lock isn't. */}
               <View>
-                <PowerCardLite card={card} width={44} />
+                <View style={!ready && styles.rowOff}>
+                  <PowerCardLite card={card} width={44} />
+                </View>
                 {on && (
                   <View style={styles.tick}>
                     <Check size={11} strokeWidth={3} color={colors.onAccent} />
                   </View>
                 )}
+                {locked && (
+                  <View style={[styles.tick, styles.lock]}>
+                    <Lock size={12} strokeWidth={2.5} color={colors.text} />
+                  </View>
+                )}
               </View>
-              <View style={styles.flex}>
+              <View style={[styles.flex, !ready && styles.rowOff]}>
                 <View style={styles.nameLine}>
                   <Text variant="subheading" numberOfLines={1} style={styles.name}>{card.name}</Text>
                   {/* How often it can be played, as an icon: the words are on the card itself. */}
@@ -317,11 +355,10 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
                     </View>
                   )}
                 </View>
-                {/* What it does, whole (owner 2026-12-19: the list is where you read your cards); under it, why you can't play it now. */}
                 <Text variant="small" muted>{withoutLimit(card.description)}</Text>
-                {!ready && reason && <Text variant="small" style={styles.reason}>{reason}</Text>}
               </View>
             </Pressable>
+            {told && <Text variant="small" style={styles.reason}>{reason}</Text>}
             {on && error && <Text variant="small" color={colors.danger}>{error}</Text>}
           </View>
         );
@@ -361,13 +398,14 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#05070D' },
   count: { position: 'absolute', top: 4, right: 4, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   countText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.onAccent },
-  row: { borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent', padding: space.sm, gap: space.md },
+  row: { borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent', padding: space.sm, gap: space.sm },
   rowOn: { borderColor: colors.border, backgroundColor: colors.surfaceRaised },
   rowOff: { opacity: 0.45 },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flexShrink: 1 },
-  reason: { color: colors.text, marginTop: 2 },
+  reason: { color: colors.text, marginLeft: 44 + space.md },
+  lock: { backgroundColor: colors.surfaceRaised, borderColor: colors.surface, width: 24, height: 24, borderRadius: 12 },
   tick: {
     position: 'absolute', right: -6, bottom: -6, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.surfaceRaised,

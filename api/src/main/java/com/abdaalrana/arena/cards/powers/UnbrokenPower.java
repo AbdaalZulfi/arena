@@ -32,6 +32,11 @@ public class UnbrokenPower implements OutsidePower {
     }
 
     @Override
+    public boolean inMatch() {
+        return true;
+    }
+
+    @Override
     public String prompt() {
         return "Bring back which card?";
     }

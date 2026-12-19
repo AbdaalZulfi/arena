@@ -572,7 +572,7 @@ class CardPlaysIntegrationTest extends IntegrationTest {
 
         playGame(g, g.p2());
         give(g, g.p2(), "redo");
-        assertThat(state(g, g.p2(), "redo").get("reason").asString()).isEqualTo("Only before a game that follows one you lost in this match.");
+        assertThat(state(g, g.p2(), "redo").get("reason").asString()).isEqualTo("Only before a round that follows one you lost in this match.");
         sql.sql("update card_holds set user_id = :u where league_id = :l").param("u", g.p1().userId()).param("l", g.league().id()).update();
         assertThat(cards(g, g.p1()).get("game").asInt()).isEqualTo(2);
         played(g, g.p1(), "redo");

@@ -397,7 +397,10 @@ public class CardPlays {
         // Why each card can't be played now (null: it can), worked out once: the answers below ask again.
         Map<Long, String> blocked = new HashMap<>();
         for (Card c : held) {
-            String no = c.power().timing() == CardPower.Timing.OUTSIDE ? "Use it from your cards, outside a game." : whyNot(g, c, ctx);
+            String no = !(c.power() instanceof OutsidePower outside) ? whyNot(g, c, ctx)
+                    // A card that's used, not played on the game: from here if that's its place (Unbroken).
+                    : outside.inMatch() ? whyNot(c, outside, new OutsideContext(leagueId, userId, ctx.me()))
+                    : "Use it from your cards, outside a game.";
             blocked.put(c.id(), no);
             // An answer waits for a card to answer: not ready, and nothing to say about it. Its colour says it's
             // a defence (owner 2026-12-19: no "Play it when..." line in your cards).
