@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/src/core/session/SessionProvider';
-import { AuthFrame } from '@/src/core/settings/AuthFrame';
+import { AuthFrame, useAuthLogo } from '@/src/core/settings/AuthFrame';
 import { colors, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Field } from '@/src/ui/Field';
@@ -23,6 +23,8 @@ export default function SignInScreen() {
   const [password, setPassword] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  // Big screens show the logo big beside the form.
+  const { framed, under } = useAuthLogo();
 
   const submit = async () => {
     setBusy(true);
@@ -48,8 +50,8 @@ export default function SignInScreen() {
         <View style={styles.top}>
           <IconButton icon={X} label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
-        <View style={styles.body}>
-          <Mark size={40} />
+        <View style={[styles.body, under && styles.bodyUnder]}>
+          {!framed && <Mark size={40} />}
           <Text variant="title">Sign in</Text>
           <Field
             label="Username"
@@ -84,4 +86,5 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: space.edge },
   top: { alignItems: 'flex-start' },
   body: { flex: 1, justifyContent: 'center', gap: space.lg },
+  bodyUnder: { justifyContent: 'flex-start', paddingTop: space.lg },
 });

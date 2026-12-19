@@ -28,17 +28,15 @@ interface Props {
   onChange: (change: TonightChange) => void;
   /** While the wheel turns. */
   disabled?: boolean;
-  /** Portrait tablets: players and roles side by side under the wheel, fair draw across both. */
-  split?: boolean;
 }
 
 /**
- * Spin setup on tablets and desktops (PLAN.md 8, "Tablets and desktops": Play's spin setup sits next
- * to the wheel). The same tonight state as the Spin setup sheet (8.1.1) with the same rules, but
- * each change applies at once, so there's no Done: with fewer than two players or no role the wheel
- * can't spin and the sheet's line says why.
+ * Spin setup on tablets and desktops, inside the side panel the setup button opens (owner 2026-12-19; it
+ * sat on the page before). The same tonight state as the Spin setup sheet (8.1.1) with the same rules,
+ * but each change applies at once, so there's no Done: with fewer than two players or no role the wheel
+ * can't spin and the panel's line says why.
  */
-export function TonightPanel({ players, roles, tonight, onChange, disabled, split }: Props) {
+export function TonightPanel({ players, roles, tonight, onChange, disabled }: Props) {
   // Each change flips the latest saved value, so quick taps in a row all count.
   const flip = (list: 'offPlayers' | 'offRoles', id: number) =>
     onChange((t) => ({ ...t, [list]: t[list].includes(id) ? t[list].filter((x) => x !== id) : [...t[list], id] }));
@@ -57,8 +55,8 @@ export function TonightPanel({ players, roles, tonight, onChange, disabled, spli
 
   return (
     <View style={styles.root}>
-      <View style={[styles.columns, split && styles.split]}>
-        <View style={split ? styles.flex : null}>
+      <View style={styles.columns}>
+        <View>
           <Text variant="heading" style={styles.title}>
             Playing tonight
           </Text>
@@ -83,7 +81,7 @@ export function TonightPanel({ players, roles, tonight, onChange, disabled, spli
           })}
         </View>
 
-        <View style={split ? styles.flex : null}>
+        <View>
           <Text variant="heading" style={styles.title}>
             On the wheel
           </Text>
@@ -140,7 +138,6 @@ export function TonightPanel({ players, roles, tonight, onChange, disabled, spli
 const styles = StyleSheet.create({
   root: { gap: space.lg },
   columns: { gap: space.section + space.xs },
-  split: { flexDirection: 'row', gap: 36 },
   flex: { flex: 1 },
   title: { fontSize: 20, lineHeight: 26, marginBottom: space.sm },
   player: { flexDirection: 'row', alignItems: 'center', gap: 14, height: 64 },

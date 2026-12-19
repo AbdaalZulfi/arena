@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Dices, RotateCcw, SlidersHorizontal, Users } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
@@ -28,6 +28,7 @@ import { useUiScale } from '@/src/theme/scale';
 import { colors, iconSize, roleLine, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
+import { SidePanel } from '@/src/ui/SidePanel';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
@@ -40,9 +41,6 @@ interface Result {
   left: Member;
   right: Member;
 }
-
-/** The tonight column beside the wheel on desktops (the approved prototype). */
-const PANEL_WIDTH = 336;
 
 /**
  * MLBB Play (PLAN.md 8.1): the season line, the wheel (tap it, or the Spin button on normal screens); after a spin, the
@@ -58,11 +56,11 @@ export function PlayScreen({ leagueId }: ModuleScreenProps) {
 function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   const router = useRouter();
   const { me } = useSession();
-  const { width, height } = useWindowDimensions();
-  const { wide, desktop, gutter } = useLayout();
-  // Tablets and desktops (PLAN.md 8): spin setup sits beside the wheel on desktops (and landscape
-  // tablet windows), under it on portrait tablets.
-  const beside = desktop || (wide && width > height);
+  const { width } = useWindowDimensions();
+  const { wide, gutter } = useLayout();
+  // Tablets and desktops: spin setup opens in a panel from the side (owner 2026-12-19: not spread over the
+  // page), from the same button phones open their sheet with.
+  const [setupOpen, setSetupOpen] = useState<boolean>(false);
   const wheel = useRef<WheelHandle>(null);
   const setup = useRef<BottomSheetModal>(null);
   const focused = useRef<boolean>(true);
@@ -108,7 +106,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   // room for that too; it never grows past the space (it used to, and the header clipped its top).
   // Big screens (PLAN.md 8): as big as its column allows, up to 600 under the wheel's own controls.
   const size = wide
-    ? Math.round(Math.max(96, Math.min(beside ? 760 : 600, area.width, area.height - 18)))
+    ? Math.round(Math.max(96, Math.min(760, area.width, area.height - 18)))
     : Math.round(Math.max(96, Math.min(520, width - space.sm * 2, area.height - 18)));
 
   const spin = () => {
@@ -164,9 +162,9 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   useHeaderSlot(
     {
       subtitle: step,
-      // Big screens show spin setup on the page, so the header has no button for it.
-      actions: wide ? undefined : (
-        <IconButton icon={SlidersHorizontal} label="Spin setup" onPress={() => setup.current?.present()} disabled={phase === 'spinning'} />
+      // Phones open the sheet, big screens the side panel.
+      actions: (
+        <IconButton icon={SlidersHorizontal} label="Spin setup" onPress={() => (wide ? setSetupOpen(true) : setup.current?.present())} disabled={phase === 'spinning'} />
       ),
     },
     [step, phase, wide],
@@ -196,7 +194,6 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
       }
     />
   );
-  // On big screens the setup is on the page, so the empty state only says what to do.
   const emptyView =
     !canSpin &&
     (activeMembers.length < 2 ? (
@@ -211,7 +208,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
         icon={SlidersHorizontal}
         title={players.length < 2 ? "Pick who's playing" : 'Pick a role'}
         body={players.length < 2 ? 'Turn on two players.' : 'Turn on a role.'}
-        action={wide ? undefined : { label: 'Open spin setup', onPress: () => setup.current?.present() }}
+        action={{ label: 'Open spin setup', onPress: () => (wide ? setSetupOpen(true) : setup.current?.present()) }}
       />
     ));
   const spinAgain = (
@@ -238,7 +235,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
     const measure = (e: { nativeEvent: { layout: { width: number; height: number } } }) =>
       setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height });
     const stage = (
-      <View style={[styles.stage, { padding: gutter }, !beside && styles.stageStacked]}>
+      <View style={[styles.stage, { padding: gutter }]}>
         <View style={styles.area} onLayout={measure}>
           {wheelView}
           {emptyView}
@@ -268,30 +265,21 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
         tonight={tonight}
         onChange={changeTonight}
         disabled={phase === 'spinning'}
-        split={!beside}
       />
     );
-    return beside ? (
-      <View style={styles.wideRoot}>
-        {stage}
-        <ScrollView style={styles.aside} contentContainerStyle={[styles.asideBody, { padding: gutter - space.xs }]}>
-          {/* The live cards head the column, so the wheel keeps the middle. */}
-          <PlayingNow leagueId={leagueId} boot={boot} />
-          <PlayTournamentCard leagueId={leagueId} boot={boot} />
-          {panel}
-        </ScrollView>
-        <SmokePreload />
-      </View>
-    ) : (
-      <ScrollView style={styles.flex} contentContainerStyle={styles.stackBody}>
-        <View style={{ paddingHorizontal: gutter }}>
+    // The page is the wheel, with what's on now above it; nothing else.
+    return (
+      <View style={styles.flex}>
+        <View style={[styles.live, { paddingHorizontal: gutter }]}>
           <PlayingNow leagueId={leagueId} boot={boot} />
           <PlayTournamentCard leagueId={leagueId} boot={boot} />
         </View>
         {stage}
-        <View style={[styles.below, { paddingHorizontal: gutter + space.xs }]}>{panel}</View>
         <SmokePreload />
-      </ScrollView>
+        <SidePanel open={setupOpen} title="Spin setup" onClose={() => setSetupOpen(false)}>
+          {panel}
+        </SidePanel>
+      </View>
     );
   }
 
@@ -343,14 +331,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pressed: { opacity: 0.75 },
   // Big screens.
-  wideRoot: { flex: 1, flexDirection: 'row' },
   stage: { flex: 1, alignItems: 'center', gap: 26 },
-  // Under the wheel there's the panel, so the wheel's part keeps a sensible height when the window is short.
-  stageStacked: { minHeight: 420, paddingBottom: space.section },
+  // The live cards keep to a readable width in the middle of a wide page.
+  live: { width: '100%', maxWidth: 720, alignSelf: 'center' },
   wideActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md, minHeight: 48 },
   wideButton: { width: 300 },
-  aside: { width: PANEL_WIDTH, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: colors.border },
-  asideBody: { gap: space.section + space.xs },
-  stackBody: { flexGrow: 1 },
-  below: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space.section, paddingBottom: 30 },
 });
