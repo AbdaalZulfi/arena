@@ -120,6 +120,14 @@ public final class TournamentDtos {
             @ApiNullable FrameDto frame) {
     }
 
+    /** You opened (true) or left (false) one of your matches. */
+    public record PresenceRequest(boolean here) {
+    }
+
+    /** A match being played right now: the players who have it open (here), for everyone to see and watch. */
+    public record LiveSeriesDto(Long seriesId, Long tournamentId, List<Long> here) {
+    }
+
     /** Payload of the tournament.* events. */
     public record TournamentChanged(Long tournamentId, String status) {
     }

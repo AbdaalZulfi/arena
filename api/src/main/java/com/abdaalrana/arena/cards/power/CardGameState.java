@@ -1,5 +1,7 @@
 package com.abdaalrana.arena.cards.power;
 
+import java.util.List;
+
 /**
  * What core needs to know of a game module's tournament game for cards (MLBB: hands, picks, roles).
  */
@@ -19,8 +21,15 @@ public interface CardGameState {
     /** How many heroes the player holds for this game that they haven't picked (the backs a blind card chooses from). */
     int unpicked(Long seriesId, Long userId, int game);
 
-    /** The game's hands, picks and role, to undo a card (Freeze, Mirror). */
-    String snapshot(Long seriesId, int game);
+    /**
+     * The rules cards put on a game inside the game itself, as they stand now, for both players to see
+     * (MLBB: battle spells, an item to buy). How cards stack is the game's own business. kind: must_take,
+     * cant_take or must_buy.
+     */
+    default List<Rule> rules(Long seriesId, int game) {
+        return List.of();
+    }
 
-    void restore(Long seriesId, int game, String snapshot);
+    record Rule(Long userId, String kind, String what) {
+    }
 }

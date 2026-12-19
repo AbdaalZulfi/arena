@@ -2,12 +2,21 @@ package com.abdaalrana.arena.cards.power;
 
 import java.util.List;
 
-/** A card used from your cards, outside a game (Recharge, Challenge): you choose one of its choices. */
+/** A card that's used, not played on a game (Unbroken, Challenge): you choose one of its choices. */
 public interface OutsidePower extends CardPower {
 
     @Override
     default Timing timing() {
         return Timing.OUTSIDE;
+    }
+
+    /**
+     * It's used from your cards in a match, and only there (owner 2026-12-19: Unbroken is for when you're
+     * in a tournament: bring a stopped card back and play it in the same match). It isn't your card for
+     * that game. false: from My power cards, outside a match (Challenge).
+     */
+    default boolean inMatch() {
+        return false;
     }
 
     /** The question its choices answer ("Challenge whom?"). */

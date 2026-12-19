@@ -77,7 +77,7 @@ class CardsIntegrationTest extends IntegrationTest {
     void theDeckIsListedButNeverWhoHoldsWhat() {
         League league = newLeague();
         JsonNode deck = read(get("/v1/leagues/" + league.id() + "/cards", null));
-        assertThat(deck.size()).isEqualTo(20);
+        assertThat(deck.size()).isEqualTo(30);
         for (JsonNode c : deck) {
             assertThat(c.has("holderUserId")).isFalse();
             if (c.get("key").asString().equals("rampage")) {

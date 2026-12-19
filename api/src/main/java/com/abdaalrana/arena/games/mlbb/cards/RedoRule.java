@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,7 +25,8 @@ import com.abdaalrana.arena.games.mlbb.matches.MatchRepository;
  * up to date; it only ever touches a game a Redo wiped.
  */
 @Component
-public class RedoRule {
+@Order(1)
+public class RedoRule implements MatchRule {
 
     private final JdbcClient jdbc;
     private final MatchRepository matches;
@@ -41,7 +43,7 @@ public class RedoRule {
     private record Redo(Long userId, Long wiped) {
     }
 
-    /** saving: a game of this match being saved right now, not linked to it yet; null otherwise. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void settle(Long leagueId, Long seriesId, Long saving, Long actorId) {
         List<Redo> redos = jdbc.sql("""

@@ -1,7 +1,9 @@
 package com.abdaalrana.arena.cards;
 
 import java.time.Instant;
+import java.util.List;
 
+import com.abdaalrana.arena.cards.power.AnswerPower;
 import com.abdaalrana.arena.cards.power.CardPower;
 import com.abdaalrana.arena.cards.power.GamePower;
 import com.abdaalrana.arena.cards.power.OutsidePower;
@@ -32,17 +34,20 @@ public final class CardDtos {
     /**
      * How a card is played, from its power. timing: game (in a game, before you pick), answer (only as an
      * answer to a card played on you) or outside (from your cards, outside a game). In a game: target
-     * (self or opponent), choose (nothing, their_hero or role), mirrorable. Outside: prompt, the question
-     * its choices answer.
+     * (self or opponent), choose (nothing, their_hero, role or option), mirrorable. Outside: prompt, the question
+     * its choices answer. An answer: stops, it stops the card it answers (Leech doesn't: theirs stands).
+     * options: what a card that chooses "option" chooses from (the battle spells), else empty. inMatch: a card
+     * that's used (timing outside) is used from your cards in a match, not from My power cards.
      */
     public record PlayDto(String timing, @ApiNullable String target, @ApiNullable String choose, boolean mirrorable,
-            @ApiNullable String prompt) {
+            @ApiNullable String prompt, boolean stops, List<String> options, boolean inMatch) {
 
         static PlayDto of(CardPower power) {
             return switch (power) {
-                case GamePower g -> new PlayDto("game", g.target().name().toLowerCase(), g.choose().name().toLowerCase(), g.mirrorable(), null);
-                case OutsidePower o -> new PlayDto("outside", null, null, false, o.prompt());
-                default -> new PlayDto(power.timing().name().toLowerCase(), null, null, false, null);
+                case GamePower g -> new PlayDto("game", g.target().name().toLowerCase(), g.choose().name().toLowerCase(), g.mirrorable(), null, false, g.options(), false);
+                case OutsidePower o -> new PlayDto("outside", null, null, false, o.prompt(), false, List.of(), o.inMatch());
+                case AnswerPower a -> new PlayDto("answer", null, null, false, null, a.undoes(), List.of(), false);
+                default -> new PlayDto(power.timing().name().toLowerCase(), null, null, false, null, false, List.of(), false);
             };
         }
     }

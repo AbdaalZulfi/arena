@@ -54,7 +54,9 @@ Not doing: item bans (too many items, too hard to check), lane or tower rules (1
 
 **Retired earlier (50):** Keeper of the Lord Pit, Immortal of Moniyan, The Buff Thief, Lord Slayer, Turtle Tamer, The Tower Breaker, The Base Raider, The Last Hit, The Elite Seal, Champion of the Arena, The Executioner, The Unkillable, King of Kill Steals, Monster of the Mid, Blade of Dawn, Fist of the Jungle, The Battle Spell Belt, The Purify Prize, Sprint Sovereign, The Execute Edict, The Inspire Insignia, Flameshot Royalty, Endless Battle Crown, The Blade of Despair, The Immortality Shard, The Blood Wings Badge, The Brawl Belt, Classic Champion, Ranked Royalty, The Draft Pick Diadem, The Custom Room Cup, The Lobby Legend, The Monster Kill, Double Kill Duke, Triple Kill Throne, Jungle Emperor, The Sacred Turtle, Sunfall Sovereign, The Ember Crown, The Storm Crown, The Thunder Belt, The Iron Lotus, The Jade Dragon, The Crimson Banner, The Obsidian Throne, The Golden Turtle, The Wolf King, The Phoenix Feather, The Serpent Crown, Warlord of the Watchtower.
 
-## To decide before building family A
+**Built 2026-12-18:** Spell Ban, Edict and Twin Spell (PLAN.md, "The spell cards"). Decided by the owner: break the rule and you lose that game; Edict can name any of the twelve. My call: the newest spell card wins. Dead Weight, Switcheroo, Deny, Leech, Gauntlet, Last Stand and Underdog were built the same day (PLAN.md, "Seven more cards").
+
+## To decide before building Dead Weight
 
 - What happens when someone breaks a rule (takes the banned spell, sells the dead-weight item): they lose that game?
 - Who says so: the other player reports it, or the admin settles it?

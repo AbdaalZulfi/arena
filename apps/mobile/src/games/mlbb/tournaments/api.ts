@@ -31,13 +31,15 @@ export async function saveBans(client: ArenaClient, leagueId: number, tournament
 
 /**
  * Face-off for a tournament match: who has picked, and both heroes only once both have (hero1/hero2
- * stay null until then). Polls while waiting, so the reveal comes without a refresh.
+ * stay null until then), for the game being played (game). Polls while waiting, so the reveal comes
+ * without a refresh; asked again every time a screen opens, since a remembered answer can be the game before's.
  */
 export function useFaceOffHeroes(leagueId: number, seriesId: number | null) {
   const api = useApi();
   return useQuery({
     queryKey: ['mlbb', 'face-off', leagueId, seriesId],
     enabled: seriesId !== null,
+    refetchOnMount: 'always',
     refetchInterval: (q) => (q.state.data && q.state.data.hero1 != null && q.state.data.hero2 != null ? false : 4000),
     queryFn: async () => {
       const { data, error } = await api.GET('/v1/mlbb/leagues/{leagueId}/series/{seriesId}/face-off', {

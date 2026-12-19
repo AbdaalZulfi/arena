@@ -1,7 +1,7 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
-import { Check, Layers } from 'lucide-react-native';
+import { Check, Layers, Lock } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -9,14 +9,17 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { type Card, type SeriesCards, useBrowsing, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
 import { useToast } from '@/src/ui/Toast';
 import { CardStage, StageButtons } from '@/src/core/cards/CardViewer';
+import { limitOf, withoutLimit } from '@/src/core/cards/limits';
+import { UseCardSheet } from '@/src/core/cards/UseCardSheet';
 import { CardBack, PowerCardLite } from '@/src/core/cards/PowerCard';
-import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
 type Incoming = NonNullable<SeriesCards['incoming']>;
+
 
 /** Cards played on you this session that you've seen land (answered or let go). */
 const seen = new Set<number>();
@@ -25,7 +28,8 @@ const seen = new Set<number>();
  * What the card did isn't on the card itself, so whoever it was played on is told once it has acted: which
  * hero or role was chosen, or the role a Veto drew (owner 2026-12-18: the page shouldn't just change).
  */
-const tells = (card: Card): boolean => card.play.choose === 'their_hero' || card.play.choose === 'role' || card.kind === 'role';
+const tells = (card: Card): boolean =>
+  card.play.choose === 'their_hero' || card.play.choose === 'role' || card.play.choose === 'option' || card.kind === 'role' || card.play.timing === 'answer';
 
 /**
  * Power cards in a tournament match (PLAN.md 3.9; owner 2026-12-18): the cards button on the match page
@@ -45,18 +49,34 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const sheet = useRef<BottomSheetModal>(null);
   const [open, setOpen] = useState<boolean>(false);
   const [answering, setAnswering] = useState<Incoming | null>(null);
+  // A card that's used, not played on the game (Unbroken): its own sheet, once your cards have closed.
+  const useSheet = useRef<BottomSheetModal>(null);
+  const [using, setUsing] = useState<{ card: Card; at: number } | null>(null);
+  useEffect(() => {
+    if (!using) return;
+    const t = setTimeout(() => useSheet.current?.present(), 250);
+    return () => clearTimeout(t);
+  }, [using]);
   // broken: a defence stopped that card, so it comes apart on its stage (owner 2026-12-18: every defence).
   const [landing, setLanding] = useState<{ card: Card; title: string; line?: string; broken?: boolean } | null>(null);
   const [, setTick] = useState<number>(0);
   const actions = useCardActions(leagueId);
   const toast = useToast();
   const [letting, setLetting] = useState<boolean>(false);
-  // Your card waiting for their answer: which one, so what it did can show when they let it go; and
-  // whether you've put the waiting card away to look at the page.
-  const waitedFor = useRef<{ playId: number; chose: boolean } | null>(null);
+  // Your card's state the last time it was looked at, so a change can land: let through, chosen, stopped.
+  const before = useRef<{ playId: number; state: string; choiceCardId: number | null } | null>(null);
+  // Your card waiting for their answer, put away to look at the page.
   const [putAway, setPutAway] = useState<number | null>(null);
   const state = live.data;
   const byId = useMemo(() => new Map((deck.data ?? []).map((c) => [c.id, c])), [deck.data]);
+  // The deck is kept for an hour: a card that came out since (you hold it, or they played it) isn't in it
+  // yet, so it's fetched again rather than left out.
+  const refetchDeck = deck.refetch;
+  const unknown = !!deck.data && !!state && [...state.mine.map((c) => c.cardId), state.incoming?.cardId, state.opponentPlay?.cardId, state.myPlay?.cardId]
+    .some((id) => id != null && !byId.has(id));
+  useEffect(() => {
+    if (unknown) void refetchDeck();
+  }, [unknown, refetchDeck]);
   const shown = open || !!answering;
   // Closing a sheet that was never opened leaves it unable to open, so only close one that is up.
   const up = useRef<boolean>(false);
@@ -75,18 +95,20 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const mine = state?.myPlay ?? null;
   useEffect(() => {
     if (!mine) return;
-    if (mine.state === 'pending' || mine.state === 'choosing') {
-      // Still to come: their answer, or your choice (its own sheet, on the match page).
-      waitedFor.current = { playId: mine.playId, chose: mine.state === 'choosing' };
-      return;
-    }
-    const was = waitedFor.current;
-    if (!was || was.playId !== mine.playId) return;
-    waitedFor.current = null;
-    // Through and done: what it did. Answered instead: yours breaks, then their card lands and says so.
+    const was = before.current;
+    before.current = { playId: mine.playId, state: mine.state, choiceCardId: mine.choiceCardId ?? null };
+    if (!was || was.playId !== mine.playId || was.state === mine.state) return;
     const card = byId.get(mine.cardId);
-    if (mine.state === 'applied' && card) setLanding({ card, title: was.chose ? 'You played' : `${opponentName} let it go`, line: mine.summary });
-    else if (mine.state === 'cancelled' && card && !was.chose) setLanding({ card, title: `${opponentName} stopped it`, broken: true });
+    if (!card) return;
+    // You chose for the card your answer bounced back (a Mirror on a spell card): theirs breaks, with what it
+    // did to them under it, as an answer that needs no choice lands.
+    const bounced = was.state === 'choosing' && was.choiceCardId !== null && was.choiceCardId !== mine.cardId ? byId.get(was.choiceCardId) : undefined;
+    if (mine.state === 'applied' && bounced) setLanding({ card: bounced, title: 'You stopped it', line: mine.summary, broken: true });
+    // Through and done: what it did (you chose for it, or they let it go).
+    else if (mine.state === 'applied') setLanding({ card, title: was.state === 'choosing' ? 'You played' : `${opponentName} let it go`, line: mine.summary });
+    // Stopped: answered while it waited, or after it had acted (Deny, Switcheroo). Yours breaks, then their
+    // card lands and says so. Not one that came to nothing once you chose.
+    else if (mine.state === 'cancelled' && was.state !== 'choosing') setLanding({ card, title: `${opponentName} stopped it`, broken: true });
   }, [mine, byId, opponentName]);
   if (!state || !deck.data) return null;
   const ready = state.mine.filter((c) => c.ready).length;
@@ -95,7 +117,8 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const waiting = focused && mine?.state === 'pending' && putAway !== mine.playId ? mine : null;
   const waitingCard = waiting ? (byId.get(waiting.cardId) ?? null) : null;
   const incomingCard = incoming ? (byId.get(incoming.cardId) ?? null) : null;
-  // A card of theirs you can't answer (played on themselves, or you've already played or locked in).
+  // A card of theirs that isn't waiting for your answer: one nobody can answer (played on themselves), an
+  // answer of theirs, or one a Ward stopped.
   const theirs = focused && !incoming && state.opponentPlay && !seen.has(state.opponentPlay.playId) ? state.opponentPlay : null;
   const theirCard = theirs ? (byId.get(theirs.cardId) ?? null) : null;
   const sawIt = (playId: number) => {
@@ -138,7 +161,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         </View>
       )}
 
-      {/* A card played on you lands, full screen. */}
+      {/* A card waiting for your answer lands, full screen: one played on you, or one they played on themselves. */}
       <Modal visible={!!incoming && !!incomingCard && !shown} transparent animationType="fade" statusBarTranslucent onRequestClose={() => undefined}>
         <GestureHandlerRootView style={styles.root}>
           {incoming && incomingCard && (
@@ -180,6 +203,10 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
 
       <CardsSheet ref={sheet} open={shown} leagueId={leagueId} seriesId={seriesId} state={state} byId={byId}
         answering={answering}
+        onUse={(card) => {
+          setOpen(false);
+          setUsing({ card, at: Date.now() });
+        }}
         onClosed={() => {
           up.current = false;
           setOpen(false);
@@ -190,12 +217,17 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           if (answering) seen.add(answering.playId);
           setOpen(false);
           setAnswering(null);
-          // Your answer stopped their card: theirs breaks, with what yours did under it.
-          if (stopped) setLanding({ card: stopped, title: 'You stopped it', line, broken: true });
+          // Your answer stopped their card: theirs breaks, with what yours did under it. One that lets
+          // theirs stand (Leech) lands as your own card, below.
+          // Not yet when theirs now asks you for a choice (a spell card you mirrored): its sheet opens, and it
+          // lands once you've chosen.
+          if (stopped && card.play.stops && state !== 'choosing') setLanding({ card: stopped, title: 'You stopped it', line, broken: true });
           // A card on them waits for their answer, or for your choice: what it did shows once it has.
           // Stopped by a guard they had up (a Ward): yours breaks.
           else if (state !== 'pending' && state !== 'choosing') setLanding({ card, title: 'You played', line, broken: state === 'blocked' });
         }} />
+
+      <UseCardSheet ref={useSheet} card={using?.card ?? null} />
 
       {/* What your card did. */}
       <Modal visible={!!landing && focused} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setLanding(null)}>
@@ -215,7 +247,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
  * nothing else is chosen here (a card that asks for a choice asks once it's through, in its own sheet).
  * When answering a card played on you, only the cards that can answer it are lit.
  */
-function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onClosed, onDone }: {
+function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onUse, onClosed, onDone }: {
   ref: RefObject<BottomSheetModal | null>;
   open: boolean;
   leagueId: number;
@@ -223,6 +255,8 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
   state: SeriesCards;
   byId: Map<number, Card>;
   answering: Incoming | null;
+  /** A card that's used, not played on the game: the caller opens its own sheet. */
+  onUse: (card: Card) => void;
   onClosed: () => void;
   /** state: applied or blocked, it's done; pending or choosing, it waits (for their answer, or for your choice). */
   onDone: (card: Card, line: string, state: string) => void;
@@ -230,6 +264,8 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
   const actions = useCardActions(leagueId);
   useBrowsing(leagueId, seriesId, open);
   const [key, setKey] = useState<string | null>(null);
+  // The locked card whose reason is showing.
+  const [asked, setAsked] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -246,11 +282,17 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
   const current = cards.find((c) => c.ready && c.card.key === key) ?? null;
   const clear = () => {
     setKey(null);
+    setAsked(null);
     setError(null);
   };
 
   const go = async () => {
     if (!current) return;
+    if (current.card.play.timing === 'outside') {
+      const card = current.card;
+      clear();
+      return onUse(card);
+    }
     setBusy(true);
     setError(null);
     try {
@@ -276,23 +318,53 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
       footer={<Button title={answering ? 'Answer' : 'Play'} disabled={!current} busy={busy} onPress={() => void go()} />}>
       {cards.map(({ card, ready, reason }) => {
         const on = current?.card.key === card.key;
+        const limit = limitOf(card.cooldown);
+        // Locked: something it needs isn't there yet. Tap it and it says what (owner 2026-12-19: a lock, not
+        // a line of text under every card). An answer that just waits for a card to answer has no lock.
+        const locked = !ready && !!reason;
+        const told = locked && asked === card.key;
         return (
-          <View key={card.id} style={[styles.row, on && styles.rowOn, !ready && styles.rowOff]}>
-            <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !ready }} disabled={!ready}
-              accessibilityLabel={ready ? `${card.name}. ${card.description}` : `${card.name}. ${reason ?? 'Not ready'}`}
+          <View key={card.id} style={[styles.row, on && styles.rowOn]}>
+            <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !ready }} disabled={!ready && !locked}
+              accessibilityLabel={ready ? `${card.name}. ${card.description}` : locked ? `${card.name}. Locked. ${reason}` : `${card.name}. ${card.description}. Not now`}
               onPress={() => {
-                setKey(card.key);
+                if (ready) setKey(card.key);
+                else setAsked(told ? null : card.key);
                 setError(null);
                 Haptics.selectionAsync().catch(() => undefined);
               }}
               style={({ pressed }) => [styles.rowHead, pressed && styles.pressed]}>
-              <PowerCardLite card={card} width={44} />
-              <View style={styles.flex}>
-                <Text variant="subheading" numberOfLines={1}>{card.name}</Text>
-                <Text variant="small" muted numberOfLines={2}>{ready ? card.description : reason}</Text>
+              {/* Ticked or locked on its own picture, so the words keep the row's whole width. */}
+              {/* A card you can't play now is dimmed, its lock isn't. */}
+              <View>
+                <View style={!ready && styles.rowOff}>
+                  <PowerCardLite card={card} width={44} />
+                </View>
+                {on && (
+                  <View style={styles.tick}>
+                    <Check size={11} strokeWidth={3} color={colors.onAccent} />
+                  </View>
+                )}
+                {locked && (
+                  <View style={[styles.tick, styles.lock]}>
+                    <Lock size={12} strokeWidth={2.5} color={colors.text} />
+                  </View>
+                )}
               </View>
-              {on && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+              <View style={[styles.flex, !ready && styles.rowOff]}>
+                <View style={styles.nameLine}>
+                  <Text variant="subheading" numberOfLines={1} style={styles.name}>{card.name}</Text>
+                  {/* How often it can be played, as an icon: the words are on the card itself. */}
+                  {limit && (
+                    <View accessible accessibilityLabel={limit.label}>
+                      <limit.icon size={14} strokeWidth={2.25} color={colors.textMuted} />
+                    </View>
+                  )}
+                </View>
+                <Text variant="small" muted>{withoutLimit(card.description)}</Text>
+              </View>
             </Pressable>
+            {told && <Text variant="small" style={styles.reason}>{reason}</Text>}
             {on && error && <Text variant="small" color={colors.danger}>{error}</Text>}
           </View>
         );
@@ -309,9 +381,13 @@ export function OpponentChoosing({ leagueId, seriesId, fallback }: { leagueId: n
   const live = useSeriesCards(leagueId, seriesId, true);
   const count = live.data?.opponentChoosing ?? null;
   if (count == null) return <Text variant="small" muted>{fallback}</Text>;
-  const shown = Math.min(count, 5);
+  return <Choosing backs={Math.min(count, 5)} label={`Choosing a card, ${count} in hand`} />;
+}
+
+/** "Choosing a card" over the backs of cards: as many as they hold for their opponent, one for someone watching (never how many). */
+export function Choosing({ backs: shown, label }: { backs: number; label: string }) {
   return (
-    <View style={styles.choosing} accessible accessibilityLabel={`Choosing a card, ${count} in hand`}>
+    <View style={styles.choosing} accessible accessibilityLabel={label}>
       <View style={[styles.fan, { width: 14 + (shown - 1) * 7 }]}>
         {Array.from({ length: shown }, (_, i) => (
           <View key={i} style={[styles.fanCard, { left: i * 7, transform: [{ rotate: `${(i - (shown - 1) / 2) * 9}deg` }] }]}>
@@ -332,10 +408,18 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#05070D' },
   count: { position: 'absolute', top: 4, right: 4, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   countText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.onAccent },
-  row: { borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent', padding: space.sm, gap: space.md },
+  row: { borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent', padding: space.sm, gap: space.sm },
   rowOn: { borderColor: colors.border, backgroundColor: colors.surfaceRaised },
   rowOff: { opacity: 0.45 },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: { flexShrink: 1 },
+  reason: { color: colors.text, marginLeft: 44 + space.md },
+  lock: { backgroundColor: colors.surfaceRaised, borderColor: colors.surface, width: 24, height: 24, borderRadius: 12 },
+  tick: {
+    position: 'absolute', right: -6, bottom: -6, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.surfaceRaised,
+  },
   flex: { flex: 1 },
   pressed: { opacity: 0.8 },
   beside: { width: 48, height: 48, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },

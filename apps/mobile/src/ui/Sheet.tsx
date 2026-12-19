@@ -3,6 +3,7 @@ import {
   BottomSheetFooter,
   BottomSheetModal,
   BottomSheetScrollView,
+  BottomSheetView,
   type BottomSheetBackdropProps,
   type BottomSheetFooterProps,
 } from '@gorhom/bottom-sheet';
@@ -40,11 +41,16 @@ interface Props {
   hideHeader?: boolean;
   /** Stays at the bottom of the sheet while the content scrolls: the one primary button of a long sheet. */
   footer?: ReactNode;
+  /**
+   * The content has its own scroller (a Wheel): the sheet neither scrolls nor drags by its content, only by
+   * its handle, so the two never fight over a finger.
+   */
+  fixed?: boolean;
   children: ReactNode;
 }
 
-/** A titled bottom sheet with a close icon (Gorhom, PLAN.md 8). Content scrolls. */
-export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismiss, stack, closable = true, actions, hideHeader, footer, children }: Props) {
+/** A titled bottom sheet with a close icon (Gorhom, PLAN.md 8). Content scrolls, unless it's `fixed`. */
+export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismiss, stack, closable = true, actions, hideHeader, footer, fixed, children }: Props) {
   const small = useUiScale() < 0.9;
   const points = snapPoints ?? (tallWhenSmall && small ? ['92%'] : undefined);
   const insets = useSafeAreaInsets();
@@ -63,21 +69,9 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
     ),
     [footer, insets.bottom],
   );
-  return (
-    <BottomSheetModal
-      ref={ref}
-      snapPoints={points}
-      enableDynamicSizing={!points}
-      onDismiss={onDismiss}
-      stackBehavior={stack ?? "switch"}
-      backdropComponent={backdrop}
-      footerComponent={footer ? pinned : undefined}
-      style={side}
-      backgroundStyle={styles.sheet}
-      handleIndicatorStyle={styles.handle}
-      keyboardBehavior="interactive"
-      keyboardBlurBehavior="restore">
-      <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section + (footer ? FOOTER : 0) }]}>
+  const body = [styles.body, { paddingBottom: insets.bottom + space.section + (footer ? FOOTER : 0) }];
+  const content = (
+    <>
         {!hideHeader && (
         <View style={styles.header}>
           {heading ? (
@@ -92,7 +86,32 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
         </View>
         )}
         {children}
-      </BottomSheetScrollView>
+    </>
+  );
+  return (
+    <BottomSheetModal
+      ref={ref}
+      snapPoints={points}
+      enableDynamicSizing={!points}
+      onDismiss={onDismiss}
+      stackBehavior={stack ?? "switch"}
+      backdropComponent={backdrop}
+      footerComponent={footer ? pinned : undefined}
+      style={side}
+      backgroundStyle={styles.sheet}
+      handleIndicatorStyle={styles.handle}
+      enableContentPanningGesture={!fixed}
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore">
+      {fixed ? (
+        <BottomSheetView style={body}>
+          {content}
+        </BottomSheetView>
+      ) : (
+        <BottomSheetScrollView contentContainerStyle={body}>
+          {content}
+        </BottomSheetScrollView>
+      )}
     </BottomSheetModal>
   );
 }

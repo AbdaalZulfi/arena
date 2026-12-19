@@ -47,7 +47,7 @@ public class RedoPower extends MlbbGamePower {
     public String whyNot(GameContext g) {
         List<Long> ids = g.view().matchIds();
         if (!g.bestOf() || ids.isEmpty() || g.userId().equals(winnerOf(ids.get(ids.size() - 1)))) {
-            return "Only before a game that follows one you lost in this match.";
+            return "Only before a round that follows one you lost in this match.";
         }
         return null;
     }
@@ -73,7 +73,7 @@ public class RedoPower extends MlbbGamePower {
                 .query((rs, n) -> new MatchRemoved(rs.getLong(1), rs.getInt(2), rs.getLong(3))).single());
         play.refresh(g.tournamentId(), g.userId());
         g.effects().match(Kind.GAME_WIPED, last);
-        return g.me() + " wiped the last game: it's played again, same role, new hands.";
+        return g.me() + " wiped the last round: it's played again, same role, new hands.";
     }
 
     private Long winnerOf(Long matchId) {

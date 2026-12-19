@@ -15,29 +15,48 @@ public final class CardPlayDtos {
 
     /**
      * Playing a card. position: which of the opponent's face-down heroes (1-based; Steal, Copycat), else
-     * one at random; role: Call the role; heroId: Second wind's hero, else the one played most recently.
+     * one at random; role: Call the role; heroId: Second wind's hero, else the one played most recently;
+     * option: one of the card's own options (a battle spell).
      */
-    public record PlayRequest(@ApiNullable Integer position, @ApiNullable String role, @ApiNullable Long heroId) {
+    public record PlayRequest(@ApiNullable Integer position, @ApiNullable String role, @ApiNullable Long heroId, @ApiNullable String option) {
     }
 
     public record RespondRequest(@NotBlank String key) {
     }
 
-    /** What happened, in one plain line. */
-    public record PlayResultDto(Long playId, Long cardId, String state, String summary) {
+    /**
+     * What happened, in one plain line. choiceCardId, while state is "choosing": the card whose choice you
+     * make now, which is the card played, or the card your answer bounced back at them (Mirror).
+     */
+    public record PlayResultDto(Long playId, Long cardId, String state, String summary, @ApiNullable Long choiceCardId) {
+
+        public PlayResultDto(Long playId, Long cardId, String state, String summary) {
+            this(playId, cardId, state, summary, null);
+        }
     }
 
-    /** One of your cards in this game: ready to play, or why not. */
+    /** One of your cards in this game: ready to play, or why not (null for an answer that only waits for a card to answer). */
     public record CardStateDto(Long cardId, String key, boolean ready, @ApiNullable String reason) {
     }
 
-    /** A card just played on you that you can still answer (before you pick). answerable: your cards that can. */
+    /**
+     * A rule a card put on this game inside the game itself, for both players to see: the user must take
+     * (kind must_take) or can't take (cant_take) this (what: a battle spell), or must buy it first and keep it
+     * (must_buy; what: an item). Break it and you lose the game.
+     */
+    public record GameRuleDto(Long userId, String kind, String what) {
+    }
+
+    /**
+     * A card waiting for your answer: one played on you, or one your opponent played on themselves that can
+     * be answered. answerable: your cards that can answer it.
+     */
     public record IncomingDto(Long playId, Long cardId, String key, String name, Long byUserId, String summary, List<String> answerable) {
     }
 
     /**
      * The card your opponent played this game, in the words anyone may read (owner 2026-12-18: you see every
-     * card they play, also one on themselves, so a card that can answer it gets its chance).
+     * card they play, also one on themselves).
      */
     public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String state, String summary) {
     }
@@ -46,10 +65,21 @@ public final class CardPlayDtos {
      * Your cards in a tournament game (only yours). myPlay: the card you played this game. roles: what Call
      * the role can choose. opponentUnpicked: the face-down heroes Steal and Copycat choose from.
      * opponentChoosing: your opponent has their cards open now, and how many they hold (never which).
-     * opponentPlay: the card they played this game, once it's played.
+     * opponentPlay: the card they played this game, once it's played. rules: what cards made of this game
+     * inside the game itself, for either player.
      */
     public record SeriesCardsDto(int game, List<CardStateDto> mine, @ApiNullable PlayResultDto myPlay, @ApiNullable IncomingDto incoming,
-            int opponentUnpicked, List<String> roles, @ApiNullable Integer opponentChoosing, @ApiNullable OpponentPlayDto opponentPlay) {
+            int opponentUnpicked, List<String> roles, @ApiNullable Integer opponentChoosing, @ApiNullable OpponentPlayDto opponentPlay,
+            List<GameRuleDto> rules) {
+    }
+
+    /**
+     * A match as anyone watching it sees it (owner 2026-12-19): game, the one being played; here, the players
+     * who have it open; choosing, those with their cards open (never how many or which); rules, what cards
+     * made of this game inside the game itself. Never a hand, and never who holds what. The cards played are
+     * the feed's.
+     */
+    public record WatchDto(Long seriesId, int game, List<Long> here, List<Long> choosing, List<GameRuleDto> rules) {
     }
 
     /** A card played in a tournament, for everyone (the feed). */

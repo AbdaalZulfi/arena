@@ -5,6 +5,8 @@ import { StyleSheet, View } from 'react-native';
 import { separation, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { ClimbTower } from '@/src/core/tournaments/ClimbTower';
 import { DoubleElimTower } from '@/src/core/tournaments/DoubleElimTower';
+import { useSeriesOn } from '@/src/core/tournaments/live';
+import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { RobinTower } from '@/src/core/tournaments/RobinTower';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
 import { StandingsRows } from '@/src/core/tournaments/Standings';
@@ -27,8 +29,6 @@ interface Props {
   width?: number;
 }
 
-const useNoLive = (_leagueId: number): number[] => [];
-
 /**
  * The Bracket tab (user decisions 2026-12-16): the tournament's shape, full height, one picture per format:
  * The Climb as a climb to the throne, a round robin as its table climbing to the same throne, double elimination
@@ -40,7 +40,8 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
   const tableSheet = useRef<BottomSheetModal>(null);
   const module = gameId ? gameModules[gameId] : undefined;
   const Details = module?.tournamentSeries?.Details;
-  const live = (module?.tournamentSeries?.useLive ?? useNoLive)(leagueId);
+  const live = useSeriesOn(leagueId, gameId);
+  const watch = useOpenMatch(module?.MatchReveal);
   const rungs = t.series.filter((s) => s.stage === 'climb');
   const decider = t.series.find((s) => s.stage === 'decider');
   const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'round_robin' || s.stage === 'group');
@@ -54,7 +55,13 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
   });
 
   const openTable = () => tableSheet.current?.present();
-  const openMatch = Details ? setDetailsOf : undefined;
+  // A match being played that isn't yours opens to watch (owner 2026-12-19); any other shows its details.
+  const openMatch = (s: Series) => {
+    const others = myId !== null && s.player1Id != null && s.player2Id != null && s.player1Id !== myId && s.player2Id !== myId;
+    if (others && t.status === 'live' && s.winnerId == null && live.includes(s.id)) {
+      watch({ leagueId, role: s.role ?? '', left: s.player1Id!, right: s.player2Id!, series: s.id }, false);
+    } else if (Details) setDetailsOf(s);
+  };
   return (
     <View style={[styles.root, width !== undefined && { width, alignSelf: 'center' }]}>
       {t.format === 'double_elim' ? (

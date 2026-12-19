@@ -19,5 +19,15 @@
   { "id": "crystal", "theme": "crystal", "title": "Holy Crystal Diadem" },
   { "id": "scope", "theme": "scope", "title": "The Sharpshooter's Medal" },
   { "id": "jester", "theme": "jester", "title": "Have a Nice Day" },
+  { "id": "crystal-spell", "theme": "crystal", "hue": 140, "title": "The Battle Spell Belt" },
+  { "id": "wild-edict", "theme": "wild", "hue": 90, "title": "The Execute Edict" },
+  { "id": "phoenix-flameshot", "theme": "phoenix", "hue": 100, "title": "Flameshot Royalty" },
+  { "id": "jester-thief", "theme": "jester", "hue": 300, "title": "The Buff Thief" },
+  { "id": "scope-blade", "theme": "scope", "hue": 220, "title": "The Silent Blade" },
+  { "id": "phoenix-wings", "theme": "phoenix", "hue": 200, "title": "The Blood Wings Badge" },
+  { "id": "bulwark-gauntlet", "theme": "bulwark", "hue": 140, "title": "The Iron Gauntlet" },
+  { "id": "frost-brawl", "theme": "frost", "hue": 150, "title": "The Brawl Belt" },
+  { "id": "frost-stand", "theme": "frost", "hue": 50, "title": "The Final Stand" },
+  { "id": "storm-underdog", "theme": "storm", "hue": 40, "title": "The Underdog's Crown" },
   { "id": "royal", "theme": "royal", "title": "Season champion" }
 ]

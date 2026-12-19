@@ -273,4 +273,40 @@ class TournamentHeroesIntegrationTest extends IntegrationTest {
                 && (x.get("player1Id").asLong() == p1 || x.get("player2Id").asLong() == p1)).findFirst().orElseThrow();
         assertThat(ids(hand(league, next, playerById(league, p1)).get("heroIds"))).doesNotContain(mine);
     }
+
+    /** A match of several games: what Face-off shows is of the game being played, never the one before. */
+    @Test
+    void theMatchHeroesAreOfTheGameBeingPlayed(@Autowired JdbcClient jdbc) {
+        Setup s = announced();
+        League league = s.league();
+        JsonNode first = seriesOf(start(s)).get(0);
+        jdbc.sql("update tournament_series set wins_needed = 2 where id = :s").param("s", first.get("id").asLong()).update();
+        Player p1 = playerById(league, first.get("player1Id").asLong());
+        Player p2 = playerById(league, first.get("player2Id").asLong());
+        long mine = ids(hand(league, first, p1).get("heroIds")).get(0);
+        long theirs = ids(hand(league, first, p2).get("heroIds")).get(0);
+        pick(league, first, p1, mine);
+        pick(league, first, p2, theirs);
+        JsonNode one = faceOff(league, first, p1.token());
+        assertThat(one.get("game").asInt()).isEqualTo(1);
+        assertThat(one.get("hero1").asLong()).isEqualTo(mine);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("role", first.get("role").asString());
+        body.put("player1Id", p1.userId());
+        body.put("character1Id", mine);
+        body.put("player2Id", p2.userId());
+        body.put("character2Id", theirs);
+        body.put("winnerId", p1.userId());
+        body.put("score1", 3);
+        body.put("score2", 1);
+        body.put("seriesId", first.get("id").asLong());
+        assertThat(saveMatch(league, body, league.adminToken(), UUID.randomUUID())).hasStatus(201);
+
+        JsonNode two = faceOff(league, first, p1.token());
+        assertThat(two.get("game").asInt()).isEqualTo(2);
+        assertThat(two.get("picked1").asBoolean()).isFalse();
+        assertThat(two.get("hero1").isNull()).isTrue();
+        assertThat(two.get("hero2").isNull()).isTrue();
+    }
 }

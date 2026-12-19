@@ -480,6 +480,10 @@
       },
       "FaceOffHeroesDto" : {
         "properties" : {
+          "game" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "hero1" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
@@ -507,7 +511,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "picked1", "picked2", "player1Id", "player2Id", "seriesId" ],
+        "required" : [ "game", "picked1", "picked2", "player1Id", "player2Id", "seriesId" ],
         "type" : "object"
       },
       "FrameDto" : {
@@ -622,6 +626,22 @@
           }
         },
         "required" : [ "connectorEnabled", "definition" ],
+        "type" : "object"
+      },
+      "GameRuleDto" : {
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "what" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "userId", "what" ],
         "type" : "object"
       },
       "GiveLoginRequest" : {
@@ -872,6 +892,27 @@
           }
         },
         "required" : [ "character1Id", "character2Id", "player1Id", "player2Id", "role", "startedAt", "startedById" ],
+        "type" : "object"
+      },
+      "LiveSeriesDto" : {
+        "properties" : {
+          "here" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "seriesId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tournamentId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "here", "seriesId", "tournamentId" ],
         "type" : "object"
       },
       "LockRequest" : {
@@ -1217,11 +1258,23 @@
           "choose" : {
             "type" : [ "string", "null" ]
           },
+          "inMatch" : {
+            "type" : "boolean"
+          },
           "mirrorable" : {
             "type" : "boolean"
           },
+          "options" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "prompt" : {
             "type" : [ "string", "null" ]
+          },
+          "stops" : {
+            "type" : "boolean"
           },
           "target" : {
             "type" : [ "string", "null" ]
@@ -1230,7 +1283,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "mirrorable", "timing" ],
+        "required" : [ "inMatch", "mirrorable", "options", "stops", "timing" ],
         "type" : "object"
       },
       "PlayRequest" : {
@@ -1238,6 +1291,9 @@
           "heroId" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          },
+          "option" : {
+            "type" : [ "string", "null" ]
           },
           "position" : {
             "format" : "int32",
@@ -1254,6 +1310,10 @@
           "cardId" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "choiceCardId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
           "playId" : {
             "format" : "int64",
@@ -1289,6 +1349,15 @@
           }
         },
         "required" : [ "gameAccounts", "hasLogin", "id", "name" ],
+        "type" : "object"
+      },
+      "PresenceRequest" : {
+        "properties" : {
+          "here" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "here" ],
         "type" : "object"
       },
       "PushStatusDto" : {
@@ -1497,9 +1566,15 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "rules" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GameRuleDto"
+            },
+            "type" : "array"
           }
         },
-        "required" : [ "game", "mine", "opponentUnpicked", "roles" ],
+        "required" : [ "game", "mine", "opponentUnpicked", "roles", "rules" ],
         "type" : "object"
       },
       "SeriesDto" : {
@@ -1976,6 +2051,40 @@
           }
         },
         "required" : [ "message" ],
+        "type" : "object"
+      },
+      "WatchDto" : {
+        "properties" : {
+          "choosing" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "game" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "here" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "rules" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GameRuleDto"
+            },
+            "type" : "array"
+          },
+          "seriesId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "choosing", "game", "here", "rules", "seriesId" ],
         "type" : "object"
       },
       "WearRequest" : {
@@ -3415,6 +3524,36 @@
         "tags" : [ "card-controller" ]
       }
     },
+    "/v1/me/leagues/{leagueId}/series/live" : {
+      "get" : {
+        "operationId" : "live",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LiveSeriesDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
     "/v1/me/leagues/{leagueId}/series/{seriesId}/cards" : {
       "get" : {
         "operationId" : "state",
@@ -3530,6 +3669,79 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PlayResultDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "card-play-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/series/{seriesId}/presence" : {
+      "put" : {
+        "operationId" : "presence",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "seriesId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PresenceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/me/leagues/{leagueId}/series/{seriesId}/watch" : {
+      "get" : {
+        "operationId" : "watch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "seriesId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WatchDto"
                 }
               }
             },
@@ -4540,6 +4752,45 @@
           }
         },
         "tags" : [ "portrait-controller" ]
+      }
+    },
+    "/v1/mlbb/spell-icons/{name}" : {
+      "get" : {
+        "operationId" : "icon",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/png" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/webp" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "spell-icon-controller" ]
       }
     },
     "/v1/photos/{userId}" : {

@@ -50,9 +50,14 @@ public final class TournamentHeroDtos {
     public record SeriesPicksDto(Long seriesId, boolean player1Picked, boolean player2Picked) {
     }
 
-    /** Face-off for a tournament match: who has picked, and both heroes only once both have. Never a hand. */
+    /**
+     * Face-off for a tournament match: who has picked, and both heroes only once both have. Never a hand.
+     * game: the game of the match these are for (1 + the games played), so a screen holding an earlier
+     * game's heroes knows they are not this one's.
+     */
     public record FaceOffHeroesDto(
             Long seriesId,
+            int game,
             Long player1Id,
             boolean picked1,
             Long player2Id,

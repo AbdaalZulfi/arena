@@ -16,7 +16,8 @@ import { useToast } from '@/src/ui/Toast';
 import { Text } from '@/src/ui/Text';
 
 /**
- * Using a card outside a game (its play.timing is outside: Recharge, Challenge, any added later): the
+ * Using a card that's used, not played on a game (its play.timing is outside): Challenge from My power
+ * cards, Unbroken from your cards in a match. The
  * card's own question, its choices from the server (a card, a player's title…), or why not now. Pick one;
  * the footer button says what it does. A card played somewhere (a Challenge) opens there.
  */

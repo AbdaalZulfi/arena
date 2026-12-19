@@ -28,7 +28,15 @@ public final class Effects {
         GUARD,
         CARD_UNDONE,
         CARD_RECHARGED,
-        TITLE_CHALLENGED;
+        TITLE_CHALLENGED,
+        /** A rule for this game inside the game itself: the user must take this (detail: a battle spell). */
+        MUST_TAKE,
+        /** The user can't take this in this game (detail). */
+        CANT_TAKE,
+        /** The user's first buy in this game is this, kept to the end (detail: an item). */
+        MUST_BUY,
+        /** If the user wins this game it counts as two (matchId: the game, once it's saved; amount 1: it did). */
+        COUNTS_TWICE;
 
         public String value() {
             return name().toLowerCase(Locale.ROOT);
@@ -36,34 +44,39 @@ public final class Effects {
     }
 
     /** One change. userId: whose hand, match or card it changed (null: both players'). */
-    public record Effect(Kind kind, Long userId, Long heroId, String role, Long matchId, Long cardId, Integer amount) {
+    public record Effect(Kind kind, Long userId, Long heroId, String role, Long matchId, Long cardId, Integer amount, String detail) {
     }
 
     private final List<Effect> list = new ArrayList<>();
 
     /** Something done to the user's game: their hand seen, made to pick first, a Ward raised. */
     public void to(Kind kind, Long userId) {
-        list.add(new Effect(kind, userId, null, null, null, null, null));
+        list.add(new Effect(kind, userId, null, null, null, null, null, null));
+    }
+
+    /** A rule for the user's game inside the game itself (MUST_TAKE, CANT_TAKE, MUST_BUY): what it's about. */
+    public void rule(Kind kind, Long userId, String what) {
+        list.add(new Effect(kind, userId, null, null, null, null, null, what));
     }
 
     public void hero(Kind kind, Long userId, Long heroId) {
-        list.add(new Effect(kind, userId, heroId, null, null, null, null));
+        list.add(new Effect(kind, userId, heroId, null, null, null, null, null));
     }
 
     public void role(String role) {
-        list.add(new Effect(Kind.ROLE_CHANGED, null, null, role, null, null, null));
+        list.add(new Effect(Kind.ROLE_CHANGED, null, null, role, null, null, null, null));
     }
 
     public void match(Kind kind, Long matchId) {
-        list.add(new Effect(kind, null, null, null, matchId, null, null));
+        list.add(new Effect(kind, null, null, null, matchId, null, null, null));
     }
 
     public void card(Kind kind, Long userId, Long cardId) {
-        list.add(new Effect(kind, userId, null, null, null, cardId, null));
+        list.add(new Effect(kind, userId, null, null, null, cardId, null, null));
     }
 
     public void amount(Kind kind, Long userId, int amount) {
-        list.add(new Effect(kind, userId, null, null, null, null, amount));
+        list.add(new Effect(kind, userId, null, null, null, null, amount, null));
     }
 
     public List<Effect> all() {

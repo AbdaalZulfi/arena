@@ -241,7 +241,11 @@ class CardPlaysIntegrationTest extends IntegrationTest {
                 && (x.get("player1Id").asLong() == g.p1().userId() || x.get("player2Id").asLong() == g.p1().userId())).findFirst().orElseThrow();
         give(g, g.p1(), "secondwind");
         assertThat(ids(hand(g, next.get("id").asLong(), g.p1()).get("heroIds"))).doesNotContain(playedHero);
-        assertThat(play(g, next.get("id").asLong(), g.p1(), "secondwind", Map.of())).hasStatusOk();
+        // A card on yourself waits for the other player's answer: they let it go.
+        MvcTestResult wind = play(g, next.get("id").asLong(), g.p1(), "secondwind", Map.of());
+        assertThat(wind).hasStatusOk();
+        long other = next.get("player1Id").asLong() == g.p1().userId() ? next.get("player2Id").asLong() : next.get("player1Id").asLong();
+        assertThat(letGo(g, read(wind).get("playId").asLong(), player(g.league(), other))).hasStatusOk();
         assertThat(ids(hand(g, next.get("id").asLong(), g.p1()).get("heroIds"))).hasSize(4).contains(playedHero);
     }
 
@@ -568,7 +572,7 @@ class CardPlaysIntegrationTest extends IntegrationTest {
 
         playGame(g, g.p2());
         give(g, g.p2(), "redo");
-        assertThat(state(g, g.p2(), "redo").get("reason").asString()).isEqualTo("Only before a game that follows one you lost in this match.");
+        assertThat(state(g, g.p2(), "redo").get("reason").asString()).isEqualTo("Only before a round that follows one you lost in this match.");
         sql.sql("update card_holds set user_id = :u where league_id = :l").param("u", g.p1().userId()).param("l", g.league().id()).update();
         assertThat(cards(g, g.p1()).get("game").asInt()).isEqualTo(2);
         played(g, g.p1(), "redo");

@@ -23,6 +23,19 @@ const DRAW: Record<string, Draw> = {
   challenge: (s, _c) => `<path d="M10 38L34 14M34 14l4-6M38 38L14 14M14 14l-4-6" ${s}/><path d="M8 32l8 8M32 40l8-8" ${s}/>`,
   secondwind: (s, _c) => `<path d="M8 18h22a6 6 0 1 0-6-6M8 26h28a6 6 0 1 1-6 6M8 34h12" ${s}/>`,
   clutch: (s, c) => `<g transform="rotate(-10 24 28)"><rect x="12" y="16" width="24" height="24" rx="4" ${s}/><circle cx="24" cy="28" r="2.6" fill="${c}"/></g><path d="M15 12l3-6 6 4 6-4 3 6" ${s} stroke-width="2"/>`,
+  // The spell cards: a spell is a four-point spark. Struck out; sealed on an order; two of them.
+  spellban: (s, _c) => `<circle cx="24" cy="24" r="17" ${s}/><path d="M24 13l2.8 8.2L35 24l-8.2 2.8L24 35l-2.8-8.2L13 24l8.2-2.8z" ${s} stroke-width="1.8"/><path d="M36 12L12 36" ${s}/>`,
+  edict: (s, c) => `<rect x="11" y="6" width="26" height="36" rx="3" ${s}/><path d="M17 14h14M17 20h14" ${s} stroke-width="2"/><path d="M24 24l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="${c}"/>`,
+  twinspell: (s, _c) => `<path d="M15 9l2.7 8.3L26 20l-8.3 2.7L15 31l-2.7-8.3L4 20l8.3-2.7z" ${s}/><path d="M33 19l2.5 7.5L43 29l-7.5 2.5L33 39l-2.5-7.5L23 29l7.5-2.5z" ${s}/>`,
+  // The answers to a card they play on themselves: it changes hands; a no-entry sign; a drop that takes its share.
+  switcheroo: (s, _c) => `<g ${s}><rect x="6" y="7" width="15" height="21" rx="2.5" stroke-dasharray="3 4"/><rect x="27" y="20" width="15" height="21" rx="2.5"/><path d="M22 12c8 0 12.5 2.5 12.5 8M30.5 16.5l4 4 4-4"/></g>`,
+  deny: (s, _c) => `<g ${s}><path d="M17 6h14l11 11v14L31 42H17L6 31V17z"/><path d="M15 24h18" stroke-width="3.4"/></g>`,
+  leech: (s, _c) => `<g ${s}><path d="M24 6c-7 10-11 16-11 22a11 11 0 0 0 22 0c0-6-4-12-11-22z"/><path d="M24 23v10M19 28h10" stroke-width="2.8"/></g>`,
+  // A weight; a flag that still stands; an armoured fist; chevrons climbing from a dot.
+  deadweight: (s, _c) => `<g ${s}><path d="M15 18h18l6 22H9z"/><path d="M19 18a5 5 0 0 1 10 0"/><path d="M19 30h10" stroke-width="2"/></g>`,
+  laststand: (s, _c) => `<g ${s}><path d="M15 42V7"/><path d="M15 9h21l-6 7 6 7H15"/><path d="M8 42h22"/></g>`,
+  gauntlet: (s, _c) => `<g ${s}><path d="M16 42V30l-4-6V14a3 3 0 0 1 6 0v6h2V9a3 3 0 0 1 6 0v11h2V11a3 3 0 0 1 6 0v9h2v-5a3 3 0 0 1 6 0v11l-4 6v10z" stroke-width="2.2"/><path d="M16 36h22" stroke-width="2"/></g>`,
+  underdog: (s, c) => `<g ${s}><path d="M10 30l14-11 14 11M10 20l14-11 14 11"/></g><circle cx="24" cy="39" r="2.6" fill="${c}"/>`,
   // A card torn down the middle and stitched whole again.
   unbroken: (s, _c) => `<rect x="12" y="7" width="24" height="34" rx="3" ${s}/><path d="M25 7l-4 9 6 7-6 8 3 10" ${s} stroke-width="1.8"/><path d="M18 15h10M20 24h10M17 33h10" ${s} stroke-width="2"/>`,
   copycat: (s, _c) => `<rect x="7" y="12" width="16" height="24" rx="3" ${s}/><rect x="25" y="12" width="16" height="24" rx="3" ${s}/><path d="M15 21l-3 3 3 3M33 21l3 3-3 3" ${s} stroke-width="1.8"/>`,

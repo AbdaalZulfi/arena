@@ -70,7 +70,7 @@ export function HeroChoices({ boot, heroes, chosenId, onChoose, tile, readOnly, 
               <HeroTile bare name={hero.name} fill={roleFill(hero.primaryRole, boot.roles.find((r) => r.name === hero.primaryRole)?.color)} size={size} portraitId={hero.hasPortrait ? hero.id : null} />
             </View>
             {/* Thrown away (Sabotage), or in the other player's hand now. */}
-            <Mark icon={by === 'sabotage' ? Ban : HandGrab} />
+            <Mark icon={by === 'sabotage' || by === 'gauntlet' ? Ban : HandGrab} />
           </View>
           <Text variant="label" numberOfLines={1} muted style={styles.center}>
             {label}

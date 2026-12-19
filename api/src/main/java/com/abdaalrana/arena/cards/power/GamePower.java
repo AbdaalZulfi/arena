@@ -1,7 +1,9 @@
 package com.abdaalrana.arena.cards.power;
 
+import java.util.List;
+
 /**
- * A card played in a tournament game, before you pick your hero (even if your opponent has).
+ * A card played in a tournament game, until both heroes are in.
  */
 public interface GamePower extends CardPower {
 
@@ -23,9 +25,23 @@ public interface GamePower extends CardPower {
         return false;
     }
 
+    /**
+     * Played on yourself, the other player can answer it (Deny, Switcheroo, Leech), so it waits for their
+     * answer before it acts, as a card played on them does. For a card that only changes your own hand:
+     * what it does, it can do for the other player instead.
+     */
+    default boolean answerable() {
+        return false;
+    }
+
     /** What you choose when you play it. */
     default Choose choose() {
         return Choose.NOTHING;
+    }
+
+    /** What Choose.OPTION chooses from, by name (MLBB: the battle spells). The same for every game. */
+    default List<String> options() {
+        return List.of();
     }
 
     /** It stops the next card your opponent plays on you this game (Ward). */
@@ -60,8 +76,11 @@ public interface GamePower extends CardPower {
         SELF, OPPONENT
     }
 
-    /** NOTHING; THEIR_HERO: one of the opponent's face-down heroes (GameContext.position); ROLE: a role. */
+    /**
+     * NOTHING; THEIR_HERO: one of the opponent's face-down heroes (GameContext.position); ROLE: a role;
+     * OPTION: one of the card's own options (GameContext.option).
+     */
     enum Choose {
-        NOTHING, THEIR_HERO, ROLE
+        NOTHING, THEIR_HERO, ROLE, OPTION
     }
 }

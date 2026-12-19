@@ -35,8 +35,9 @@ public record ArenaProperties(
     /**
      * Where the hero sync reads Moonton's public hero list (a POST URL) and the only hosts portraits may
      * be downloaded from. Empty list URL = sync off; the app shows initials. gap = pause between calls.
+     * spellIcons: where each battle spell's icon is, "Name=https://…,Name=https://…" (its host in portraitHosts).
      */
-    public record MlbbHeroes(String listUrl, List<String> portraitHosts, Duration gap) {
+    public record MlbbHeroes(String listUrl, List<String> portraitHosts, Duration gap, String spellIcons) {
 
         public boolean listConfigured() {
             return listUrl != null && !listUrl.isBlank();
