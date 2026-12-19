@@ -834,8 +834,10 @@ const styles = StyleSheet.create({
   scrim: { position: 'absolute', top: -48, bottom: -48, left: -32, right: -32 },
   mid: { position: 'absolute', left: 0, right: 0, top: 0, bottom: '30%', alignItems: 'center', justifyContent: 'center', gap: 2 },
   poster: { alignItems: 'center', gap: 2, marginBottom: space.sm },
-  vs: { fontFamily: fonts.display, fontSize: 56, lineHeight: 56, color: colors.text, fontStyle: 'italic', ...halo(18) },
-  vsWide: { fontSize: 92, lineHeight: 92 },
+  // Leaned by turning the whole word, not with an italic: Android cuts a slanted letter off at the edge of
+  // its own box (owner report 2026-12-19: the S of VS was cut on a tablet), and the display font has no italic.
+  vs: { fontFamily: fonts.display, fontSize: 56, lineHeight: 60, color: colors.text, transform: [{ skewX: '-10deg' }], ...halo(18) },
+  vsWide: { fontSize: 92, lineHeight: 98 },
   foot: { paddingHorizontal: space.edge, paddingTop: space.sm, gap: space.sm, zIndex: 3 },
   footButton: { width: 340, alignSelf: 'center' },
   center: { textAlign: 'center' },

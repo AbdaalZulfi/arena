@@ -386,6 +386,11 @@ export function seriesLabel(t: Tournament, s: Series): string {
   return s.stage === 'qualifier' ? `Qualifier round ${n}` : s.stage === 'group' ? 'Group stage' : `Round ${n}`;
 }
 
+/** "Best of 3" for a match of more than one game (owner 2026-12-19: say it on the bracket); null for a single game. */
+export function bestOf(s: Series): string | null {
+  return s.winsNeeded > 1 ? `Best of ${s.winsNeeded * 2 - 1}` : null;
+}
+
 /**
  * Which game of a best-of series is on, and the score so far, for a match of more than one game (user
  * decision 2026-12-17: every game is its own round). null for a single game.

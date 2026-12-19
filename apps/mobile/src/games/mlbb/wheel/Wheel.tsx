@@ -11,10 +11,11 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, G, Line, Path, TSpan, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { colors, fonts, iconStroke } from '@/src/theme/tokens';
+import { Text } from '@/src/ui/Text';
 import { roleIcon } from '@/src/ui/roleIcons';
 
 export interface WheelRole {
@@ -177,24 +178,6 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
                 return <Line key={`l${i}`} x1={c} y1={c} x2={x} y2={y} stroke={colors.border} strokeWidth={1} />;
               })}
             {/* On a very small wheel (split screen, pop-up) the names would collide: show slices only. */}
-            {faces &&
-              pairs.map(([a, b], i) => {
-                const mid = pairs.length === 1 ? 0 : (360 / pairs.length) * (i + 0.5);
-                const [x, y] = point(c, faces.labelR, mid);
-                // One line on the alphabetic baseline: a central baseline doesn't reach the
-                // muted "vs" span, which then sat lower than the names.
-                return (
-                  <G key={`${a}-${b}`} transform={`rotate(${mid} ${x} ${y})`}>
-                    <SvgText x={x} y={y + faces.fs * 0.36} fill={colors.text} fontFamily={fonts.bold} fontSize={faces.fs} textAnchor="middle">
-                      {a}
-                      <TSpan fill={colors.textMuted} fontFamily={fonts.regular}>
-                        {' vs '}
-                      </TSpan>
-                      {b}
-                    </SvgText>
-                  </G>
-                );
-              })}
             {!faces &&
               size >= 200 &&
               pairs.map(([a, b], i) => {
@@ -218,6 +201,27 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
           </Svg>
           {/* Faces as views in the turning disc, like the role icons (an image nested in the SVG
               doesn't follow its position on Android). Left face first, each upright under the pointer. */}
+          {/* "Name vs Name" as the app's own text in the turning disc: a line of three runs in the drawing was
+              laid out differently on Android, the names over the "vs" (owner report 2026-12-19). */}
+          {faces &&
+            pairs.map(([a, b], i) => {
+              const mid = pairs.length === 1 ? 0 : (360 / pairs.length) * (i + 0.5);
+              const [x, y] = point(c, faces.labelR, mid);
+              const w = size * 0.5;
+              const h = Math.round(faces.fs * 1.5);
+              return (
+                <View
+                  key={`n${a}-${b}`}
+                  pointerEvents="none"
+                  style={{ position: 'absolute', left: x - w / 2, top: y - h / 2, width: w, height: h, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${mid}deg` }] }}>
+                  <Text fixed numberOfLines={1} style={{ fontFamily: fonts.bold, fontSize: faces.fs, lineHeight: h, color: colors.text }}>
+                    {a}
+                    <Text fixed style={{ fontFamily: fonts.regular, fontSize: faces.fs, color: colors.textMuted }}>{' vs '}</Text>
+                    {b}
+                  </Text>
+                </View>
+              );
+            })}
           {faces &&
             renderFace &&
             pairs.map((_, i) => {

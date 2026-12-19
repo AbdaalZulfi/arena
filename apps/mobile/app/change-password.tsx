@@ -2,7 +2,7 @@ import { SessionError } from '@arena/shared';
 import { useRouter } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { invitePassword } from '@/src/core/session/invite';
@@ -50,7 +50,7 @@ export default function ChangePasswordScreen() {
     <AuthFrame>
       <KeyboardAvoidingView
         style={[styles.root, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.lg }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior="padding">
         <View style={styles.top}>
           {!forced && <IconButton icon={ChevronLeft} label="Back" onPress={() => router.back()} />}
         </View>

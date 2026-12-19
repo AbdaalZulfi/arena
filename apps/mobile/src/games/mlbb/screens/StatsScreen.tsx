@@ -16,14 +16,14 @@ import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { seasonHeroOf } from '@/src/games/mlbb/faces';
 import { Board } from '@/src/games/mlbb/stats/Board';
-import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { RecordBook } from '@/src/games/mlbb/stats/RecordBook';
 import { RivalryRow } from '@/src/games/mlbb/stats/RivalryRow';
 import { PlayerView, StatsSheet, type SeasonStats } from '@/src/games/mlbb/stats/StatsSheet';
 import type { ModuleScreenProps } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
-import { colors, fonts, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
+import { SidePanel } from '@/src/ui/SidePanel';
 import { StateView } from '@/src/ui/StateView';
 import { asStats } from '@/src/games/mlbb/asStats';
 import { Text } from '@/src/ui/Text';
@@ -39,7 +39,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const router = useRouter();
   // Guests see the standings only (owner 2026-12-18: a taste, not everything).
   const guest = !useSession().me;
-  const { size, desktop, wide, gutter, pageWidth } = useLayout();
+  const { size, desktop, wide, gutter } = useLayout();
   const [seasonId, setSeasonId] = useState<number | null>(null);
   const refresh = useLeagueRefresh(leagueId, 'mlbb');
   // The player whose page is open.
@@ -108,10 +108,10 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
     />
   ) : null;
 
-  // Big screens: the open player's page sits beside the list: the leader until someone is picked, and again
-  // when the pick isn't in the season on screen (another season was picked since).
+  // Big screens: a player's page opens in a panel from the side when they're tapped (owner 2026-12-19: not
+  // a box under the page), and closes if the season on screen changes to one they aren't in.
   const inSeason = (id: number | null) => id !== null && !!stats?.rows.some((r) => r.userId === id && r.played > 0);
-  const shown: number | null = !wide ? playerId : inSeason(playerId) ? playerId : (stats?.rows.find((r) => r.played > 0)?.userId ?? null);
+  const shown: number | null = wide && inSeason(playerId) ? playerId : null;
   const open = (userId: number) => {
     setPlayerId(userId);
     if (!wide) sheet.current?.present();
@@ -137,19 +137,6 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
     </View>
   );
 
-  const pane = !guest && wide && stats && shown !== null && (
-    <View style={styles.pane}>
-      <View style={styles.playerPane}>
-        <View style={styles.paneHead}>
-          <PlayerFace userId={shown} name={nameOf(shown)} size={44} crowned={shown === stats.leaderId} />
-          <Text variant="heading" numberOfLines={1}>
-            {nameOf(shown)}
-          </Text>
-        </View>
-        <PlayerView userId={shown} boot={data} stats={stats} seasonName={seasonName} nameOf={nameOf} />
-      </View>
-    </View>
-  );
 
   return (
     <>
@@ -174,22 +161,18 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
               faceOf={(userId) => seasonHeroOf(data, stats.matches, userId)}
               artInk={matchArtInk(data.artStyle)}
               roles={data.roles}
-              selectedId={wide ? shown : null}
+              selectedId={shown}
               onOpen={(userId) => (guest ? undefined : open(userId))}
             />
             {guest && <GuestNote text="Sign in for rivalries, the record book and every player's season." />}
             {desktop ? (
               <View style={styles.columns}>
-                <View style={[styles.side, pageWidth < 1100 && styles.sideSlim]}>
-                  {list}
-                  {book}
-                </View>
-                <View style={styles.flex}>{pane}</View>
+                <View style={styles.flex}>{list}</View>
+                <View style={styles.flex}>{book}</View>
               </View>
             ) : (
               <>
                 {list}
-                {pane}
                 {book}
               </>
             )}
@@ -197,6 +180,11 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
         )}
       </ScrollView>
       {stats && !wide && !guest && <StatsSheet ref={sheet} userId={playerId} boot={data} stats={stats} seasonName={seasonName} />}
+      {stats && wide && !guest && (
+        <SidePanel open={shown !== null} title={shown !== null ? nameOf(shown) : ''} onClose={() => setPlayerId(null)} width={460}>
+          {shown !== null && <PlayerView userId={shown} boot={data} stats={stats} seasonName={seasonName} nameOf={nameOf} />}
+        </SidePanel>
+      )}
     </>
   );
 }
@@ -206,11 +194,6 @@ const styles = StyleSheet.create({
   rootWide: { paddingTop: space.sm, maxWidth: 1360, width: '100%', alignSelf: 'center' },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: space.md },
   title: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 0.4, color: colors.text },
-  columns: { flexDirection: 'row', gap: 28, alignItems: 'flex-start' },
-  side: { width: 400, gap: 32 },
-  sideSlim: { width: 340 },
+  columns: { flexDirection: 'row', gap: 40, alignItems: 'flex-start' },
   flex: { flex: 1 },
-  pane: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.surface, overflow: 'hidden' },
-  playerPane: { padding: 24, gap: space.md },
-  paneHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.sm },
 });

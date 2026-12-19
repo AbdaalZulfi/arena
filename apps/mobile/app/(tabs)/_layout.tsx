@@ -49,7 +49,9 @@ export default function TabLayout() {
         },
         tabBarShowLabel: !compact,
         tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 },
-        sceneStyle: { backgroundColor: colors.bg },
+        // Phones have the tab bar over the system's bar at the bottom; with the tabs at the side, the page
+        // itself stops above it (owner report 2026-12-19: a tablet's bar sat on top of Spin).
+        sceneStyle: { backgroundColor: colors.bg, paddingBottom: wide ? insets.bottom : 0, paddingRight: wide ? insets.right : 0 },
       }}>
       {APP_TABS.map((t) => (
         <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, tabBarIcon: icon(t.icon) }} />
