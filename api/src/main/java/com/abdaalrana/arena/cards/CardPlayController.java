@@ -24,6 +24,7 @@ import com.abdaalrana.arena.cards.CardPlayDtos.RespondRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.SeriesCardsDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.UseRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.UseResultDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.WatchDto;
 import com.abdaalrana.arena.leagues.LeagueAccess;
 
 /**
@@ -99,6 +100,13 @@ public class CardPlayController {
             @Valid @RequestBody UseRequest body) {
         access.requireLeague(leagueId);
         return plays.use(leagueId, key, body.choiceId(), user.id());
+    }
+
+    /** A match as anyone watching it sees it (signed in only): never a hand, never who holds what. */
+    @GetMapping("/v1/me/leagues/{leagueId}/series/{seriesId}/watch")
+    public WatchDto watch(@PathVariable Long leagueId, @PathVariable Long seriesId) {
+        access.requireLeague(leagueId);
+        return plays.watch(leagueId, seriesId);
     }
 
     @GetMapping("/v1/leagues/{leagueId}/tournaments/{tournamentId}/card-plays")

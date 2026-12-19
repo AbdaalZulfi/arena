@@ -242,7 +242,7 @@ public class TournamentHeroes {
         Long pick1 = pick(seriesId, p1, game);
         Long pick2 = pick(seriesId, p2, game);
         boolean reveal = pick1 != null && pick2 != null;
-        return new FaceOffHeroesDto(seriesId, p1, pick1 != null, p2, pick2 != null, reveal ? pick1 : null, reveal ? pick2 : null);
+        return new FaceOffHeroesDto(seriesId, game, p1, pick1 != null, p2, pick2 != null, reveal ? pick1 : null, reveal ? pick2 : null);
     }
 
     /** Before a tournament match is saved or its heroes fixed: both have picked, and each side plays their pick. */

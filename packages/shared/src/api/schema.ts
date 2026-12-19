@@ -660,6 +660,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/leagues/{leagueId}/series/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["live"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/leagues/{leagueId}/series/{seriesId}/cards": {
         parameters: {
             query?: never;
@@ -702,6 +718,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["play"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/series/{seriesId}/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["presence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/leagues/{leagueId}/series/{seriesId}/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["watch"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1324,6 +1372,8 @@ export interface components {
             userId: number;
         };
         FaceOffHeroesDto: {
+            /** Format: int32 */
+            game: number;
             /** Format: int64 */
             hero1?: number | null;
             /** Format: int64 */
@@ -1464,6 +1514,13 @@ export interface components {
             startedAt: string;
             /** Format: int64 */
             startedById: number;
+        };
+        LiveSeriesDto: {
+            here: number[];
+            /** Format: int64 */
+            seriesId: number;
+            /** Format: int64 */
+            tournamentId: number;
         };
         LockRequest: {
             /** Format: int64 */
@@ -1626,6 +1683,9 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        PresenceRequest: {
+            here: boolean;
         };
         PushStatusDto: {
             inApp: boolean;
@@ -1881,6 +1941,15 @@ export interface components {
             message: string;
             /** Format: int64 */
             tournamentId?: number | null;
+        };
+        WatchDto: {
+            choosing: number[];
+            /** Format: int32 */
+            game: number;
+            here: number[];
+            rules: components["schemas"]["GameRuleDto"][];
+            /** Format: int64 */
+            seriesId: number;
         };
         WearRequest: {
             /** Format: int64 */
@@ -2927,6 +2996,28 @@ export interface operations {
             };
         };
     };
+    live: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LiveSeriesDto"][];
+                };
+            };
+        };
+    };
     state: {
         parameters: {
             query?: never;
@@ -2999,6 +3090,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PlayResultDto"];
+                };
+            };
+        };
+    };
+    presence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresenceRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    watch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WatchDto"];
                 };
             };
         };

@@ -73,6 +73,15 @@ public final class CardPlayDtos {
             List<GameRuleDto> rules) {
     }
 
+    /**
+     * A match as anyone watching it sees it (owner 2026-12-19): game, the one being played; here, the players
+     * who have it open; choosing, those with their cards open (never how many or which); rules, what cards
+     * made of this game inside the game itself. Never a hand, and never who holds what. The cards played are
+     * the feed's.
+     */
+    public record WatchDto(Long seriesId, int game, List<Long> here, List<Long> choosing, List<GameRuleDto> rules) {
+    }
+
     /** A card played in a tournament, for everyone (the feed). */
     public record CardPlayDto(Long id, String key, String name, String kind, Long userId, @ApiNullable Long targetUserId,
             @ApiNullable Long seriesId, @ApiNullable Integer game, String state, @ApiNullable String summary, Instant playedAt) {

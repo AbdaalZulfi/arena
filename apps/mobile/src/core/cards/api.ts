@@ -1,11 +1,10 @@
 import type { components } from '@arena/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
-import { AppState, Platform } from 'react-native';
 
 import { apiMessage } from '@/src/core/apiError';
 
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
+import { useWhileHere } from '@/src/core/session/useWhileHere';
 
 export type Card = components['schemas']['CardDto'];
 export type MyCard = components['schemas']['MyCardDto'];
@@ -214,33 +213,37 @@ export function useCardActions(leagueId: number | null) {
 
 /**
  * While your cards are open in a game, your opponent sees you're choosing a card (how many you hold, never
- * which): tells Arena when they open, every 8 seconds while open, and when they close. Leaving the app or the
- * page with your cards open counts as closing them (owner 2026-12-18: it showed for a minute after).
+ * which), and anyone watching sees that you are (useWhileHere).
  */
 export function useBrowsing(leagueId: number | null, seriesId: number | null, open: boolean) {
   const api = useApi();
-  useEffect(() => {
-    if (!open || leagueId === null || seriesId === null) return;
-    const send = (on: boolean) =>
-      void api.PUT('/v1/me/leagues/{leagueId}/series/{seriesId}/cards/browsing', {
-        params: { path: { leagueId, seriesId } },
-        body: { open: on },
-        // Still sent when the page is on its way out.
-        keepalive: true,
-      }).catch(() => undefined);
-    send(true);
-    const renew = setInterval(() => {
-      if (AppState.currentState === 'active') send(true);
-    }, 8_000);
-    // The app in the background, the phone locked, the tab hidden: not choosing any more.
-    const app = AppState.addEventListener('change', (s) => send(s === 'active'));
-    const leaving = () => send(false);
-    if (Platform.OS === 'web') window.addEventListener('pagehide', leaving);
-    return () => {
-      clearInterval(renew);
-      app.remove();
-      if (Platform.OS === 'web') window.removeEventListener('pagehide', leaving);
-      send(false);
-    };
-  }, [api, leagueId, seriesId, open]);
+  useWhileHere(open && leagueId !== null && seriesId !== null, (on) =>
+    void api.PUT('/v1/me/leagues/{leagueId}/series/{seriesId}/cards/browsing', {
+      params: { path: { leagueId: leagueId!, seriesId: seriesId! } },
+      body: { open: on },
+      // Still sent when the page is on its way out.
+      keepalive: true,
+    }).catch(() => undefined));
+}
+
+/**
+ * A match as anyone watching it sees it (owner 2026-12-19): the game on, who's at it, who has their cards
+ * open and the rules cards put on the game. Never a hand. Looked at again every few seconds: an app that
+ * just went away says nothing. Under the tournaments key, so a card played refreshes it at once.
+ */
+export function useWatch(leagueId: number | null, seriesId: number | null, enabled: boolean) {
+  const api = useApi();
+  const { me } = useSession();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'watch', seriesId],
+    enabled: enabled && leagueId !== null && seriesId !== null && !!me,
+    refetchInterval: 5_000,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/series/{seriesId}/watch', {
+        params: { path: { leagueId: leagueId!, seriesId: seriesId! } },
+      });
+      if (error || !data) throw new Error('Could not load the match');
+      return data;
+    },
+  });
 }

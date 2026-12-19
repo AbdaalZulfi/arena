@@ -4,7 +4,7 @@ import { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
-import { useSeriesCards } from '@/src/core/cards/api';
+import type { SeriesCards } from '@/src/core/cards/api';
 import { useSpellIcon } from '@/src/games/mlbb/spells/useSpellIcon';
 import { colors, fonts } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -44,12 +44,11 @@ const WORDS: Record<string, { over: string; said: (what: string) => string }> = 
  * The rules cards put on one player inside the game itself this game, at the bottom of their half of the
  * match page, just above the heroes (owner 2026-12-18: the icon with the name, down there and easy to see):
  * a battle spell they must or can't take (Spell Ban, Edict, Twin Spell), an item they must buy first and
- * keep (Dead Weight; no picture of it, so a gem). Both players see both; break one and you lose the game.
- * Nothing without a rule.
+ * keep (Dead Weight; no picture of it, so a gem). Both players see both, and so does anyone watching;
+ * break one and you lose the game. Nothing without a rule. rules: the game's, for both players.
  */
-export function SpellRule({ leagueId, seriesId, userId, end }: { leagueId: number; seriesId: number; userId: number; end?: boolean }) {
-  const live = useSeriesCards(leagueId, seriesId, true);
-  const rules = (live.data?.rules ?? []).filter((r) => r.userId === userId && WORDS[r.kind]);
+export function SpellRule({ rules: all, userId, end }: { rules: SeriesCards['rules']; userId: number; end?: boolean }) {
+  const rules = all.filter((r) => r.userId === userId && WORDS[r.kind]);
   if (rules.length === 0) return null;
   return (
     <View style={[styles.rules, end && styles.end]}>

@@ -10,13 +10,16 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.abdaalrana.arena.auth.AuthUser;
 import com.abdaalrana.arena.tournaments.TournamentDtos.CrownRequest;
+import com.abdaalrana.arena.tournaments.TournamentDtos.LiveSeriesDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.NextTournamentDto;
+import com.abdaalrana.arena.tournaments.TournamentDtos.PresenceRequest;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TitleHoldDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
 
@@ -28,9 +31,25 @@ import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
 public class TournamentController {
 
     private final TournamentService service;
+    private final SeriesPresence presence;
 
-    public TournamentController(TournamentService service) {
+    public TournamentController(TournamentService service, SeriesPresence presence) {
         this.service = service;
+        this.presence = presence;
+    }
+
+    /** You opened or left one of your matches: everyone sees it's being played, and can watch it. */
+    @PutMapping("/v1/me/leagues/{leagueId}/series/{seriesId}/presence")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void presence(@AuthenticationPrincipal AuthUser user, @PathVariable Long leagueId, @PathVariable Long seriesId,
+            @RequestBody PresenceRequest body) {
+        presence.set(leagueId, seriesId, body.here(), user.id());
+    }
+
+    /** The matches being played right now: those with a player at them (signed in only). */
+    @GetMapping("/v1/me/leagues/{leagueId}/series/live")
+    public List<LiveSeriesDto> live(@PathVariable Long leagueId) {
+        return presence.live(leagueId);
     }
 
     @GetMapping("/v1/leagues/{leagueId}/tournaments")

@@ -3,8 +3,8 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Redirect, useRouter } from 'expo-router';
-import { ChevronLeft, Dices, Minus, Play, Plus, Save } from 'lucide-react-native';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ChevronLeft, Dices, Eye, Minus, Play, Plus, Save } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -15,10 +15,11 @@ import { useStage } from '@/src/core/shell/Stage';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroPickerPanel } from '@/src/games/mlbb/heroes/HeroPickerPanel';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
-import { useCards, useSeriesCards } from '@/src/core/cards/api';
+import { useCards, useSeriesCards, useWatch } from '@/src/core/cards/api';
+import { MatchCardPlays } from '@/src/core/cards/CardFeed';
 import { CardChoiceSheet } from '@/src/core/cards/CardChoiceSheet';
-import { MatchCards, OpponentChoosing } from '@/src/core/cards/MatchCards';
-import { gameOn, seriesLabel, useTournaments } from '@/src/core/tournaments/api';
+import { Choosing, MatchCards, OpponentChoosing } from '@/src/core/cards/MatchCards';
+import { gameOn, seriesLabel, useAtMatch, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes, useHand, usePickHero } from '@/src/games/mlbb/tournaments/api';
 import { SpellIcon, SpellRule } from '@/src/games/mlbb/spells/SpellIcon';
 import { HeroChoices } from '@/src/games/mlbb/tournaments/HeroChoices';
@@ -28,7 +29,8 @@ import { HeroArt } from '@/src/games/mlbb/HeroArt';
 import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { HeroInk } from '@/src/games/mlbb/HeroInk';
 import { useLayout } from '@/src/theme/layout';
-import { useAnnounceMatch } from '@/src/games/mlbb/live';
+import { seriesKeys } from '@/src/games/mlbb/events';
+import { useAnnounceMatch, useLiveMatches } from '@/src/games/mlbb/live';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
 import type { FaceOffProps } from '@/src/games/registry';
 import { colors, fonts, iconSize, iconStroke, radius, space, themeName } from '@/src/theme/tokens';
@@ -44,6 +46,7 @@ type Hero = MlbbBootstrap['heroes'][number];
 type Side = 'left' | 'right';
 
 const UNDO_MS = 10_000;
+const NO_HEROES: Record<Side, Hero | null> = { left: null, right: null };
 
 /** MLBB Face-off (PLAN.md 8.2): the match as a fight poster, two halves, then Save match. */
 export function FaceOffScreen({ leagueId, params }: FaceOffProps) {
@@ -95,7 +98,8 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     return null;
   });
   const announce = useAnnounceMatch(leagueId, resumed !== null);
-  const [heroes, setHeroes] = useState<Record<Side, Hero | null>>(resumed ?? { left: null, right: null });
+  // The heroes picked here, for a match that isn't a tournament's (those play the picks from each hand).
+  const [picks, setPicks] = useState<Record<Side, Hero | null>>(resumed ?? NO_HEROES);
   const [kills, setKills] = useState<Record<Side, number>>({ left: 0, right: 0 });
   const [winner, setWinner] = useState<Side | null>(null);
   // Heroes are locked with Start (every screen size); then a tap on a hero's card counts a kill.
@@ -107,15 +111,18 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
 
   // A tournament match (PLAN.md 3.9): each side picks from their own hand; locked heroes come filled in.
   const tournamentHeroes = useFaceOffHeroes(leagueId, seriesId);
+  // Only what the server has said since this page opened: what the phone remembers of this match can be
+  // the game before's (owner report 2026-12-19: game two opened on game one's heroes, with Start).
+  const faceOff = tournamentHeroes.isFetchedAfterMount ? tournamentHeroes.data : undefined;
   const tournaments = useTournaments(seriesId !== null ? leagueId : null);
   const tournament = seriesId !== null ? tournaments.data?.find((t) => t.series.some((x) => x.id === seriesId)) : undefined;
   const series = tournament?.series.find((x) => x.id === seriesId);
   const roleName = (seriesId !== null ? series?.role : null) ?? roleParam;
   // Picked blind, here (owner 2026-12-18: the pick, the cards and the fight are all on this page, no sheet
   // and no other screen); the other hero shows once both are in.
-  const revealed = tournamentHeroes.data?.hero1 != null && tournamentHeroes.data?.hero2 != null;
+  const revealed = faceOff?.hero1 != null && faceOff?.hero2 != null;
   const playing = me != null && !!series && (series.player1Id === me.id || series.player2Id === me.id) && tournament?.status === 'live';
-  const pickingHero = seriesId !== null && playing && !!tournamentHeroes.data && !revealed;
+  const pickingHero = seriesId !== null && playing && !!faceOff && !revealed;
   // Both in while you're here: the smoke covers the pick and parts on the fight.
   const stage = useStage();
   const reduce = useReducedMotion();
@@ -128,7 +135,22 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const opponentHand = useHand(leagueId, seriesId, opponentId, playing && askOpponent);
   const pickHero = usePickHero(leagueId);
   // A card of yours waiting for their answer: no locking in until they answer or let it go.
-  const myCard = useSeriesCards(leagueId, seriesId, playing).data?.myPlay ?? null;
+  const myCards = useSeriesCards(leagueId, seriesId, playing).data;
+  const myCard = myCards?.myPlay ?? null;
+  // You have your match open: everyone sees it's being played (not one that's already decided).
+  useAtMatch(leagueId, seriesId, playing && series?.winnerId == null);
+  // Someone else's match (owner 2026-12-19): the same page to watch, with nothing on it to press. Who's at
+  // it, who has locked in, each card as it's played, then both heroes once both are in. Never a hand.
+  const watching = seriesId !== null && !!series && !playing && tournament?.status === 'live';
+  // Counting the kills and saving stay with the two players and the admin.
+  const readOnly = watching && me?.role !== 'ADMIN';
+  const watch = useWatch(leagueId, seriesId, watching).data;
+  const watchPick = watching && !!faceOff && !revealed;
+  const pickedBy = (id: number) => !!faceOff && (id === faceOff.player1Id ? faceOff.picked1 : faceOff.picked2);
+  const here = (id: number) => watch?.here.includes(id) ?? false;
+  const liveNow = useLiveMatches(boot).find((l) => seriesId !== null && l.match.seriesId === seriesId);
+  // The rules cards put on this game inside the game itself, for both players and anyone watching.
+  const rules = (playing ? myCards?.rules : watch?.rules) ?? [];
   const awaiting = myCard?.state === 'pending';
   // Through, and it asks you to choose (one of their heroes, a role): its own sheet, opened from here too.
   const choosing = myCard?.state === 'choosing';
@@ -145,15 +167,14 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     const t = setTimeout(() => handPager.current?.scrollTo({ x: handW, animated: true }), 350);
     return () => clearTimeout(t);
   }, [peeked, handW]);
-  // The game this page was on was saved from the other phone (or wiped by a Redo) while it was up: Start,
-  // the heroes and the count belonged to that game, so the page goes back to the pick for the one on now.
-  const gamesPlayed = series ? series.matchIds.length : null;
-  const gamesSeen = useRef<number | null>(null);
+  // The game this page was on was saved from the other phone (or wiped by a Redo) while it was up: Start
+  // and the count belonged to that game, so the page goes back to the pick for the one on now.
+  const game = faceOff?.game ?? null;
+  const gameSeen = useRef<number | null>(null);
   useEffect(() => {
-    if (gamesPlayed === null) return;
-    if (gamesSeen.current !== null && gamesSeen.current !== gamesPlayed) {
+    if (game === null) return;
+    if (gameSeen.current !== null && gameSeen.current !== game) {
       setStarted(false);
-      setHeroes({ left: null, right: null });
       setKills({ left: 0, right: 0 });
       setWinner(null);
       setChosen(null);
@@ -161,15 +182,15 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
       key.current = newKey();
       announce.saved();
     }
-    gamesSeen.current = gamesPlayed;
+    gameSeen.current = game;
     // Only when the match moves on to another game.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gamesPlayed]);
+  }, [game]);
   const sawPick = useRef<boolean>(false);
   const [parted, setParted] = useState<boolean>(true);
   useEffect(() => {
-    if (pickingHero) sawPick.current = true;
-  }, [pickingHero]);
+    if (pickingHero || watchPick) sawPick.current = true;
+  }, [pickingHero, watchPick]);
   useEffect(() => {
     if (!revealed || !sawPick.current || seriesId === null) return;
     sawPick.current = false;
@@ -182,14 +203,15 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     // Only when both heroes come in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealed]);
-  // A tournament match plays the heroes picked in Rounds: nothing here changes them.
+  // A tournament match plays the two picked for the game that's on, read from the server each time and
+  // never kept here: nothing on this page changes them, and the next game can't start on this one's.
   const fixedHeroes = seriesId !== null;
-  useEffect(() => {
-    const d = tournamentHeroes.data;
-    if (!d || d.hero1 == null || d.hero2 == null) return;
-    const byPlayer = (pid: number) => boot.heroes.find((h) => h.id === (pid === d.player1Id ? d.hero1 : d.hero2)) ?? null;
-    setHeroes((h) => (h.left || h.right ? h : { left: byPlayer(leftId), right: byPlayer(rightId) }));
-  }, [tournamentHeroes.data, boot.heroes, leftId, rightId]);
+  const heroes = useMemo<Record<Side, Hero | null>>(() => {
+    if (!fixedHeroes) return picks;
+    if (faceOff?.hero1 == null || faceOff.hero2 == null) return NO_HEROES;
+    const of = (playerId: number) => boot.heroes.find((h) => h.id === (playerId === faceOff.player1Id ? faceOff.hero1 : faceOff.hero2)) ?? null;
+    return { left: of(leftId), right: of(rightId) };
+  }, [fixedHeroes, picks, faceOff, boot.heroes, leftId, rightId]);
 
   const scoreMax = boot.core.game.definition.score.max;
   const matches = asStats(boot.matches);
@@ -236,7 +258,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
 
   const onPick = (hero: Hero) => {
     const next = { ...heroes, [picking]: hero };
-    setHeroes(next);
+    setPicks(next);
     if (started) goLive(next);
     const other: Side = picking === 'left' ? 'right' : 'left';
     // PLAN.md 8.3: reopen for the other player once this sheet has closed (big screens: move to their half).
@@ -275,7 +297,10 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
       announce.saved();
       addMatchToCache(queryClient, leagueId, match);
       queryClient.invalidateQueries({ queryKey: ['mlbb', 'bootstrap', leagueId] });
-      if (seriesId !== null) queryClient.invalidateQueries({ queryKey: ['tournaments', leagueId] });
+      if (seriesId !== null) {
+        // The match moves on to its next game: its heroes, hands and picks are that game's from here.
+        for (const queryKey of [['tournaments', leagueId], ...seriesKeys(leagueId)]) void queryClient.invalidateQueries({ queryKey });
+      }
       toast.show({
         message: `Match ${match.matchNo} saved. ${winnerName} wins.`,
         duration: UNDO_MS,
@@ -346,6 +371,10 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   // One short line under the title (user decision: concise, never two lines).
   const status = seriesId !== null && tournamentHeroes.isError
     ? (tournamentHeroes.error as Error).message
+    : watchPick
+    ? pickedBy(leftId) !== pickedBy(rightId) ? `Waiting for ${nameOf(pickedBy(leftId) ? rightId : leftId)}.` : here(leftId) || here(rightId) ? 'Picking heroes.' : "Nobody's here yet."
+    : readOnly
+    ? !liveNow ? 'Both in.' : liveNow.minutes === 0 ? 'Playing now.' : `Playing now, ${liveNow.minutes} min.`
     : pickStage
     ? awaiting ? `Waiting for ${nameOf(opponentId)}'s answer.` : choosing ? `Choose for your ${choosingCard}.` : mustWait ? `${nameOf(opponentId)} picks first.` : !locked ? 'Pick your hero.' : theyPicked ? 'Both in.' : `Waiting for ${nameOf(opponentId)}.`
     : !heroes.left || !heroes.right
@@ -359,9 +388,11 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         : 'Ready to save.';
 
   // Someone else's match, opened too early: its page says who has picked.
-  if (seriesId !== null && !revealed && !pickStage && tournamentHeroes.data && tournament) return <Redirect href={`/tournaments/${tournament.id}`} />;
+  // A match you were watching is over: its tournament has the result.
+  if (readOnly && series?.winnerId != null && tournament) return <Redirect href={`/tournaments/${tournament.id}`} />;
+  if (seriesId !== null && !revealed && !pickStage && !watchPick && faceOff && tournament) return <Redirect href={`/tournaments/${tournament.id}`} />;
   // The tournament is gone (cancelled or deleted since the link was made): say so instead of waiting.
-  const gone = seriesId !== null && !revealed && !!tournamentHeroes.data && !!tournaments.data && (!tournament || tournament.status === 'cancelled');
+  const gone = seriesId !== null && !revealed && !!faceOff && !!tournaments.data && (!tournament || tournament.status === 'cancelled');
   if (gone) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
@@ -372,7 +403,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
       </View>
     );
   }
-  if (seriesId !== null && !revealed && !pickStage) {
+  if (seriesId !== null && !revealed && !pickStage && !watchPick) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xs, paddingBottom: insets.bottom + space.lg }]}>
         <View style={styles.bar}>
@@ -439,7 +470,9 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
             ? `${nameOf(id)}: ${kills[side]} kills. Tap for one more, hold to take one back`
             : hero
               ? `${nameOf(id)}'s hero: ${hero.name}${fixedHeroes ? '' : '. Change hero'}`
-              : `Choose ${nameOf(id)}'s hero`
+              : watchPick
+                ? `${nameOf(id)}: ${pickedBy(id) ? 'locked in' : here(id) ? 'picking' : 'not here'}`
+                : `Choose ${nameOf(id)}'s hero`
         }
         onPress={started ? () => addKill(side, 1) : fixedHeroes ? undefined : () => openPicker(side)}
         disabled={!started && fixedHeroes}
@@ -451,7 +484,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
           <View style={[styles.empty, { paddingTop: box.height * (wide ? 0.08 : 0.3) }]} pointerEvents="none">
             {/* The whole half is the button (user decision 2026-12-17): just the words, big. */}
             <Text fixed style={[styles.emptyText, { fontSize: emptySize, lineHeight: Math.round(emptySize * 0.92) }]}>
-              {!pickStage ? 'Choose\nhero' : side === mySide ? 'Your\npick' : theyPicked ? 'Locked\nin' : 'Not\nyet'}
+              {watchPick ? (pickedBy(id) ? 'Locked\nin' : here(id) ? 'Picking' : 'Not\nhere') : !pickStage ? 'Choose\nhero' : side === mySide ? 'Your\npick' : theyPicked ? 'Locked\nin' : 'Not\nyet'}
             </Text>
           </View>
         )}
@@ -463,6 +496,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
             accessibilityState={{ checked: isWinner }}
             accessibilityLabel={`${nameOf(id)} won`}
             accessibilityHint="Tap to pick the winner"
+            disabled={readOnly || watchPick}
             onPress={() => setWinner(isWinner ? null : side)}
             hitSlop={8}>
             <Text fixed numberOfLines={1} style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.02) }]} color={tone}>
@@ -528,9 +562,11 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
             </>
           ) : pickStage && side !== mySide && seriesId !== null && !theyPicked ? (
             <OpponentChoosing leagueId={leagueId} seriesId={seriesId} fallback="" />
+          ) : watchPick && watch?.choosing.includes(id) ? (
+            <Choosing backs={1} label="Choosing a card" />
           ) : null}
           {/* A spell card's rule for this player this game: at the bottom of their half, above the heroes, until the game is saved. */}
-          {playing && seriesId !== null && <SpellRule leagueId={leagueId} seriesId={seriesId} userId={id} end={right} />}
+          <SpellRule rules={rules} userId={id} end={right} />
         </View>
         )}
       </View>
@@ -553,7 +589,11 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
           </Text>
         </View>
         {/* Small windows: the action is a round button up here. Bigger screens: a full-width one at the bottom. */}
-        {compact && heroes.left && heroes.right ? (
+        {readOnly || watchPick ? (
+          <View style={styles.headerAction} accessible accessibilityLabel="Watching">
+            <Eye size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+          </View>
+        ) : compact && heroes.left && heroes.right ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={started ? 'Save match' : 'Start: lock in both heroes'}
@@ -681,6 +721,13 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         </View>
       )}
 
+      {/* Watching: the cards of this game as they're played, where a player has their hand. */}
+      {watching && !!faceOff && !!tournament && seriesId !== null && (
+        <View style={styles.hand}>
+          <MatchCardPlays leagueId={leagueId} tournamentId={tournament.id} seriesId={seriesId} game={faceOff.game} />
+        </View>
+      )}
+
       <View style={[styles.foot, { paddingBottom: insets.bottom + (compact ? space.sm : space.lg) }]}>
         {/* The next step, changing as you go (errors in red). */}
         <Text variant="label" numberOfLines={1} muted={!error} color={error ? colors.danger : undefined} style={styles.center} accessibilityLiveRegion="polite">
@@ -702,7 +749,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
             )}
             </View>
           </View>
-        ) : !compact && (
+        ) : !compact && !readOnly && !watchPick && (
           <View style={wide ? styles.footButton : undefined}>
             <Button
               title={started ? 'Save' : 'Start'}

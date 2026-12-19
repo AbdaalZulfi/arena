@@ -381,9 +381,13 @@ export function OpponentChoosing({ leagueId, seriesId, fallback }: { leagueId: n
   const live = useSeriesCards(leagueId, seriesId, true);
   const count = live.data?.opponentChoosing ?? null;
   if (count == null) return <Text variant="small" muted>{fallback}</Text>;
-  const shown = Math.min(count, 5);
+  return <Choosing backs={Math.min(count, 5)} label={`Choosing a card, ${count} in hand`} />;
+}
+
+/** "Choosing a card" over the backs of cards: as many as they hold for their opponent, one for someone watching (never how many). */
+export function Choosing({ backs: shown, label }: { backs: number; label: string }) {
   return (
-    <View style={styles.choosing} accessible accessibilityLabel={`Choosing a card, ${count} in hand`}>
+    <View style={styles.choosing} accessible accessibilityLabel={label}>
       <View style={[styles.fan, { width: 14 + (shown - 1) * 7 }]}>
         {Array.from({ length: shown }, (_, i) => (
           <View key={i} style={[styles.fanCard, { left: i * 7, transform: [{ rotate: `${(i - (shown - 1) / 2) * 9}deg` }] }]}>

@@ -1,14 +1,16 @@
-import { Check, ChevronDown, ChevronRight, ChevronUp, Lock, Play, Users } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Eye, Lock, Play, Users } from 'lucide-react-native';
 import { Fragment, useState, type ComponentType, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
 import { placeholders, seriesLabel, table, type Series, type Tournament, gameOn } from '@/src/core/tournaments/api';
+import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
 import { readinessLine, seriesAction, useReadiness, type Readiness } from '@/src/core/tournaments/readiness';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { OpponentChoosing } from '@/src/core/cards/MatchCards';
+import { PulseDot } from '@/src/ui/PulseDot';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
@@ -66,13 +68,15 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
   const width = column ?? screen - space.edge * 2;
   const stages = buildStages(t, nameOf);
   const { ready, step } = useReadiness(gameId, leagueId, t.status === 'live' ? t.id : null);
-  const p = { reveal: gameId ? gameModules[gameId]?.MatchReveal : undefined, t, leagueId, nameOf, roles, myId, isAdmin, ready, verb: step?.verb ?? null, done: step?.done ?? null };
+  const on = useSeriesOn(leagueId, gameId);
+  const p = { reveal: gameId ? gameModules[gameId]?.MatchReveal : undefined, t, leagueId, nameOf, roles, myId, isAdmin, ready, on, verb: step?.verb ?? null, done: step?.done ?? null };
   const module = gameId ? gameModules[gameId] : undefined;
   const [readyFor, setReadyFor] = useState<Series | null>(null);
   const ReadyFor = module?.tournamentSeries?.ReadyFor;
   const Details = module?.tournamentSeries?.Details;
   const [detailsOf, setDetailsOf] = useState<Series | null>(null);
-  const [othersOpen, setOthersOpen] = useState<boolean>(false);
+  // Closed until you open it, unless one of them is being played right now.
+  const [othersChosen, setOthersOpen] = useState<boolean | null>(null);
   const [page, setPage] = useState<number>(0);
 
   const live = t.status === 'live';
@@ -88,6 +92,7 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
     ? open.filter((s) => s.player1Id === myId || s.player2Id === myId).sort((x, y) => readiness(x) - readiness(y) || x.round - y.round || x.slot - y.slot)
     : [];
   const others = live ? open.filter((s) => !mine.includes(s)) : [];
+  const othersOpen = othersChosen ?? others.some((s) => on.includes(s.id));
   const played = t.series.filter((s) => s.winnerId != null).sort((x, y) => y.round - x.round || y.slot - x.slot);
   const current = stages.find((st) => st.series.some((x) => x.winnerId == null));
   const cardWidth = mine.length > 1 ? width - 28 : width;
@@ -142,7 +147,7 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
         <View style={styles.section}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: othersOpen }}
             accessibilityLabel={`${others.length} other ${others.length === 1 ? 'match' : 'matches'} still to play`}
-            onPress={() => setOthersOpen((o) => !o)} style={({ pressed }) => [styles.others, pressed && styles.rowPressed]}>
+            onPress={() => setOthersOpen(!othersOpen)} style={({ pressed }) => [styles.others, pressed && styles.rowPressed]}>
             <Users size={18} strokeWidth={iconStroke} color={colors.textMuted} />
             <Text style={styles.flex}>{`${others.length} other ${others.length === 1 ? 'match' : 'matches'} still to play`}</Text>
             {othersOpen ? <ChevronUp size={18} strokeWidth={iconStroke} color={colors.textMuted} /> : <ChevronDown size={18} strokeWidth={iconStroke} color={colors.textMuted} />}
@@ -365,6 +370,8 @@ interface ItemProps {
   myId: number | null;
   isAdmin: boolean;
   ready: Readiness;
+  /** The series being played right now. */
+  on: number[];
   /** The module's step: "Pick" and "picked" (null: none, play straight away). */
   verb: string | null;
   done: string | null;
@@ -404,8 +411,15 @@ function SeriesRow({ series: s, divider, placeholder, onReadyFor, ...p }: ItemPr
   const done = s.winnerId != null;
   // A finished match: who won (and the series score), and a check at the end (user decision 2026-12-14).
   const result = done ? `${p.nameOf(s.winnerId)} won${bestOf ? ` ${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : ''}` : null;
-  const line = result ?? (!canOpen || !p.done ? null : yourTurn ? 'Your turn to pick' : action === 'play' ? 'Both picked. Tap to play.' : readinessLine(s, p.ready, p.done, p.nameOf));
-  const tappable = action !== null;
+  const isOn = !done && p.on.includes(s.id);
+  // Someone else's match, which you can't act on: it opens to watch (owner 2026-12-19). The admin, who can
+  // pick for a player without a login, watches one that's being played.
+  const others = p.myId !== null && s.player1Id != null && s.player2Id != null && s.player1Id !== p.myId && s.player2Id !== p.myId;
+  const watch = canOpen && others && (action === null || (action === 'open' && isOn));
+  const line = result
+    ?? (!canOpen || !p.done ? null : yourTurn ? 'Your turn to pick' : action === 'play' ? 'Both picked. Tap to play.' : readinessLine(s, p.ready, p.done, p.nameOf))
+    ?? (isOn ? 'Playing now' : null);
+  const tappable = action !== null || watch;
   const body = (
     <>
       <RoleDot role={s.role} roles={p.roles} />
@@ -424,10 +438,13 @@ function SeriesRow({ series: s, divider, placeholder, onReadyFor, ...p }: ItemPr
       {!done && bestOf && (started || s.headStart2 > 0) && s.player1Id != null && (
         <Text fixed style={styles.score}>{`${s.wins1}–${s.wins2}`}</Text>
       )}
+      {isOn && <PulseDot />}
       {done ? (
         <View style={styles.doneDot} accessibilityLabel="Played">
           <Check size={14} strokeWidth={3} color={colors.text} />
         </View>
+      ) : watch ? (
+        <Eye size={18} strokeWidth={iconStroke} color={colors.textMuted} />
       ) : action === 'play' ? (
         <View style={styles.playDot}>
           <Play size={12} strokeWidth={2.5} color={colors.onAccent} fill={colors.onAccent} />
@@ -441,8 +458,8 @@ function SeriesRow({ series: s, divider, placeholder, onReadyFor, ...p }: ItemPr
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${placeholder.a} vs ${placeholder.b}${line ? `, ${line}` : ''}. ${action === 'play' ? 'Play it' : 'Open'}`}
-      onPress={action === 'open' && onReadyFor ? onReadyFor : open}
+      accessibilityLabel={`${placeholder.a} vs ${placeholder.b}${line ? `, ${line}` : ''}${isOn && line !== 'Playing now' ? ', playing now' : ''}. ${watch ? 'Watch it' : action === 'play' ? 'Play it' : 'Open'}`}
+      onPress={!watch && action === 'open' && onReadyFor ? onReadyFor : open}
       style={({ pressed }) => [styles.row, divider && styles.divider, pressed && styles.rowPressed]}>
       {body}
     </Pressable>

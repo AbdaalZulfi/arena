@@ -26,6 +26,7 @@ import com.abdaalrana.arena.cards.CardPlayDtos.PlayRequest;
 import com.abdaalrana.arena.cards.CardPlayDtos.PlayResultDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.SeriesCardsDto;
 import com.abdaalrana.arena.cards.CardPlayDtos.UseResultDto;
+import com.abdaalrana.arena.cards.CardPlayDtos.WatchDto;
 import com.abdaalrana.arena.cards.power.AnswerPower;
 import com.abdaalrana.arena.cards.power.AnswerPower.Answer;
 import com.abdaalrana.arena.cards.power.AnswerPower.Incoming;
@@ -43,6 +44,7 @@ import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.notifications.Notifier;
 import com.abdaalrana.arena.tournaments.Bracket;
+import com.abdaalrana.arena.tournaments.SeriesPresence;
 import com.abdaalrana.arena.tournaments.Tournament;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentChanged;
 import com.abdaalrana.arena.tournaments.TournamentEngine;
@@ -70,9 +72,12 @@ public class CardPlays {
     private final CardPowers powers;
     private final EventLog events;
     private final Notifier notifier;
+    private final SeriesPresence presence;
 
     public CardPlays(JdbcClient jdbc, Clock clock, TournamentRepository tournaments, TournamentSeriesRepository seriesRepo,
-            TournamentEngine engine, List<CardGameState> states, CardPowers powers, EventLog events, Notifier notifier) {
+            TournamentEngine engine, List<CardGameState> states, CardPowers powers, EventLog events, Notifier notifier,
+            SeriesPresence presence) {
+        this.presence = presence;
         this.jdbc = jdbc;
         this.clock = clock;
         this.tournaments = tournaments;
@@ -467,6 +472,24 @@ public class CardPlays {
             }
         }
         return new IncomingDto(p.id(), pc.id(), pc.key(), pc.name(), p.userId(), p.summary(), answerable);
+    }
+
+    /**
+     * A match being played, as anyone watching sees it: who's at it, who has their cards open and the rules
+     * cards put on the game. The same for everyone: nothing here is one player's own.
+     */
+    @Transactional(readOnly = true)
+    public WatchDto watch(Long leagueId, Long seriesId) {
+        TournamentSeries s = seriesRepo.findById(seriesId).orElseThrow(() -> ApiException.notFound("Tournament match"));
+        Tournament t = tournaments.findByIdAndLeagueId(s.getTournamentId(), leagueId).orElseThrow(() -> ApiException.notFound("Tournament"));
+        if (s.getPlayer1Id() == null || s.getPlayer2Id() == null) throw ApiException.conflict("SERIES_NOT_READY", "Who plays this one isn't decided yet.");
+        int game = engine.view(t.getId()).stream().filter(x -> x.series().getId().equals(seriesId)).findFirst().orElseThrow().game();
+        CardGameState fx = state(leagueId);
+        // Cards are open until both heroes are in: after that nobody is choosing one.
+        boolean set = fx.lockedIn(seriesId, s.getPlayer1Id(), game) && fx.lockedIn(seriesId, s.getPlayer2Id(), game);
+        List<Long> choosing = set ? List.of() : List.of(s.getPlayer1Id(), s.getPlayer2Id()).stream().filter(u -> browsingNow(seriesId, u)).toList();
+        List<GameRuleDto> rules = fx.rules(seriesId, game).stream().map(r -> new GameRuleDto(r.userId(), r.kind(), r.what())).toList();
+        return new WatchDto(seriesId, game, presence.at(seriesId), choosing, rules);
     }
 
     /** Every card played in a tournament (public). */

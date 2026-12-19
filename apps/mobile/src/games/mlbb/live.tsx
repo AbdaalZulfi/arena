@@ -1,10 +1,10 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight, Eye } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useSession } from '@/src/core/session/SessionProvider';
-import { useTournaments } from '@/src/core/tournaments/api';
+import { useMatchesOn, useTournaments, type LiveSeries } from '@/src/core/tournaments/api';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
@@ -89,17 +89,63 @@ export function useAnnounceMatch(leagueId: number, resumed: boolean) {
 
 /**
  * Playing now, on everyone's Play tab (user request 2026-12-16): who's on, with which heroes, and for
- * how long. Whoever started it can tap back into the match.
+ * how long. Whoever started it can tap back into the match; a tournament match opens for everyone, to
+ * watch (owner 2026-12-19), and shows here from the moment a player is at it, before its heroes are in.
  */
 export function PlayingNow({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
-  const live = useLiveMatches(boot);
-  if (live.length === 0) return null;
+  const live = useLiveMatches(boot).slice(0, 2);
+  const at = useMatchesOn(leagueId).data ?? [];
+  // A tournament match with a player at it whose game hasn't started: they're picking.
+  const picking = at.filter((m) => !live.some((l) => l.match.seriesId === m.seriesId)).slice(0, 2 - live.length);
+  if (live.length === 0 && picking.length === 0) return null;
   return (
     <View style={styles.list}>
-      {live.slice(0, 2).map((l) => (
+      {live.map((l) => (
         <LiveCard key={`${l.match.player1Id}-${l.match.player2Id}`} leagueId={leagueId} boot={boot} match={l.match} minutes={l.minutes} />
       ))}
+      {picking.map((m) => <PickingCard key={m.seriesId} leagueId={leagueId} boot={boot} on={m} />)}
     </View>
+  );
+}
+
+/** A tournament match its players are at, before the game starts: who's there, and a tap to watch (or, if it's yours, to play). */
+function PickingCard({ leagueId, boot, on }: { leagueId: number; boot: MlbbBootstrap; on: LiveSeries }) {
+  const { me } = useSession();
+  const openMatch = useOpenMatch(undefined);
+  const tournament = useTournaments(leagueId).data?.find((t) => t.id === on.tournamentId);
+  const s = tournament?.series.find((x) => x.id === on.seriesId);
+  const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  if (!tournament || !s || s.winnerId != null || s.player1Id == null || s.player2Id == null) return null;
+  const fill = roleFill(s.role ?? '', boot.roles.find((r) => r.name === s.role)?.color);
+  const mine = me?.id === s.player1Id || me?.id === s.player2Id;
+  const nameOf = (id: number) => boot.core.members.find((x) => x.userId === id)?.name ?? '?';
+  const said = (id: number) => (on.here.includes(id) ? 'Here' : 'Not here');
+  const side = (id: number, right?: boolean) => (
+    <View style={[styles.flex, right && styles.end]}>
+      <Text fixed style={styles.name} numberOfLines={1}>{nameOf(id)}</Text>
+      <Text variant="small" muted numberOfLines={1}>{said(id)}</Text>
+    </View>
+  );
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Picking now, ${tournament.title}: ${nameOf(s.player1Id)}, ${said(s.player1Id).toLowerCase()}, vs ${nameOf(s.player2Id)}, ${said(s.player2Id).toLowerCase()}. ${mine ? 'Open your match' : 'Watch it'}`}
+      onPress={() => openMatch({ leagueId, role: s.role ?? '', left: s.player1Id!, right: s.player2Id!, series: s.id }, false)}
+      onLayout={(e) => setBox(e.nativeEvent.layout)}
+      style={({ pressed }) => [styles.card, { borderColor: fill }, pressed && styles.pressed]}>
+      <RoleSlice fill={fill} width={box.width} height={box.height} opacity={0.32} />
+      <View style={styles.head}>
+        <PulseDot />
+        <Text variant="small" style={styles.now}>Picking now</Text>
+        <Text variant="small" muted numberOfLines={1} style={styles.flex}>{`· ${tournament.title}`}</Text>
+        {mine ? <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} /> : <Eye size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />}
+      </View>
+      <View style={styles.duel}>
+        {side(s.player1Id)}
+        <Text fixed style={styles.vs}>VS</Text>
+        {side(s.player2Id, true)}
+      </View>
+    </Pressable>
   );
 }
 
@@ -111,6 +157,9 @@ function LiveCard({ leagueId, boot, match: m, minutes: mins }: { leagueId: numbe
   const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const fill = roleFill(m.role, boot.roles.find((r) => r.name === m.role)?.color);
   const mine = me?.id === m.startedById;
+  // A tournament match opens for anyone signed in: its players to play it, everyone else to watch.
+  const opens = mine || (m.seriesId != null && !!me);
+  const plays = mine || me?.id === m.player1Id || me?.id === m.player2Id;
   const time = mins === 0 ? 'just started' : `${mins} min`;
   const nameOf = (id: number) => boot.core.members.find((x) => x.userId === id)?.name ?? '?';
   const heroOf = (id: number) => boot.heroes.find((h) => h.id === id);
@@ -128,9 +177,9 @@ function LiveCard({ leagueId, boot, match: m, minutes: mins }: { leagueId: numbe
   };
   return (
     <Pressable
-      disabled={!mine}
-      accessibilityRole={mine ? 'button' : 'text'}
-      accessibilityLabel={`Playing now, ${time}: ${nameOf(m.player1Id)} as ${heroOf(m.character1Id)?.name ?? 'a hero'} vs ${nameOf(m.player2Id)} as ${heroOf(m.character2Id)?.name ?? 'a hero'}. ${title ? `${title}, ` : ''}${m.role} round${mine ? '. Back to the match' : ''}`}
+      disabled={!opens}
+      accessibilityRole={opens ? 'button' : 'text'}
+      accessibilityLabel={`Playing now, ${time}: ${nameOf(m.player1Id)} as ${heroOf(m.character1Id)?.name ?? 'a hero'} vs ${nameOf(m.player2Id)} as ${heroOf(m.character2Id)?.name ?? 'a hero'}. ${title ? `${title}, ` : ''}${m.role} round${!opens ? '' : plays ? '. Back to the match' : '. Watch it'}`}
       onPress={() => openMatch({ leagueId, role: m.role, left: m.player1Id, right: m.player2Id, series: m.seriesId ?? undefined }, false)}
       onLayout={(e) => setBox(e.nativeEvent.layout)}
       style={({ pressed }) => [styles.card, { borderColor: fill }, pressed && styles.pressed]}>
@@ -140,7 +189,7 @@ function LiveCard({ leagueId, boot, match: m, minutes: mins }: { leagueId: numbe
         <Text variant="small" style={styles.now}>Playing now</Text>
         <Text variant="small" muted numberOfLines={1} style={styles.flex}>{`· ${title ?? `${m.role} round`}`}</Text>
         <Text variant="small" muted numeric>{time}</Text>
-        {mine && <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />}
+        {opens && (plays ? <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} /> : <Eye size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />)}
       </View>
       <View style={styles.duel}>
         {side(m.player1Id, m.character1Id)}

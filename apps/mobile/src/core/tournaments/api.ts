@@ -5,9 +5,11 @@ import { useCallback } from 'react';
 
 import { apiMessage } from '@/src/core/apiError';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
+import { useWhileHere } from '@/src/core/session/useWhileHere';
 
 export type Tournament = components['schemas']['TournamentDto'];
 export type TitleHold = components['schemas']['TitleHoldDto'];
+export type LiveSeries = components['schemas']['LiveSeriesDto'];
 export type TournamentAction = 'join' | 'leave' | 'start' | 'cancel';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -49,6 +51,38 @@ export function useTournaments(leagueId: number | null) {
       return data;
     },
   });
+}
+
+/**
+ * The matches with a player at them right now (owner 2026-12-19: everyone sees where a match is being
+ * played, and can watch it). Signed in only. Under the tournaments key, so an arrival refreshes it; looked
+ * at again while any is on, since an app that just went away says nothing.
+ */
+export function useMatchesOn(leagueId: number | null) {
+  const api = useApi();
+  const { me } = useSession();
+  return useQuery({
+    queryKey: ['tournaments', leagueId, 'on'],
+    enabled: leagueId !== null && !!me,
+    refetchInterval: (q) => ((q.state.data?.length ?? 0) > 0 ? 15_000 : false),
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/series/live', { params: { path: { leagueId: leagueId! } } });
+      if (error || !data) throw new Error('Could not load the matches being played');
+      return data;
+    },
+  });
+}
+
+/** You have one of your matches open: everyone sees it's being played (useWhileHere). */
+export function useAtMatch(leagueId: number, seriesId: number | null, here: boolean) {
+  const api = useApi();
+  useWhileHere(here && seriesId !== null, (on) =>
+    void api.PUT('/v1/me/leagues/{leagueId}/series/{seriesId}/presence', {
+      params: { path: { leagueId, seriesId: seriesId! } },
+      body: { here: on },
+      // Still sent when the page is on its way out.
+      keepalive: true,
+    }).catch(() => undefined));
 }
 
 /** One tournament, however old (the list only has the latest). Under the tournaments key, so live updates refresh it. */
