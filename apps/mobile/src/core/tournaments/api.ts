@@ -115,7 +115,7 @@ export function usePlayedTournaments(leagueId: number | null) {
 }
 
 /**
- * Whether the next tournament will be a title fight or for a new title (PLAN.md 3.9: they take turns).
+ * Whether the next tournament will be a title fight or for a new title (PLAN.md 3.9: three new titles, then a title fight).
  * Under the tournaments key, so anything that refreshes the list refreshes this too.
  */
 export function useNextTournament(leagueId: number | null) {

@@ -7,9 +7,9 @@ import java.util.random.RandomGenerator;
 import org.springframework.stereotype.Component;
 
 /**
- * Which title a new tournament is played for (PLAN.md 3.9). The admin never chooses: if titles are
- * held by players still in the league, one in three tournaments brings one of them back to be
- * defended; otherwise it's a title never played for here, then any title nobody holds, then any.
+ * Which title a new tournament is played for (PLAN.md 3.9). The admin never chooses: after three
+ * tournaments for new titles, one held by a player still in the league comes back to be defended;
+ * otherwise it's a title never played for here, then any title nobody holds, then any.
  */
 @Component
 public class TitleDraw {
@@ -21,12 +21,12 @@ public class TitleDraw {
     }
 
     /**
-     * New titles and title fights take turns (user decision 2026-12-17, PLAN.md 3.9).
+     * Three new titles, then a title fight (owner 2026-12-19, PLAN.md 3.9; they took turns until then).
      *
      * @param pool      every title of the league's game that can be drawn (not retired), in a stable order
      * @param held      titles held now by active members, the one longest without being on the line first
      * @param playedFor titles of the league's tournaments so far (cancelled ones excluded)
-     * @param fightTurn the last tournament was for a new title (or there was none): a held title comes back
+     * @param fightTurn the last three tournaments were for new titles: a held title comes back
      * @return the title id, or null when the pool is empty
      */
     public Long draw(List<Long> pool, List<Long> held, Set<Long> playedFor, boolean fightTurn) {
