@@ -219,14 +219,23 @@ describe("edge cases", () => {
       expect(faceHero(ms, RAUF, names)).toEqual({ characterId: BRODY, picks: 2, wins: 2 });
     });
 
-    it("breaks a wins tie on picks, then the role he plays most, then the name", () => {
-      // Alice 1 win in 2 picks, Brody 1 win in 1 pick: picks decide.
-      expect(faceHero([play(1, "Mage", ALICE, true), play(2, "Mage", ALICE, false), play(3, "Marksman", BRODY, true)], RAUF, names)?.characterId).toBe(ALICE);
-      // Brody and Clint 1 win in 1 pick each; Rauf plays more Tank rounds: Clint (Tank) wins it.
+    it("breaks a wins tie on the role he wins most often in, then the rounds won in it, then picks, then the name", () => {
+      // Brody and Clint 1 win each. Rauf wins every Tank round but lost a Marksman one: Clint (Tank) has it.
       const roles = new Map([[BRODY, ["Marksman"]], [CLINT, ["Tank"]]]);
-      const ms = [play(1, "Marksman", BRODY, true), play(2, "Tank", CLINT, true), { ...m(3, RAUF, ABDAAL, ABDAAL, 0, 1, "Tank") }];
+      const ms = [play(1, "Marksman", BRODY, true), play(2, "Tank", CLINT, true), { ...m(3, RAUF, ABDAAL, ABDAAL, 0, 1, "Marksman") }];
       expect(faceHero(ms, RAUF, names, roles)?.characterId).toBe(CLINT);
-      // Without roles: the name (Brody before Clint).
+      // He starts winning more as a Marksman: the hero changes by itself.
+      const later = [...ms, { ...m(4, RAUF, ABDAAL, ABDAAL, 0, 1, "Tank") }, { ...m(5, RAUF, ABDAAL, ABDAAL, 0, 1, "Tank") }];
+      expect(faceHero(later, RAUF, names, roles)?.characterId).toBe(BRODY);
+      // A hero of two roles counts its better one: Alice (Mage, Tank) with a lost Mage round still has the Tank's rate.
+      const two = new Map([[ALICE, ["Mage", "Tank"]], [BRODY, ["Marksman"]]]);
+      const both = [play(1, "Tank", ALICE, true), play(2, "Marksman", BRODY, true), { ...m(3, RAUF, ABDAAL, ABDAAL, 0, 1, "Mage") }, { ...m(4, RAUF, ABDAAL, ABDAAL, 0, 1, "Marksman") }];
+      expect(faceHero(both, RAUF, names, two)?.characterId).toBe(ALICE);
+      // The same win rate in both roles: the role he has won more rounds of.
+      const even = [play(1, "Marksman", BRODY, true), play(2, "Tank", CLINT, true), { ...m(3, RAUF, ABDAAL, RAUF, 1, 0, "Tank") }];
+      expect(faceHero(even, RAUF, names, roles)?.characterId).toBe(CLINT);
+      // Nothing in the roles between them: more picks, then the name.
+      expect(faceHero([play(1, "Mage", ALICE, true), play(2, "Mage", ALICE, false), play(3, "Marksman", BRODY, true)], RAUF, names)?.characterId).toBe(ALICE);
       expect(faceHero(ms, RAUF, names)?.characterId).toBe(BRODY);
     });
 
