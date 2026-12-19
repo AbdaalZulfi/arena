@@ -1286,6 +1286,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "choiceCardId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "playId" : {
             "format" : "int64",
             "type" : "integer"

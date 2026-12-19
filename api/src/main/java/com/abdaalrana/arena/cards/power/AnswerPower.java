@@ -32,7 +32,8 @@ public interface AnswerPower extends CardPower {
     /**
      * Answers it. The card it answers has been stopped already (or, for an answer that doesn't stop it, has
      * acted); g is the game from the answering side.
-     * Returns the line for the feed and, if it put a card's effect in play (Mirror), that card's key.
+     * Returns the line for the feed and, if it put a card's effect in play (Mirror), that card's key; asks:
+     * that card hasn't acted yet, it first asks whoever answered for its choice, as it asks whoever plays it.
      */
     Answer answer(GameContext g, Incoming incoming);
 
@@ -40,6 +41,10 @@ public interface AnswerPower extends CardPower {
     record Incoming(GamePower power, String cardName, Long byUserId) {
     }
 
-    record Answer(String summary, String effect) {
+    record Answer(String summary, String effect, boolean asks) {
+
+        public Answer(String summary, String effect) {
+            this(summary, effect, false);
+        }
     }
 }

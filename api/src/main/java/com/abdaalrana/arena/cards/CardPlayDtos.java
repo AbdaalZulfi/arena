@@ -24,8 +24,15 @@ public final class CardPlayDtos {
     public record RespondRequest(@NotBlank String key) {
     }
 
-    /** What happened, in one plain line. */
-    public record PlayResultDto(Long playId, Long cardId, String state, String summary) {
+    /**
+     * What happened, in one plain line. choiceCardId, while state is "choosing": the card whose choice you
+     * make now, which is the card played, or the card your answer bounced back at them (Mirror).
+     */
+    public record PlayResultDto(Long playId, Long cardId, String state, String summary, @ApiNullable Long choiceCardId) {
+
+        public PlayResultDto(Long playId, Long cardId, String state, String summary) {
+            this(playId, cardId, state, summary, null);
+        }
     }
 
     /** One of your cards in this game: ready to play, or why not (null for an answer that only waits for a card to answer). */

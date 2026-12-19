@@ -1614,6 +1614,8 @@ export interface components {
             /** Format: int64 */
             cardId: number;
             /** Format: int64 */
+            choiceCardId?: number | null;
+            /** Format: int64 */
             playId: number;
             state: string;
             summary: string;

@@ -64,7 +64,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const toast = useToast();
   const [letting, setLetting] = useState<boolean>(false);
   // Your card's state the last time it was looked at, so a change can land: let through, chosen, stopped.
-  const before = useRef<{ playId: number; state: string } | null>(null);
+  const before = useRef<{ playId: number; state: string; choiceCardId: number | null } | null>(null);
   // Your card waiting for their answer, put away to look at the page.
   const [putAway, setPutAway] = useState<number | null>(null);
   const state = live.data;
@@ -96,12 +96,16 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   useEffect(() => {
     if (!mine) return;
     const was = before.current;
-    before.current = { playId: mine.playId, state: mine.state };
+    before.current = { playId: mine.playId, state: mine.state, choiceCardId: mine.choiceCardId ?? null };
     if (!was || was.playId !== mine.playId || was.state === mine.state) return;
     const card = byId.get(mine.cardId);
     if (!card) return;
+    // You chose for the card your answer bounced back (a Mirror on a spell card): theirs breaks, with what it
+    // did to them under it, as an answer that needs no choice lands.
+    const bounced = was.state === 'choosing' && was.choiceCardId !== null && was.choiceCardId !== mine.cardId ? byId.get(was.choiceCardId) : undefined;
+    if (mine.state === 'applied' && bounced) setLanding({ card: bounced, title: 'You stopped it', line: mine.summary, broken: true });
     // Through and done: what it did (you chose for it, or they let it go).
-    if (mine.state === 'applied') setLanding({ card, title: was.state === 'choosing' ? 'You played' : `${opponentName} let it go`, line: mine.summary });
+    else if (mine.state === 'applied') setLanding({ card, title: was.state === 'choosing' ? 'You played' : `${opponentName} let it go`, line: mine.summary });
     // Stopped: answered while it waited, or after it had acted (Deny, Switcheroo). Yours breaks, then their
     // card lands and says so. Not one that came to nothing once you chose.
     else if (mine.state === 'cancelled' && was.state !== 'choosing') setLanding({ card, title: `${opponentName} stopped it`, broken: true });
@@ -215,7 +219,9 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           setAnswering(null);
           // Your answer stopped their card: theirs breaks, with what yours did under it. One that lets
           // theirs stand (Leech) lands as your own card, below.
-          if (stopped && card.play.stops) setLanding({ card: stopped, title: 'You stopped it', line, broken: true });
+          // Not yet when theirs now asks you for a choice (a spell card you mirrored): its sheet opens, and it
+          // lands once you've chosen.
+          if (stopped && card.play.stops && state !== 'choosing') setLanding({ card: stopped, title: 'You stopped it', line, broken: true });
           // A card on them waits for their answer, or for your choice: what it did shows once it has.
           // Stopped by a guard they had up (a Ward): yours breaks.
           else if (state !== 'pending' && state !== 'choosing') setLanding({ card, title: 'You played', line, broken: state === 'blocked' });

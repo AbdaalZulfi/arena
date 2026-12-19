@@ -14,7 +14,6 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import tools.jackson.databind.JsonNode;
 
-import com.abdaalrana.arena.games.mlbb.cards.BattleSpells;
 import com.abdaalrana.arena.support.IntegrationTest;
 
 /**
@@ -145,21 +144,41 @@ class SpellCardsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void mirrorBouncesAnEdictBackWithASpellDrawnAtRandom() {
+    void whoeverMirrorsASpellCardNamesTheSpell() {
         Game g = live();
         give(g, g.p1(), "edict");
         give(g, g.p2(), "mirror");
         MvcTestResult r = postJson(me(g) + "/series/" + g.id() + "/cards/edict/play", Map.of(), g.p1().token());
         assertThat(r).hasStatusOk();
-        long playId = read(r).get("playId").asLong();
-        assertThat(postJson(me(g) + "/card-plays/" + playId + "/respond", Map.of("key", "mirror"), g.p2().token())).hasStatusOk();
+        JsonNode edict = read(r);
+        MvcTestResult bounced = postJson(me(g) + "/card-plays/" + edict.get("playId").asLong() + "/respond", Map.of("key", "mirror"), g.p2().token());
+        assertThat(bounced).hasStatusOk();
 
-        List<String> now = rules(g, g.p2());
-        assertThat(now).hasSize(1);
-        String[] rule = now.get(0).split(" ");
-        assertThat(rule[0]).isEqualTo(String.valueOf(g.p1().userId()));
-        assertThat(rule[1]).isEqualTo("must_take");
-        assertThat(BattleSpells.ALL).contains(rule[2]);
+        // Bounced back, and nothing is ruled yet: whoever mirrored it is asked for the spell (owner 2026-12-19:
+        // "if somebody is mirroring it, Rauf has to select"), as if the Edict were their own.
+        JsonNode mirror = read(bounced);
+        long mirrorId = mirror.get("playId").asLong();
+        assertThat(mirror.get("state").asString()).isEqualTo("choosing");
+        assertThat(mirror.get("choiceCardId").asLong()).isEqualTo(edict.get("cardId").asLong());
+        assertThat(rules(g, g.p2())).isEmpty();
+        JsonNode mine = cards(g, g.p2()).get("myPlay");
+        assertThat(mine.get("state").asString()).isEqualTo("choosing");
+        assertThat(mine.get("choiceCardId").asLong()).isEqualTo(edict.get("cardId").asLong());
+        // They can't lock in a hero before they've named it.
+        JsonNode hand = read(get("/v1/mlbb/leagues/" + g.league().id() + "/series/" + g.id() + "/hand", g.p2().token()));
+        MvcTestResult early = postJson("/v1/mlbb/leagues/" + g.league().id() + "/series/" + g.id() + "/hand/pick",
+                Map.of("heroId", hand.get("heroIds").get(0).asLong()), g.p2().token());
+        assertThat(early).hasStatus(409).bodyJson().extractingPath("$.error.message").isEqualTo("Choose for your Edict first.");
+
+        // Not the player whose card it was, and not something that isn't a spell.
+        assertThat(choose(g, mirrorId, g.p1(), "Sprint")).hasStatus(409);
+        assertThat(choose(g, mirrorId, g.p2(), "Tea")).hasStatus(400);
+        MvcTestResult named = choose(g, mirrorId, g.p2(), "Sprint");
+        assertThat(named).hasStatusOk();
+        assertThat(read(named).get("state").asString()).isEqualTo("applied");
+        assertThat(read(named).get("summary").asString()).contains("Sprint");
+        assertThat(rules(g, g.p1())).containsExactly(g.p1().userId() + " must_take Sprint");
+        assertThat(cards(g, g.p2()).get("myPlay").get("choiceCardId").isNull()).isTrue();
     }
 
     @Test

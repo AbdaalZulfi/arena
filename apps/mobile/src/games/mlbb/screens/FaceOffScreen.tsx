@@ -132,7 +132,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const awaiting = myCard?.state === 'pending';
   // Through, and it asks you to choose (one of their heroes, a role): its own sheet, opened from here too.
   const choosing = myCard?.state === 'choosing';
-  const choosingCard = useCards(choosing ? leagueId : null).data?.find((c) => c.id === myCard?.cardId)?.name ?? 'card';
+  const choosingCard = useCards(choosing ? leagueId : null).data?.find((c) => c.id === (myCard?.choiceCardId ?? myCard?.cardId))?.name ?? 'card';
   const choiceSheet = useRef<BottomSheetModal>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   const [pickBusy, setPickBusy] = useState<boolean>(false);

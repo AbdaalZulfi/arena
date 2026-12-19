@@ -17,7 +17,8 @@ import { Wheel } from '@/src/ui/Wheel';
  * What a card of yours asks you to choose, once it's through (owner 2026-12-18: you play the card first,
  * the other player answers or lets it pass, and only then you choose; each kind of choice has its own
  * sheet): one of their face-down heroes (Steal, Copycat, Sabotage), a role (Call the role), or one of the
- * card's own options (the spell cards: a battle spell). It opens by
+ * card's own options (the spell cards: a battle spell). A spell card you bounced back with a Mirror asks
+ * you the same way (owner 2026-12-19: whoever mirrors it names the spell). It opens by
  * itself when the card comes through; `ref.present()` opens it again. What it did shows on the match page.
  */
 export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionIcon }: {
@@ -40,7 +41,8 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
   const state = live.data;
   const mine = state?.myPlay ?? null;
   const asking = mine?.state === 'choosing' ? mine : null;
-  const card = asking ? (deck.data?.find((c) => c.id === asking.cardId) ?? null) : null;
+  // The card that asks: yours, or the one your Mirror bounced back, which is now yours to choose for.
+  const card = asking ? (deck.data?.find((c) => c.id === (asking.choiceCardId ?? asking.cardId)) ?? null) : null;
   const askingId = asking && card ? asking.playId : null;
   const opened = useRef<number | null>(null);
   useEffect(() => {
