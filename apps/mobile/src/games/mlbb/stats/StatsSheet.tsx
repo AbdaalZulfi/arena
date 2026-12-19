@@ -9,30 +9,27 @@ import { bestStreak,
   form,
   formatKd,
   formatWinPct,
-  headToHead,
-  netWins,
   playerHeroes,
   rivalry,
   type HeroPicks,
-  signatureHero,
   winRateByRole,
   type PlayerLine,
   ordinal,
   type StatsMatch,
 } from '@arena/shared';
 import { Flame, X } from 'lucide-react-native';
-import { useCallback, type ReactNode, type Ref } from 'react';
+import { useCallback, useState, type ReactNode, type Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
-import { NetWinsChart } from '@/src/games/mlbb/stats/NetWinsChart';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { RivalryView } from '@/src/games/mlbb/stats/RivalryView';
-import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { RoleRadar } from '@/src/games/mlbb/stats/RoleRadar';
+import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
-import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { roleFill } from '@/src/ui/roleIcons';
 import { useSheetSide } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
@@ -124,17 +121,16 @@ export function PlayerView({
   seasonName: string;
   nameOf: (id: number) => string;
 }) {
+  const [w, setW] = useState<number>(0);
   const rank = stats.rows.findIndex((r) => r.userId === userId);
   const line = stats.rows[rank];
   if (!line) return null;
   const strip = form(stats.matches, userId, 10);
-  const sig = signatureHero(stats.matches, userId, stats.heroNames, stats.heroRoles);
   const byRole = winRateByRole(stats.matches, userId);
+  // The wheel's order, so the radar reads the same for every player.
   const roles = boot.roles
     .filter((r) => r.active)
-    .map((r) => ({ role: r, rec: byRole.get(r.name) ?? { played: 0, wins: 0 } }))
-    .sort((a, b) => b.rec.played - a.rec.played);
-  const opponents = stats.ids.filter((id) => id !== userId).map((id) => ({ id, ...headToHead(stats.matches, userId, id) }));
+    .map((r) => ({ name: r.name, icon: r.icon, color: r.color, played: byRole.get(r.name)?.played ?? 0, wins: byRole.get(r.name)?.wins ?? 0 }));
   const heroes = playerHeroes(stats.matches, userId, stats.heroNames, 5);
   const best = bestStreak(stats.matches, userId);
   const now = currentStreak(stats.matches, userId);
@@ -143,18 +139,35 @@ export function PlayerView({
     return <Text muted>{nameOf(userId)} hasn't played in {seasonName} yet.</Text>;
   }
 
+  // One page, three things (owner 2026-12-19: the old one was a long run of meters and a line chart): where
+  // they stand in wins, how good they are in each role, and the heroes they play.
   return (
-    <>
+    <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
       <Text muted>
         {ordinal(rank + 1)} of {stats.rows.length} in {seasonName}
       </Text>
-      <View style={styles.record}>
-        <Text style={styles.big} numeric accessibilityLabel={`${line.wins} wins, ${line.losses} losses`}>
-          {line.wins}–{line.losses}
+      <View style={styles.record} accessible accessibilityLabel={`${line.wins} ${line.wins === 1 ? 'win' : 'wins'}, ${formatWinPct(line.wins, line.played)} won`}>
+        <Text fixed style={styles.big} color={userId === stats.leaderId ? colors.winner : colors.text}>
+          {line.wins}
+          <Text fixed style={styles.bigUnit} color={userId === stats.leaderId ? colors.winner : colors.text}>{line.wins === 1 ? ' win' : ' wins'}</Text>
         </Text>
-        <Text muted numeric>
+        <Text muted numeric style={styles.flex}>
           {formatWinPct(line.wins, line.played)} won
         </Text>
+        {/* Two small badges at the right (owner 2026-12-19: no row of tiles): the biggest win streak as a flame,
+            lit while they're on a streak now, and kills per death. */}
+        <View style={styles.badges}>
+          {best > 0 && (
+            <View style={styles.badge} accessible accessibilityLabel={`Biggest streak: ${best} ${best === 1 ? 'win' : 'wins'} in a row${now >= 2 ? `, on ${now} now` : ''}`}>
+              <Flame size={iconSize.sm} strokeWidth={iconStroke} color={now >= 2 ? colors.winner : colors.textMuted} />
+              <Text fixed style={styles.badgeNo}>{best}</Text>
+            </View>
+          )}
+          <View style={styles.badge} accessible accessibilityLabel={`Kills per death: ${formatKd(line.kills, line.deaths)}`}>
+            <Text variant="small" muted>K/D</Text>
+            <Text fixed style={styles.badgeNo}>{formatKd(line.kills, line.deaths)}</Text>
+          </View>
+        </View>
       </View>
 
       <View
@@ -166,72 +179,9 @@ export function PlayerView({
           return <View key={k} style={[styles.light, res === 'W' ? styles.win : res === 'L' ? styles.loss : styles.none]} />;
         })}
       </View>
-      <View style={styles.lightLabels}>
-        <Text variant="small" muted>
-          {strip.length >= 10 ? '10 matches ago' : 'Earlier'}
-        </Text>
-        <Text variant="small" muted>
-          Latest
-        </Text>
-      </View>
 
-      <View style={styles.streak} accessible accessibilityLabel={`Biggest streak: ${best} wins in a row${now >= 2 ? `. Now on ${now}` : ''}`}>
-        <Flame size={iconSize.lg} strokeWidth={iconStroke} color={best > 0 ? colors.winner : colors.textMuted} />
-        <View style={styles.flex}>
-          <Text style={styles.bold}>
-            {best > 0 ? `Biggest streak: ${best} ${best === 1 ? 'win' : 'wins'} in a row` : 'No wins yet'}
-          </Text>
-          <Text variant="small" muted>
-            {now >= 2 ? (now === best ? 'On it right now' : `On a ${now}-win streak right now`) : 'Not on a streak right now'}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.tiles}>
-        <Tile label="K/D" value={formatKd(line.kills, line.deaths)} />
-        <Tile label="Matches" value={String(line.played)} />
-        <Tile wide label="Plays most" value={sig ? (stats.heroNames.get(sig.characterId) ?? '–') : '–'} />
-      </View>
-
-      <Heading>Season so far</Heading>
-      <Text variant="small" muted>
-        Wins minus losses after each match
-      </Text>
-      <NetWinsChart points={netWins(stats.matches, userId)} nameOf={nameOf} playerName={nameOf(userId)} />
-
-      {opponents.length > 0 && (
-        <>
-          <Heading>Head to head</Heading>
-          {opponents.map((o) => (
-            <MeterRow
-              key={o.id}
-              label={nameOf(o.id)}
-              share={o.played ? o.aWins / o.played : 0}
-              value={o.played ? `${o.aWins}–${o.bWins}` : 'Not played'}
-              muted={o.played === 0}
-              a11y={`Against ${nameOf(o.id)}: ${o.aWins} wins, ${o.bWins} losses`}
-            />
-          ))}
-        </>
-      )}
-
-      <Heading>By role</Heading>
-      {roles.map(({ role, rec }) => {
-        const Icon = roleIcon(role.icon);
-        const lineColor = roleLine(roleFill(role.name, role.color));
-        return (
-          <MeterRow
-            key={role.id}
-            label={role.name}
-            icon={<Icon size={iconSize.sm} strokeWidth={iconStroke} color={lineColor} />}
-            share={rec.played ? rec.wins / rec.played : 0}
-            value={rec.played ? `${Math.round((rec.wins / rec.played) * 100)}%` : 'No games'}
-            count={rec.played ? `(${rec.played})` : undefined}
-            muted={rec.played === 0}
-            a11y={`${role.name}: ${rec.wins} wins in ${rec.played}`}
-          />
-        );
-      })}
+      <Heading>Win rate by role</Heading>
+      <RoleRadar roles={roles} size={Math.min(w, 340)} />
 
       {heroes.length > 0 && (
         <>
@@ -239,7 +189,7 @@ export function PlayerView({
           <HeroesView boot={boot} heroes={heroes} />
         </>
       )}
-    </>
+    </View>
   );
 }
 
@@ -288,61 +238,6 @@ function Heading({ children }: { children: ReactNode }) {
   );
 }
 
-function Tile({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
-  return (
-    <View style={[styles.tile, wide && styles.tileWide]}>
-      <Text variant="small" muted>
-        {label}
-      </Text>
-      <Text style={styles.bold} numeric numberOfLines={1}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-function Bar({ share }: { share: number }) {
-  return (
-    <View style={[styles.barTrack, styles.flex]}>
-      <View style={{ width: `${Math.round(share * 100)}%`, backgroundColor: colors.winner }} />
-    </View>
-  );
-}
-
-function MeterRow({
-  label,
-  icon,
-  share,
-  value,
-  count,
-  muted,
-  a11y,
-}: {
-  label: string;
-  icon?: ReactNode;
-  share: number;
-  value: string;
-  count?: string;
-  muted?: boolean;
-  a11y: string;
-}) {
-  return (
-    <View style={styles.meter} accessible accessibilityLabel={a11y}>
-      <View style={[styles.meterLabel, styles.line]}>
-        {icon}
-        <Text numberOfLines={1} muted={muted} style={styles.flex}>
-          {label}
-        </Text>
-      </View>
-      <Bar share={share} />
-      <Text numeric muted={muted} style={styles.meterValue}>
-        {value}
-        {count ? <Text variant="small" muted>{` ${count}`}</Text> : null}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.surface, borderRadius: 0, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
   handle: { backgroundColor: colors.track },
@@ -356,20 +251,16 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   heading: { marginTop: space.section },
   record: { flexDirection: 'row', alignItems: 'baseline', gap: space.md, marginTop: space.md },
-  big: { fontFamily: fonts.extraBold, fontSize: 56, lineHeight: 62, letterSpacing: -1 },
+  big: { fontFamily: fonts.display, fontSize: 72, lineHeight: 68, paddingTop: 8 },
+  bigUnit: { fontFamily: fonts.display, fontSize: 30, lineHeight: 68, letterSpacing: 0.4 },
   lights: { flexDirection: 'row', gap: 4, height: 22, marginTop: space.sm },
   light: { flex: 1, borderRadius: 3 },
   win: { backgroundColor: colors.winner },
   loss: { backgroundColor: colors.track },
   none: { borderWidth: 1, borderColor: colors.border },
-  lightLabels: { flexDirection: 'row', justifyContent: 'space-between' },
-  streak: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg, padding: space.md, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
-  tiles: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
-  tileWide: { flex: 1.7 },
-  tile: { flex: 1, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
-  meter: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 36 },
-  meterLabel: { width: 104 },
-  meterValue: { width: 76, textAlign: 'right' },
+  badges: { flexDirection: 'row', gap: space.sm, alignSelf: 'center' },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: space.sm, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
+  badgeNo: { fontFamily: fonts.display, fontSize: 20, lineHeight: 22, paddingTop: 2, color: colors.text },
   barTrack: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.track, gap: 2 },
   pairRow: { paddingVertical: space.md, gap: space.sm },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },

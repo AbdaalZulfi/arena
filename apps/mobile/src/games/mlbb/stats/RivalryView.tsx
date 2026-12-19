@@ -21,13 +21,18 @@ type Hero = MlbbBootstrap['heroes'][number];
  */
 function Tug({ r, nameOf, big }: { r: Rivalry; nameOf: (id: number) => string; big?: boolean }) {
   const [w, setW] = useState<number>(0);
-  const h = big ? 176 : 112;
-  const face = big ? 88 : 56;
+  const h = big ? 164 : 112;
+  const face = big ? 68 : 56;
+  const digit = big ? 88 : 60;
   const total = r.aWins + r.bWins;
-  // Where the line stands, as a share of the width: the middle when level, never into a face.
-  const at = Math.min(0.64, Math.max(0.36, 0.5 + ((total === 0 ? 0.5 : r.aWins / total) - 0.5) * 0.6));
-  const x = Math.round(w * at);
   const lean = Math.round(h * 0.14);
+  // Where the line stands: the middle when level, pushed towards whoever is behind, and never so far
+  // that a number runs into a face (each number needs its own width beside the line).
+  const room = (wins: number) => 10 + face + 28 + String(wins).length * digit * 0.44 + 14 + lean * 0.5;
+  const wish = w * (0.5 + ((total === 0 ? 0.5 : r.aWins / total) - 0.5) * 0.6);
+  const least = room(r.aWins);
+  const most = w - room(r.bWins);
+  const x = Math.round(least > most ? w / 2 : Math.min(most, Math.max(least, wish)));
   const lead = r.aWins > r.bWins ? 'a' : r.bWins > r.aWins ? 'b' : null;
   const tone = (mine: number, theirs: number) => (mine > theirs ? colors.winner : mine === theirs ? colors.text : colors.textMuted);
   const who = (id: number, right: boolean) => (
@@ -110,24 +115,20 @@ export function RivalryView({ r, boot, nameOf, wide }: {
       <View style={styles.duel} accessible accessibilityLabel={`${a} ${r.aWins}, ${b} ${r.bWins}`}>
         <Tug r={r} nameOf={nameOf} big />
       </View>
+      {/* Two short lists under the tug (owner 2026-12-19: the page was "too hectic"): who wins which role,
+          and their last meetings. No leaning tower, no extra lines. */}
       <View style={[styles.body, wide && styles.bodyWide]}>
-        <Text style={styles.say}>{r.say}.</Text>
         <View style={[styles.cols, split && styles.colsWide]}>
           <View style={split ? styles.flex : undefined}>
             <Text variant="subheading" accessibilityRole="header" style={styles.h}>
-              Who owns which round
+              By role
             </Text>
             {r.roles.map((x) => {
               const role = boot.roles.find((y) => y.name === x.role);
               const Icon = roleIcon(role?.icon);
-              const lean = -(x.aWins - x.bWins) / (x.aWins + x.bWins + 2);
               return (
-                <View
-                  key={x.role}
-                  accessible
-                  accessibilityLabel={`${x.role}: ${a} ${x.aWins}, ${b} ${x.bWins}`}
-                  style={[styles.slab, x.aWins !== x.bWins && styles.slabLit, { transform: [{ translateX: lean * (w * (split ? 0.09 : 0.16)) }] }]}>
-                  <Text fixed style={styles.slabNo} color={x.aWins > x.bWins ? colors.winner : colors.textMuted}>
+                <View key={x.role} accessible accessibilityLabel={`${x.role}: ${a} ${x.aWins}, ${b} ${x.bWins}`} style={styles.slab}>
+                  <Text fixed style={styles.slabNo} color={x.aWins > x.bWins ? colors.winner : x.aWins === x.bWins ? colors.text : colors.textMuted}>
                     {x.aWins}
                   </Text>
                   <View style={styles.slabRole}>
@@ -136,28 +137,18 @@ export function RivalryView({ r, boot, nameOf, wide }: {
                       {x.role}
                     </Text>
                   </View>
-                  <Text fixed style={[styles.slabNo, styles.right]} color={x.bWins > x.aWins ? colors.winner : colors.textMuted}>
+                  <Text fixed style={[styles.slabNo, styles.right]} color={x.bWins > x.aWins ? colors.winner : x.aWins === x.bWins ? colors.text : colors.textMuted}>
                     {x.bWins}
                   </Text>
                 </View>
               );
             })}
-            {r.close.aWins + r.close.bWins > 0 && (
-              <View style={styles.close} accessible accessibilityLabel={`Decided by one kill: ${a} ${r.close.aWins}, ${b} ${r.close.bWins}`}>
-                <Text style={[styles.flex, styles.bold]}>Decided by one kill</Text>
-                <Text fixed style={styles.closeNo} color={colors.textMuted}>
-                  <Text fixed style={styles.closeNo} color={r.close.aWins > r.close.bWins ? colors.winner : colors.textMuted}>{r.close.aWins}</Text>
-                  –
-                  <Text fixed style={styles.closeNo} color={r.close.bWins > r.close.aWins ? colors.winner : colors.textMuted}>{r.close.bWins}</Text>
-                </Text>
-              </View>
-            )}
           </View>
           <View style={split ? styles.last : undefined}>
             <Text variant="subheading" accessibilityRole="header" style={styles.h}>
-              Last {Math.min(6, r.matches.length)}
+              Last {Math.min(5, r.matches.length)}
             </Text>
-            {r.matches.slice(-6).reverse().map((m) => {
+            {r.matches.slice(-5).reverse().map((m) => {
               const ha = heroOf(m.aHero);
               const hb = heroOf(m.bHero);
               const tile = (h: Hero | null, won: boolean) => (
@@ -190,26 +181,21 @@ const styles = StyleSheet.create({
   tugWhoLeft: { left: 10 },
   tugWhoRight: { right: 10 },
   tugName: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 18 },
-  tugNameBig: { fontSize: 18, lineHeight: 22 },
+  tugNameBig: { fontSize: 16, lineHeight: 20 },
   tugNoBox: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
   tugNo: { fontFamily: fonts.display, fontSize: 60, lineHeight: 58, paddingTop: 6 },
-  tugNoBig: { fontSize: 104, lineHeight: 98, paddingTop: 10 },
+  tugNoBig: { fontSize: 88, lineHeight: 84, paddingTop: 8 },
   flex: { flex: 1 },
   duel: { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, overflow: 'hidden' },
   right: { textAlign: 'right', alignItems: 'flex-end' },
   body: { paddingTop: space.md, paddingBottom: space.section },
   bodyWide: { paddingHorizontal: 24 },
-  say: { paddingBottom: space.md },
   cols: { gap: space.section },
   colsWide: { flexDirection: 'row', gap: 40 },
   h: { marginBottom: space.md, marginTop: space.sm },
-  slab: { width: '76%', alignSelf: 'center', height: 46, marginBottom: 3, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceRaised, borderTopWidth: 3, borderTopColor: colors.track, paddingHorizontal: 12 },
-  slabLit: { borderTopColor: colors.winnerEdge },
+  slab: { height: 44, flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border },
   slabNo: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, width: 26, paddingTop: 3 },
   slabRole: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
-  close: { flexDirection: 'row', alignItems: 'center', marginTop: space.lg },
-  closeNo: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, paddingTop: 3 },
-  bold: { fontFamily: fonts.bold },
   last: { width: 220 },
   meet: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   meetNo: { flex: 1, fontFamily: fonts.display, fontSize: 27, lineHeight: 30, textAlign: 'center', paddingTop: 3 },

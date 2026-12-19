@@ -120,7 +120,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const isOn = (v: StatsSheetView) =>
     wide && !!shown && (shown.kind === 'rivalry' && v.kind === 'rivalry' ? shown.aId === v.aId && shown.bId === v.bId : shown.kind === 'player' && v.kind === 'player' && shown.userId === v.userId);
 
-  const book = guest ? null : <RecordBook records={records} nameOf={nameOf} columns={size === 'tablet' ? 2 : 1} bleed={wide ? 0 : gutter} />;
+  const book = guest ? null : <RecordBook records={records} nameOf={nameOf} columns={size === 'tablet' ? 2 : 1} />;
   const list = !guest && pairs.length > 0 && (
     <View>
       <View style={styles.head}>
