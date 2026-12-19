@@ -29,6 +29,14 @@ public final class MatchDtos {
             @ApiNullable Long seriesId) {
     }
 
+    /** One kill more (1) or one taken back (-1) for a player of a match being played. */
+    public record KillRequest(@NotNull Long playerId, @NotNull @Min(-1) @Max(1) Integer delta) {
+    }
+
+    /** Who is marked the winner of a match being played; empty takes the mark off. */
+    public record WinnerRequest(@ApiNullable Long winnerId) {
+    }
+
     /** A match both players are starting now (Start on Face-off); it isn't saved yet. */
     public record StartMatchRequest(
             @NotBlank @Size(max = 24) String role,
@@ -36,7 +44,18 @@ public final class MatchDtos {
             @NotNull Long character1Id,
             @NotNull Long player2Id,
             @NotNull Long character2Id,
-            @ApiNullable Long seriesId) {
+            @ApiNullable Long seriesId,
+            /**
+             * The score this phone already has (it kept count with no signal, and is back): what the match
+             * starts on if it isn't up yet. A match that is already up keeps its own.
+             */
+            @ApiNullable @Min(0) @Max(999) Integer kills1,
+            @ApiNullable @Min(0) @Max(999) Integer kills2,
+            @ApiNullable Long winnerId) {
+
+        public StartMatchRequest(String role, Long player1Id, Long character1Id, Long player2Id, Long character2Id, Long seriesId) {
+            this(role, player1Id, character1Id, player2Id, character2Id, seriesId, null, null, null);
+        }
     }
 
     /** Admin fix from History. Only the fields given change; a field can't be cleared this way. */

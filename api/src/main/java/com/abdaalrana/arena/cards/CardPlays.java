@@ -12,6 +12,7 @@ import java.util.Objects;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -359,6 +360,21 @@ public class CardPlays {
         if (was != open) {
             Tournament t = tournaments.findById(seriesRepo.findById(seriesId).orElseThrow().getTournamentId()).orElseThrow();
             events.record(leagueId, userId, "tournament.browsing", new TournamentChanged(t.getId(), t.getStatus()));
+        }
+    }
+
+    /**
+     * Cards left open by an app that went away without saying so: closed once their time is up, and every
+     * screen is told, exactly as if the player had closed them. So no screen has to keep asking.
+     */
+    @Scheduled(fixedDelay = 5_000)
+    @Transactional
+    public void lapseBrowsing() {
+        List<long[]> gone = jdbc.sql("delete from card_browsing where until <= :now returning series_id, user_id")
+                .param("now", Timestamp.from(clock.instant())).query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)}).list();
+        for (long[] g : gone) {
+            seriesRepo.findById(g[0]).flatMap(s -> tournaments.findById(s.getTournamentId()))
+                    .ifPresent(t -> events.record(t.getLeagueId(), g[1], "tournament.browsing", new TournamentChanged(t.getId(), t.getStatus())));
         }
     }
 

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.AvatarDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.BootstrapDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroDto;
+import com.abdaalrana.arena.games.mlbb.MlbbDtos.LiveMatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.MatchDto;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.RoleDto;
 import com.abdaalrana.arena.games.mlbb.avatars.AvatarRepository;
@@ -66,6 +67,16 @@ public class MlbbReadController {
                 .map(a -> new AvatarDto(a.getUserId(), a.getCharacterId())).toList();
         return ResponseEntity.ok(new BootstrapDto(view, roleDtos, heroes, matchDtos, faces, live.of(leagueId), settings.artStyle(leagueId),
                 module.standingBans()));
+    }
+
+    /**
+     * The matches being played right now, each with its score so far. What a screen reads when it opens
+     * (or after it was away); from then on the league's event stream carries every change to them.
+     */
+    @GetMapping("/v1/mlbb/leagues/{leagueId}/matches/live")
+    public List<LiveMatchDto> liveMatches(@PathVariable Long leagueId) {
+        module.requireLeague(leagueId);
+        return live.of(leagueId);
     }
 
     @GetMapping("/v1/mlbb/leagues/{leagueId}/seasons/{seasonId}/matches")

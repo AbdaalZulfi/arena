@@ -9,17 +9,26 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import tools.jackson.databind.JsonNode;
 
+import com.abdaalrana.arena.cards.CardPlays;
 import com.abdaalrana.arena.support.IntegrationTest;
+import com.abdaalrana.arena.tournaments.SeriesPresence;
 
 /**
  * Watching a match you're not playing (owner 2026-12-19): everyone sees where a match is being played,
  * and what's happening in it as it happens; never a hand, never who holds what.
  */
 class WatchIntegrationTest extends IntegrationTest {
+
+    @Autowired
+    private SeriesPresence seriesPresence;
+
+    @Autowired
+    private CardPlays cardPlays;
 
     private record Game(League league, long tournamentId, long id, Player p1, Player p2, Player watcher) {
     }
@@ -99,6 +108,79 @@ class WatchIntegrationTest extends IntegrationTest {
         clock.advance(Duration.ofSeconds(21));
         assertThat(ids(watch(g).get("here"))).isEmpty();
         assertThat(read(get(live, g.watcher().token()))).isEmpty();
+    }
+
+    private int events(Game g, String kind) {
+        return sql.sql("select count(*) from events_log where league_id = :l and kind = :k")
+                .param("l", g.league().id()).param("k", kind).query(Integer.class).single();
+    }
+
+    @Test
+    void anAppThatWentAwayIsTakenOffAndEveryoneIsTold() {
+        Game g = live();
+        assertThat(arrive(g, g.p1(), true)).hasStatus(204);
+        assertThat(putJson(me(g) + "/series/" + g.id() + "/cards/browsing", Map.of("open", true), g.p1().token())).hasStatus(204);
+        int presence = events(g, "tournament.presence");
+        int browsing = events(g, "tournament.browsing");
+
+        // Still inside their time: nothing is taken off and nothing is said.
+        clock.advance(Duration.ofSeconds(10));
+        seriesPresence.lapse();
+        cardPlays.lapseBrowsing();
+        assertThat(ids(watch(g).get("here"))).containsExactly(g.p1().userId());
+        assertThat(ids(watch(g).get("choosing"))).containsExactly(g.p1().userId());
+        assertThat(events(g, "tournament.presence")).isEqualTo(presence);
+        assertThat(events(g, "tournament.browsing")).isEqualTo(browsing);
+
+        // Their time is up and they never renewed: the server takes them off and says so, once.
+        clock.advance(Duration.ofSeconds(30));
+        seriesPresence.lapse();
+        cardPlays.lapseBrowsing();
+        assertThat(ids(watch(g).get("here"))).isEmpty();
+        assertThat(ids(watch(g).get("choosing"))).isEmpty();
+        assertThat(events(g, "tournament.presence")).isEqualTo(presence + 1);
+        assertThat(events(g, "tournament.browsing")).isEqualTo(browsing + 1);
+        seriesPresence.lapse();
+        cardPlays.lapseBrowsing();
+        assertThat(events(g, "tournament.presence")).isEqualTo(presence + 1);
+        assertThat(events(g, "tournament.browsing")).isEqualTo(browsing + 1);
+    }
+
+    @Test
+    void aTournamentMatchIsScoredByItsTwoPlayersAndTheAdminOnly() {
+        Game g = live();
+        String mlbb = "/v1/mlbb/leagues/" + g.league().id();
+        String hand = mlbb + "/series/" + g.id() + "/hand";
+        JsonNode h1 = read(get(hand, g.p1().token()));
+        long hero1 = h1.get("heroIds").get(0).asLong();
+        long hero2 = read(get(hand, g.p2().token())).get("heroIds").get(0).asLong();
+        assertThat(postJson(hand + "/pick", Map.of("heroId", hero1), g.p1().token())).hasStatusOk();
+        assertThat(postJson(hand + "/pick", Map.of("heroId", hero2), g.p2().token())).hasStatusOk();
+        Map<String, Object> start = Map.of("role", h1.get("role").asString(), "player1Id", g.p1().userId(), "character1Id", hero1,
+                "player2Id", g.p2().userId(), "character2Id", hero2, "seriesId", g.id());
+
+        // Someone watching can't start it, count on it or save it.
+        assertError(putJson(mlbb + "/matches/live", start, g.watcher().token()), 403, "NOT_YOUR_MATCH");
+        JsonNode match = read(putJson(mlbb + "/matches/live", start, g.p1().token()));
+        String kills = mlbb + "/matches/live/" + match.get("id").asLong() + "/kills";
+        assertError(postJson(kills, Map.of("playerId", g.p1().userId(), "delta", 1), g.watcher().token()), 403, "NOT_YOUR_MATCH");
+
+        // Both players and the admin count on the one match; the watcher reads the same count.
+        assertThat(putJson(mlbb + "/matches/live", start, g.p2().token())).hasStatusOk();
+        assertThat(postJson(kills, Map.of("playerId", g.p1().userId(), "delta", 1), g.p2().token())).hasStatusOk();
+        assertThat(postJson(kills, Map.of("playerId", g.p1().userId(), "delta", 1), g.league().adminToken())).hasStatusOk();
+        JsonNode seen = bootstrap(g.league().id()).get("live");
+        assertThat(seen).hasSize(1);
+        assertThat(seen.get(0).get("seriesId").asLong()).isEqualTo(g.id());
+        assertThat(seen.get(0).get("kills1").asInt()).isEqualTo(2);
+
+        Map<String, Object> body = new java.util.HashMap<>(start);
+        body.put("winnerId", g.p1().userId());
+        body.put("score1", 2);
+        body.put("score2", 0);
+        assertError(saveMatch(g.league(), body, g.watcher().token(), java.util.UUID.randomUUID()), 403, "NOT_YOUR_MATCH");
+        assertThat(saveMatch(g.league(), body, g.p2().token(), java.util.UUID.randomUUID())).hasStatus(201);
+        assertThat(bootstrap(g.league().id()).get("live")).isEmpty();
     }
 
     @Test

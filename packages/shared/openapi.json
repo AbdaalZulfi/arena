@@ -806,6 +806,22 @@
         "required" : [ "answerable", "byUserId", "cardId", "key", "name", "playId", "summary" ],
         "type" : "object"
       },
+      "KillRequest" : {
+        "properties" : {
+          "delta" : {
+            "format" : "int32",
+            "maximum" : 1,
+            "minimum" : -1,
+            "type" : "integer"
+          },
+          "playerId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "delta", "playerId" ],
+        "type" : "object"
+      },
       "LeagueCoreDto" : {
         "properties" : {
           "game" : {
@@ -867,6 +883,18 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kills1" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kills2" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "player1Id" : {
             "format" : "int64",
             "type" : "integer"
@@ -889,9 +917,17 @@
           "startedById" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "version" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "winnerId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "character1Id", "character2Id", "player1Id", "player2Id", "role", "startedAt", "startedById" ],
+        "required" : [ "character1Id", "character2Id", "id", "kills1", "kills2", "player1Id", "player2Id", "role", "startedAt", "startedById", "version" ],
         "type" : "object"
       },
       "LiveSeriesDto" : {
@@ -1757,6 +1793,18 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "kills1" : {
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 0,
+            "type" : [ "integer", "null" ]
+          },
+          "kills2" : {
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 0,
+            "type" : [ "integer", "null" ]
+          },
           "player1Id" : {
             "format" : "int64",
             "type" : "integer"
@@ -1771,6 +1819,10 @@
             "type" : "string"
           },
           "seriesId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "winnerId" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
@@ -2099,6 +2151,15 @@
           }
         },
         "required" : [ "wears" ],
+        "type" : "object"
+      },
+      "WinnerRequest" : {
+        "properties" : {
+          "winnerId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
         "type" : "object"
       }
     },
@@ -4104,6 +4165,34 @@
         },
         "tags" : [ "match-write-controller" ]
       },
+      "get" : {
+        "operationId" : "liveMatches",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LiveMatchDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "mlbb-read-controller" ]
+      },
       "put" : {
         "operationId" : "start",
         "parameters" : [ {
@@ -4120,6 +4209,131 @@
             "application/json" : {
               "schema" : {
                 "$ref" : "#/components/schemas/StartMatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LiveMatchDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "match-write-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/matches/live/{liveId}/here" : {
+      "put" : {
+        "operationId" : "here",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "liveId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LiveMatchDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "match-write-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/matches/live/{liveId}/kills" : {
+      "post" : {
+        "operationId" : "kill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "liveId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KillRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LiveMatchDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "match-write-controller" ]
+      }
+    },
+    "/v1/mlbb/leagues/{leagueId}/matches/live/{liveId}/winner" : {
+      "put" : {
+        "operationId" : "mark",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "liveId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WinnerRequest"
               }
             }
           },

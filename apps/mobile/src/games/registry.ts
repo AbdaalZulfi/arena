@@ -1,5 +1,5 @@
-import type { ArenaClient } from '@arena/shared';
-import type { QueryKey } from '@tanstack/react-query';
+import type { ArenaClient, LeagueEvent } from '@arena/shared';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
@@ -10,6 +10,7 @@ import { FaceOffScreen } from '@/src/games/mlbb/screens/FaceOffScreen';
 import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
 import { PlayScreen } from '@/src/games/mlbb/screens/PlayScreen';
 import { useLiveSeries } from '@/src/games/mlbb/live';
+import { applyLiveEvent } from '@/src/games/mlbb/liveCache';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
 import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
 import { SeasonPoster, SeasonPosterPreview } from '@/src/games/mlbb/season/SeasonPoster';
@@ -23,6 +24,7 @@ import { mlbbEventKeys } from '@/src/games/mlbb/events';
 import { forgetArt } from '@/src/games/mlbb/heroes/useArt';
 import { PickForSheet } from '@/src/games/mlbb/tournaments/PickForSheet';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
+import { LiveBar } from '@/src/games/mlbb/LiveBar';
 import { PlayedGames, PlayedMatchSheet } from '@/src/games/mlbb/tournaments/PlayedMatch';
 import { PlayerInk } from '@/src/games/mlbb/tournaments/PlayerInk';
 import { SeriesPanel } from '@/src/games/mlbb/tournaments/SeriesPanel';
@@ -47,6 +49,16 @@ export interface GameModuleScreens {
   forget?: () => void;
   /** What a league event changes in the module's cached data ('*': everything of that league). */
   eventKeys?: (kind: string, leagueId: number) => QueryKey[];
+  /**
+   * Every league event as it arrives, before anything is refetched: for events that carry the change
+   * itself, which the module puts straight into what it holds (MLBB: the matches being played).
+   */
+  onEvent?: (event: LeagueEvent, leagueId: number, queryClient: QueryClient) => void;
+  /**
+   * What's being played or picked right now, shown over the whole app (core/shell/LiveNow): floating, its
+   * cards for a corner of a big screen; otherwise a line a match for under a phone's header.
+   */
+  LiveBar?: ComponentType<{ leagueId: number; floating: boolean }>;
   /** The module's own rows in Settings › Manage, admin only (MLBB: ink over the paintings). */
   AdminRows?: ComponentType<{ leagueId: number; divider?: boolean }>;
   /** The way into a match, played over the app while the match screen opens under it (MLBB: the smoke). */
@@ -102,7 +114,7 @@ export interface GameModuleScreens {
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { AdminRows: ArtStyleRow, eventKeys: mlbbEventKeys, forget: forgetArt, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, TournamentRecap, SeasonPoster,
+  mlbb: { AdminRows: ArtStyleRow, LiveBar, eventKeys: mlbbEventKeys, onEvent: applyLiveEvent, forget: forgetArt, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, TournamentRecap, SeasonPoster,
     PosterPreview: SeasonPosterPreview,
     ProfileAvatar,
     ProfileHero,

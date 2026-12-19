@@ -78,11 +78,22 @@ export interface EventStreamOptions {
    * so the server replays anything missed and nothing needs refetching; false for a fresh stream.
    */
   onOpen?: (resumed: boolean) => void;
+  /**
+   * The connection was lost (it ended, failed, or went silent); a reconnect follows by itself. Until the
+   * next onOpen nothing arrives, so whoever depends on the stream can look things up the slow way meanwhile.
+   */
+  onDown?: () => void;
   createXhr?: () => XhrLike;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   /** Fresh request after this long (default 10 minutes). */
   recycleMs?: number;
+  /**
+   * Nothing at all for this long (default 60 s) and the connection is taken for dead, and replaced. The
+   * server sends a heartbeat every 25 s, so a healthy stream is never this quiet; a phone that changed
+   * networks can hold a dead connection open without ever being told.
+   */
+  silenceMs?: number;
 }
 
 export interface EventStream {
@@ -95,12 +106,14 @@ export function openEventStream(options: EventStreamOptions): EventStream {
   const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearTimer = options.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const recycleMs = options.recycleMs ?? 10 * 60 * 1000;
+  const silenceMs = options.silenceMs ?? 60_000;
 
   let closed = false;
   let lastId: string | null = null;
   let xhr: XhrLike | null = null;
   let retry: unknown = null;
   let recycle: unknown = null;
+  let quiet: unknown = null;
   let backoff = 1000;
 
   const parser = () =>
@@ -128,6 +141,8 @@ export function openEventStream(options: EventStreamOptions): EventStream {
   const stop = () => {
     if (recycle !== null) clearTimer(recycle);
     recycle = null;
+    if (quiet !== null) clearTimer(quiet);
+    quiet = null;
     const old = xhr;
     xhr = null;
     if (old) {
@@ -147,6 +162,21 @@ export function openEventStream(options: EventStreamOptions): EventStream {
     const resumed = lastId !== null;
     let seen = 0;
     let opened = false;
+    /** Lost: say so, and try again (after the backoff, or at once when it had only gone silent). */
+    const lost = (now: boolean) => {
+      if (xhr !== req) return;
+      stop();
+      options.onDown?.();
+      if (now) connect();
+      else schedule();
+    };
+    const listen = () => {
+      if (quiet !== null) clearTimer(quiet);
+      quiet = setTimer(() => {
+        quiet = null;
+        lost(true);
+      }, silenceMs);
+    };
     const pump = () => {
       if (xhr !== req) return;
       if (!opened && req.readyState >= 2 && req.status === 200) {
@@ -158,26 +188,21 @@ export function openEventStream(options: EventStreamOptions): EventStream {
       if (text.length > seen) {
         p.feed(text.slice(seen));
         seen = text.length;
+        listen();
       }
     };
     req.onprogress = pump;
     req.onreadystatechange = () => {
       pump();
-      if (req.readyState === 4 && xhr === req) {
-        // The stream ended (server restart, network drop, or an error status): try again.
-        xhr = null;
-        schedule();
-      }
+      // The stream ended (server restart, network drop, or an error status): try again.
+      if (req.readyState === 4) lost(false);
     };
-    req.onerror = () => {
-      if (xhr !== req) return;
-      xhr = null;
-      schedule();
-    };
+    req.onerror = () => lost(false);
     req.open("GET", options.url);
     req.setRequestHeader("Accept", "text/event-stream");
     if (lastId) req.setRequestHeader("Last-Event-ID", lastId);
     req.send();
+    listen();
     recycle = setTimer(() => {
       recycle = null;
       if (xhr === req) connect();
