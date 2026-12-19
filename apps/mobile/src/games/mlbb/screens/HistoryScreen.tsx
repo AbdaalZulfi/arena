@@ -276,9 +276,8 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
                 match={selected}
                 season={season.matches}
                 nameOf={nameOf}
-                height={desktop ? 320 : 280}
-                onEdit={isAdmin ? () => openSheet(selected, false) : undefined}
-                onDelete={isAdmin ? () => openSheet(selected, true) : undefined}
+                height={desktop ? 360 : 320}
+                onOptions={isAdmin ? () => openSheet(selected, false) : undefined}
               />
             )}
           </ScrollView>
