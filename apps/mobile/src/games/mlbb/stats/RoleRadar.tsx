@@ -13,22 +13,23 @@ export interface RoleShare {
   wins: number;
 }
 
-const LABEL_W = 80;
-const LABEL_H = 52;
+const LABEL_W = 56;
+const LABEL_H = 50;
 
 /**
  * A player's roles as a radar (owner 2026-12-19: "a circle type thing, where on each edge we have the
  * roles ... if it all spans out, he's really good at everything"). One spoke a role, in the wheel's order;
  * the amber shape reaches along each as far as their win rate in that role, the rings marking 25, 50, 75
- * and 100%. Each role's name and win rate stand at its spoke's end; a role they haven't played is dimmed
- * and counts as nothing. Needs three roles to be a shape.
+ * and 100%. At each spoke's end stands the role's icon alone, in the role's own colour, with the win rate
+ * under it: no name and nothing behind it ("just have the icons ... don't complicate, it needs to be
+ * subtle"); a role they haven't played is greyed and counts as nothing. Needs three roles to be a shape.
  */
 export function RoleRadar({ roles, size }: { roles: RoleShare[]; size: number }) {
   const n = roles.length;
   if (n < 3 || size <= 0) return null;
   const c = size / 2;
   // Room around the web for the labels.
-  const reach = Math.max(40, size / 2 - 66);
+  const reach = Math.max(40, size / 2 - 58);
   const point = (i: number, r: number): [number, number] => {
     const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
     return [c + r * Math.cos(angle), c + r * Math.sin(angle)];
@@ -56,14 +57,11 @@ export function RoleRadar({ roles, size }: { roles: RoleShare[]; size: number })
         })}
       </Svg>
       {roles.map((r, i) => {
-        const [x, y] = point(i, reach + 38);
+        const [x, y] = point(i, reach + 32);
         const Icon = roleIcon(r.icon);
         return (
           <View key={r.name} pointerEvents="none" style={[styles.label, { left: x - LABEL_W / 2, top: y - LABEL_H / 2 }]}>
-            <Icon size={16} strokeWidth={2} color={r.played ? roleLine(roleFill(r.name, r.color)) : colors.textMuted} />
-            <Text variant="small" muted numberOfLines={1}>
-              {r.name}
-            </Text>
+            <Icon size={26} strokeWidth={2} color={r.played ? roleLine(roleFill(r.name, r.color)) : colors.textMuted} />
             <Text fixed style={styles.pct} color={r.played ? colors.text : colors.textMuted}>
               {r.played ? `${Math.round(share(r) * 100)}%` : '–'}
             </Text>
@@ -77,5 +75,5 @@ export function RoleRadar({ roles, size }: { roles: RoleShare[]; size: number })
 const styles = StyleSheet.create({
   root: { alignSelf: 'center' },
   label: { position: 'absolute', width: LABEL_W, height: LABEL_H, alignItems: 'center', justifyContent: 'center' },
-  pct: { fontFamily: fonts.display, fontSize: 18, lineHeight: 20, paddingTop: 2 },
+  pct: { fontFamily: fonts.display, fontSize: 18, lineHeight: 20, paddingTop: 3 },
 });

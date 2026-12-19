@@ -16,11 +16,13 @@ import { bestStreak,
   type PlayerLine,
   type StatsMatch,
 } from '@arena/shared';
-import { Flame, X } from 'lucide-react-native';
+import { Crown, Flame, X } from 'lucide-react-native';
 import { useCallback, useState, type ReactNode, type Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BorderSwatch } from '@/src/core/faces/Face';
+import { FRAME_COLOURS, frameColour } from '@/src/core/faces/TitleFrame';
 import { useTitleHolds } from '@/src/core/tournaments/api';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
@@ -185,18 +187,34 @@ export function PlayerView({
       {titles.length > 0 && (
         <>
           <Heading>Titles held</Heading>
-          {titles.map((t) => (
-            <View key={t.titleId} style={styles.titleLine} accessible accessibilityLabel={`${t.title}${t.defences > 0 ? `, defended ${t.defences} ${t.defences === 1 ? 'time' : 'times'}` : ''}`}>
-              <Text fixed style={styles.titleName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-                {t.title}
-              </Text>
-              {t.defences > 0 && (
-                <Text variant="small" muted>
-                  {t.defences} {t.defences === 1 ? 'defence' : 'defences'}
-                </Text>
-              )}
-            </View>
-          ))}
+          {/* Each title as a plate in its own colour with its border as a medallion (owner 2026-12-19: loved
+              the idea, found plain lines "super ugly"). */}
+          <View style={styles.titlePlates}>
+            {titles.map((t) => {
+              const hue = t.frame ? FRAME_COLOURS[frameColour(t.frame.colour)] : null;
+              return (
+                <View key={t.titleId} style={[styles.titlePlate, hue && { borderColor: hue.mid, backgroundColor: `${hue.mid}22` }]}
+                  accessible accessibilityLabel={`${t.title}${t.defences > 0 ? `, defended ${t.defences} ${t.defences === 1 ? 'time' : 'times'}` : ''}`}>
+                  {/* A title without a border of its own: a plain crown in its place, so the plates line up. */}
+                  {t.frame ? <BorderSwatch frame={t.frame} size={60} /> : (
+                    <View style={styles.titleMark}>
+                      <Crown size={26} strokeWidth={1.75} color={colors.textMuted} />
+                    </View>
+                  )}
+                  <View style={styles.flex}>
+                    <Text fixed style={styles.titleName} numberOfLines={2}>
+                      {t.title}
+                    </Text>
+                    {t.defences > 0 && (
+                      <Text variant="small" muted>
+                        {t.defences} {t.defences === 1 ? 'defence' : 'defences'}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
         </>
       )}
 
@@ -269,8 +287,10 @@ const styles = StyleSheet.create({
   aside: { alignItems: 'flex-end', alignSelf: 'center', gap: 2 },
   fire: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   fireNo: { fontFamily: fonts.display, fontSize: 36, lineHeight: 36, paddingTop: 4 },
-  titleLine: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, borderTopWidth: 1, borderTopColor: colors.border },
-  titleName: { flex: 1, fontFamily: fonts.display, fontSize: 22, lineHeight: 26, letterSpacing: 0.4, color: colors.text },
+  titlePlates: { gap: space.sm, marginTop: space.sm },
+  titlePlate: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.sm, paddingRight: space.md, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceRaised },
+  titleMark: { width: 60, height: 60, alignItems: 'center', justifyContent: 'center' },
+  titleName: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 0.4, color: colors.text },
   heroes: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
   hero: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: space.md, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
 });
