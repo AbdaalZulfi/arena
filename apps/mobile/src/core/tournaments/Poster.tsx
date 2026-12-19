@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
-import { ladderPlaces, seriesLabel, type Place, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { bestOf, ladderPlaces, seriesLabel, type Place, type Series, type Tournament } from '@/src/core/tournaments/api';
 import type { RoleLook } from '@/src/core/tournaments/RoundsView';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { PulseDot } from '@/src/ui/PulseDot';
@@ -76,7 +76,7 @@ export function Poster({ t, series: s, width: w, leagueId, nameOf, scoreLabel, r
       </Svg>
       <View style={styles.head}>
         <View style={[styles.roleDot, { backgroundColor: fill }]}><Icon size={12} strokeWidth={2.5} color={colors.onColor} /></View>
-        <Text variant="small" numberOfLines={1} style={styles.flex}>{[seriesLabel(t, s), s.role].filter(Boolean).join(' · ')}</Text>
+        <Text variant="small" numberOfLines={1} style={styles.flex}>{[seriesLabel(t, s), s.role, bestOf(s)].filter(Boolean).join(' · ')}</Text>
         {live && (
           <>
             <PulseDot />

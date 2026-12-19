@@ -21,6 +21,7 @@ import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { useUiScale } from '@/src/theme/scale';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
+import { SidePanel } from '@/src/ui/SidePanel';
 import { roleFill } from '@/src/ui/roleIcons';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
@@ -87,6 +88,7 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   // The match beside the list on big screens: the newest until one is picked, and the newest again
   // when a filter leaves the picked one out.
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [filtering, setFiltering] = useState<boolean>(false);
 
   const selectedSeason = seasonId ?? boot.data?.core.season?.id ?? null;
   const season = useSeasonMatches(leagueId, boot.data, selectedSeason);
@@ -107,18 +109,17 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
       subtitle: boot.data ? seasonLabel(boot.data.core.seasons, selectedSeason) : null,
       actions: (
         <>
-          {/* A desktop has the filters in view on the left. */}
-          {!desktop && (
-            <View>
-              <IconButton icon={ListFilter} label={active ? `Filter matches, ${active} on` : 'Filter matches'} onPress={() => filterSheet.current?.present()} />
-              {active > 0 && <View style={styles.filterDot} pointerEvents="none" />}
-            </View>
-          )}
+          {/* The filters are behind this button everywhere: a sheet on phones, a panel from the side on
+              tablets and desktops (owner 2026-12-19: the page is the list and the match, nothing else). */}
+          <View>
+            <IconButton icon={ListFilter} label={active ? `Filter matches, ${active} on` : 'Filter matches'} onPress={() => (wide ? setFiltering(true) : filterSheet.current?.present())} />
+            {active > 0 && <View style={styles.filterDot} pointerEvents="none" />}
+          </View>
           {boot.data && <SeasonPicker variant="icon" seasons={boot.data.core.seasons} selectedId={selectedSeason ?? 0} onSelect={setSeasonId} />}
         </>
       ),
     },
-    [selectedSeason, active, boot.data?.core.seasons.length, desktop],
+    [selectedSeason, active, boot.data?.core.seasons.length, wide],
   );
 
   if (boot.isPending) return <StateView loading />;
@@ -264,15 +265,10 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   return (
     <>
       {wide ? (
-        <View style={[styles.columns, { paddingHorizontal: gutter, gap: desktop ? (slim ? 22 : 32) : 24 }]}>
-          {desktop && (
-            <ScrollView style={{ width: slim ? 156 : 176, flexGrow: 0 }} contentContainerStyle={styles.sideTop} keyboardShouldPersistTaps="handled">
-              <FilterPanel boot={data} filter={filter} onChange={setFilter} slim={slim} />
-            </ScrollView>
-          )}
-          <View style={{ flex: desktop ? 1.12 : 1.04 }}>{list}</View>
+        <View style={[styles.columns, { paddingHorizontal: gutter, gap: desktop ? 32 : 24 }]}>
+          <View style={styles.flex}>{list}</View>
           {/* The selected match stays in view while the list scrolls. */}
-          <ScrollView style={{ flex: desktop ? 0.84 : 1 }} contentContainerStyle={styles.sideTop}>
+          <ScrollView style={styles.flex} contentContainerStyle={styles.sideTop}>
             {selected && season.matches && (
               <MatchDetail
                 key={selected.id}
@@ -291,6 +287,9 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
         list
       )}
       <HistoryFilterSheet ref={filterSheet} boot={data} filter={filter} onChange={setFilter} count={shownCount} />
+      <SidePanel open={wide && filtering} title={shownCount === 1 ? '1 match' : `${shownCount} matches`} onClose={() => setFiltering(false)}>
+        <FilterPanel boot={data} filter={filter} onChange={setFilter} />
+      </SidePanel>
       <EditMatchSheet
         ref={sheet}
         leagueId={leagueId}

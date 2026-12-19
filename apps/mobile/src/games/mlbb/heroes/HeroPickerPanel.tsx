@@ -9,6 +9,7 @@ import { IconButton } from '@/src/ui/IconButton';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 import type { PressState } from '@/src/ui/pressState';
+import { useKeyboardHeight } from '@/src/ui/useKeyboardHeight';
 
 type Hero = MlbbBootstrap['heroes'][number];
 type Role = MlbbBootstrap['roles'][number];
@@ -34,6 +35,8 @@ interface Props {
 export function HeroPickerPanel({ heroes, roles, roundRole, playerName, selectedId, onPick, onClose }: Props) {
   const [query, setQuery] = useState<string>('');
   const [width, setWidth] = useState<number>(0);
+  // Room at the end of the grid for the keyboard, so every result can be scrolled above it.
+  const keyboard = useKeyboardHeight();
   const active = useMemo(() => heroes.filter((h) => h.active), [heroes]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -61,7 +64,6 @@ export function HeroPickerPanel({ heroes, roles, roundRole, playerName, selected
           placeholderTextColor={colors.placeholder}
           accessibilityLabel="Search all heroes"
           autoCorrect={false}
-          autoFocus
           style={styles.input}
         />
         <IconButton icon={Shuffle} label={`Random ${roundRole} hero`} onPress={random} />
@@ -75,7 +77,8 @@ export function HeroPickerPanel({ heroes, roles, roundRole, playerName, selected
           numColumns={columns}
           keyExtractor={(h) => String(h.id)}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.grid}
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={[styles.grid, keyboard > 0 && { paddingBottom: keyboard }]}
           columnWrapperStyle={columns > 1 ? styles.row : undefined}
           initialNumToRender={columns * 4}
           windowSize={5}

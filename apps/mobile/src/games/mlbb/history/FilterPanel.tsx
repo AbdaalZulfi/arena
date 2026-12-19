@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react-native';
+import { Check, Search, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
@@ -16,17 +16,15 @@ interface Props {
   boot: MlbbBootstrap;
   filter: HistoryFilter;
   onChange: (f: HistoryFilter) => void;
-  /** Under 1280 px the column is narrower (156 instead of 176). */
-  slim: boolean;
 }
 
 /**
- * History's filters on a desktop (PLAN.md 8, "Tablets and desktops"): always in view on the left
- * instead of behind the filter button. The same filter the sheet edits (HistoryFilter): players as
- * their faces (one: their matches; two: only between them), the result once a player is picked, the
- * round's role as six tiles, and a hero. Changes apply at once.
+ * History's filters on tablets and desktops, inside the side panel the filter button opens (owner
+ * 2026-12-19: not a column on the page), drawn like the spin setup panel. The same filter the sheet edits
+ * (HistoryFilter): a row for each player (one: their matches; two: only between them), the result once a
+ * player is picked, the round's role as tiles three a row, and a hero. Changes apply at once.
  */
-export function FilterPanel({ boot, filter, onChange, slim }: Props) {
+export function FilterPanel({ boot, filter, onChange }: Props) {
   const [query, setQuery] = useState<string>('');
   const members = useMemo(() => [...boot.core.members].filter((m) => m.active).sort((a, b) => a.sortOrder - b.sortOrder), [boot.core.members]);
   const roles = boot.roles.filter((r) => r.active);
@@ -34,7 +32,13 @@ export function FilterPanel({ boot, filter, onChange, slim }: Props) {
   const q = query.trim().toLowerCase();
   const found = q ? boot.heroes.filter((h) => h.name.toLowerCase().includes(q)).slice(0, 6) : [];
   const nameOf = (id: number) => members.find((m) => m.userId === id)?.name ?? 'Player';
-  const face = slim ? 38 : 44;
+  // Three tiles a row; a short last row keeps its tiles the same width.
+  const roleRows: ((typeof roles)[number] | null)[][] = [];
+  for (let i = 0; i < roles.length; i += 3) {
+    const row: ((typeof roles)[number] | null)[] = roles.slice(i, i + 3);
+    while (row.length < 3) row.push(null);
+    roleRows.push(row);
+  }
 
   const togglePlayer = (id: number) => {
     const on = filter.players.includes(id);
@@ -54,12 +58,13 @@ export function FilterPanel({ boot, filter, onChange, slim }: Props) {
   return (
     <View style={styles.root} accessibilityLabel="Filter matches">
       <View style={styles.group}>
-        <Text variant="label" muted>
+        <Text variant="heading" style={styles.title}>
           Player
         </Text>
-        <View style={styles.faces}>
+        <View>
           {members.map((m) => {
             const on = filter.players.includes(m.userId);
+            const dim = filter.players.length > 0 && !on;
             return (
               <Pressable
                 key={m.userId}
@@ -67,13 +72,14 @@ export function FilterPanel({ boot, filter, onChange, slim }: Props) {
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={m.name}
                 onPress={() => togglePlayer(m.userId)}
-                style={({ pressed }) => [
-                  styles.face,
-                  on && styles.faceOn,
-                  filter.players.length > 0 && !on && styles.faceOff,
-                  pressed && styles.pressed,
-                ]}>
-                <PlayerFace userId={m.userId} name={m.name} size={face} />
+                style={({ pressed }) => [styles.player, pressed && styles.pressed]}>
+                <View style={dim && styles.faceOff}>
+                  <PlayerFace userId={m.userId} name={m.name} size={44} />
+                </View>
+                <Text variant="subheading" numberOfLines={1} muted={dim} style={styles.flex}>
+                  {m.name}
+                </Text>
+                {on && <Check size={iconSize.md} strokeWidth={2.25} color={colors.text} />}
               </Pressable>
             );
           })}
@@ -107,31 +113,39 @@ export function FilterPanel({ boot, filter, onChange, slim }: Props) {
       )}
 
       <View style={styles.group}>
-        <Text variant="label" muted>
+        <Text variant="heading" style={styles.title}>
           Round
         </Text>
         <View style={styles.roles} accessibilityRole="radiogroup">
-          {roles.map((r) => {
-            const Icon = roleIcon(r.icon);
-            const fill = roleFill(r.name, r.color);
-            const on = filter.role === r.name;
-            return (
-              <Pressable
-                key={r.id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={`${r.name} round`}
-                onPress={() => onChange({ ...filter, role: on ? null : r.name })}
-                style={({ pressed }) => [styles.tile, { width: ((slim ? 156 : 176) - space.sm * 2) / 3, height: slim ? 46 : 52 }, on && { backgroundColor: fill }, pressed && styles.pressed]}>
-                <Icon size={22} strokeWidth={on ? 2.25 : iconStroke} color={on ? colors.onColor : roleLine(fill)} />
-              </Pressable>
-            );
-          })}
+          {roleRows.map((row, ri) => (
+            <View key={ri} style={styles.roleRow}>
+              {row.map((r, ci) => {
+                if (!r) return <View key={`gap${ci}`} style={styles.flex} />;
+                const Icon = roleIcon(r.icon);
+                const fill = roleFill(r.name, r.color);
+                const on = filter.role === r.name;
+                return (
+                  <Pressable
+                    key={r.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    accessibilityLabel={`${r.name} round`}
+                    onPress={() => onChange({ ...filter, role: on ? null : r.name })}
+                    style={({ pressed }) => [styles.tile, styles.roleTile, on && { backgroundColor: fill, borderColor: 'transparent' }, pressed && styles.pressed]}>
+                    <Icon size={22} strokeWidth={on ? 2.25 : iconStroke} color={on ? colors.onColor : roleLine(fill)} />
+                    <Text variant="label" numberOfLines={1} color={on ? colors.onColor : colors.textMuted} style={styles.roleName}>
+                      {r.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
         </View>
       </View>
 
       <View style={styles.group}>
-        <Text variant="label" muted>
+        <Text variant="heading" style={styles.title}>
           Hero
         </Text>
         {hero ? (
@@ -186,18 +200,21 @@ export function FilterPanel({ boot, filter, onChange, slim }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { gap: 26, paddingBottom: space.section },
-  group: { gap: space.sm + 2 },
-  faces: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  // A ring that only shows on the picked faces; the others dim while any is picked.
-  face: { padding: 2, borderRadius: radius.full, borderWidth: 2, borderColor: 'transparent' },
-  faceOn: { borderColor: colors.text },
-  faceOff: { opacity: 0.6 },
+  root: { gap: space.section, paddingBottom: space.section },
+  group: { gap: space.sm },
+  title: { fontSize: 20, lineHeight: 26 },
+  // A row a player: the others dim while any is picked, and the picked ones carry a tick.
+  player: { flexDirection: 'row', alignItems: 'center', gap: 14, height: 60 },
+  faceOff: { opacity: 0.45 },
   pressed: { opacity: 0.75 },
   results: { flexDirection: 'row', gap: space.sm },
-  roles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  tile: { borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
-  tileOn: { backgroundColor: colors.text },
+  roles: { gap: space.sm },
+  roleRow: { flexDirection: 'row', gap: space.sm },
+  // On the panel's own surface: an outline until it's picked.
+  tile: { borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  roleTile: { flex: 1, height: 76, gap: 7, paddingHorizontal: space.xs },
+  roleName: { fontFamily: fonts.bold },
+  tileOn: { backgroundColor: colors.text, borderColor: 'transparent' },
   result: { flex: 1, minHeight: space.touch, paddingHorizontal: space.sm },
   search: {
     flexDirection: 'row',
@@ -206,12 +223,13 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: space.md,
     borderRadius: radius.control,
-    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   picked: { paddingRight: 0 },
   input: { flex: 1, minWidth: 0, minHeight: 44, color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
   found: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, paddingHorizontal: space.sm, borderRadius: radius.control },
-  foundOn: { backgroundColor: colors.surface },
+  foundOn: { backgroundColor: colors.surfaceRaised },
   clear: { alignSelf: 'flex-start', minHeight: space.touch, justifyContent: 'center' },
   flex: { flex: 1 },
 });

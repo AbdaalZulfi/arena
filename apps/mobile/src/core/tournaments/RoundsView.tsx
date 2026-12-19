@@ -3,7 +3,7 @@ import { Fragment, useState, type ComponentType, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
-import { placeholders, seriesLabel, table, type Series, type Tournament, gameOn } from '@/src/core/tournaments/api';
+import { bestOf, placeholders, seriesLabel, table, type Series, type Tournament, gameOn } from '@/src/core/tournaments/api';
 import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
@@ -169,25 +169,22 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
           {played.map((s) => {
             const loser = s.winnerId === s.player1Id ? s.player2Id : s.player1Id;
             const bestOf = s.winsNeeded > 1;
-            const Heroes = module?.tournamentSeries?.Heroes;
             const Games = module?.tournamentSeries?.Games;
+            // A match is a heading (which match, who won it) over a card for each of its games (owner
+            // 2026-12-19: never three games squeezed into one card). The whole block opens the match.
             return (
               <Pressable key={s.id} accessibilityRole="button" disabled={!Details} onPress={() => setDetailsOf(s)}
                 accessibilityLabel={`${nameOf(s.winnerId)} beat ${nameOf(loser)}, ${seriesLabel(t, s)}. See the match`}
-                style={({ pressed }) => [styles.played, playedWidth !== undefined && { width: playedWidth }, pressed && styles.rowPressed]}>
-                {Heroes && <Heroes leagueId={leagueId} tournament={t} series={s} />}
-                <View style={styles.flex}>
-                  <Text numberOfLines={1}>
-                    <Text style={styles.amberBold}>{nameOf(s.winnerId)}</Text>
-                    <Text>{` beat ${nameOf(loser)}`}</Text>
+                style={({ pressed }) => [styles.played, playedWidth !== undefined && { width: playedWidth }, pressed && styles.playedPressed]}>
+                <View style={styles.playedHead}>
+                  <Text numberOfLines={1} style={styles.playedStage}>{seriesLabel(t, s)}</Text>
+                  <Text variant="small" muted numberOfLines={1} style={styles.playedWho}>
+                    <Text variant="small" style={styles.amberBold}>{nameOf(s.winnerId)}</Text>
+                    {` beat ${nameOf(loser)}${bestOf ? ` ${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : ''}`}
                   </Text>
-                  <Text variant="small" muted numberOfLines={1}>
-                    {[seriesLabel(t, s), bestOf ? null : s.role, bestOf ? `${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : null].filter(Boolean).join(' · ')}
-                  </Text>
-                  {/* A best-of match, game by game (user request 2026-12-17). */}
-                  {Games && bestOf && <Games leagueId={leagueId} tournament={t} series={s} />}
+                  {Details && <ChevronRight size={18} strokeWidth={iconStroke} color={colors.textMuted} />}
                 </View>
-                {Details && <ChevronRight size={18} strokeWidth={iconStroke} color={colors.textMuted} />}
+                {Games && <Games leagueId={leagueId} tournament={t} series={s} />}
               </Pressable>
             );
           })}
@@ -254,7 +251,7 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
         <Icon size={13} strokeWidth={2.5} color={colors.onColor} />
       </View>
       <Text variant="small" numberOfLines={1} style={styles.flex}>
-        {[seriesLabel(p.t, s), on ? `Game ${on.game}` : null, s.role].filter(Boolean).join(' · ')}
+        {[seriesLabel(p.t, s), bestOf(s), on ? `Game ${on.game}` : null, s.role].filter(Boolean).join(' · ')}
       </Text>
       {on && (
         <Text variant="label" numeric style={styles.bold} accessibilityLabel={`${on.score} so far`}>
@@ -505,7 +502,11 @@ const styles = StyleSheet.create({
   dotOn: { width: 18, backgroundColor: colors.text },
   plainPlay: { height: 44, borderRadius: radius.control, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   others: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg, borderRadius: radius.card, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
-  played: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  played: { gap: space.sm, marginBottom: space.md },
+  playedPressed: { opacity: 0.75 },
+  playedHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 28 },
+  playedStage: { fontFamily: fonts.bold, flexShrink: 0 },
+  playedWho: { flex: 1, textAlign: 'right' },
   step: { flexDirection: 'row', gap: space.md },
   rail: { width: NODE, alignItems: 'center' },
   node: { width: NODE, height: NODE, borderRadius: NODE / 2, alignItems: 'center', justifyContent: 'center' },
