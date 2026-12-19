@@ -6,7 +6,7 @@ import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
 import { invitePassword, readInvite } from '@/src/core/session/invite';
 import { useSession } from '@/src/core/session/SessionProvider';
-import { AuthFrame } from '@/src/core/settings/AuthFrame';
+import { AuthFrame, useAuthLogo } from '@/src/core/settings/AuthFrame';
 import { colors, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Mark } from '@/src/ui/Mark';
@@ -24,6 +24,8 @@ export default function WelcomeScreen() {
   const url = useLinkingURL();
   const started = useRef<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  // Big screens show the logo big beside the page.
+  const { framed } = useAuthLogo();
 
   useEffect(() => {
     if (started.current) return;
@@ -59,7 +61,7 @@ export default function WelcomeScreen() {
   return (
     <AuthFrame>
       <View style={styles.root}>
-        <Mark size={56} />
+        {!framed && <Mark size={56} />}
         <Text variant="title">Welcome to Arena</Text>
         {error ? (
           <>
