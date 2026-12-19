@@ -1,6 +1,8 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useRouter } from 'expo-router';
 import { CloudOff, History as HistoryIcon, ListFilter } from 'lucide-react-native';
+
+import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, SectionList, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -70,6 +72,7 @@ function group(matches: MlbbMatch[]): Section[] {
  */
 export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const boot = useMlbbBootstrap(leagueId);
+  const refresh = useLeagueRefresh(leagueId, 'mlbb');
   const router = useRouter();
   const { me } = useSession();
   const pending = usePendingSaves(leagueId);
@@ -138,6 +141,7 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
       contentContainerStyle={[styles.root, wide && styles.rootWide, sections.length === 0 && styles.grow]}
       stickySectionHeadersEnabled={false}
       keyboardShouldPersistTaps="handled"
+      refreshControl={refresh}
       ListHeaderComponent={
         <View style={[styles.header, wide && styles.flush]}>
           {active > 0 && !desktop && (

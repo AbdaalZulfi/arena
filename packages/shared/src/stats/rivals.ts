@@ -142,6 +142,10 @@ export function rivalries(matches: readonly StatsMatch[], userIds: readonly numb
 }
 
 export interface BookRecord {
+  /** Which record: the longest win run, wins without dying, wins by one kill, the longest losing run. */
+  key: "streak" | "flawless" | "clutch" | "losing";
+  /** The number that is the record: the run's length, or the wins. */
+  count: number;
   /** "11", or "6–2" for a record. */
   value: string;
   what: string;
@@ -179,11 +183,11 @@ export function recordBook(matches: readonly StatsMatch[], userIds: readonly num
   const ordered = inSeasonOrder(matches);
   const out: BookRecord[] = [];
   const wins = best(userIds, (id) => longestRun(ordered, id, true));
-  if (wins) out.push({ value: String(wins.value), what: `${wins.value === 1 ? "win" : "wins"} in a row`, holders: wins.holders });
+  if (wins) out.push({ key: "streak", count: wins.value, value: String(wins.value), what: `${wins.value === 1 ? "win" : "wins"} in a row`, holders: wins.holders });
   const clean = best(userIds, (id) =>
     ordered.filter((m) => m.winnerId === id && (m.player1Id === id ? m.score2 : m.score1) === 0).length,
   );
-  if (clean) out.push({ value: String(clean.value), what: `${clean.value === 1 ? "win" : "wins"} without dying`, holders: clean.holders });
+  if (clean) out.push({ key: "flawless", count: clean.value, value: String(clean.value), what: `${clean.value === 1 ? "win" : "wins"} without dying`, holders: clean.holders });
   const close = userIds
     .map((id) => {
       const mine = ordered.filter((m) => involves(m, id) && Math.abs(m.score1 - m.score2) === 1);
@@ -195,12 +199,14 @@ export function recordBook(matches: readonly StatsMatch[], userIds: readonly num
   if (close[0]) {
     const top = close[0];
     out.push({
+      key: "clutch",
+      count: top.w,
       value: `${top.w}–${top.l}`,
       what: "when one kill decides it",
       holders: close.filter((c) => c.w === top.w && c.l === top.l).map((c) => c.id),
     });
   }
   const losses = best(userIds, (id) => longestRun(ordered, id, false));
-  if (losses) out.push({ value: String(losses.value), what: `${losses.value === 1 ? "loss" : "losses"} in a row`, holders: losses.holders });
+  if (losses) out.push({ key: "losing", count: losses.value, value: String(losses.value), what: `${losses.value === 1 ? "loss" : "losses"} in a row`, holders: losses.holders });
   return out;
 }

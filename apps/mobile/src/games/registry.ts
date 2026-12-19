@@ -11,7 +11,6 @@ import { HistoryScreen } from '@/src/games/mlbb/screens/HistoryScreen';
 import { PlayScreen } from '@/src/games/mlbb/screens/PlayScreen';
 import { useLiveSeries } from '@/src/games/mlbb/live';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
-import { FacePrint } from '@/src/games/mlbb/FacePrint';
 import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
 import { SeasonPoster, SeasonPosterPreview } from '@/src/games/mlbb/season/SeasonPoster';
 import { SeasonRecap } from '@/src/games/mlbb/season/SeasonRecap';
@@ -62,8 +61,6 @@ export interface GameModuleScreens {
   PosterPreview?: ComponentType<{ leagueId: number; userId: number; width: number }>;
   /** A player's avatar on the profile card and sheet (MLBB: their hero face). */
   ProfileAvatar?: ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
-  /** A player's face printed in ink on the page, size × size (MLBB: their hero in halftone). */
-  FacePrint?: ComponentType<{ leagueId: number; userId: number; size: number; ink: string; style?: StyleProp<ViewStyle> }>;
   /** A player's face printed in ink, filling a width × height box (MLBB: their hero in halftone): the Events card on wide screens. */
   PlayerInk?: ComponentType<{ leagueId: number; userId: number; width: number; height: number; ink: string; fadeSides?: number; style?: StyleProp<ViewStyle> }>;
   /** The top of the profile sheet: the big face (MLBB: tap to pick any hero), name, the season at a glance. */
@@ -110,7 +107,6 @@ export const gameModules: Record<string, GameModuleScreens> = {
     PosterPreview: SeasonPosterPreview,
     ProfileAvatar,
     ProfileHero,
-    FacePrint,
     PlayerInk,
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,

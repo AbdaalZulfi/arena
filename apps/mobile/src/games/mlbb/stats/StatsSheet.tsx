@@ -9,35 +9,29 @@ import { bestStreak,
   form,
   formatKd,
   formatWinPct,
-  headToHead,
-  netWins,
   playerHeroes,
-  rivalry,
   type HeroPicks,
-  signatureHero,
   winRateByRole,
   type PlayerLine,
-  ordinal,
   type StatsMatch,
 } from '@arena/shared';
-import { Flame, X } from 'lucide-react-native';
-import { useCallback, type ReactNode, type Ref } from 'react';
+import { Crown, Flame, X } from 'lucide-react-native';
+import { useCallback, useState, type ReactNode, type Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BorderSwatch } from '@/src/core/faces/Face';
+import { FRAME_COLOURS, frameColour } from '@/src/core/faces/TitleFrame';
+import { useTitleHolds } from '@/src/core/tournaments/api';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
-import { NetWinsChart } from '@/src/games/mlbb/stats/NetWinsChart';
-import { faceOf } from '@/src/games/mlbb/faces';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
-import { RivalryView } from '@/src/games/mlbb/stats/RivalryView';
-import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { RoleRadar } from '@/src/games/mlbb/stats/RoleRadar';
+import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
-import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { roleFill } from '@/src/ui/roleIcons';
 import { useSheetSide } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
-
-export type StatsSheetView = { kind: 'player'; userId: number } | { kind: 'rivalry'; aId: number; bId: number };
 
 export interface SeasonStats {
   matches: StatsMatch[];
@@ -51,17 +45,18 @@ export interface SeasonStats {
 
 interface Props {
   ref: Ref<BottomSheetModal>;
-  view: StatsSheetView | null;
+  /** Whose page it shows. */
+  userId: number | null;
   boot: MlbbBootstrap;
   stats: SeasonStats;
   seasonName: string;
 }
 
 /**
- * The Stats detail sheet on phones (PLAN.md 8.4): one player's season, or one rivalry. On tablets and
- * desktops the same views open in a pane beside the list instead.
+ * The Stats detail sheet on phones (PLAN.md 8.4): one player's season. On tablets and desktops the same
+ * page opens in a pane beside the list instead. (A rivalry had a page too, dropped 2026-12-19.)
  */
-export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
+export function StatsSheet({ ref, userId, boot, stats, seasonName }: Props) {
   const insets = useSafeAreaInsets();
   const nameOf = (id: number) => boot.core.members.find((m) => m.userId === id)?.name ?? '?';
   const close = () => (ref && 'current' in ref ? ref.current?.dismiss() : undefined);
@@ -71,9 +66,6 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
     ),
     [],
   );
-
-  const title =
-    view?.kind === 'player' ? nameOf(view.userId) : view ? `${nameOf(view.aId)} vs ${nameOf(view.bId)}` : '';
 
   const side = useSheetSide();
   return (
@@ -86,27 +78,19 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
       backgroundStyle={styles.sheet}
       handleIndicatorStyle={styles.handle}>
       <View style={styles.header}>
-        {view?.kind === 'player' && (
+        {userId !== null && (
           <View style={styles.face}>
-            <PlayerFace
-              userId={view.userId}
-              name={nameOf(view.userId)}
-              size={40}
-              crowned={view.userId === stats.leaderId}
-            />
+            <PlayerFace userId={userId} name={nameOf(userId)} size={40} crowned={userId === stats.leaderId} />
           </View>
         )}
         <Text variant="heading" style={styles.flex} numberOfLines={1}>
-          {title}
-          {view?.kind === 'player' && view.userId === stats.leaderId ? <Text variant="heading" color={colors.winner}> ♛</Text> : null}
+          {userId !== null ? nameOf(userId) : ''}
+          {userId !== null && userId === stats.leaderId ? <Text variant="heading" color={colors.winner}> ♛</Text> : null}
         </Text>
         <IconButton icon={X} label="Close" onPress={close} />
       </View>
       <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section }]}>
-        {view?.kind === 'player' && <PlayerView userId={view.userId} boot={boot} stats={stats} seasonName={seasonName} nameOf={nameOf} />}
-        {view?.kind === 'rivalry' && (
-          <RivalryView r={rivalry(stats.matches, view.aId, view.bId, nameOf)} boot={boot} nameOf={nameOf} faceOf={(id) => faceOf(boot, stats.matches, id)} />
-        )}
+        {userId !== null && <PlayerView userId={userId} boot={boot} stats={stats} seasonName={seasonName} nameOf={nameOf} />}
       </BottomSheetScrollView>
     </BottomSheetModal>
   );
@@ -125,18 +109,20 @@ export function PlayerView({
   seasonName: string;
   nameOf: (id: number) => string;
 }) {
+  const [w, setW] = useState<number>(0);
+  // The titles they hold now (everyone's holds are public; the cards that come with them are not shown).
+  const titles = (useTitleHolds(boot.core.league.id).data ?? []).filter((h) => h.userId === userId && !h.until);
   const rank = stats.rows.findIndex((r) => r.userId === userId);
   const line = stats.rows[rank];
   if (!line) return null;
   const strip = form(stats.matches, userId, 10);
-  const sig = signatureHero(stats.matches, userId, stats.heroNames, stats.heroRoles);
   const byRole = winRateByRole(stats.matches, userId);
+  // The wheel's order, so the radar reads the same for every player.
   const roles = boot.roles
     .filter((r) => r.active)
-    .map((r) => ({ role: r, rec: byRole.get(r.name) ?? { played: 0, wins: 0 } }))
-    .sort((a, b) => b.rec.played - a.rec.played);
-  const opponents = stats.ids.filter((id) => id !== userId).map((id) => ({ id, ...headToHead(stats.matches, userId, id) }));
-  const heroes = playerHeroes(stats.matches, userId, stats.heroNames, 5);
+    .map((r) => ({ name: r.name, icon: r.icon, color: r.color, played: byRole.get(r.name)?.played ?? 0, wins: byRole.get(r.name)?.wins ?? 0 }));
+  // Every hero they played: the page shows the best three.
+  const heroes = playerHeroes(stats.matches, userId, stats.heroNames, 200);
   const best = bestStreak(stats.matches, userId);
   const now = currentStreak(stats.matches, userId);
 
@@ -144,18 +130,31 @@ export function PlayerView({
     return <Text muted>{nameOf(userId)} hasn't played in {seasonName} yet.</Text>;
   }
 
+  // One page, three things (owner 2026-12-19: the old one was a long run of meters and a line chart): where
+  // they stand in wins, how good they are in each role, and the heroes they play.
   return (
-    <>
-      <Text muted>
-        {ordinal(rank + 1)} of {stats.rows.length} in {seasonName}
-      </Text>
-      <View style={styles.record}>
-        <Text style={styles.big} numeric accessibilityLabel={`${line.wins} wins, ${line.losses} losses`}>
-          {line.wins}–{line.losses}
+    <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
+      <View style={styles.record} accessible accessibilityLabel={`${line.wins} ${line.wins === 1 ? 'win' : 'wins'}, ${formatWinPct(line.wins, line.played)} won`}>
+        <Text fixed style={styles.big} color={userId === stats.leaderId ? colors.winner : colors.text}>
+          {line.wins}
+          <Text fixed style={styles.bigUnit} color={userId === stats.leaderId ? colors.winner : colors.text}>{line.wins === 1 ? ' win' : ' wins'}</Text>
         </Text>
-        <Text muted numeric>
+        <Text muted numeric style={styles.flex}>
           {formatWinPct(line.wins, line.played)} won
         </Text>
+        {/* At the right, bare (owner 2026-12-19: "I had fire in my mind, not a card containing the fire"): a
+            flame with their biggest win streak, burning while they're on a streak now, and K/D under it. */}
+        <View style={styles.aside}>
+          {best > 0 && (
+            <View style={styles.fire} accessible accessibilityLabel={`Biggest streak: ${best} ${best === 1 ? 'win' : 'wins'} in a row${now >= 2 ? `, on ${now} now` : ''}`}>
+              <Flame size={30} strokeWidth={2} color={now >= 2 ? colors.winner : colors.textMuted} fill={now >= 2 ? colors.winner : 'none'} fillOpacity={0.28} />
+              <Text fixed style={styles.fireNo} color={now >= 2 ? colors.winner : colors.text}>{best}</Text>
+            </View>
+          )}
+          <Text variant="small" muted accessibilityLabel={`Kills per death: ${formatKd(line.kills, line.deaths)}`}>
+            K/D <Text variant="small" style={styles.bold}>{formatKd(line.kills, line.deaths)}</Text>
+          </Text>
+        </View>
       </View>
 
       <View
@@ -167,117 +166,82 @@ export function PlayerView({
           return <View key={k} style={[styles.light, res === 'W' ? styles.win : res === 'L' ? styles.loss : styles.none]} />;
         })}
       </View>
-      <View style={styles.lightLabels}>
-        <Text variant="small" muted>
-          {strip.length >= 10 ? '10 matches ago' : 'Earlier'}
-        </Text>
-        <Text variant="small" muted>
-          Latest
-        </Text>
-      </View>
 
-      <View style={styles.streak} accessible accessibilityLabel={`Biggest streak: ${best} wins in a row${now >= 2 ? `. Now on ${now}` : ''}`}>
-        <Flame size={iconSize.lg} strokeWidth={iconStroke} color={best > 0 ? colors.winner : colors.textMuted} />
-        <View style={styles.flex}>
-          <Text style={styles.bold}>
-            {best > 0 ? `Biggest streak: ${best} ${best === 1 ? 'win' : 'wins'} in a row` : 'No wins yet'}
-          </Text>
-          <Text variant="small" muted>
-            {now >= 2 ? (now === best ? 'On it right now' : `On a ${now}-win streak right now`) : 'Not on a streak right now'}
-          </Text>
-        </View>
-      </View>
+      <Heading>Win rate by role</Heading>
+      <RoleRadar roles={roles} size={Math.min(w, 340)} />
 
-      <View style={styles.tiles}>
-        <Tile label="K/D" value={formatKd(line.kills, line.deaths)} />
-        <Tile label="Matches" value={String(line.played)} />
-        <Tile wide label="Plays most" value={sig ? (stats.heroNames.get(sig.characterId) ?? '–') : '–'} />
-      </View>
-
-      <Heading>Season so far</Heading>
-      <Text variant="small" muted>
-        Wins minus losses after each match
-      </Text>
-      <NetWinsChart points={netWins(stats.matches, userId)} nameOf={nameOf} playerName={nameOf(userId)} />
-
-      {opponents.length > 0 && (
+      {titles.length > 0 && (
         <>
-          <Heading>Head to head</Heading>
-          {opponents.map((o) => (
-            <MeterRow
-              key={o.id}
-              label={nameOf(o.id)}
-              share={o.played ? o.aWins / o.played : 0}
-              value={o.played ? `${o.aWins}–${o.bWins}` : 'Not played'}
-              muted={o.played === 0}
-              a11y={`Against ${nameOf(o.id)}: ${o.aWins} wins, ${o.bWins} losses`}
-            />
-          ))}
+          <Heading>Titles held</Heading>
+          {/* Each title as a plate in its own colour with its border as a medallion (owner 2026-12-19: loved
+              the idea, found plain lines "super ugly"). */}
+          <View style={styles.titlePlates}>
+            {titles.map((t) => {
+              const hue = t.frame ? FRAME_COLOURS[frameColour(t.frame.colour)] : null;
+              return (
+                <View key={t.titleId} style={[styles.titlePlate, hue && { borderColor: hue.mid, backgroundColor: `${hue.mid}22` }]}
+                  accessible accessibilityLabel={`${t.title}${t.defences > 0 ? `, defended ${t.defences} ${t.defences === 1 ? 'time' : 'times'}` : ''}`}>
+                  {/* A title without a border of its own: a plain crown in its place, so the plates line up. */}
+                  {t.frame ? <BorderSwatch frame={t.frame} size={60} /> : (
+                    <View style={styles.titleMark}>
+                      <Crown size={26} strokeWidth={1.75} color={colors.textMuted} />
+                    </View>
+                  )}
+                  <View style={styles.flex}>
+                    <Text fixed style={styles.titleName} numberOfLines={2}>
+                      {t.title}
+                    </Text>
+                    {t.defences > 0 && (
+                      <Text variant="small" muted>
+                        {t.defences} {t.defences === 1 ? 'defence' : 'defences'}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
         </>
       )}
-
-      <Heading>By role</Heading>
-      {roles.map(({ role, rec }) => {
-        const Icon = roleIcon(role.icon);
-        const lineColor = roleLine(roleFill(role.name, role.color));
-        return (
-          <MeterRow
-            key={role.id}
-            label={role.name}
-            icon={<Icon size={iconSize.sm} strokeWidth={iconStroke} color={lineColor} />}
-            share={rec.played ? rec.wins / rec.played : 0}
-            value={rec.played ? `${Math.round((rec.wins / rec.played) * 100)}%` : 'No games'}
-            count={rec.played ? `(${rec.played})` : undefined}
-            muted={rec.played === 0}
-            a11y={`${role.name}: ${rec.wins} wins in ${rec.played}`}
-          />
-        );
-      })}
 
       {heroes.length > 0 && (
         <>
           <Heading>Top heroes</Heading>
-          <HeroesView boot={boot} heroes={heroes} />
+          <HeroesView boot={boot} heroes={heroes} width={w} />
         </>
       )}
-    </>
+    </View>
   );
 }
 
-function HeroesView({ boot, heroes }: { boot: MlbbBootstrap; heroes: HeroPicks[] }) {
-  if (heroes.length === 0) return <Text muted>No heroes recorded this season.</Text>;
-  const max = heroes[0]!.picks;
+/**
+ * A player's best three heroes of the season, side by side (owner 2026-12-19: "just list 3 top heroes"; a
+ * list of five with bars before): the heroes they've won most with (then picked most), each as its
+ * portrait with its name and wins.
+ */
+function HeroesView({ boot, heroes, width }: { boot: MlbbBootstrap; heroes: HeroPicks[]; width: number }) {
+  const best = [...heroes].sort((a, b) => b.wins - a.wins || b.picks - a.picks).slice(0, 3);
+  const tile = Math.floor(Math.min(104, (width - space.sm * 2) / 3 - space.md * 2));
+  if (best.length === 0 || tile <= 0) return null;
   return (
-    <>
-      {heroes.map((h, i) => {
+    <View style={styles.heroes}>
+      {best.map((h) => {
         const hero = boot.heroes.find((x) => x.id === h.characterId);
         const role = boot.roles.find((r) => r.name === hero?.primaryRole);
         const name = hero?.name ?? '?';
         return (
-          <View
-            key={h.characterId}
-            style={[styles.heroRow, i > 0 && styles.divider]}
-            accessible
-            accessibilityLabel={`${name}: ${h.picks} picks, ${h.wins} won`}>
-            <HeroTile name={name} fill={roleFill(hero?.primaryRole ?? '', role?.color)} icon={role?.icon} size={36} portraitId={hero?.hasPortrait ? hero.id : null} />
-            <View style={[styles.flex, styles.gapXs]}>
-              <View style={styles.line}>
-                <Text variant="label" style={styles.flex} numberOfLines={1}>
-                  {name}
-                </Text>
-                <Text variant="small" muted numeric>
-                  {h.picks} {h.picks === 1 ? 'pick' : 'picks'}, {h.wins} won
-                </Text>
-              </View>
-              <View style={[styles.barTrack, { width: `${(h.picks / max) * 100}%` }]}>
-                <View style={{ flex: h.wins, backgroundColor: colors.winner }} />
-                <View style={{ flex: h.picks - h.wins, backgroundColor: colors.track }} />
-              </View>
-            </View>
+          <View key={h.characterId} style={styles.hero} accessible accessibilityLabel={`${name}: ${h.wins} ${h.wins === 1 ? 'win' : 'wins'} in ${h.picks}`}>
+            <HeroTile name={name} fill={roleFill(hero?.primaryRole ?? '', role?.color)} icon={role?.icon} size={tile} portraitId={hero?.hasPortrait ? hero.id : null} />
+            <Text variant="label" numberOfLines={1} style={styles.bold}>
+              {name}
+            </Text>
+            <Text variant="small" muted numberOfLines={1}>
+              {h.wins} {h.wins === 1 ? 'win' : 'wins'}
+            </Text>
           </View>
         );
       })}
-    </>
+    </View>
   );
 }
 
@@ -289,61 +253,6 @@ function Heading({ children }: { children: ReactNode }) {
   );
 }
 
-function Tile({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
-  return (
-    <View style={[styles.tile, wide && styles.tileWide]}>
-      <Text variant="small" muted>
-        {label}
-      </Text>
-      <Text style={styles.bold} numeric numberOfLines={1}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-function Bar({ share }: { share: number }) {
-  return (
-    <View style={[styles.barTrack, styles.flex]}>
-      <View style={{ width: `${Math.round(share * 100)}%`, backgroundColor: colors.winner }} />
-    </View>
-  );
-}
-
-function MeterRow({
-  label,
-  icon,
-  share,
-  value,
-  count,
-  muted,
-  a11y,
-}: {
-  label: string;
-  icon?: ReactNode;
-  share: number;
-  value: string;
-  count?: string;
-  muted?: boolean;
-  a11y: string;
-}) {
-  return (
-    <View style={styles.meter} accessible accessibilityLabel={a11y}>
-      <View style={[styles.meterLabel, styles.line]}>
-        {icon}
-        <Text numberOfLines={1} muted={muted} style={styles.flex}>
-          {label}
-        </Text>
-      </View>
-      <Bar share={share} />
-      <Text numeric muted={muted} style={styles.meterValue}>
-        {value}
-        {count ? <Text variant="small" muted>{` ${count}`}</Text> : null}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.surface, borderRadius: 0, borderTopLeftRadius: radius.surface, borderTopRightRadius: radius.surface },
   handle: { backgroundColor: colors.track },
@@ -351,27 +260,23 @@ const styles = StyleSheet.create({
   face: { marginRight: space.md },
   body: { paddingHorizontal: space.edge, gap: space.xs },
   flex: { flex: 1 },
-  gapXs: { gap: space.xs },
   bold: { fontFamily: fonts.bold },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  divider: { borderTopWidth: 1, borderTopColor: colors.border },
   heading: { marginTop: space.section },
   record: { flexDirection: 'row', alignItems: 'baseline', gap: space.md, marginTop: space.md },
-  big: { fontFamily: fonts.extraBold, fontSize: 56, lineHeight: 62, letterSpacing: -1 },
+  big: { fontFamily: fonts.display, fontSize: 72, lineHeight: 68, paddingTop: 8 },
+  bigUnit: { fontFamily: fonts.display, fontSize: 30, lineHeight: 68, letterSpacing: 0.4 },
   lights: { flexDirection: 'row', gap: 4, height: 22, marginTop: space.sm },
   light: { flex: 1, borderRadius: 3 },
   win: { backgroundColor: colors.winner },
   loss: { backgroundColor: colors.track },
   none: { borderWidth: 1, borderColor: colors.border },
-  lightLabels: { flexDirection: 'row', justifyContent: 'space-between' },
-  streak: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg, padding: space.md, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
-  tiles: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
-  tileWide: { flex: 1.7 },
-  tile: { flex: 1, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
-  meter: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 36 },
-  meterLabel: { width: 104 },
-  meterValue: { width: 76, textAlign: 'right' },
-  barTrack: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.track, gap: 2 },
-  pairRow: { paddingVertical: space.md, gap: space.sm },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  aside: { alignItems: 'flex-end', alignSelf: 'center', gap: 2 },
+  fire: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  fireNo: { fontFamily: fonts.display, fontSize: 36, lineHeight: 36, paddingTop: 4 },
+  titlePlates: { gap: space.sm, marginTop: space.sm },
+  titlePlate: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.sm, paddingRight: space.md, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceRaised },
+  titleMark: { width: 60, height: 60, alignItems: 'center', justifyContent: 'center' },
+  titleName: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 0.4, color: colors.text },
+  heroes: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
+  hero: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: space.md, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
 });

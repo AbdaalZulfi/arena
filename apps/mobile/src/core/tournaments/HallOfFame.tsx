@@ -4,7 +4,6 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { month, type TitleHold, type Tournament } from '@/src/core/tournaments/api';
-import { gameModules } from '@/src/games/registry';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { settable } from '@/src/ui/press/press';
@@ -19,8 +18,6 @@ interface Member {
 }
 
 interface Props {
-  leagueId: number;
-  gameId: string | undefined;
   members: Member[];
   holds: TitleHold[];
   tournaments: Tournament[];
@@ -49,15 +46,18 @@ const SPLIT_GAP = 32;
 
 /**
  * The Hall of Fame (redesigned 2026-12-16, user: "messy, too much space"): a wall, not a stack of
- * cards. The King printed in gold with their name across the page; every title with who holds it (tap:
+ * cards. The King's name in gold across the page and nothing else (owner 2026-12-19: no hero's face, since
+ * nobody plays one hero, and no photo either: "just the name is fine"); every title with who holds it (tap:
  * everyone who ever did); and one line for each player with empty hands. Everyone has one place on it.
+ * **There is a King only when one player has won more titles than everyone else** (owner 2026-12-19: "how
+ * is somebody a king if he has one title and another player also has one?"): level at the top, the throne
+ * is empty and the page says who is level.
  * Only titles: a season isn't an event, its champion is in Stats (user decision 2026-12-16).
  */
-export function HallOfFame({ leagueId, gameId, members, holds, tournaments, myId, width: fixed, split }: Props) {
+export function HallOfFame({ members, holds, tournaments, myId, width: fixed, split }: Props) {
   const { width: screen } = useWindowDimensions();
   const sheet = useRef<BottomSheetModal>(null);
   const [titleId, setTitleId] = useState<number | null>(null);
-  const FacePrint = gameId ? gameModules[gameId]?.FacePrint : undefined;
   const width = fixed ?? Math.min(screen - space.edge * 2, WALL);
   // Split: two columns with a gutter between; the King's print is as wide as one.
   const print = split ? (width - SPLIT_GAP) / 2 : width;
@@ -81,22 +81,28 @@ export function HallOfFame({ leagueId, gameId, members, holds, tournaments, myId
         lostTo: (lost && holds.find((h) => h.titleId === lost.titleId && h.since === lost.until && h.userId !== m.userId)?.userId) ?? null,
       };
     })
-    // The King: most titles won, then most held now, then the last one to win.
+    // Most titles won first; on the same number, most held now, then the last one to win (the order of the lists).
     .sort((a, b) => b.wins - a.wins || b.holding - a.holding || b.lastWin - a.lastWin);
 
-  const king = legends[0] && legends[0].wins > 0 ? legends[0] : null;
-  if (!king) return <EmptyState icon={Trophy} title="The hall is empty" body="Win a tournament and you're the first King." />;
+  const most = legends[0]?.wins ?? 0;
+  if (most === 0) return <EmptyState icon={Trophy} title="The hall is empty" body="Win a tournament and you're the first King." />;
+  // The King has won more than anyone else. Level at the top: nobody is, and the throne is empty.
+  const level = legends.filter((l) => l.wins === most);
+  const king = level.length === 1 ? level[0]! : null;
   const empty = legends.filter((l) => l !== king && l.holding === 0);
+  const titles = (n: number) => `${n} ${n === 1 ? 'title' : 'titles'}`;
+  const names = level.map((l) => l.name);
+  const levelNames = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? '');
 
-  const reign = [
-    `${king.wins} ${king.wins === 1 ? 'title' : 'titles'} won`,
-    king.holding > 0 && king.holding !== king.wins && `${king.holding} held now`,
-  ].filter(Boolean).join(', ');
+  const reign = king
+    ? [`${titles(king.wins)} won`, king.holding > 0 && king.holding !== king.wins && `${king.holding} held now`].filter(Boolean).join(', ')
+    : `${levelNames}: ${titles(most)} each`;
 
   // Only you see how far the throne is.
   const me = legends.find((l) => l.userId === myId);
-  const away = me ? king.wins - me.wins + 1 : 0;
+  const away = me ? most - me.wins + 1 : 0;
   const chase = !me ? null : me === king ? 'Yours until somebody wins more.' : `${away} more ${away === 1 ? 'title' : 'titles'} and the throne is yours.`;
+  const headline = king ? king.name : 'No King';
 
   const open = (id: number) => {
     setTitleId(id);
@@ -141,22 +147,15 @@ export function HallOfFame({ leagueId, gameId, members, holds, tournaments, myId
       </Sheet>
     </>
   );
-  const portrait = (
-    <>
-      {FacePrint && (
-        // The name stands in front of it, over the chin.
-        <FacePrint leagueId={leagueId} userId={king.userId} size={print} ink={colors.winnerEdge} style={{ marginBottom: -print * 0.36, marginTop: -space.md }} />
-      )}
-      {settable(king.name) ? <WoodType text={king.name} width={print} ink={colors.winner} maxHeight={220} /> : (
-        <Text fixed style={styles.plainName}>{king.name}</Text>
-      )}
-    </>
+  // Gold is the King's; an empty throne is set in the page's own ink.
+  const portrait = settable(headline) ? <WoodType text={headline} width={print} ink={king ? colors.winner : colors.textMuted} maxHeight={220} /> : (
+    <Text fixed style={[styles.plainName, !king && styles.nobody]}>{headline}</Text>
   );
   const crown = (
     <>
       <View style={styles.reign}>
-        <Text style={styles.bold} color={colors.winner}>♛ The King</Text>
-        <Text muted>{reign}</Text>
+        {king ? <Text style={styles.bold} color={colors.winner}>♛ The King</Text> : <Text style={styles.bold}>The throne is empty</Text>}
+        <Text muted style={styles.reignLine} numberOfLines={1}>{reign}</Text>
       </View>
       {chase && <Text style={styles.chase}>{chase}</Text>}
     </>
@@ -166,7 +165,7 @@ export function HallOfFame({ leagueId, gameId, members, holds, tournaments, myId
   if (split) {
     return (
       <View style={[styles.split, { width }]}>
-        <View style={{ width: print }} accessible accessibilityLabel={`The King: ${king.name}`}>{portrait}</View>
+        <View style={{ width: print }} accessible accessibilityLabel={king ? `The King: ${king.name}` : 'No King'}>{portrait}</View>
         <View style={[styles.wallSide, { width: print }]}>
           <View accessible accessibilityLabel={`${reign}. ${chase ?? ''}`}>{crown}</View>
           {walls}
@@ -177,7 +176,7 @@ export function HallOfFame({ leagueId, gameId, members, holds, tournaments, myId
 
   return (
     <View style={[styles.wall, { width }]}>
-      <View accessible accessibilityLabel={`The King: ${king.name}. ${reign}. ${chase ?? ''}`}>
+      <View accessible accessibilityLabel={`${king ? `The King: ${king.name}` : 'No King, the throne is empty'}. ${reign}. ${chase ?? ''}`}>
         {portrait}
         {crown}
       </View>
@@ -230,6 +229,7 @@ const styles = StyleSheet.create({
   wallSide: { gap: 36 },
   plainName: { fontFamily: fonts.extraBold, fontSize: 56, lineHeight: 64, color: colors.winner },
   reign: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingTop: space.md },
+  reignLine: { flexShrink: 1 },
   chase: { paddingTop: space.xs },
   bold: { fontFamily: fonts.bold },
   head: { paddingBottom: space.sm },
