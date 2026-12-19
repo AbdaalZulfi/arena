@@ -9,8 +9,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { type Card, type SeriesCards, useBrowsing, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
 import { useToast } from '@/src/ui/Toast';
 import { CardStage, StageButtons } from '@/src/core/cards/CardViewer';
+import { limitOf, withoutLimit } from '@/src/core/cards/limits';
 import { CardBack, PowerCardLite } from '@/src/core/cards/PowerCard';
-import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { Sheet } from '@/src/ui/Sheet';
@@ -286,6 +287,7 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
       footer={<Button title={answering ? 'Answer' : 'Play'} disabled={!current} busy={busy} onPress={() => void go()} />}>
       {cards.map(({ card, ready, reason }) => {
         const on = current?.card.key === card.key;
+        const limit = limitOf(card.cooldown);
         return (
           <View key={card.id} style={[styles.row, on && styles.rowOn, !ready && styles.rowOff]}>
             <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !ready }} disabled={!ready}
@@ -296,12 +298,29 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
                 Haptics.selectionAsync().catch(() => undefined);
               }}
               style={({ pressed }) => [styles.rowHead, pressed && styles.pressed]}>
-              <PowerCardLite card={card} width={44} />
-              <View style={styles.flex}>
-                <Text variant="subheading" numberOfLines={1}>{card.name}</Text>
-                <Text variant="small" muted numberOfLines={2}>{ready ? card.description : reason}</Text>
+              {/* The one you've picked is ticked on its own picture, so the words keep the row's whole width (owner 2026-12-19). */}
+              <View>
+                <PowerCardLite card={card} width={44} />
+                {on && (
+                  <View style={styles.tick}>
+                    <Check size={11} strokeWidth={3} color={colors.onAccent} />
+                  </View>
+                )}
               </View>
-              {on && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+              <View style={styles.flex}>
+                <View style={styles.nameLine}>
+                  <Text variant="subheading" numberOfLines={1} style={styles.name}>{card.name}</Text>
+                  {/* How often it can be played, as an icon: the words are on the card itself. */}
+                  {limit && (
+                    <View accessible accessibilityLabel={limit.label}>
+                      <limit.icon size={14} strokeWidth={2.25} color={colors.textMuted} />
+                    </View>
+                  )}
+                </View>
+                {/* What it does, whole (owner 2026-12-19: the list is where you read your cards); under it, why you can't play it now. */}
+                <Text variant="small" muted>{withoutLimit(card.description)}</Text>
+                {!ready && reason && <Text variant="small" style={styles.reason}>{reason}</Text>}
+              </View>
             </Pressable>
             {on && error && <Text variant="small" color={colors.danger}>{error}</Text>}
           </View>
@@ -346,6 +365,13 @@ const styles = StyleSheet.create({
   rowOn: { borderColor: colors.border, backgroundColor: colors.surfaceRaised },
   rowOff: { opacity: 0.45 },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: { flexShrink: 1 },
+  reason: { color: colors.text, marginTop: 2 },
+  tick: {
+    position: 'absolute', right: -6, bottom: -6, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.surfaceRaised,
+  },
   flex: { flex: 1 },
   pressed: { opacity: 0.8 },
   beside: { width: 48, height: 48, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
