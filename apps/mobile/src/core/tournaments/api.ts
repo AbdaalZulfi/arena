@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import { apiMessage } from '@/src/core/apiError';
+import { usePollWhenStreamDown } from '@/src/core/league/streamStatus';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useWhileHere } from '@/src/core/session/useWhileHere';
 
@@ -55,16 +56,18 @@ export function useTournaments(leagueId: number | null) {
 
 /**
  * The matches with a player at them right now (owner 2026-12-19: everyone sees where a match is being
- * played, and can watch it). Signed in only. Under the tournaments key, so an arrival refreshes it; looked
- * at again while any is on, since an app that just went away says nothing.
+ * played, and can watch it). Signed in only. Under the tournaments key, so an arrival or a leaving
+ * refreshes it, and so does the server taking off an app that just went away. Looked at again by itself
+ * only while the stream is down.
  */
 export function useMatchesOn(leagueId: number | null) {
   const api = useApi();
   const { me } = useSession();
+  const poll = usePollWhenStreamDown(15_000);
   return useQuery({
     queryKey: ['tournaments', leagueId, 'on'],
     enabled: leagueId !== null && !!me,
-    refetchInterval: (q) => ((q.state.data?.length ?? 0) > 0 ? 15_000 : false),
+    refetchInterval: (q) => ((q.state.data?.length ?? 0) > 0 ? poll : false),
     queryFn: async () => {
       const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/series/live', { params: { path: { leagueId: leagueId! } } });
       if (error || !data) throw new Error('Could not load the matches being played');

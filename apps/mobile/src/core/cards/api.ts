@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiMessage } from '@/src/core/apiError';
 
+import { usePollWhenStreamDown } from '@/src/core/league/streamStatus';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useWhileHere } from '@/src/core/session/useWhileHere';
 
@@ -82,12 +83,13 @@ export type PlayResult = components['schemas']['PlayResultDto'];
 export function useSeriesCards(leagueId: number | null, seriesId: number | null, enabled: boolean) {
   const api = useApi();
   const { me } = useSession();
+  const poll = usePollWhenStreamDown(5_000);
   return useQuery({
     queryKey: ['tournaments', leagueId, 'series-cards', seriesId, me?.id ?? null],
     enabled: enabled && leagueId !== null && seriesId !== null && !!me,
-    // While your opponent is choosing a card, look again every few seconds: it lapses if their app went away
-    // without saying so (killed, no signal), and nothing tells you when it does.
-    refetchInterval: (q) => (q.state.data?.opponentChoosing != null ? 5_000 : false),
+    // The server says when your opponent opens or closes their cards, and when their app went away without
+    // saying so. Only with the stream down is it looked at again while they're choosing.
+    refetchInterval: (q) => (q.state.data?.opponentChoosing != null ? poll : false),
     queryFn: async () => {
       const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/series/{seriesId}/cards', {
         params: { path: { leagueId: leagueId!, seriesId: seriesId! } },
@@ -228,16 +230,18 @@ export function useBrowsing(leagueId: number | null, seriesId: number | null, op
 
 /**
  * A match as anyone watching it sees it (owner 2026-12-19): the game on, who's at it, who has their cards
- * open and the rules cards put on the game. Never a hand. Looked at again every few seconds: an app that
- * just went away says nothing. Under the tournaments key, so a card played refreshes it at once.
+ * open and the rules cards put on the game. Never a hand. Under the tournaments key, so everything that
+ * changes it (someone arriving or leaving, cards opened, a card played, an app that went away and was
+ * taken off by the server) refreshes it at once. Looked at every few seconds only while the stream is down.
  */
 export function useWatch(leagueId: number | null, seriesId: number | null, enabled: boolean) {
   const api = useApi();
   const { me } = useSession();
+  const poll = usePollWhenStreamDown(5_000);
   return useQuery({
     queryKey: ['tournaments', leagueId, 'watch', seriesId],
     enabled: enabled && leagueId !== null && seriesId !== null && !!me,
-    refetchInterval: 5_000,
+    refetchInterval: poll,
     queryFn: async () => {
       const { data, error } = await api.GET('/v1/me/leagues/{leagueId}/series/{seriesId}/watch', {
         params: { path: { leagueId: leagueId!, seriesId: seriesId! } },

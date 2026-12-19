@@ -10,6 +10,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +63,22 @@ public class SeriesPresence {
             jdbc.sql("delete from tournament_series_presence where series_id = :s and user_id = :u").param("s", seriesId).param("u", userId).update();
         }
         if (was != now) events.record(leagueId, userId, "tournament.presence", new TournamentChanged(t.getId(), t.getStatus()));
+    }
+
+    /**
+     * Players whose app went away without saying so (killed, no signal): taken off their match once their
+     * time is up, and every screen is told, exactly as if they had left. So no screen has to keep asking
+     * who is still there.
+     */
+    @Scheduled(fixedDelay = 5_000)
+    @Transactional
+    public void lapse() {
+        List<long[]> gone = jdbc.sql("delete from tournament_series_presence where until <= :now returning series_id, user_id")
+                .param("now", Timestamp.from(clock.instant())).query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)}).list();
+        for (long[] g : gone) {
+            series.findById(g[0]).flatMap(s -> tournaments.findById(s.getTournamentId()))
+                    .ifPresent(t -> events.record(t.getLeagueId(), g[1], "tournament.presence", new TournamentChanged(t.getId(), t.getStatus())));
+        }
     }
 
     /** The players at this match now. */

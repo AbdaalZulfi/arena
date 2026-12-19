@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { API_URL } from '@/src/core/config';
+import { setStreamUp } from '@/src/core/league/streamStatus';
 import { gameModules } from '@/src/games/registry';
 
 /** What an event changes in core's cached data; '*' is everything of the league. */
@@ -12,6 +13,9 @@ function coreKeys(kind: string, leagueId: number): QueryKey[] {
   switch (kind) {
     case '*':
       return [['league', leagueId], ...tournaments];
+    // The stream has just connected for the first time: who is at which match is read once more.
+    case 'open':
+      return [['tournaments', leagueId]];
     case 'league.created':
       return [['leagues']];
     case 'app.released':
@@ -45,12 +49,14 @@ export function leagueKeys(leagueId: number, gameId: string | null | undefined):
 
 /**
  * Live updates for the league on screen (PLAN.md 6.2, acceptance: a match saved on one phone shows on
- * another within 2 s). One stream per open league. Each event refetches only what it changes: core's own
- * data here, the game module's through its eventKeys (so core needs no game knowledge); reminders change
- * nothing. Events are deduped by id and batched for 250 ms. The stream closes while the app is in the
- * background; when it comes back a fresh stream may have missed events, so everything of the league is
- * refetched once. The stream's own reconnects carry on from the last event (Last-Event-ID) and refetch
- * nothing.
+ * another within 2 s). One stream per open league. Each event first goes to the game module as it is
+ * (onEvent: an event that carries the change itself is put straight into what the module holds), then
+ * refetches only what it changes: core's own data here, the module's through its eventKeys (so core needs
+ * no game knowledge); reminders change nothing. Events are deduped by id and batched for 250 ms. The
+ * stream closes while the app is in the background; when it comes back a fresh stream may have missed
+ * events, so everything of the league is refetched once. The stream's own reconnects carry on from the
+ * last event (Last-Event-ID) and refetch nothing. Whether the stream is up is kept in streamStatus:
+ * while it's down, the screens that must stay current look again every few seconds instead.
  */
 export function useLeagueEvents(leagueId: number | null, gameId: string | null): void {
   const queryClient = useQueryClient();
@@ -58,6 +64,7 @@ export function useLeagueEvents(leagueId: number | null, gameId: string | null):
   useEffect(() => {
     if (leagueId == null) return;
     const moduleKeys = gameId ? gameModules[gameId]?.eventKeys : undefined;
+    const moduleEvent = gameId ? gameModules[gameId]?.onEvent : undefined;
     let stream: EventStream | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let opens = 0;
@@ -82,17 +89,21 @@ export function useLeagueEvents(leagueId: number | null, gameId: string | null):
           if (seen.has(event.id)) return;
           seen.add(event.id);
           if (seen.size > 500) seen.delete(seen.values().next().value as number);
+          moduleEvent?.(event, leagueId, queryClient);
           queue(event.kind);
         },
         onOpen: (resumed) => {
           opens += 1;
-          if (opens > 1 && !resumed) queue('*');
+          setStreamUp(true);
+          if (!resumed) queue(opens > 1 ? '*' : 'open');
         },
+        onDown: () => setStreamUp(false),
       });
     };
     const stop = () => {
       stream?.close();
       stream = null;
+      setStreamUp(false);
     };
 
     start();

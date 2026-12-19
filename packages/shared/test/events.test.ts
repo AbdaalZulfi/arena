@@ -58,6 +58,7 @@ function harness() {
   const timers: { fn: () => void; ms: number; live: boolean }[] = [];
   const events: number[] = [];
   let opens = 0;
+  let downs = 0;
   const resumes: boolean[] = [];
   const stream = openEventStream({
     url: "https://arena.test/api/v1/leagues/1/events",
@@ -65,6 +66,9 @@ function harness() {
     onOpen: (resumed) => {
       opens += 1;
       resumes.push(resumed);
+    },
+    onDown: () => {
+      downs += 1;
     },
     createXhr: () => new FakeXhr(),
     setTimer: (fn, ms) => {
@@ -76,6 +80,7 @@ function harness() {
       (t as { live: boolean }).live = false;
     },
     recycleMs: 600_000,
+    silenceMs: 60_000,
   });
   const fire = (ms: number) => {
     const t = timers.find((x) => x.live && x.ms === ms);
@@ -83,7 +88,7 @@ function harness() {
     t.live = false;
     t.fn();
   };
-  return { stream, events, opens: () => opens, resumes, timers, fire };
+  return { stream, events, opens: () => opens, downs: () => downs, resumes, timers, fire };
 }
 
 const block = (id: number) => `id: ${id}\nevent: match.created\ndata: {"id":${id},"kind":"match.created","payload":{}}\n\n`;
@@ -120,6 +125,27 @@ describe("openEventStream", () => {
     expect(h.opens()).toBe(2);
     // The first open is fresh; the reconnect carries on from event 41, so nothing needs refetching.
     expect(h.resumes).toEqual([false, true]);
+    // Each loss was reported once: the drop, and the attempt that failed.
+    expect(h.downs()).toBe(2);
+  });
+
+  it("replaces a connection that went silent, and says it was down meanwhile", () => {
+    const h = harness();
+    const first = FakeXhr.all[0]!;
+    first.respond();
+    first.push(block(9));
+    expect(h.downs()).toBe(0);
+    // No heartbeat, no event: the connection is dead though nothing said so.
+    h.fire(60_000);
+    expect(h.downs()).toBe(1);
+    expect(first.aborted).toBe(true);
+    const second = FakeXhr.all[1]!;
+    expect(second.headers["Last-Event-ID"]).toBe("9");
+    second.respond();
+    second.push(": hb\n\n"); // a heartbeat alone keeps it up
+    expect(h.opens()).toBe(2);
+    expect(h.downs()).toBe(1);
+    expect(h.timers.filter((t) => t.live && t.ms === 60_000)).toHaveLength(1);
   });
 
   it("recycles the request so the text never piles up, and close stops everything", () => {
@@ -129,6 +155,7 @@ describe("openEventStream", () => {
     first.push(block(5));
     h.fire(600_000);
     expect(first.aborted).toBe(true);
+    expect(h.downs()).toBe(0); // a planned swap isn't a loss
     const second = FakeXhr.all[1]!;
     expect(second.headers["Last-Event-ID"]).toBe("5");
     h.stream.close();

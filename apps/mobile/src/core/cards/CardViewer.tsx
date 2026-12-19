@@ -23,6 +23,7 @@ import { SvgXml } from 'react-native-svg';
 import { type Card } from '@/src/core/cards/api';
 import { BrokenCard } from '@/src/core/cards/BrokenCard';
 import { CARD_RATIO, CardBack, finishOf, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
+import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
@@ -79,7 +80,7 @@ export function StageButtons({ actions }: { actions: StageAction[] }) {
  * card did); footer: buttons in place of the flip hint and the info button. broken: a defence stopped it,
  * so it cracks and comes apart in front of you (any defence, any card).
  */
-export function CardStage({ card, mine, onClose, title, line, footer, broken }: {
+export function CardStage({ card, mine, onClose, title, line, footer, broken, big }: {
   card: Card;
   mine?: string | null;
   /** Left out: nothing closes it but its footer (a card waiting on you has to be answered or let go). */
@@ -88,11 +89,16 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken }: 
   line?: string;
   footer?: ReactNode;
   broken?: boolean;
+  /** As big as the screen allows (someone watching a match: nothing to press, so the card has the room). */
+  big?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const room = 170 + (title ? 50 : 0) + (line ? 50 : 0) + (footer ? 70 : 0);
-  const cardW = Math.floor(Math.min(width - 56, (height - insets.top - insets.bottom - room) / CARD_RATIO, 400));
+  // Tablets and desktops have the room for a bigger card (owner 2026-12-19: "it can be made bigger"): less
+  // air kept around it and a higher limit; a short window is still what decides.
+  const { wide } = useLayout();
+  const room = (wide ? 96 : 170) + (title ? 50 : 0) + (line ? 50 : 0) + (footer ? 70 : 0);
+  const cardW = Math.floor(Math.min(width - 56, (height - insets.top - insets.bottom - room) / CARD_RATIO, wide || big ? 560 : 400));
   const [info, setInfo] = useState<boolean>(false);
 
   const enter = useSharedValue<number>(0);

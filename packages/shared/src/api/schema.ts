@@ -923,10 +923,58 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["liveMatches"];
         put: operations["start"];
         post?: never;
         delete: operations["stop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/matches/live/{liveId}/here": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["here"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/matches/live/{liveId}/kills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["kill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/leagues/{leagueId}/matches/live/{liveId}/winner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["mark"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1483,6 +1531,12 @@ export interface components {
             playId: number;
             summary: string;
         };
+        KillRequest: {
+            /** Format: int32 */
+            delta: number;
+            /** Format: int64 */
+            playerId: number;
+        };
         LeagueCoreDto: {
             game: components["schemas"]["GameDto"];
             league: components["schemas"]["LeagueDto"];
@@ -1504,6 +1558,12 @@ export interface components {
             /** Format: int64 */
             character2Id: number;
             /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            kills1: number;
+            /** Format: int32 */
+            kills2: number;
+            /** Format: int64 */
             player1Id: number;
             /** Format: int64 */
             player2Id: number;
@@ -1514,6 +1574,10 @@ export interface components {
             startedAt: string;
             /** Format: int64 */
             startedById: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: int64 */
+            winnerId?: number | null;
         };
         LiveSeriesDto: {
             here: number[];
@@ -1833,6 +1897,10 @@ export interface components {
             character1Id: number;
             /** Format: int64 */
             character2Id: number;
+            /** Format: int32 */
+            kills1?: number | null;
+            /** Format: int32 */
+            kills2?: number | null;
             /** Format: int64 */
             player1Id: number;
             /** Format: int64 */
@@ -1840,6 +1908,8 @@ export interface components {
             role: string;
             /** Format: int64 */
             seriesId?: number | null;
+            /** Format: int64 */
+            winnerId?: number | null;
         };
         TakenHeroDto: {
             by: string;
@@ -1955,6 +2025,10 @@ export interface components {
             /** Format: int64 */
             titleId?: number | null;
             wears: string;
+        };
+        WinnerRequest: {
+            /** Format: int64 */
+            winnerId?: number | null;
         };
     };
     responses: never;
@@ -3404,6 +3478,28 @@ export interface operations {
             };
         };
     };
+    liveMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LiveMatchDto"][];
+                };
+            };
+        };
+    };
     start: {
         parameters: {
             query?: never;
@@ -3447,6 +3543,83 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    here: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                liveId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LiveMatchDto"];
+                };
+            };
+        };
+    };
+    kill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                liveId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KillRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LiveMatchDto"];
+                };
+            };
+        };
+    };
+    mark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                liveId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WinnerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LiveMatchDto"];
+                };
             };
         };
     };

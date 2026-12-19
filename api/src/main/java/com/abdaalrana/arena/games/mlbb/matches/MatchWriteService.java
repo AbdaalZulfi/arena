@@ -33,9 +33,11 @@ import com.abdaalrana.arena.leagues.LeagueMemberRepository;
 import com.abdaalrana.arena.leagues.Season;
 import com.abdaalrana.arena.leagues.SeasonRepository;
 import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.CreateMatchRequest;
+import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.KillRequest;
 import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.MatchRemoved;
 import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.StartMatchRequest;
 import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.UpdateMatchRequest;
+import com.abdaalrana.arena.games.mlbb.matches.MatchDtos.WinnerRequest;
 import com.abdaalrana.arena.users.UserRepository;
 
 /** Saving, undoing, fixing and deleting matches (PLAN.md 3.5, 5.2, 5.3, 6.3). */
@@ -100,6 +102,7 @@ public class MatchWriteService {
 
         String role = requireFixture(league, new StartMatchRequest(req.role(), req.player1Id(), req.character1Id(),
                 req.player2Id(), req.character2Id(), req.seriesId()));
+        requireScorer(req.seriesId(), req.player1Id(), req.player2Id(), user);
         requireWinner(req.winnerId(), req.player1Id(), req.player2Id());
         String ref = checkExternalRef(league, req.externalRef(), null);
 
@@ -121,7 +124,8 @@ public class MatchWriteService {
         m.setCreatedByUserId(user.id());
         m.setCreatedAt(clock.instant());
         matches.saveAndFlush(m);
-        live.finished(leagueId, m.getPlayer1Id(), m.getPlayer2Id());
+        // Saved: it isn't being played any more, on any screen that has it up.
+        for (LiveMatchDto down : live.finished(leagueId, m.getPlayer1Id(), m.getPlayer2Id())) stopped(leagueId, user, down, true);
 
         MatchDto dto = MatchDto.of(m);
         events.record(leagueId, user.id(), "match.created", dto);
@@ -133,24 +137,91 @@ public class MatchWriteService {
         return new Saved(dto, true);
     }
 
-    /** Start on Face-off: the match is being played, for everyone to see. Same checks as saving it. */
+    /**
+     * Start on Face-off: the match is being played, for everyone to see. Same checks as saving it. A match
+     * these two already have up is joined, not started again: its score stays. The season's lock makes two
+     * phones starting at the same moment take turns, so they end up on one match. joined() tells the two
+     * apart (the call answers 201 for a new match, 200 for one that was already up).
+     */
     @Transactional
-    public LiveMatchDto start(Long leagueId, StartMatchRequest req, AuthUser user) {
+    public LiveMatches.Started start(Long leagueId, StartMatchRequest req, AuthUser user) {
         module.requireLeague(leagueId);
         League league = access.requireWriter(leagueId, user);
         seasons.lockCurrent(leagueId)
                 .orElseThrow(() -> ApiException.conflict("NO_CURRENT_SEASON", "This league has no current season."));
-        LiveMatchDto started = live.start(leagueId, req, requireFixture(league, req), user.id());
-        events.record(leagueId, user.id(), "match.started", started);
+        String role = requireFixture(league, req);
+        requireScorer(req.seriesId(), req.player1Id(), req.player2Id(), user);
+        if (req.winnerId() != null) requireWinner(req.winnerId(), req.player1Id(), req.player2Id());
+        LiveMatches.Started started = live.start(leagueId, req, role, module.definition().score().max(), user.id());
+        for (LiveMatchDto down : started.down()) stopped(leagueId, user, down, false);
+        events.record(leagueId, user.id(), started.joined() ? "match.live" : "match.started", started.match());
         return started;
     }
 
-    /** Left without saving. Nothing up (saved already, or taken over by another phone) is fine. */
+    /** Someone who may score this match has it open: it stays up while they do. Changes nothing anyone sees. */
+    @Transactional
+    public LiveMatchDto here(Long leagueId, Long liveId, AuthUser user) {
+        LiveMatchDto m = scoring(leagueId, liveId, user);
+        return live.join(leagueId, m.id(), user.id()).orElseThrow(MatchWriteService::notLive);
+    }
+
+    /** One kill more or less in a match being played. Everyone on the match gets the new count. */
+    @Transactional
+    public LiveMatchDto kill(Long leagueId, Long liveId, KillRequest req, AuthUser user) {
+        LiveMatchDto m = scoring(leagueId, liveId, user);
+        if (req.delta() == 0) throw ApiException.badRequest("VALIDATION", "A kill is one more or one less.");
+        LiveMatchDto now = live.kill(leagueId, m.id(), req.playerId(), req.delta(), module.definition().score().max(), user.id())
+                .orElseThrow(() -> ApiException.badRequest("NOT_IN_MATCH", "That player isn't in this match."));
+        events.record(leagueId, user.id(), "match.live", now);
+        return now;
+    }
+
+    /** Marks the winner of a match being played, or takes the mark off. It's saved only by saving the match. */
+    @Transactional
+    public LiveMatchDto mark(Long leagueId, Long liveId, WinnerRequest req, AuthUser user) {
+        LiveMatchDto m = scoring(leagueId, liveId, user);
+        if (req.winnerId() != null) requireWinner(req.winnerId(), m.player1Id(), m.player2Id());
+        LiveMatchDto now = live.mark(leagueId, m.id(), req.winnerId(), user.id()).orElseThrow(MatchWriteService::notLive);
+        events.record(leagueId, user.id(), "match.live", now);
+        return now;
+    }
+
+    /**
+     * Left without saving. The match comes down once the last person scoring it has left; nothing up
+     * (saved already, or someone else still has it open) is fine.
+     */
     @Transactional
     public void stop(Long leagueId, AuthUser user) {
         module.requireLeague(leagueId);
         access.requireWriter(leagueId, user);
-        if (live.stop(leagueId, user.id())) events.record(leagueId, user.id(), "match.stopped", Map.of("startedById", user.id()));
+        for (LiveMatchDto down : live.leave(leagueId, user.id())) stopped(leagueId, user, down, false);
+    }
+
+    /** A match that was up is over, for every screen that has it: saved, left by everyone, or replaced. */
+    private void stopped(Long leagueId, AuthUser user, LiveMatchDto down, boolean saved) {
+        events.record(leagueId, user.id(), "match.stopped", Map.of("id", down.id(), "startedById", down.startedById(), "saved", saved));
+    }
+
+    /** The match being played that this person is about to change, if they may. */
+    private LiveMatchDto scoring(Long leagueId, Long liveId, AuthUser user) {
+        module.requireLeague(leagueId);
+        access.requireWriter(leagueId, user);
+        LiveMatchDto m = live.find(leagueId, liveId).orElseThrow(MatchWriteService::notLive);
+        requireScorer(m.seriesId(), m.player1Id(), m.player2Id(), user);
+        return m;
+    }
+
+    private static ApiException notLive() {
+        return ApiException.conflict("MATCH_NOT_LIVE", "This match isn't being played any more.");
+    }
+
+    /**
+     * Who starts, counts and saves a match (owner 2026-12-19): a tournament match, its two players and the
+     * admin; any other match, anyone who plays in the league (one phone keeps score for two friends).
+     */
+    private static void requireScorer(Long seriesId, Long player1Id, Long player2Id, AuthUser user) {
+        if (seriesId == null || user.isAdmin() || user.id().equals(player1Id) || user.id().equals(player2Id)) return;
+        throw new ApiException(HttpStatus.FORBIDDEN, "NOT_YOUR_MATCH", "A tournament match is scored by its two players or the admin.");
     }
 
     /** Looks up a save that already happened under this key (used after a unique-key race). */

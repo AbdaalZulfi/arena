@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import { apiMessage } from '@/src/core/apiError';
+import { usePollWhenStreamDown } from '@/src/core/league/streamStatus';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 
 /** A tournament's banned heroes (public). */
@@ -31,16 +32,18 @@ export async function saveBans(client: ArenaClient, leagueId: number, tournament
 
 /**
  * Face-off for a tournament match: who has picked, and both heroes only once both have (hero1/hero2
- * stay null until then), for the game being played (game). Polls while waiting, so the reveal comes
- * without a refresh; asked again every time a screen opens, since a remembered answer can be the game before's.
+ * stay null until then), for the game being played (game). A pick is an event on the stream, so the
+ * reveal comes by itself; it only polls while the stream is down. Asked again every time a screen opens,
+ * since a remembered answer can be the game before's.
  */
 export function useFaceOffHeroes(leagueId: number, seriesId: number | null) {
   const api = useApi();
+  const poll = usePollWhenStreamDown(4_000);
   return useQuery({
     queryKey: ['mlbb', 'face-off', leagueId, seriesId],
     enabled: seriesId !== null,
     refetchOnMount: 'always',
-    refetchInterval: (q) => (q.state.data && q.state.data.hero1 != null && q.state.data.hero2 != null ? false : 4000),
+    refetchInterval: (q) => (q.state.data && q.state.data.hero1 != null && q.state.data.hero2 != null ? false : poll),
     queryFn: async () => {
       const { data, error } = await api.GET('/v1/mlbb/leagues/{leagueId}/series/{seriesId}/face-off', {
         params: { path: { leagueId, seriesId: seriesId! } },

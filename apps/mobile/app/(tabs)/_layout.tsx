@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRecapOnce } from '@/src/core/season/useRecapOnce';
 import { Header } from '@/src/core/shell/Header';
 import { HeaderSlotProvider } from '@/src/core/shell/HeaderSlot';
+import { LiveNow } from '@/src/core/shell/LiveNow';
 import { APP_TABS, SideNav } from '@/src/core/shell/SideNav';
 import { UpdateBanner } from '@/src/core/shell/UpdateBanner';
 import { useLayout } from '@/src/theme/layout';
@@ -36,6 +37,8 @@ export default function TabLayout() {
           <>
             <Header title={wide ? options.title : undefined} />
             <UpdateBanner />
+            {/* What's on now, on every tab: a line under the header on phones (big screens float it, below). */}
+            {!wide && <LiveNow floating={false} />}
           </>
         ),
         tabBarActiveTintColor: colors.text,
@@ -57,6 +60,7 @@ export default function TabLayout() {
         <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, tabBarIcon: icon(t.icon) }} />
       ))}
     </Tabs>
+    {wide && <LiveNow floating />}
     </HeaderSlotProvider>
   );
 }

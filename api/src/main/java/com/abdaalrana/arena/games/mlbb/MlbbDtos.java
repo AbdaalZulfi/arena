@@ -55,9 +55,15 @@ public final class MlbbDtos {
         }
     }
 
-    /** A match being played right now: started on someone's phone, not saved or left yet. */
-    public record LiveMatchDto(String role, Long player1Id, Long character1Id, Long player2Id, Long character2Id,
-            @ApiNullable Long seriesId, Long startedById, Instant startedAt) {
+    /**
+     * A match being played right now: started, not saved or left yet. The server's own record of it, the
+     * same for everyone (owner 2026-12-19): kills1 and kills2, the count so far; winnerId, who is marked the
+     * winner (not saved yet); version, which goes up with every change, so a screen keeps the newest it
+     * has seen. id names it for the calls that change it.
+     */
+    public record LiveMatchDto(Long id, String role, Long player1Id, Long character1Id, Long player2Id, Long character2Id,
+            @ApiNullable Long seriesId, Long startedById, Instant startedAt, int kills1, int kills2, @ApiNullable Long winnerId,
+            int version) {
     }
 
     /**

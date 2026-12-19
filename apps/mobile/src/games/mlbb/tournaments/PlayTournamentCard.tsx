@@ -24,7 +24,7 @@ export function PlayTournamentCard({ leagueId, boot }: { leagueId: number; boot:
   const live = lives.find((t) => !!me && t.series.some((s) => s.winnerId == null && (s.player1Id === me.id || s.player2Id === me.id)))
     ?? lives.find((t) => t.format !== 'challenge') ?? lives[0];
   const picks = useSeriesPicks(leagueId, live?.id ?? null);
-  const playing = useLiveMatches(boot).map((l) => l.match);
+  const playing = useLiveMatches(leagueId).map((l) => l.match);
   if (!live || !me || !picks) return null;
   // You're in a match: Playing now has it, and the next one can wait.
   if (playing.some((m) => m.player1Id === me.id || m.player2Id === me.id)) return null;
