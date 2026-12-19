@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import type { Tonight, TonightChange } from '@/src/games/mlbb/wheel/useTonight';
-import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconStroke, radius, space, roleLine } from '@/src/theme/tokens';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 import { Toggle } from '@/src/ui/Toggle';
@@ -92,7 +92,9 @@ export function TonightPanel({ players, roles, tonight, onChange, disabled }: Pr
                   if (!r) return <View key={`gap${ci}`} style={styles.flex} />;
                   const on = !tonight.offRoles.includes(r.id);
                   const Icon = roleIcon(r.icon);
-                  const fg = on ? colors.onColor : colors.textMuted;
+                  // Drawn like the round tiles in History's filter (owner 2026-12-19): an outline with the
+                  // role's icon in its colour. A role taken off the wheel is the same tile, greyed and faded.
+                  const line = roleLine(roleFill(r.name, r.color));
                   return (
                     <Pressable
                       key={r.id}
@@ -103,12 +105,12 @@ export function TonightPanel({ players, roles, tonight, onChange, disabled }: Pr
                       onPress={() => flip('offRoles', r.id)}
                       style={({ pressed }) => [
                         styles.tile,
-                        on ? { backgroundColor: roleFill(r.name, r.color), borderColor: 'transparent' } : styles.tileOff,
+                        !on && styles.tileOff,
                         pressed && styles.pressed,
                         disabled && styles.disabled,
                       ]}>
-                      <Icon size={22} strokeWidth={iconStroke} color={fg} />
-                      <Text variant="label" numberOfLines={1} color={fg} style={styles.tileName}>
+                      <Icon size={22} strokeWidth={iconStroke} color={on ? line : colors.textMuted} />
+                      <Text variant="label" numberOfLines={1} color={on ? colors.text : colors.textMuted} style={styles.tileName}>
                         {r.name}
                       </Text>
                     </Pressable>
@@ -149,12 +151,13 @@ const styles = StyleSheet.create({
     height: 76,
     borderRadius: radius.control,
     borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
     paddingHorizontal: space.xs,
   },
-  tileOff: { borderColor: colors.border },
+  tileOff: { opacity: 0.45 },
   tileName: { fontFamily: fonts.bold },
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.5 },

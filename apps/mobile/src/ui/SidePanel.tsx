@@ -1,6 +1,8 @@
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -22,6 +24,10 @@ export function SidePanel({ open, title, onClose, children, width = WIDTH }: { o
   const keyboard = useKeyboardHeight();
   return (
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      {/* The panel is a window of its own on a phone or tablet: a sheet opened from inside it (a new player's
+          login, a new league) has to be hosted in here, or it opens behind the panel. */}
+      <GestureHandlerRootView style={styles.host}>
+      <BottomSheetModalProvider>
       <View style={styles.root}>
         <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={StyleSheet.absoluteFill}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Close ${title}`} onPress={onClose} style={styles.scrim} />
@@ -37,11 +43,14 @@ export function SidePanel({ open, title, onClose, children, width = WIDTH }: { o
           <ScrollView contentContainerStyle={[styles.body, keyboard > 0 && { paddingBottom: keyboard }]} keyboardShouldPersistTaps="handled">{children}</ScrollView>
         </Animated.View>
       </View>
+      </BottomSheetModalProvider>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  host: { flex: 1 },
   root: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end' },
   scrim: { flex: 1, backgroundColor: colors.scrim },
   panel: { maxWidth: '88%', height: '100%', backgroundColor: colors.surface, borderLeftWidth: 1, borderLeftColor: colors.border },
