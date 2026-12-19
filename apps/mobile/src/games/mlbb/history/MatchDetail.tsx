@@ -1,14 +1,16 @@
 import { Image } from 'expo-image';
-import { useState, useId } from 'react';
-import { Pencil, Trash2 } from 'lucide-react-native';
+import { EllipsisVertical } from 'lucide-react-native';
+import { useId, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type { MlbbBootstrap, MlbbMatch } from '@/src/games/mlbb/api';
-import { initials } from '@/src/games/mlbb/heroes/HeroTile';
 import { HeroArt } from '@/src/games/mlbb/HeroArt';
+import { initials } from '@/src/games/mlbb/heroes/HeroTile';
+import { matchArtInk, type ArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { usePortrait } from '@/src/games/mlbb/heroes/usePortrait';
-import { colors, fonts, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { DIAGONAL, RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
+import { colors, fonts, iconStroke, radius, roleLine, space, themeName } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
@@ -21,26 +23,31 @@ interface Props {
   /** The season's matches, unfiltered: the two players' head-to-head. */
   season: MlbbMatch[];
   nameOf: (id: number) => string;
-  /** The top's height: 320 on a desktop, 280 on a tablet. */
+  /** The poster's height: 360 on a desktop, 320 on a tablet. */
   height: number;
-  /** Admin: today's swipe actions, as icon buttons (the edit sheet and delete confirm stay as they are). */
-  onEdit?: () => void;
-  onDelete?: () => void;
+  /** Admin: opens the match's sheet, where it's edited or deleted. */
+  onOptions?: () => void;
 }
 
 /**
- * The selected match beside History's list on tablets and desktops (PLAN.md 8, "a list's detail
- * opens beside it"): both heroes big side by side with the kills in Bebas (the winner's amber, the
- * loser's greyed), then the heroes, the round, the two players' head-to-head this season and the
- * match number.
+ * The selected match beside History's list on tablets and desktops (PLAN.md 8, "a list's detail opens
+ * beside it"), drawn like the match page (owner 2026-12-19: "a proper diagonal cut"): the two heroes'
+ * paintings either side of the round's diagonal, the left one over the round's colour, each player's
+ * name, hero and kills under theirs (the winner's amber, the loser's painting greyed). One line under
+ * it: the two players' head-to-head this season. An admin's edit and delete are behind one button in
+ * the corner, which opens the match's sheet.
  */
-export function MatchDetail({ boot, match: m, season, nameOf, height, onEdit, onDelete }: Props) {
+export function MatchDetail({ boot, match: m, season, nameOf, height, onOptions }: Props) {
+  const [w, setW] = useState<number>(0);
   const heroOf = (id: number | null | undefined) => boot.heroes.find((h) => h.id === id) ?? null;
   const h1 = heroOf(m.character1Id);
   const h2 = heroOf(m.character2Id);
   const role = boot.roles.find((r) => r.name === m.role);
   const RoleIcon = roleIcon(role?.icon);
+  const fill = roleFill(m.role ?? '', role?.color);
   const p1Won = m.winnerId === m.player1Id;
+  const ink = matchArtInk(boot.artStyle);
+  const id = `fade${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
   // Their head-to-head this season, leader first: "13–3 to Rauf", or "4–4" when level.
   const between = season.filter(
@@ -51,122 +58,123 @@ export function MatchDetail({ boot, match: m, season, nameOf, height, onEdit, on
   const headToHead =
     wins1 === wins2 ? `${wins1}–${wins2}` : `${Math.max(wins1, wins2)}–${Math.min(wins1, wins2)} to ${nameOf(wins1 > wins2 ? m.player1Id : m.player2Id)}`;
 
-  const rows: { label: string; value: React.ReactNode; read: string }[] = [
-    { label: 'Heroes', value: `${h1?.name ?? 'No hero'} and ${h2?.name ?? 'no hero'}`, read: `${h1?.name ?? 'No hero'} and ${h2?.name ?? 'no hero'}` },
-    {
-      label: 'Round',
-      value: m.role ? (
-        <View style={styles.role}>
-          <RoleIcon size={18} strokeWidth={iconStroke} color={roleLine(roleFill(m.role, role?.color))} />
-          <Text>{m.role}</Text>
-        </View>
-      ) : (
-        'Any'
-      ),
-      read: m.role ?? 'Any',
-    },
-    { label: 'This season', value: headToHead, read: headToHead },
-  ];
+  // The round's diagonal, as on the match page: each painting is cut along it.
+  const top = w * DIAGONAL.top;
+  const bottom = w * DIAGONAL.bottom;
+  const clip = { left: `0,0 ${top},0 ${bottom},${height} 0,${height}`, right: `${top},0 ${w},0 ${w},${height} ${bottom},${height}` };
+  const big = height >= 340 ? 112 : 96;
+
+  const who = (userId: number, hero: Hero | null, kills: number, won: boolean, right?: boolean) => (
+    <View style={[styles.who, right ? styles.whoRight : styles.whoLeft]} accessible
+      accessibilityLabel={`${nameOf(userId)}${hero ? ` as ${hero.name}` : ''}, ${kills} kills${won ? ', won' : ''}`}>
+      <Text fixed numberOfLines={1} style={styles.name} color={won ? colors.winner : colors.text}>
+        {won && right ? '♛ ' : ''}
+        {nameOf(userId)}
+        {won && !right ? ' ♛' : ''}
+      </Text>
+      <Text variant="small" muted numberOfLines={1}>
+        {hero?.name ?? 'No hero'}
+      </Text>
+      <Text fixed numeric style={[styles.count, { fontSize: big, lineHeight: Math.round(big * 0.86) }]} color={won ? colors.winner : colors.textMuted}>
+        {kills}
+      </Text>
+    </View>
+  );
 
   return (
     <View style={styles.card} accessibilityLabel={`Match ${m.matchNo}`}>
-      <View style={[styles.top, { height }]}>
-        <Half boot={boot} name={nameOf(m.player1Id)} hero={h1} kills={m.score1} won={p1Won} height={height} />
-        <Half boot={boot} name={nameOf(m.player2Id)} hero={h2} kills={m.score2} won={!p1Won} height={height} right />
-      </View>
-      <View style={styles.body}>
-        {rows.map((r) => (
-          <View key={r.label} style={styles.row} accessible accessibilityLabel={`${r.label}: ${r.read}`}>
-            <Text muted style={styles.flex}>
-              {r.label}
+      <View style={[styles.poster, { height }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        {w > 0 && (
+          <>
+            <RoleSlice fill={fill} width={w} height={height} opacity={0.32} />
+            <Side boot={boot} hero={h1} ink={ink} width={w} height={height} clip={clip.left} lost={!p1Won} />
+            <Side boot={boot} hero={h2} ink={ink} width={w} height={height} clip={clip.right} lost={p1Won} right />
+            <Svg style={StyleSheet.absoluteFill} width={w} height={height} pointerEvents="none">
+              <Defs>
+                <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0.35" stopColor={colors.bg} stopOpacity={0} />
+                  <Stop offset="1" stopColor={colors.bg} stopOpacity={0.92} />
+                </LinearGradient>
+              </Defs>
+              {/* The cut itself, as a hairline of the page between the two paintings. */}
+              <Line x1={top} y1={0} x2={bottom} y2={height} stroke={colors.bg} strokeWidth={3} />
+              <Rect x={0} y={0} width={w} height={height} fill={`url(#${id})`} />
+            </Svg>
+          </>
+        )}
+        {!!m.role && (
+          <View style={styles.tag} accessible accessibilityLabel={`${m.role} round`}>
+            <RoleIcon size={16} strokeWidth={iconStroke} color={roleLine(fill)} />
+            <Text variant="small" style={styles.bold}>
+              {m.role}
             </Text>
-            {typeof r.value === 'string' ? (
-              <Text numeric numberOfLines={1} style={styles.value}>
-                {r.value}
-              </Text>
-            ) : (
-              r.value
-            )}
-          </View>
-        ))}
-        {(onEdit || onDelete) && (
-          <View style={styles.actions}>
-            {onEdit && <IconButton icon={Pencil} label="Edit match" onPress={onEdit} />}
-            {onDelete && <IconButton icon={Trash2} label="Delete match" onPress={onDelete} color={colors.danger} />}
           </View>
         )}
+        {onOptions && (
+          <View style={styles.options}>
+            <IconButton icon={EllipsisVertical} label={`Edit or delete match ${m.matchNo}`} onPress={onOptions} />
+          </View>
+        )}
+        {who(m.player1Id, h1, m.score1, p1Won)}
+        {who(m.player2Id, h2, m.score2, !p1Won, true)}
+      </View>
+      <View style={styles.foot} accessible accessibilityLabel={`This season: ${headToHead}`}>
+        <Text muted style={styles.flex}>
+          This season
+        </Text>
+        <Text numeric numberOfLines={1} style={styles.bold}>
+          {headToHead}
+        </Text>
       </View>
     </View>
   );
 }
 
 /**
- * One player's half: their hero's portrait (greyed and darkened for the loser), fading into the page
- * at the bottom, their name and the kills. Guests get no portraits (PLAN.md 10): the half is the
- * hero's initials, faint, in its role's colour.
+ * One player's hero on their side of the cut: the 500 px painting, as big as the whole poster and centred
+ * in their half, so it's at full strength at the cut and fades towards the poster's edges; greyed and
+ * darkened for the loser. A hero without a painting, or a guest (who gets no paintings, PLAN.md 10), has
+ * the portrait or the hero's initials in that half instead.
  */
-function Half({ boot, name, hero, kills, won, height, right }: { boot: MlbbBootstrap; name: string; hero: Hero | null; kills: number; won: boolean; height: number; right?: boolean }) {
+function Side({ boot, hero, ink, width, height, clip, lost, right }: { boot: MlbbBootstrap; hero: Hero | null; ink: ArtInk; width: number; height: number; clip: string; lost: boolean; right?: boolean }) {
   const source = usePortrait(hero?.hasPortrait ? hero.id : null);
-  const [w, setW] = useState<number>(0);
   const fill = hero ? roleFill(hero.primaryRole, boot.roles.find((r) => r.name === hero.primaryRole)?.color) : colors.surface;
-  const id = `fade${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const big = height >= 300 ? 112 : 96;
-  const portrait = source ? (
-    <Image source={source} style={[StyleSheet.absoluteFill, !won && styles.lost]} contentFit="cover" contentPosition={{ top: '22%', left: '50%' }} cachePolicy="disk" accessibilityIgnoresInvertColors />
-  ) : (
-    <View style={[StyleSheet.absoluteFill, styles.plain]}>
-      <Text fixed style={[styles.initials, { fontSize: big * 1.3, lineHeight: big * 1.3 }, !won && styles.lost]} color={hero ? roleLine(fill) : colors.track}>
-        {hero ? initials(hero.name) : ''}
-      </Text>
+  const plain = (
+    <View style={[styles.plain, right ? styles.plainRight : styles.plainLeft, lost && styles.lost]}>
+      {source ? (
+        <Image source={source} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ top: '22%', left: '50%' }} cachePolicy="disk" accessibilityIgnoresInvertColors />
+      ) : (
+        <Text fixed style={styles.initials} color={hero ? roleLine(fill) : colors.track}>
+          {hero ? initials(hero.name) : ''}
+        </Text>
+      )}
     </View>
   );
+  if (!hero?.hasArt) return plain;
   return (
-    <View style={styles.half} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={`${name}${hero ? ` as ${hero.name}` : ''}, ${kills} kills${won ? ', won' : ''}`}>
-      {hero?.hasArt && w > 0 ? (
-        // The hero's 500 px painting, faded at its edges (user decision 2026-12-17); the portrait while it
-        // loads and for guests, who never get the painting.
-        <HeroArt hero={hero} width={w} height={height} centerY={0.3} hold={0.5} fallback={portrait} style={[StyleSheet.absoluteFill, !won && styles.lost]} />
-      ) : (
-        portrait
-      )}
-      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 10 10">
-        <Defs>
-          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0.3" stopColor={colors.bg} stopOpacity={0} />
-            <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
-          </LinearGradient>
-        </Defs>
-        <Rect x={0} y={0} width={10} height={10} fill={`url(#${id})`} />
-      </Svg>
-      <View style={[styles.kills, right && styles.killsRight]}>
-        <Text fixed numberOfLines={1} style={styles.name}>
-          {name}
-          {won && <Text fixed style={styles.name} color={colors.winner}>{' ♛'}</Text>}
-        </Text>
-        <Text fixed numeric style={[styles.count, { fontSize: big, lineHeight: Math.round(big * 0.84) }]} color={won ? colors.winner : colors.textMuted}>
-          {kills}
-        </Text>
-      </View>
-    </View>
+    <HeroArt hero={hero} ink={ink} width={width} height={height} clip={clip} centerX={right ? 0.74 : 0.26} centerY={0.3} hold={0.6}
+      opacity={ink ? 0.92 : 1} fallback={source ? null : plain} style={[StyleSheet.absoluteFill, lost && styles.lost]} />
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.surface, overflow: 'hidden' },
-  top: { flexDirection: 'row' },
-  half: { flex: 1, overflow: 'hidden' },
-  // The loser's portrait in grey, a step darker.
-  lost: { filter: 'grayscale(1) brightness(0.55)' } as object,
-  plain: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, paddingBottom: '18%' },
-  initials: { fontFamily: fonts.display, textAlign: 'center', opacity: 0.35 },
-  kills: { position: 'absolute', left: 24, right: 24, bottom: 10 },
-  killsRight: { alignItems: 'flex-end' },
-  name: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
+  card: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.surface, overflow: 'hidden', backgroundColor: colors.bg },
+  poster: { overflow: 'hidden' },
+  // The loser's hero in grey: a step darker on the dark page, paler on the light one (darkened there it
+  // stood on the page as a dark blot).
+  lost: (themeName === 'light' ? { filter: 'grayscale(1)', opacity: 0.45 } : { filter: 'grayscale(1) brightness(0.55)' }) as object,
+  plain: { position: 'absolute', top: 0, bottom: 0, width: '50%', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, overflow: 'hidden' },
+  plainLeft: { left: 0 },
+  plainRight: { right: 0 },
+  initials: { fontFamily: fonts.display, fontSize: 120, lineHeight: 124, textAlign: 'center', opacity: 0.35 },
+  tag: { position: 'absolute', top: space.md, left: space.lg, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  options: { position: 'absolute', top: space.xs, right: space.xs },
+  who: { position: 'absolute', bottom: 10, maxWidth: '46%' },
+  whoLeft: { left: 24 },
+  whoRight: { right: 24, alignItems: 'flex-end' },
+  name: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 24 },
   count: { fontFamily: fonts.display, marginTop: 2 },
-  body: { paddingHorizontal: 24, paddingTop: space.sm, paddingBottom: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, borderBottomWidth: 1, borderBottomColor: colors.border },
-  value: { flexShrink: 1, textAlign: 'right' },
-  role: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.xs, marginTop: space.md, marginRight: -space.md },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: 24, borderTopWidth: 1, borderTopColor: colors.border },
+  bold: { fontFamily: fonts.bold },
   flex: { flex: 1 },
 });
