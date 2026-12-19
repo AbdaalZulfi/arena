@@ -12,7 +12,7 @@ import { GuestNote } from '@/src/core/shell/GuestNote';
 import { useTournaments } from '@/src/core/tournaments/api';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
-import { faceOf as heroFace } from '@/src/games/mlbb/faces';
+import { faceOf as heroFace, seasonHeroOf } from '@/src/games/mlbb/faces';
 import { Board } from '@/src/games/mlbb/stats/Board';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { RecordBook } from '@/src/games/mlbb/stats/RecordBook';
@@ -20,7 +20,7 @@ import { RivalryRow, RivalryView } from '@/src/games/mlbb/stats/RivalryView';
 import { PlayerView, StatsSheet, type SeasonStats, type StatsSheetView } from '@/src/games/mlbb/stats/StatsSheet';
 import type { ModuleScreenProps } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
-import { colors, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
 import { asStats } from '@/src/games/mlbb/asStats';
@@ -123,14 +123,17 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const cards = size === 'tablet' && pairs.length <= 3;
   const list = !guest && pairs.length > 0 && (
     <View>
-      <Text variant="subheading" accessibilityRole="header" style={styles.h}>
+      <Text fixed accessibilityRole="header" style={styles.title}>
         Rivalries
       </Text>
-      <View style={cards ? styles.cards : undefined}>
+      {/* Phones: the strips run to the window's edges, as the board above them does. */}
+      <View style={cards ? styles.cards : !wide ? { marginHorizontal: -gutter } : undefined}>
         {pairs.map((r) => {
           const v: StatsSheetView = { kind: 'rivalry', aId: r.aId, bId: r.bId };
+          // In a rivalry a player's hero is the one they've beaten the other with most (the season's rule, over their matches).
+          const theirs = stats ? stats.matches.filter((x) => (x.player1Id === r.aId && x.player2Id === r.bId) || (x.player1Id === r.bId && x.player2Id === r.aId)) : [];
           return (
-            <RivalryRow key={`${r.aId}-${r.bId}`} r={r} nameOf={nameOf} faceOf={faceOf} roles={data.roles} card={cards} selected={isOn(v)} onPress={() => open(v)} />
+            <RivalryRow key={`${r.aId}-${r.bId}`} r={r} nameOf={nameOf} faceOf={cards ? faceOf : (id) => seasonHeroOf(data, theirs, id)} roles={data.roles} card={cards} selected={isOn(v)} onPress={() => open(v)} />
           );
         })}
       </View>
@@ -178,7 +181,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
               matches={stats.matches}
               champion={champion}
               nameOf={nameOf}
-              faceOf={faceOf}
+              faceOf={(userId) => seasonHeroOf(data, stats.matches, userId)}
               roles={data.roles}
               selectedId={wide && shown?.kind === 'player' ? shown.userId : null}
               onOpen={(userId) => (guest ? undefined : open({ kind: 'player', userId }))}
@@ -210,7 +213,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
 const styles = StyleSheet.create({
   root: { paddingBottom: space.section * 2, gap: 28, flexGrow: 1 },
   rootWide: { paddingTop: space.sm, maxWidth: 1360, width: '100%', alignSelf: 'center' },
-  h: { marginBottom: space.md },
+  title: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 0.4, color: colors.text, marginBottom: space.md },
   cards: { flexDirection: 'row', gap: 10 },
   columns: { flexDirection: 'row', gap: 28, alignItems: 'flex-start' },
   side: { width: 400, gap: 32 },

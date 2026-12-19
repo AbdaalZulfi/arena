@@ -126,7 +126,8 @@ export function Face({ userId, name, size, crowned }: {
           <>
             {/* No photo: the border paints the circle behind the initials too. */}
             {border && <Image source={borderImage(border, moving, true)} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" autoplay={moving} />}
-            <Text fixed style={[styles.initials, border && styles.onBorder, { fontSize: Math.round(inner * 0.34) }]}>
+            {/* The initials in the app's tall poster letters (owner 2026-12-19: the heavy round ones looked ugly). */}
+            <Text fixed style={[styles.initials, border && styles.onBorder, { fontSize: Math.round(inner * 0.46), lineHeight: Math.round(inner * 0.46), paddingTop: Math.round(inner * 0.045) }]}>
               {initialsOf(name)}
             </Text>
           </>
@@ -145,7 +146,7 @@ const styles = StyleSheet.create({
   face: { position: 'absolute', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surfaceRaised },
   fill: { width: '100%', height: '100%' },
   hole: { backgroundColor: colors.bg },
-  initials: { fontFamily: fonts.extraBold, color: colors.text, letterSpacing: 0.5 },
-  // Over a border's inner picture (dark in every theme): white, with a shadow to stand off it.
-  onBorder: { color: '#F9FAFB', textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
+  initials: { fontFamily: fonts.display, color: colors.text, letterSpacing: 1, textAlign: 'center', includeFontPadding: false },
+  // Over a border's inner picture (dark in every theme): white, with a soft shadow to stand off it.
+  onBorder: { color: '#F9FAFB', textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
 });

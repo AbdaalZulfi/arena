@@ -8,7 +8,10 @@ import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
 
-/** The record book (PLAN.md 8.4) of the season on screen: the number big, what it is, who holds it. */
+/**
+ * The record book (PLAN.md 8.4) of the season on screen: the number big with what it is set beside it in the
+ * same type, as the top of the page says "6 wins" (owner 2026-12-19), then who holds it.
+ */
 export function RecordBook({ records, nameOf, columns = 1 }: {
   records: BookRecord[];
   nameOf: (id: number) => string;
@@ -19,7 +22,7 @@ export function RecordBook({ records, nameOf, columns = 1 }: {
   if (records.length === 0) return null;
   return (
     <View>
-      <Text variant="subheading" accessibilityRole="header" style={styles.h}>
+      <Text fixed accessibilityRole="header" style={styles.h}>
         The record book
       </Text>
       <View style={columns === 2 ? styles.grid : undefined}>
@@ -27,12 +30,12 @@ export function RecordBook({ records, nameOf, columns = 1 }: {
           const who = r.holders.map(nameOf).join(' and ');
           return (
             <View key={r.what} style={[styles.row, columns === 2 && styles.half]} accessible accessibilityLabel={`${r.value} ${r.what}, ${who}`}>
-              <Text fixed style={styles.value}>
-                {r.value}
-              </Text>
               <View style={styles.flex}>
-                <Text style={styles.bold}>{r.what}</Text>
-                <Text variant="label" muted numberOfLines={2}>
+                <Text fixed style={styles.value} numberOfLines={1} adjustsFontSizeToFit>
+                  {r.value}
+                  <Text fixed style={styles.what}>{` ${r.what}`}</Text>
+                </Text>
+                <Text variant="label" muted numberOfLines={2} style={styles.who}>
                   {who}
                 </Text>
               </View>
@@ -52,13 +55,14 @@ export function RecordBook({ records, nameOf, columns = 1 }: {
 }
 
 const styles = StyleSheet.create({
-  h: { marginBottom: space.md },
+  h: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 0.4, color: colors.text, marginBottom: space.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.section },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.lg, borderTopWidth: 1, borderTopColor: colors.border },
   half: { width: '47%', flexGrow: 1 },
-  value: { fontFamily: fonts.display, fontSize: 60, lineHeight: 58, minWidth: 96, paddingTop: 6, color: colors.text },
+  value: { fontFamily: fonts.display, fontSize: 60, lineHeight: 56, paddingTop: 6, color: colors.text },
+  what: { fontFamily: fonts.display, fontSize: 24, lineHeight: 56, letterSpacing: 0.4, color: colors.text },
+  who: { marginTop: -10 },
   flex: { flex: 1 },
-  bold: { fontFamily: fonts.bold },
   faces: { flexDirection: 'row' },
   face: { borderRadius: 22, borderWidth: 2, borderColor: colors.bg },
   overlap: { marginLeft: -12 },

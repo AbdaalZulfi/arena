@@ -1,8 +1,9 @@
-import { form, winsToMoveUp, type PlayerLine, type Result, type StatsMatch, ordinal } from '@arena/shared';
+import { form, type PlayerLine, type Result, type StatsMatch, ordinal } from '@arena/shared';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
+import { HeroArt } from '@/src/games/mlbb/HeroArt';
 import { HeroInk } from '@/src/games/mlbb/HeroInk';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { useLayout } from '@/src/theme/layout';
@@ -23,6 +24,8 @@ export function FormSquares({ results, size, stretch }: { results: Result[]; siz
   );
 }
 
+const wins = (n: number) => `${n} ${n === 1 ? 'win' : 'wins'}`;
+
 interface Props {
   rows: PlayerLine[];
   matches: StatsMatch[];
@@ -36,8 +39,10 @@ interface Props {
 }
 
 /**
- * The top of Stats (PLAN.md 8.4, 2026-12-17): the leader big, their hero in ink behind, then one row
- * per player with what it takes to move up. Grows by one row per player.
+ * The top of Stats (PLAN.md 8.4, 2026-12-17): the leader big, their hero of the season in ink behind, then
+ * one row per player. Wins only (owner 2026-12-19: "what does 6-2 mean?", then "I don't want to showcase the
+ * losses ... I can do the math by myself"): no losses, and no line saying what it takes to move up. Grows
+ * by one row per player.
  */
 export function Board({ rows, matches, champion, nameOf, faceOf, onOpen, selectedId }: Props) {
   const { size, desktop } = useLayout();
@@ -59,12 +64,15 @@ export function Board({ rows, matches, champion, nameOf, faceOf, onOpen, selecte
     <View style={[styles.board, phone && styles.boardPhone, desktop && styles.boardWide]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`1st, ${leadName}${champion === top.userId ? ', champion' : ''}, ${top.wins} wins ${top.losses} losses. Open ${leadName}'s stats`}
+        accessibilityLabel={`1st, ${leadName}${champion === top.userId ? ', champion' : ''}, ${wins(top.wins)}. Open ${leadName}'s stats`}
         onPress={() => onOpen(top.userId)}
         style={({ pressed }) => [styles.lead, desktop && styles.leadWide, (pressed || selectedId === top.userId) && styles.on]}>
         <View style={styles.leadPrint} onLayout={onBox}>
-          {face?.hasPortrait && box.width > 0 && (
-            <HeroInk heroId={face.id} width={box.width} height={box.height} ink={colors.text} focusY={0.2} fadeFrom={0.55} fadeSides={0.22} />
+          {/* The hero's painting in its own colours, fading into the page (owner 2026-12-19: the dotted print was
+              "too many dots and dead colours"); the print only for a hero that has no painting. */}
+          {face && box.width > 0 && (
+            <HeroArt hero={face} width={box.width} height={box.height} centerY={0.3} hold={0.5}
+              fallback={face.hasPortrait ? <HeroInk heroId={face.id} width={box.width} height={box.height} ink={colors.text} focusY={0.2} fadeFrom={0.55} fadeSides={0.22} /> : null} />
           )}
         </View>
         <View style={styles.leadText}>
@@ -72,9 +80,14 @@ export function Board({ rows, matches, champion, nameOf, faceOf, onOpen, selecte
             ♛ <Text style={styles.leadName}>{leadName}</Text>
             {champion === top.userId ? <Text style={styles.leadName} color={colors.textMuted}> champion</Text> : null}
           </Text>
-          <Text fixed style={[styles.record, phone && styles.recordPhone]} color={colors.winner}>
-            {top.wins}–{top.losses}
-          </Text>
+          <View style={styles.winsLine}>
+            <Text fixed style={[styles.record, phone && styles.recordPhone]} color={colors.winner}>
+              {top.wins}
+            </Text>
+            <Text fixed style={[styles.recordWord, phone && styles.recordWordPhone]} color={colors.winner}>
+              {top.wins === 1 ? 'win' : 'wins'}
+            </Text>
+          </View>
           <View style={styles.formLine}>
             <FormSquares results={form(matches, top.userId, 10)} size={phone ? 14 : 16} />
             <Text variant="small" muted>
@@ -86,15 +99,12 @@ export function Board({ rows, matches, champion, nameOf, faceOf, onOpen, selecte
 
       <View style={desktop ? styles.rowsWide : undefined}>
         {rest.map((r, i) => {
-          const ahead = i === 0 ? top : rest[i - 1]!;
-          const need = winsToMoveUp(matches, r.userId, ahead.userId);
           const name = nameOf(r.userId);
-          const line = need > 0 ? `${need} ${need === 1 ? 'win' : 'wins'} over ${nameOf(ahead.userId)} takes ${ordinal(i + 1)}` : null;
           return (
             <Pressable
               key={r.userId}
               accessibilityRole="button"
-              accessibilityLabel={`${ordinal(i + 2)}, ${name}, ${r.wins} wins ${r.losses} losses${line ? `. ${line}` : ''}. Open ${name}'s stats`}
+              accessibilityLabel={`${ordinal(i + 2)}, ${name}, ${wins(r.wins)}. Open ${name}'s stats`}
               onPress={() => onOpen(r.userId)}
               style={({ pressed }) => [styles.row, (i > 0 || !desktop) && styles.divider, phone && styles.rowPhone, (pressed || selectedId === r.userId) && styles.on]}>
               <Text fixed style={styles.place} color={colors.textMuted}>
@@ -107,15 +117,10 @@ export function Board({ rows, matches, champion, nameOf, faceOf, onOpen, selecte
                     {name}
                   </Text>
                   <Text fixed style={[styles.small, phone && styles.smallPhone]}>
-                    {r.wins}–{r.losses}
+                    {r.wins}
+                    <Text fixed style={styles.unit}>{r.wins === 1 ? ' win' : ' wins'}</Text>
                   </Text>
                 </View>
-                {line && (
-                  <Text muted numberOfLines={1} style={phone ? styles.linePhone : undefined}>
-                    <Text style={styles.bold}>{need} {need === 1 ? 'win' : 'wins'}</Text>
-                    {` over ${nameOf(ahead.userId)} takes ${ordinal(i + 1)}`}
-                  </Text>
-                )}
                 <View style={styles.rowForm}>
                   <FormSquares results={form(matches, r.userId, 10)} size={phone ? 8 : 11} stretch={phone} />
                 </View>
@@ -135,11 +140,15 @@ const styles = StyleSheet.create({
   lead: { minHeight: 290, justifyContent: 'flex-end' },
   leadWide: { flex: 1, minHeight: 300 },
   on: { backgroundColor: colors.surfaceRaised },
-  leadPrint: { position: 'absolute', right: 0, top: 0, bottom: 30, width: '64%' },
+  leadPrint: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '70%' },
   leadText: { padding: 24, paddingTop: 40 },
   leadName: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 28 },
   record: { fontFamily: fonts.display, fontSize: 132, lineHeight: 120, paddingTop: 14, letterSpacing: -2, color: colors.winner },
   recordPhone: { fontSize: 112, lineHeight: 102 },
+  winsLine: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
+  recordWord: { fontFamily: fonts.display, fontSize: 52, lineHeight: 52, letterSpacing: 0.5, marginBottom: 6 },
+  recordWordPhone: { fontSize: 44, lineHeight: 44, marginBottom: 4 },
+  unit: { fontFamily: fonts.display, fontSize: 18, lineHeight: 30, color: colors.text, letterSpacing: 0.4 },
   formLine: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
   form: { flexDirection: 'row', gap: 4 },
   stretch: { alignSelf: 'stretch' },
@@ -154,8 +163,6 @@ const styles = StyleSheet.create({
   name: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, flex: 1 },
   small: { fontFamily: fonts.display, fontSize: 40, lineHeight: 38, color: colors.text, paddingTop: 4 },
   smallPhone: { fontSize: 32, lineHeight: 30 },
-  linePhone: { fontSize: 14 },
-  bold: { fontFamily: fonts.bold, color: colors.text },
   rowForm: { marginTop: space.sm },
   flex: { flex: 1 },
 });

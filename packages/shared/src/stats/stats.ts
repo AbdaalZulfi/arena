@@ -200,10 +200,13 @@ export function signatureHero(
 }
 
 /**
- * The hero for a player's face in Stats (user decision 2026-12-12): the one they've won with most
- * this season. Ties: more picks, then the role they play most (round roles of their matches; a
- * two-role hero counts its better one), then alphabetical, so it's stable. With no wins yet it
- * falls through to their most picked. Null when they have no known picks.
+ * A player's hero of the season, behind the leader on Stats and wherever their hero stands for them
+ * (user decision 2026-12-12; the ties as the owner set them 2026-12-19: "a proper logic ... not something
+ * by luck"): the one they've won with most this season. Ties go to the hero whose role they win most
+ * often in (the win rate over the rounds they played of that role; a two-role hero counts its better
+ * one), then the role they've won more rounds of, then the hero picked more, then alphabetical. So it
+ * follows the season: it changes when another hero passes it, or when they start winning more in another
+ * role. With no wins yet it falls through to their most picked. Null when they have no known picks.
  */
 export function faceHero(
   matches: readonly StatsMatch[],
@@ -212,24 +215,30 @@ export function faceHero(
   heroRoles?: ReadonlyMap<number, readonly string[]>,
 ): { characterId: number; picks: number; wins: number } | null {
   const tally = new Map<number, { picks: number; wins: number }>();
-  const rounds = new Map<string, number>();
+  const rounds = new Map<string, { played: number; won: number }>();
   for (const match of matches) {
     if (!involves(match, userId)) continue;
-    if (match.role) rounds.set(match.role, (rounds.get(match.role) ?? 0) + 1);
     const { characterId, won } = sideOf(match, userId);
+    if (match.role) {
+      const role = rounds.get(match.role) ?? { played: 0, won: 0 };
+      rounds.set(match.role, { played: role.played + 1, won: role.won + (won ? 1 : 0) });
+    }
     if (characterId === null) continue;
     const row = tally.get(characterId) ?? { picks: 0, wins: 0 };
     tally.set(characterId, { picks: row.picks + 1, wins: row.wins + (won ? 1 : 0) });
   }
-  const roleScore = (characterId: number): number =>
-    Math.max(0, ...(heroRoles?.get(characterId) ?? []).map((role) => rounds.get(role) ?? 0));
+  // The hero's best role for this player: by win rate, then by rounds won.
+  const role = (characterId: number): { rate: number; won: number } =>
+    (heroRoles?.get(characterId) ?? [])
+      .map((name) => rounds.get(name))
+      .filter((r): r is { played: number; won: number } => !!r)
+      .map((r) => ({ rate: r.won / r.played, won: r.won }))
+      .sort((a, b) => b.rate - a.rate || b.won - a.won)[0] ?? { rate: 0, won: 0 };
   const byName = byPicksThenName(names);
   const ranked = [...tally]
-    .map(([characterId, row]) => ({ characterId, ...row }))
-    .sort(
-      (x, y) =>
-        y.wins - x.wins || y.picks - x.picks || roleScore(y.characterId) - roleScore(x.characterId) || byName(x, y),
-    );
+    .map(([characterId, row]) => ({ characterId, ...row, role: role(characterId) }))
+    .sort((x, y) => y.wins - x.wins || y.role.rate - x.role.rate || y.role.won - x.role.won || byName(x, y))
+    .map(({ characterId, picks, wins }) => ({ characterId, picks, wins }));
   return ranked[0] ?? null;
 }
 

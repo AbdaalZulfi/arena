@@ -80,7 +80,7 @@ describe("the record book", () => {
     const ms = [m(1, 1, 2, 1, 1, 0), m(2, 1, 2, 1, 2, 1)];
     expect(recordBook(ms, [1, 2])).toEqual([
       { value: "2", what: "wins in a row", holders: [1] },
-      { value: "1", what: "wins without dying", holders: [1] },
+      { value: "1", what: "win without dying", holders: [1] },
       { value: "2", what: "losses in a row", holders: [2] },
     ]);
     expect(recordBook([], [1, 2])).toEqual([]);

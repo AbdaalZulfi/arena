@@ -23,8 +23,15 @@ export function chosenHero(boot: MlbbBootstrap, userId: number): Hero | null {
  * most in these matches (faceHero), else none (their initials).
  */
 export function faceOf(boot: MlbbBootstrap, matches: StatsMatch[], userId: number): Hero | null {
-  const chosen = chosenHero(boot, userId);
-  if (chosen) return chosen;
+  return chosenHero(boot, userId) ?? seasonHeroOf(boot, matches, userId);
+}
+
+/**
+ * A player's hero of the season in these matches (faceHero: won with most, ties by the role they win most
+ * often in), whatever hero they picked as their face: the one behind the leader on Stats (owner 2026-12-19:
+ * it follows the season by a fixed rule, never a pick or chance).
+ */
+export function seasonHeroOf(boot: MlbbBootstrap, matches: StatsMatch[], userId: number): Hero | null {
   const heroNames = new Map(boot.heroes.map((h) => [h.id, h.name]));
   const heroRoles = new Map(boot.heroes.map((h) => [h.id, h.secondaryRole ? [h.primaryRole, h.secondaryRole] : [h.primaryRole]]));
   const pick = faceHero(matches, userId, heroNames, heroRoles);

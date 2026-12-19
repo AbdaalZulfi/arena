@@ -13,10 +13,21 @@ import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
 
-/** A rivalry in the list (PLAN.md 8.4): both faces, the score (the leader's amber) and one line. */
-export function RivalryRow({ r, nameOf, onPress, selected, card }: {
+/** How tall a rivalry's strip is, and how wide each hero's painting stands in it. */
+const STRIP_H = 132;
+const ART_W = 150;
+
+/**
+ * A rivalry in the list (PLAN.md 8.4; owner 2026-12-19, his pick of two looks: "go with the paintings"): a
+ * small fight poster. The hero each has beaten the other with most, as its painting in full colour, the two
+ * facing each other in the middle (the one behind dimmed); each name over their wins against the other at
+ * the outer edges, the one ahead in amber. Wins only, in words. Tablets keep the card: both faces, the
+ * score and one line.
+ */
+export function RivalryRow({ r, nameOf, faceOf, onPress, selected, card }: {
   r: Rivalry;
   nameOf: (id: number) => string;
+  /** The hero that stands for a player in this rivalry. */
   faceOf: (id: number) => Hero | null;
   roles: MlbbBootstrap['roles'];
   onPress: () => void;
@@ -27,33 +38,63 @@ export function RivalryRow({ r, nameOf, onPress, selected, card }: {
   const a = nameOf(r.aId);
   const b = nameOf(r.bId);
   const lead = r.aWins > r.bWins;
+  const [w, setW] = useState<number>(0);
+  if (!card) {
+    const tone = (wins: number, other: number) => (wins > other ? colors.winner : wins === other ? colors.text : colors.textMuted);
+    const words = (id: number, wins: number, other: number, right: boolean) => (
+      <View style={[styles.stripSide, right && styles.stripRight]}>
+        <Text style={styles.stripName} numberOfLines={1}>{nameOf(id)}</Text>
+        <Text fixed style={styles.stripNo} color={tone(wins, other)}>
+          {wins}
+          <Text fixed style={styles.stripUnit} color={tone(wins, other)}>{wins === 1 ? ' win' : ' wins'}</Text>
+        </Text>
+      </View>
+    );
+    const label = `${a} ${r.aWins} ${r.aWins === 1 ? 'win' : 'wins'}, ${b} ${r.bWins}. Open the rivalry`;
+    const half = Math.round(w / 2);
+    // Narrower in a narrow column (the list beside a rivalry on a desktop), so the words keep their room.
+    const artW = Math.round(Math.min(ART_W, w * 0.4));
+    const art = (id: number, wins: number, other: number, right: boolean) => {
+      const hero = faceOf(id);
+      if (!hero || half === 0) return null;
+      return (
+        // The two paintings stand in the middle, facing each other; the words keep the outer edges.
+        <View pointerEvents="none" style={[styles.stripArt, { width: artW, left: right ? half - 6 : half - artW + 6 }, wins < other && styles.behind]}>
+          <HeroArt hero={hero} width={artW} height={STRIP_H} centerY={0.28} hold={0.42} />
+        </View>
+      );
+    };
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+        onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}
+        style={({ pressed }) => [styles.strip, (pressed || selected) && styles.on]}>
+        {art(r.aId, r.aWins, r.bWins, false)}
+        {art(r.bId, r.bWins, r.aWins, true)}
+        {words(r.aId, r.aWins, r.bWins, false)}
+        {words(r.bId, r.bWins, r.aWins, true)}
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${a} ${r.aWins}, ${b} ${r.bWins}. ${r.line}. Open the rivalry`}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, card ? styles.card : styles.rule, (pressed || selected) && styles.on]}>
+      style={({ pressed }) => [styles.row, styles.card, (pressed || selected) && styles.on]}>
       <View style={styles.rowTop}>
-        <PlayerFace userId={r.aId} name={a} size={card ? 46 : 56} />
+        <PlayerFace userId={r.aId} name={a} size={46} />
         <View style={styles.flex}>
-          <Text fixed style={[styles.score, card && styles.scoreCard]} color={colors.textMuted}>
-            <Text fixed style={[styles.score, card && styles.scoreCard]} color={lead ? colors.winner : colors.textMuted}>{r.aWins}</Text>
+          <Text fixed style={[styles.score, styles.scoreCard]} color={colors.textMuted}>
+            <Text fixed style={[styles.score, styles.scoreCard]} color={lead ? colors.winner : colors.textMuted}>{r.aWins}</Text>
             {' – '}
             {r.bWins}
           </Text>
-          {!card && (
-            <Text variant="label" muted style={styles.center} numberOfLines={1}>
-              {r.line}
-            </Text>
-          )}
         </View>
-        <PlayerFace userId={r.bId} name={b} size={card ? 46 : 56} />
+        <PlayerFace userId={r.bId} name={b} size={46} />
       </View>
-      {card && (
-        <Text variant="small" muted style={styles.center} numberOfLines={1}>
-          {r.line}
-        </Text>
-      )}
+      <Text variant="small" muted style={styles.center} numberOfLines={1}>
+        {r.line}
+      </Text>
     </Pressable>
   );
 }
@@ -200,7 +241,14 @@ export function RivalryView({ r, boot, nameOf, faceOf, wide }: {
 
 const styles = StyleSheet.create({
   row: { paddingVertical: 13, paddingHorizontal: 14, gap: space.sm },
-  rule: { borderTopWidth: 1, borderTopColor: colors.border },
+  strip: { height: STRIP_H, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', overflow: 'hidden', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: space.edge, paddingBottom: 10 },
+  stripArt: { position: 'absolute', top: 0, height: STRIP_H },
+  behind: { opacity: 0.45 },
+  stripSide: { maxWidth: '46%', zIndex: 1 },
+  stripRight: { alignItems: 'flex-end' },
+  stripName: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 22 },
+  stripNo: { fontFamily: fonts.display, fontSize: 60, lineHeight: 56, paddingTop: 6 },
+  stripUnit: { fontFamily: fonts.display, fontSize: 20, lineHeight: 56, letterSpacing: 0.4 },
   card: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.surface, paddingHorizontal: 12 },
   on: { backgroundColor: colors.surface },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
