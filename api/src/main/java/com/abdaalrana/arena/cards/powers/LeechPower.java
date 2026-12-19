@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.cards.power.GamePower;
 
-/** Leech: you get the same as a card your opponent played on themselves; theirs stands. */
+/** Leech: you get the same as a card your opponent played on themselves; theirs goes through too. */
 @Component
 public class LeechPower extends OwnCardAnswer {
 

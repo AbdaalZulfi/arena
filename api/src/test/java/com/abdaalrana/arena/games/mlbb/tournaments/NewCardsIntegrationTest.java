@@ -87,12 +87,24 @@ class NewCardsIntegrationTest extends IntegrationTest {
         return postJson(me(g) + "/series/" + g.id() + "/cards/" + key + "/play", Map.of(), p.token());
     }
 
-    /** p plays a card on themselves: it acts at once. Its play id. */
-    private long playSelf(Game g, Player p, String key) {
+    /** p plays a card that waits for the other player's answer. Its play id. */
+    private long waiting(Game g, Player p, String key) {
         MvcTestResult r = play(g, p, key);
         assertThat(r).hasStatusOk();
-        assertThat(read(r).get("state").asString()).isEqualTo("applied");
+        assertThat(read(r).get("state").asString()).isEqualTo("pending");
         return read(r).get("playId").asLong();
+    }
+
+    /** p plays a card on themselves and, if it waits for an answer, the other player lets it go: it has acted. */
+    private long played(Game g, Player p, String key) {
+        MvcTestResult r = play(g, p, key);
+        assertThat(r).hasStatusOk();
+        long playId = read(r).get("playId").asLong();
+        if (read(r).get("state").asString().equals("pending")) {
+            assertThat(postJson(me(g) + "/card-plays/" + playId + "/let-go", Map.of(), g.other(p).token())).hasStatusOk();
+        }
+        assertThat(stateOf(playId)).isEqualTo("applied");
+        return playId;
     }
 
     private MvcTestResult respond(Game g, long playId, Player p, String key) {
@@ -103,10 +115,11 @@ class NewCardsIntegrationTest extends IntegrationTest {
         return sql.sql("select state from card_plays where id = :p").param("p", playId).query(String.class).single();
     }
 
+    /** Your cards that can answer the card waiting for your answer. */
     private List<String> answerable(Game g, Player p) {
         List<String> out = new ArrayList<>();
-        JsonNode theirs = cards(g, p).get("opponentPlay");
-        if (theirs != null && !theirs.isNull()) theirs.get("answerable").forEach(n -> out.add(n.asString()));
+        JsonNode incoming = cards(g, p).get("incoming");
+        if (incoming != null && !incoming.isNull()) incoming.get("answerable").forEach(n -> out.add(n.asString()));
         return out;
     }
 
@@ -141,6 +154,26 @@ class NewCardsIntegrationTest extends IntegrationTest {
     // ------------------------------------------------------------------ answers to a card they play on themselves
 
     @Test
+    void aCardYouPlayOnYourselfWaitsForTheirAnswerAndDoesNothingUntilThen() {
+        Game g = live(1);
+        give(g, g.p1(), "fourth");
+        List<Long> before = hand(g, g.p1());
+
+        // Played: it waits, and the hand is as it was (owner 2026-12-19: no effect while it waits).
+        long playId = waiting(g, g.p1(), "fourth");
+        assertThat(hand(g, g.p1())).isEqualTo(before);
+        // It waits whether or not the other player holds an answer, so nobody learns what they hold.
+        assertThat(answerable(g, g.p2())).isEmpty();
+        assertThat(cards(g, g.p2()).get("incoming").get("playId").asLong()).isEqualTo(playId);
+        // Only the other player lets it go.
+        assertError(postJson(me(g) + "/card-plays/" + playId + "/let-go", Map.of(), g.p1().token()), 409, "CANT_ANSWER");
+
+        assertThat(postJson(me(g) + "/card-plays/" + playId + "/let-go", Map.of(), g.p2().token())).hasStatusOk();
+        assertThat(stateOf(playId)).isEqualTo("applied");
+        assertThat(hand(g, g.p1())).hasSize(4);
+    }
+
+    @Test
     void denyCancelsACardTheyPlayedOnThemselves() {
         Game g = live(1);
         give(g, g.p1(), "fourth");
@@ -148,15 +181,13 @@ class NewCardsIntegrationTest extends IntegrationTest {
         List<Long> before = hand(g, g.p1());
         assertThat(card(g, g.p2(), "deny").get("reason").asString()).isEqualTo("Play it when your opponent plays a card on themselves.");
 
-        long playId = playSelf(g, g.p1(), "fourth");
-        assertThat(hand(g, g.p1())).hasSize(4);
+        long playId = waiting(g, g.p1(), "fourth");
         assertThat(answerable(g, g.p2())).containsExactly("deny");
 
         assertThat(respond(g, playId, g.p2(), "deny")).hasStatusOk();
+        // It never acted.
         assertThat(hand(g, g.p1())).isEqualTo(before);
         assertThat(stateOf(playId)).isEqualTo("cancelled");
-        // Answered once; and the answer was Deny's player's card for this game.
-        assertThat(answerable(g, g.p2())).isEmpty();
         assertError(respond(g, playId, g.p2(), "deny"), 409, "CANT_ANSWER");
     }
 
@@ -166,7 +197,7 @@ class NewCardsIntegrationTest extends IntegrationTest {
         give(g, g.p1(), "fourth");
         give(g, g.p2(), "switcheroo");
         List<Long> before = hand(g, g.p1());
-        long playId = playSelf(g, g.p1(), "fourth");
+        long playId = waiting(g, g.p1(), "fourth");
 
         assertThat(respond(g, playId, g.p2(), "switcheroo")).hasStatusOk();
         assertThat(hand(g, g.p1())).isEqualTo(before);
@@ -175,12 +206,12 @@ class NewCardsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void leechGivesYouTheSameAndTheirsStands() {
+    void leechGivesYouTheSameAndTheirsGoesThrough() {
         Game g = live(1);
         give(g, g.p1(), "rampage");
         give(g, g.p2(), "leech");
-        long playId = playSelf(g, g.p1(), "rampage");
-        assertThat(hand(g, g.p1())).hasSize(5);
+        long playId = waiting(g, g.p1(), "rampage");
+        assertThat(hand(g, g.p1())).hasSize(3);
 
         assertThat(respond(g, playId, g.p2(), "leech")).hasStatusOk();
         assertThat(hand(g, g.p1())).hasSize(5);
@@ -194,7 +225,7 @@ class NewCardsIntegrationTest extends IntegrationTest {
         give(g, g.p1(), "fourth");
         give(g, g.p2(), "freeze");
         // Freeze answers a card played on you, not one they played on themselves.
-        long self = playSelf(g, g.p1(), "fourth");
+        long self = waiting(g, g.p1(), "fourth");
         assertThat(answerable(g, g.p2())).isEmpty();
         assertError(respond(g, self, g.p2(), "freeze"), 409, "CANT_ANSWER");
 
@@ -202,10 +233,9 @@ class NewCardsIntegrationTest extends IntegrationTest {
         Game other = live(1);
         give(other, other.p1(), "peek");
         give(other, other.p2(), "deny");
-        MvcTestResult sent = play(other, other.p1(), "peek");
-        assertThat(sent).hasStatusOk();
-        assertThat(read(sent).get("state").asString()).isEqualTo("pending");
-        assertError(respond(other, read(sent).get("playId").asLong(), other.p2(), "deny"), 409, "CANT_ANSWER");
+        long onYou = waiting(other, other.p1(), "peek");
+        assertThat(answerable(other, other.p2())).isEmpty();
+        assertError(respond(other, onYou, other.p2(), "deny"), 409, "CANT_ANSWER");
     }
 
     // ------------------------------------------------------------------ the other four
@@ -255,7 +285,7 @@ class NewCardsIntegrationTest extends IntegrationTest {
 
         playGame(g, g.p2());
         assertThat(card(g, g.p1(), "underdog").get("ready").asBoolean()).isTrue();
-        playSelf(g, g.p1(), "underdog");
+        played(g, g.p1(), "underdog");
         assertThat(hand(g, g.p1())).hasSize(4);
 
         // Still behind in the next game: four again, dealt by itself. Level again: three.
@@ -274,7 +304,7 @@ class NewCardsIntegrationTest extends IntegrationTest {
         playGame(g, g.p2());
         playGame(g, g.p2());
         assertThat(card(g, g.p1(), "laststand").get("ready").asBoolean()).isTrue();
-        playSelf(g, g.p1(), "laststand");
+        played(g, g.p1(), "laststand");
 
         long won = playGame(g, g.p1());
         assertThat(headStart(g, g.p1())).isEqualTo(1);
@@ -292,7 +322,7 @@ class NewCardsIntegrationTest extends IntegrationTest {
         give(g, g.p1(), "laststand");
         playGame(g, g.p2());
         playGame(g, g.p2());
-        playSelf(g, g.p1(), "laststand");
+        played(g, g.p1(), "laststand");
         playGame(g, g.p2());
         assertThat(headStart(g, g.p1())).isEqualTo(0);
         assertThat(headStart(g, g.p2())).isEqualTo(0);

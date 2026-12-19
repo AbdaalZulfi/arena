@@ -17,8 +17,7 @@ import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
 type Incoming = NonNullable<SeriesCards['incoming']>;
-/** The card you're answering: one played on you that waits, or one they played on themselves. */
-type Answering = Pick<Incoming, 'playId' | 'cardId' | 'name' | 'answerable'>;
+
 
 /** Cards played on you this session that you've seen land (answered or let go). */
 const seen = new Set<number>();
@@ -47,7 +46,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const focused = useIsFocused();
   const sheet = useRef<BottomSheetModal>(null);
   const [open, setOpen] = useState<boolean>(false);
-  const [answering, setAnswering] = useState<Answering | null>(null);
+  const [answering, setAnswering] = useState<Incoming | null>(null);
   // broken: a defence stopped that card, so it comes apart on its stage (owner 2026-12-18: every defence).
   const [landing, setLanding] = useState<{ card: Card; title: string; line?: string; broken?: boolean } | null>(null);
   const [, setTick] = useState<number>(0);
@@ -104,8 +103,8 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const waiting = focused && mine?.state === 'pending' && putAway !== mine.playId ? mine : null;
   const waitingCard = waiting ? (byId.get(waiting.cardId) ?? null) : null;
   const incomingCard = incoming ? (byId.get(incoming.cardId) ?? null) : null;
-  // A card of theirs that isn't waiting on you: one they played on themselves (your Switcheroo, Deny or
-  // Leech can still answer it), an answer of theirs, or one a Ward stopped.
+  // A card of theirs that isn't waiting for your answer: one nobody can answer (played on themselves), an
+  // answer of theirs, or one a Ward stopped.
   const theirs = focused && !incoming && state.opponentPlay && !seen.has(state.opponentPlay.playId) ? state.opponentPlay : null;
   const theirCard = theirs ? (byId.get(theirs.cardId) ?? null) : null;
   const sawIt = (playId: number) => {
@@ -148,7 +147,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         </View>
       )}
 
-      {/* A card played on you lands, full screen. */}
+      {/* A card waiting for your answer lands, full screen: one played on you, or one they played on themselves. */}
       <Modal visible={!!incoming && !!incomingCard && !shown} transparent animationType="fade" statusBarTranslucent onRequestClose={() => undefined}>
         <GestureHandlerRootView style={styles.root}>
           {incoming && incomingCard && (
@@ -183,13 +182,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           {theirs && theirCard && (
             <CardStage key={theirs.playId} card={theirCard} onClose={() => sawIt(theirs.playId)} title={`${opponentName} played`} broken={theirs.state === 'blocked'}
               line={theirs.state === 'blocked' || tells(theirCard) ? theirs.summary : undefined}
-              footer={
-                // A card they played on themselves that one of yours can answer (Switcheroo, Deny, Leech).
-                <StageButtons actions={theirs.answerable.length > 0
-                  ? [{ label: 'Respond', onPress: () => setAnswering(theirs) },
-                    { label: 'OK', quiet: true, onPress: () => sawIt(theirs.playId) }]
-                  : [{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />
-              } />
+              footer={<StageButtons actions={[{ label: 'OK', onPress: () => sawIt(theirs.playId) }]} />} />
           )}
         </GestureHandlerRootView>
       </Modal>
@@ -239,7 +232,7 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onC
   seriesId: number;
   state: SeriesCards;
   byId: Map<number, Card>;
-  answering: Answering | null;
+  answering: Incoming | null;
   onClosed: () => void;
   /** state: applied or blocked, it's done; pending or choosing, it waits (for their answer, or for your choice). */
   onDone: (card: Card, line: string, state: string) => void;

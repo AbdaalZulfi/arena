@@ -40,16 +40,18 @@ public final class CardPlayDtos {
     public record GameRuleDto(Long userId, String kind, String what) {
     }
 
-    /** A card just played on you that you can still answer (before you pick). answerable: your cards that can. */
+    /**
+     * A card waiting for your answer: one played on you, or one your opponent played on themselves that can
+     * be answered. answerable: your cards that can answer it.
+     */
     public record IncomingDto(Long playId, Long cardId, String key, String name, Long byUserId, String summary, List<String> answerable) {
     }
 
     /**
      * The card your opponent played this game, in the words anyone may read (owner 2026-12-18: you see every
-     * card they play, also one on themselves, so a card that can answer it gets its chance). answerable:
-     * your cards that can answer it now (a card they played on themselves: Switcheroo, Deny, Leech).
+     * card they play, also one on themselves).
      */
-    public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String state, String summary, List<String> answerable) {
+    public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String state, String summary) {
     }
 
     /**

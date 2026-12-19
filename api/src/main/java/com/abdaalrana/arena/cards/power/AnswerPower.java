@@ -1,8 +1,8 @@
 package com.abdaalrana.arena.cards.power;
 
 /**
- * A card played only as an answer: to a card just played on you, before it acts (Freeze, Mirror), or to a
- * card your opponent played on themselves, after it acted (Switcheroo, Deny, Leech).
+ * A card played only as an answer to a card that waits for you, before it acts: one played on you (Freeze,
+ * Mirror), or one your opponent played on themselves (Switcheroo, Deny, Leech).
  */
 public interface AnswerPower extends CardPower {
 
@@ -15,15 +15,14 @@ public interface AnswerPower extends CardPower {
     boolean answers(GamePower incoming);
 
     /**
-     * What it answers. ON_YOU: a card played on you, while it waits (Freeze, Mirror). THEIR_OWN: a card your
-     * opponent played on themselves, after it acted (owner 2026-12-18: Switcheroo, Deny, Leech), any time
-     * until both heroes are in.
+     * What it answers, while that card waits for you. ON_YOU: a card played on you (Freeze, Mirror).
+     * THEIR_OWN: a card your opponent played on themselves (owner 2026-12-18: Switcheroo, Deny, Leech).
      */
     default On on() {
         return On.ON_YOU;
     }
 
-    /** It undoes the card it answers: core restores the game before it. Leech doesn't. */
+    /** It stops the card it answers, which then never acts. Leech doesn't: the card goes through for them. */
     default boolean undoes() {
         return true;
     }
@@ -43,7 +42,8 @@ public interface AnswerPower extends CardPower {
     }
 
     /**
-     * Answers it. The card it answers has been undone already; g is the game from the answering side.
+     * Answers it. The card it answers has been stopped already (or, for an answer that doesn't stop it, has
+     * acted); g is the game from the answering side.
      * Returns the line for the feed and, if it put a card's effect in play (Mirror), that card's key.
      */
     Answer answer(GameContext g, Incoming incoming);

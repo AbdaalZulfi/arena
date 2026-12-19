@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 import com.abdaalrana.arena.cards.power.Effects.Kind;
 import com.abdaalrana.arena.cards.power.GameContext;
 
-/** Deny: cancels a card your opponent played on themselves; core puts their hand back as it was. */
+/** Deny: cancels a card your opponent played on themselves, before it acts. */
 @Component
 public class DenyPower extends OwnCardAnswer {
 

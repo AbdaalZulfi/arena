@@ -1559,7 +1559,6 @@ export interface components {
             one: string;
         };
         OpponentPlayDto: {
-            answerable: string[];
             /** Format: int64 */
             cardId: number;
             key: string;

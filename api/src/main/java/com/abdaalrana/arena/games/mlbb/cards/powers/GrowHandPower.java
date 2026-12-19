@@ -25,7 +25,7 @@ public abstract class GrowHandPower extends MlbbGamePower {
     protected abstract String said(GameContext g);
 
     @Override
-    public boolean answerableAfter() {
+    public boolean answerable() {
         return true;
     }
 

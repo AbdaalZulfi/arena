@@ -19,7 +19,7 @@ public class RerollPower extends MlbbGamePower {
     }
 
     @Override
-    public boolean answerableAfter() {
+    public boolean answerable() {
         return true;
     }
 

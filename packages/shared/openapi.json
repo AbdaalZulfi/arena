@@ -1138,12 +1138,6 @@
       },
       "OpponentPlayDto" : {
         "properties" : {
-          "answerable" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          },
           "cardId" : {
             "format" : "int64",
             "type" : "integer"
@@ -1165,7 +1159,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "answerable", "cardId", "key", "name", "playId", "state", "summary" ],
+        "required" : [ "cardId", "key", "name", "playId", "state", "summary" ],
         "type" : "object"
       },
       "PackDto" : {

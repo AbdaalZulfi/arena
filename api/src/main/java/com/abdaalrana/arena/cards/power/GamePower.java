@@ -3,7 +3,7 @@ package com.abdaalrana.arena.cards.power;
 import java.util.List;
 
 /**
- * A card played in a tournament game, before you pick your hero (even if your opponent has).
+ * A card played in a tournament game, until both heroes are in.
  */
 public interface GamePower extends CardPower {
 
@@ -26,10 +26,11 @@ public interface GamePower extends CardPower {
     }
 
     /**
-     * Played on yourself, it can still be answered after it acted (Switcheroo, Deny, Leech): it only changes
-     * your own hand, so core can put your hand back and the other player can have what it does instead.
+     * Played on yourself, the other player can answer it (Deny, Switcheroo, Leech), so it waits for their
+     * answer before it acts, as a card played on them does. For a card that only changes your own hand:
+     * what it does, it can do for the other player instead.
      */
-    default boolean answerableAfter() {
+    default boolean answerable() {
         return false;
     }
 

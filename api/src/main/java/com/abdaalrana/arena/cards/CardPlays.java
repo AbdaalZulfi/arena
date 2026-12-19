@@ -124,15 +124,17 @@ public class CardPlays {
             return new PlayResultDto(id, card.id(), "blocked", summary);
         }
         int countsFor = power.countsFor(ctx);
-        // A card on the other player waits for their answer before it acts (owner 2026-12-18): they let it go,
-        // lock in their hero, or answer it. Always, whether or not they hold a card that can answer, so nobody
-        // learns what the other holds, and also when they've locked in (they can still answer). Not when
-        // they can't answer anyway: no login.
-        if (onThem && canAnswer(g)) {
-            String waiting = ctx.me() + " played " + card.name() + " on " + ctx.them() + ".";
+        // A card the other player can answer waits for their answer before it acts (owner 2026-12-18): they let
+        // it go, lock in their hero, or answer it. That's every card played on them, and a card played on
+        // yourself that Deny, Switcheroo or Leech can answer (owner 2026-12-19: it waits too, it doesn't act
+        // first). Always, whether or not they hold a card that can answer, so nobody learns what the other
+        // holds, and also when they've locked in (they can still answer). Not when they can't answer anyway:
+        // no login.
+        if ((onThem || power.answerable()) && canAnswer(g)) {
+            String waiting = ctx.me() + " played " + card.name() + (onThem ? " on " + ctx.them() : "") + ".";
             Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "pending", null, null, waiting, null);
             jdbc.sql("update card_plays set request = :r where id = :id").param("r", write(req)).param("id", id).update();
-            after(g, userId, target, ctx.me() + " played " + card.name(), "Answer it or let it go.");
+            after(g, userId, g.opponent(), ctx.me() + " played " + card.name(), "Answer it or let it go.");
             return new PlayResultDto(id, card.id(), "pending", waiting);
         }
         // Nothing to wait for, but it asks for a choice that wasn't sent with it: it asks now, on the match page.
@@ -142,61 +144,24 @@ public class CardPlays {
             after(g, userId, target, ctx.me() + " played " + card.name(), asking);
             return new PlayResultDto(id, card.id(), "choosing", asking);
         }
-        // A card on yourself that can be answered after: the hands as they were, so an answer can undo it.
-        String before = !onThem && power.answerableAfter() ? picks.snapshot(seriesId, g.number()) : null;
         String summary = power.apply(ctx);
-        Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "applied", null, null, summary, before);
+        Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "applied", null, null, summary, null);
         saveEffects(id, ctx.effects());
         after(g, userId, target, ctx.me() + " played " + card.name(), summary);
         return new PlayResultDto(id, card.id(), "applied", summary);
     }
 
     /**
-     * Answers a card your opponent played on themselves, after it acted (Switcheroo, Deny, Leech; owner
-     * 2026-12-18: "answer after"): any time until both heroes are in, as your one card this game. An answer
-     * that undoes it puts their hand back as it was and takes their pick back.
+     * Answers a card waiting for your answer: one played on you (Freeze, Mirror) or one your opponent played
+     * on themselves (Deny, Switcheroo, Leech). An answer that stops it: the card never acts. Leech doesn't:
+     * the card goes through for them. Then the answer's power does what it does.
      */
-    private PlayResultDto answerAfter(Long leagueId, Long playId, Card card, AnswerPower power, Long userId) {
-        Long seriesId = playRow(leagueId, playId).seriesId();
-        if (seriesId == null) throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
-        lockSeries(seriesId);
-        Play p = playRow(leagueId, playId);
-        Game g = game(leagueId, seriesId, userId);
-        Card played = cardById(p.cardId());
-        if (!g.opponent().equals(p.userId()) || !"applied".equals(p.state()) || g.number() != p.game()
-                || !(played.power() instanceof GamePower theirs) || theirs.target() != GamePower.Target.SELF || !theirs.answerableAfter()
-                || !power.answers(theirs) || answered(playId)) {
-            throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
-        }
-        requireHolds(leagueId, card.id(), userId);
-        GameContext ctx = context(g, null);
-        String why = whyNot(g, card, ctx);
-        if (why == null) why = power.whyNotThis(ctx, theirs);
-        if (why != null) throw ApiException.conflict("CANT_PLAY", why);
-        CardGameState picks = state(leagueId);
-        if (power.undoes()) {
-            picks.restoreFor(seriesId, p.userId(), g.number(), p.snapshot());
-            jdbc.sql("update card_plays set state = 'cancelled' where id = :id").param("id", playId).update();
-        }
-        Answer answer = power.answer(ctx, new Incoming(theirs, played.name(), p.userId()));
-        // It changed your own hand: your pick comes back, as when you play a card after locking in.
-        boolean mine = ctx.effects().all().stream().anyMatch(e -> userId.equals(e.userId()) && e.heroId() != null);
-        if (mine && picks.lockedIn(seriesId, userId, g.number())) picks.unlock(seriesId, userId, g.number());
-        Long id = insert(leagueId, card.id(), userId, p.userId(), g.t().getId(), seriesId, g.number(), answer.effect(), "applied", playId,
-                null, answer.summary(), null);
-        saveEffects(id, ctx.effects());
-        after(g, userId, p.userId(), ctx.me() + " answered with " + card.name(), answer.summary());
-        return new PlayResultDto(id, card.id(), "applied", answer.summary());
-    }
-
-    /** Answers a card waiting on you (Freeze, Mirror): it never acts, then the answer's power does. */
     @Transactional
     public PlayResultDto respond(Long leagueId, Long playId, String key, Long userId) {
         Card card = card(leagueId, key);
         if (!(card.power() instanceof AnswerPower power)) throw ApiException.badRequest("VALIDATION", card.name() + " doesn't answer a card.");
-        if (power.on() == AnswerPower.On.THEIR_OWN) return answerAfter(leagueId, playId, card, power, userId);
         Play p = playRow(leagueId, playId);
-        if (!userId.equals(p.target()) || !"pending".equals(p.state())) {
+        if (p.seriesId() == null || userId.equals(p.userId()) || !"pending".equals(p.state())) {
             throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
         }
         lockSeries(p.seriesId());
@@ -211,9 +176,15 @@ public class CardPlays {
         requireHolds(leagueId, card.id(), userId);
         GameContext ctx = context(g, null);
         String why = whyNot(g, card, ctx);
+        if (why == null) why = power.whyNotThis(ctx, incoming);
         if (why != null) throw ApiException.conflict("CANT_PLAY", why);
-        jdbc.sql("update card_plays set state = 'cancelled' where id = :id").param("id", playId).update();
+        if (power.undoes()) jdbc.sql("update card_plays set state = 'cancelled' where id = :id").param("id", playId).update();
+        else through(leagueId, p);
         Answer answer = power.answer(ctx, new Incoming(incoming, played.name(), p.userId()));
+        // It changed your own hand (Switcheroo, Leech): your pick comes back, as when you play a card after locking in.
+        CardGameState picks = state(leagueId);
+        boolean mine = ctx.effects().all().stream().anyMatch(e -> userId.equals(e.userId()) && e.heroId() != null);
+        if (mine && picks.lockedIn(p.seriesId(), userId, g.number())) picks.unlock(p.seriesId(), userId, g.number());
         Long id = insert(leagueId, card.id(), userId, p.userId(), g.t().getId(), p.seriesId(), g.number(), answer.effect(), "applied", playId,
                 null, answer.summary(), null);
         saveEffects(id, ctx.effects());
@@ -221,11 +192,14 @@ public class CardPlays {
         return new PlayResultDto(id, card.id(), "applied", answer.summary());
     }
 
-    /** Lets a card waiting on you through without answering it: it acts now. */
+    /** Lets a card waiting for your answer through without answering it: it acts now. */
     @Transactional
     public PlayResultDto letGo(Long leagueId, Long playId, Long userId) {
         Play p = playRow(leagueId, playId);
-        if (!userId.equals(p.target()) || !"pending".equals(p.state())) throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
+        if (p.seriesId() == null || userId.equals(p.userId()) || !"pending".equals(p.state())) {
+            throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
+        }
+        game(leagueId, p.seriesId(), userId); // only the match's other player
         lockSeries(p.seriesId());
         p = playRow(leagueId, playId); // again, now nothing else can answer it
         if (!"pending".equals(p.state())) throw ApiException.conflict("CANT_ANSWER", "There's nothing to answer.");
@@ -248,9 +222,11 @@ public class CardPlays {
             if ("choosing".equals(p.state())) {
                 throw ApiException.conflict("CHOOSE_FIRST", "Choose for your " + cardById(p.cardId()).name() + " first.");
             }
-            throw ApiException.conflict("WAIT_FOR_ANSWER", name(p.target()) + " hasn't answered your " + cardById(p.cardId()).name() + " yet.");
+            TournamentSeries s = seriesRepo.findById(seriesId).orElseThrow();
+            Long other = userId.equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id();
+            throw ApiException.conflict("WAIT_FOR_ANSWER", name(other) + " hasn't answered your " + cardById(p.cardId()).name() + " yet.");
         }
-        for (Play p : waiting) if (userId.equals(p.target()) && "pending".equals(p.state())) through(leagueId, p);
+        for (Play p : waiting) if (!userId.equals(p.userId()) && "pending".equals(p.state())) through(leagueId, p);
     }
 
     /** A waiting card acts: from the side of whoever played it, with what they chose then. */
@@ -266,13 +242,13 @@ public class CardPlays {
         if (!chosen(power, req)) {
             // Through, and now it asks whoever played it (owner 2026-12-18: you choose on the match page, after).
             jdbc.sql("update card_plays set state = 'choosing' where id = :id").param("id", p.id()).update();
-            after(g, p.target(), p.userId(), ctx.them() + " let your " + card.name() + " through", "Choose now.");
+            after(g, g.opponent(), p.userId(), ctx.them() + " let your " + card.name() + " through", "Choose now.");
             return new PlayResultDto(p.id(), card.id(), "choosing", p.summary());
         }
         String summary = power.apply(ctx);
         jdbc.sql("update card_plays set state = 'applied', summary = :sum where id = :id").param("sum", summary).param("id", p.id()).update();
         saveEffects(p.id(), ctx.effects());
-        after(g, p.target(), p.userId(), ctx.them() + " let your " + card.name() + " through", summary);
+        after(g, g.opponent(), p.userId(), ctx.them() + " let your " + card.name() + " through", summary);
         return new PlayResultDto(p.id(), card.id(), "applied", summary);
     }
 
@@ -319,7 +295,7 @@ public class CardPlays {
     }
 
     private boolean waitingOn(Long seriesId, int game, Long userId) {
-        return jdbc.sql("select exists (select 1 from card_plays where series_id = :s and game = :g and target_user_id = :u and state = 'pending')")
+        return jdbc.sql("select exists (select 1 from card_plays where series_id = :s and game = :g and user_id <> :u and state = 'pending')")
                 .param("s", seriesId).param("g", game).param("u", userId).query(Boolean.class).single();
     }
 
@@ -433,53 +409,41 @@ public class CardPlays {
                 .param("s", seriesId).param("g", game).param("u", userId)
                 .query((rs, n) -> new PlayResultDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4))).optional().orElse(null);
         CardGameState fx = state(leagueId);
-        IncomingDto incoming = incoming(g, held, blocked);
+        IncomingDto incoming = incoming(g, held, blocked, ctx);
         List<String> roles = new ArrayList<>(engine.activeRoles(leagueId));
         roles.removeAll(g.v().roles().stream().filter(Objects::nonNull).toList());
         // Your opponent has their cards open, and the heroes aren't both in: how many they hold (never which).
         Integer choosing = browsingNow(seriesId, g.opponent()) && !(fx.lockedIn(seriesId, g.opponent(), game) && fx.lockedIn(seriesId, userId, game))
                 ? held(leagueId, g.opponent()).size() : null;
         // The card they played this game (not one you undid): you see every card played, also one on themselves.
-        // With it: your cards that can still answer it (one they played on themselves: Switcheroo, Deny, Leech).
         OpponentPlayDto theirs = jdbc.sql("""
-                select p.id, c.id, c.key, c.name, p.state, p.summary, c.game_id,
-                       exists (select 1 from card_plays r where r.response_to = p.id)
-                from card_plays p join cards c on c.id = p.card_id
+                select p.id, c.id, c.key, c.name, p.state, p.summary from card_plays p join cards c on c.id = p.card_id
                 where p.series_id = :s and p.game = :g and p.user_id = :o and p.state in ('applied', 'blocked')
                 order by p.id desc limit 1""")
                 .param("s", seriesId).param("g", game).param("o", g.opponent())
-                .query((rs, n) -> {
-                    List<String> answerable = new ArrayList<>();
-                    if ("applied".equals(rs.getString(5)) && !rs.getBoolean(8) && powers.of(rs.getString(7), rs.getString(3)) instanceof GamePower tp) {
-                        for (Card c : held) {
-                            if (c.power() instanceof AnswerPower a && a.on() == AnswerPower.On.THEIR_OWN && a.answers(tp)
-                                    && blocked.get(c.id()) == null && a.whyNotThis(ctx, tp) == null) {
-                                answerable.add(c.key());
-                            }
-                        }
-                    }
-                    return new OpponentPlayDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
-                            answerable);
-                })
+                .query((rs, n) -> new OpponentPlayDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)))
                 .optional().orElse(null);
         List<GameRuleDto> rules = fx.rules(seriesId, game).stream().map(r -> new GameRuleDto(r.userId(), r.kind(), r.what())).toList();
         return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing, theirs, rules);
     }
 
 
-    /** The card waiting on you this game (answer it or let it go), with your cards that can answer it. */
-    private IncomingDto incoming(Game g, List<Card> held, Map<Long, String> blocked) {
+    /**
+     * The card waiting for your answer this game (answer it or let it go): one played on you, or one they
+     * played on themselves. With your cards that can answer it.
+     */
+    private IncomingDto incoming(Game g, List<Card> held, Map<Long, String> blocked, GameContext ctx) {
         Play p = jdbc.sql("""
                 select id, card_id, user_id, target_user_id, series_id, game, effect, state, snapshot, summary from card_plays
-                where series_id = :s and game = :g and target_user_id = :u and state = 'pending'
+                where series_id = :s and game = :g and user_id <> :u and state = 'pending'
                 order by id desc limit 1""")
                 .param("s", g.s().getId()).param("g", g.number()).param("u", g.me()).query(CardPlays::play).optional().orElse(null);
         if (p == null) return null;
         Card pc = cardById(p.cardId());
-        if (!(pc.power() instanceof GamePower incoming) || incoming.target() != GamePower.Target.OPPONENT) return null;
+        if (!(pc.power() instanceof GamePower incoming)) return null;
         List<String> answerable = new ArrayList<>();
         for (Card c : held) {
-            if (c.power() instanceof AnswerPower a && a.on() == AnswerPower.On.ON_YOU && a.answers(incoming) && blocked.get(c.id()) == null) {
+            if (c.power() instanceof AnswerPower a && a.answers(incoming) && blocked.get(c.id()) == null && a.whyNotThis(ctx, incoming) == null) {
                 answerable.add(c.key());
             }
         }

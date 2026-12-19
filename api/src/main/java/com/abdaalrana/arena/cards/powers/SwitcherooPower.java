@@ -7,8 +7,8 @@ import com.abdaalrana.arena.cards.power.GameContext;
 import com.abdaalrana.arena.cards.power.GamePower;
 
 /**
- * Switcheroo: a card your opponent played on themselves lands on you instead. Core puts their hand back as
- * it was; then the card does for you what it does.
+ * Switcheroo: a card your opponent played on themselves lands on you instead: it never acts for them, and
+ * does for you what it does.
  */
 @Component
 public class SwitcherooPower extends OwnCardAnswer {

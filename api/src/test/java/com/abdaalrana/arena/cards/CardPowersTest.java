@@ -62,7 +62,7 @@ class CardPowersTest extends IntegrationTest {
             for (CardPower a : powers.all()) {
                 if (!(a instanceof AnswerPower answer)) continue;
                 boolean forOnYou = answer.on() == AnswerPower.On.ON_YOU;
-                if (forOnYou != onYou || (!onYou && !g.answerableAfter())) {
+                if (forOnYou != onYou || (!onYou && !g.answerable())) {
                     assertThat(answer.answers(g)).as(a.key() + " answers " + g.key()).isFalse();
                 }
             }
