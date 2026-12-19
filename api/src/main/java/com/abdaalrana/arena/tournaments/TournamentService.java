@@ -536,15 +536,21 @@ public class TournamentService {
     }
 
     /** Title id -> current holder in the league; activeOnly keeps holders who are still active members. */
+    /** How many tournaments for a new title come before each title fight (owner 2026-12-19; until then they took turns). */
+    static final int NEW_BEFORE_A_FIGHT = 3;
+
     /**
-     * New titles and title fights take turns (PLAN.md 3.9): it's a title fight's turn when the league's
-     * last tournament (cancelled ones and challenges skipped) was for a new title, i.e. had no defender, or there was none.
+     * Three new titles, then a title fight (PLAN.md 3.9): it's a title fight's turn when the league's last
+     * three tournaments (cancelled ones and challenges skipped) were all for a new title, i.e. had no
+     * defender. So new titles, and the power cards that come with them, keep arriving. A fight's turn with
+     * no title to fight for is a new title, and the turn stays.
      */
     boolean fightTurn(Long leagueId) {
-        return jdbc.sql("""
+        List<Boolean> last = jdbc.sql("""
                 select defender_user_id is null from tournaments where league_id = :l and status <> 'cancelled' and format <> 'challenge'
-                order by created_at desc, id desc limit 1""")
-                .param("l", leagueId).query(Boolean.class).optional().orElse(true);
+                order by created_at desc, id desc limit :n""")
+                .param("l", leagueId).param("n", NEW_BEFORE_A_FIGHT).query(Boolean.class).list();
+        return last.size() == NEW_BEFORE_A_FIGHT && !last.contains(false);
     }
 
     /**

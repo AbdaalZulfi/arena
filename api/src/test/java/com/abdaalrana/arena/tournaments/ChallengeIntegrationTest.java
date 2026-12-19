@@ -351,8 +351,9 @@ class ChallengeIntegrationTest extends IntegrationTest {
     @Test
     void challengesDontTakeATurnBetweenTitleFightsAndNewTitles() {
         League league = newLeague();
-        titled(league, league.c(), "swap"); // held from before, so a fight is due after the next new title
-        long title = titled(league, league.a(), "reroll"); // a new title: a fight is next
+        titled(league, league.c(), "swap"); // held from before, so there's a title to fight for
+        titled(league, league.b(), "peek");
+        long title = titled(league, league.a(), "reroll"); // the third new title: a fight is next
         assertThat(read(get(base(league) + "/tournaments/next", null)).get("kind").asString()).isEqualTo("fight");
         give(league, league.c(), "challenge");
         long t = challenged(league, league.c(), title);

@@ -62,11 +62,13 @@ class TournamentsIntegrationTest extends IntegrationTest {
         return read(r);
     }
 
-    /** A new title, won by b, between a title being won and its fight (its champion doesn't defend it straight away). */
+    /** Two more new titles, won by b, after the first one: three new titles, and then its fight. */
     private void newTitleBetween(League league) {
-        JsonNode t = announce(league);
-        assertThat(t.get("defenderUserId").isNull()).isTrue();
-        playOut(league, t, league.b());
+        for (int i = 0; i < 2; i++) {
+            JsonNode t = announce(league);
+            assertThat(t.get("defenderUserId").isNull()).isTrue();
+            playOut(league, t, league.b());
+        }
     }
 
     /** The holds of one title, current first. */
@@ -152,7 +154,7 @@ class TournamentsIntegrationTest extends IntegrationTest {
         assertThat(held.get(0).get("userId").asLong()).isEqualTo(league.a().userId());
         assertThat(held.get(0).get("until").isNull()).isTrue();
 
-        // After a new title in between, the draw brings the held title back: a defends it and is in without joining.
+        // After three new titles, the draw brings the held title back: a defends it and is in without joining.
         newTitleBetween(league);
         random.nextDoubles(0.0);
         random.nextInts(0);
@@ -283,37 +285,35 @@ class TournamentsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void newTitlesAndTitleFightsTakeTurns() {
+    void threeNewTitlesThenATitleFight() {
         League league = newLeague();
-        // Nobody holds anything yet: a new title.
-        JsonNode first = announce(league);
-        assertThat(first.get("defenderUserId").isNull()).isTrue();
-        for (Player p : List.of(league.a(), league.b())) act(league, first, "join", p.token());
-        act(league, first, "start", league.adminToken());
-        assertThat(crown(league, first, league.a())).hasStatusOk();
+        // Three tournaments in a row for a new title, each a different one, whoever holds what.
+        List<JsonNode> fresh = new java.util.ArrayList<>();
+        for (Player winner : List.of(league.a(), league.b(), league.b())) {
+            JsonNode t = announce(league);
+            assertThat(t.get("defenderUserId").isNull()).isTrue();
+            assertThat(fresh).noneMatch(x -> x.get("titleId").asLong() == t.get("titleId").asLong());
+            fresh.add(t);
+            playOut(league, t, winner);
+        }
+        JsonNode first = fresh.get(0);
 
-        // Its champion doesn't defend it straight away: with no other title held, a new title instead.
-        JsonNode second = announce(league);
-        assertThat(second.get("defenderUserId").isNull()).isTrue();
-        assertThat(second.get("titleId").asLong()).isNotEqualTo(first.get("titleId").asLong());
-        for (Player p : List.of(league.a(), league.b())) act(league, second, "join", p.token());
-        act(league, second, "start", league.adminToken());
-        assertThat(crown(league, second, league.b())).hasStatusOk();
-
-        // After a new title, a title fight: the title A won first comes back with A defending it.
+        // Then a title fight: the title that has waited longest comes back, with its holder defending it.
         JsonNode fight = announce(league);
         assertThat(fight.get("titleId").asLong()).isEqualTo(first.get("titleId").asLong());
         assertThat(fight.get("defenderUserId").asLong()).isEqualTo(league.a().userId());
-        act(league, fight, "join", league.b().token());
-        act(league, fight, "start", league.adminToken());
-        assertThat(crown(league, fight, league.b())).hasStatusOk();
+        playOut(league, fight, league.b());
 
-        // After a title fight, a new title again.
-        JsonNode fresh = announce(league);
-        assertThat(fresh.get("defenderUserId").isNull()).isTrue();
-        assertThat(fresh.get("titleId").asLong()).isNotEqualTo(first.get("titleId").asLong());
+        // Then three new titles again, and only then the next fight.
+        for (int i = 0; i < 3; i++) {
+            JsonNode t = announce(league);
+            assertThat(t.get("defenderUserId").isNull()).isTrue();
+            fresh.add(t);
+            playOut(league, t, league.a());
+        }
+        assertThat(announce(league).get("defenderUserId").isNull()).isFalse();
         // Retired titles are never drawn.
-        for (JsonNode t : List.of(first, fresh)) {
+        for (JsonNode t : fresh) {
             assertThat(sql.sql("select retired_at is null from titles where id = :id").param("id", t.get("titleId").asLong())
                     .query(Boolean.class).single()).isTrue();
         }
@@ -333,13 +333,15 @@ class TournamentsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void theNextKindIsAFightAfterANewTitle() {
+    void theNextKindIsAFightAfterThreeNewTitles() {
         League league = newLeague();
-        assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("new");
-        playOut(league, announce(league), league.a());
-        // The title just won isn't fought for next: another new one first.
-        assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("new");
-        playOut(league, announce(league), league.b());
+        for (Player winner : List.of(league.a(), league.b(), league.a())) {
+            assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("new");
+            playOut(league, announce(league), winner);
+        }
         assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("fight");
+        // And after the fight, a new title again.
+        playOut(league, announce(league), league.b());
+        assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("new");
     }
 }
