@@ -146,7 +146,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
       {shown.kind === 'rivalry' ? (
         (() => {
           const r = pairs.find((p) => p.aId === shown.aId && p.bId === shown.bId);
-          return r ? <RivalryView r={r} boot={data} nameOf={nameOf} wide /> : null;
+          return r ? <RivalryView r={r} boot={data} matches={stats.matches} nameOf={nameOf} wide /> : null;
         })()
       ) : (
         <View style={styles.playerPane}>

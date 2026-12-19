@@ -103,7 +103,7 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
       <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section }]}>
         {view?.kind === 'player' && <PlayerView userId={view.userId} boot={boot} stats={stats} seasonName={seasonName} nameOf={nameOf} />}
         {view?.kind === 'rivalry' && (
-          <RivalryView r={rivalry(stats.matches, view.aId, view.bId, nameOf)} boot={boot} nameOf={nameOf} />
+          <RivalryView r={rivalry(stats.matches, view.aId, view.bId, nameOf)} boot={boot} matches={stats.matches} nameOf={nameOf} />
         )}
       </BottomSheetScrollView>
     </BottomSheetModal>

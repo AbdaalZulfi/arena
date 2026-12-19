@@ -1,4 +1,4 @@
-import type { Rivalry } from '@arena/shared';
+import { winRateByRole, type Rivalry, type StatsMatch } from '@arena/shared';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Line, Polygon } from 'react-native-svg';
@@ -6,8 +6,9 @@ import Svg, { Line, Polygon } from 'react-native-svg';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
-import { colors, fonts, roleLine, space } from '@/src/theme/tokens';
-import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { RoleRadar } from '@/src/games/mlbb/stats/RoleRadar';
+import { colors, fonts, space } from '@/src/theme/tokens';
+import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
@@ -95,9 +96,11 @@ export function RivalryRow({ r, nameOf, onPress, selected }: {
  * One rivalry in depth (PLAN.md 8.4): the tug between the two, big, one line, who owns which round as a
  * leaning tower, the last six as the pairs of heroes they played, and the record when one kill decides it.
  */
-export function RivalryView({ r, boot, nameOf, wide }: {
+export function RivalryView({ r, boot, matches, nameOf, wide }: {
   r: Rivalry;
   boot: MlbbBootstrap;
+  /** The season's matches: each player's win rate by role comes from all of them, not only these two's. */
+  matches: StatsMatch[];
   nameOf: (id: number) => string;
   /** Big screens: the tower and the last six side by side. */
   wide?: boolean;
@@ -106,6 +109,13 @@ export function RivalryView({ r, boot, nameOf, wide }: {
   const a = nameOf(r.aId);
   const b = nameOf(r.bId);
   const heroOf = (id: number | null) => (id === null ? null : (boot.heroes.find((h) => h.id === id) ?? null));
+  // Each player's roles, in the wheel's order; amber for whoever is ahead between them, none when level.
+  const rolesOf = (id: number) => {
+    const by = winRateByRole(matches, id);
+    return boot.roles.filter((x) => x.active).map((x) => ({ name: x.name, icon: x.icon, color: x.color, played: by.get(x.name)?.played ?? 0, wins: by.get(x.name)?.wins ?? 0 }));
+  };
+  const inkA = r.aWins > r.bWins ? colors.winner : colors.text;
+  const inkB = r.bWins > r.aWins ? colors.winner : colors.textMuted;
   // The tower and the last six side by side only when the pane has room for both.
   const split = !!wide && w >= 620;
   const onLayout = (e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width);
@@ -115,34 +125,26 @@ export function RivalryView({ r, boot, nameOf, wide }: {
       <View style={styles.duel} accessible accessibilityLabel={`${a} ${r.aWins}, ${b} ${r.bWins}`}>
         <Tug r={r} nameOf={nameOf} big />
       </View>
-      {/* Two short lists under the tug (owner 2026-12-19: the page was "too hectic"): who wins which role,
-          and their last meetings. No leaning tower, no extra lines. */}
+      {/* Under the tug (owner 2026-12-19: "compare the radial for the two players"): the two players' radars
+          over each other, each their season's win rate by role, whoever is ahead in amber; then their last
+          meetings. The rows of wins by role and the leaning tower before them are gone. */}
       <View style={[styles.body, wide && styles.bodyWide]}>
         <View style={[styles.cols, split && styles.colsWide]}>
           <View style={split ? styles.flex : undefined}>
             <Text variant="subheading" accessibilityRole="header" style={styles.h}>
-              By role
+              Win rate by role
             </Text>
-            {r.roles.map((x) => {
-              const role = boot.roles.find((y) => y.name === x.role);
-              const Icon = roleIcon(role?.icon);
-              return (
-                <View key={x.role} accessible accessibilityLabel={`${x.role}: ${a} ${x.aWins}, ${b} ${x.bWins}`} style={styles.slab}>
-                  <Text fixed style={styles.slabNo} color={x.aWins > x.bWins ? colors.winner : x.aWins === x.bWins ? colors.text : colors.textMuted}>
-                    {x.aWins}
-                  </Text>
-                  <View style={styles.slabRole}>
-                    <Icon size={16} strokeWidth={2} color={roleLine(roleFill(x.role, role?.color))} />
-                    <Text variant="label" numberOfLines={1}>
-                      {x.role}
-                    </Text>
-                  </View>
-                  <Text fixed style={[styles.slabNo, styles.right]} color={x.bWins > x.aWins ? colors.winner : x.aWins === x.bWins ? colors.text : colors.textMuted}>
-                    {x.bWins}
+            <RoleRadar roles={rolesOf(r.aId)} versus={rolesOf(r.bId)} ink={inkA} versusInk={inkB} size={Math.round(Math.min(split ? w * 0.5 : w, 320))} />
+            <View style={styles.legend}>
+              {([[a, inkA], [b, inkB]] as const).map(([name, ink]) => (
+                <View key={name} style={styles.legendItem}>
+                  <View style={[styles.swatch, { backgroundColor: ink }]} />
+                  <Text variant="label" numberOfLines={1}>
+                    {name}
                   </Text>
                 </View>
-              );
-            })}
+              ))}
+            </View>
           </View>
           <View style={split ? styles.last : undefined}>
             <Text variant="subheading" accessibilityRole="header" style={styles.h}>
@@ -193,9 +195,9 @@ const styles = StyleSheet.create({
   cols: { gap: space.section },
   colsWide: { flexDirection: 'row', gap: 40 },
   h: { marginBottom: space.md, marginTop: space.sm },
-  slab: { height: 44, flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border },
-  slabNo: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, width: 26, paddingTop: 3 },
-  slabRole: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  legend: { flexDirection: 'row', justifyContent: 'center', gap: space.lg, marginTop: space.xs },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  swatch: { width: 12, height: 12, borderRadius: 2 },
   last: { width: 220 },
   meet: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   meetNo: { flex: 1, fontFamily: fonts.display, fontSize: 27, lineHeight: 30, textAlign: 'center', paddingTop: 3 },
