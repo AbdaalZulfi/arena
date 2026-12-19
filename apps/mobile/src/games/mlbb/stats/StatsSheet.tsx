@@ -10,7 +10,6 @@ import { bestStreak,
   formatKd,
   formatWinPct,
   playerHeroes,
-  rivalry,
   type HeroPicks,
   winRateByRole,
   type PlayerLine,
@@ -27,15 +26,12 @@ import { useTitleHolds } from '@/src/core/tournaments/api';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
-import { RivalryView } from '@/src/games/mlbb/stats/RivalryView';
 import { RoleRadar } from '@/src/games/mlbb/stats/RoleRadar';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill } from '@/src/ui/roleIcons';
 import { useSheetSide } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
-
-export type StatsSheetView = { kind: 'player'; userId: number } | { kind: 'rivalry'; aId: number; bId: number };
 
 export interface SeasonStats {
   matches: StatsMatch[];
@@ -49,17 +45,18 @@ export interface SeasonStats {
 
 interface Props {
   ref: Ref<BottomSheetModal>;
-  view: StatsSheetView | null;
+  /** Whose page it shows. */
+  userId: number | null;
   boot: MlbbBootstrap;
   stats: SeasonStats;
   seasonName: string;
 }
 
 /**
- * The Stats detail sheet on phones (PLAN.md 8.4): one player's season, or one rivalry. On tablets and
- * desktops the same views open in a pane beside the list instead.
+ * The Stats detail sheet on phones (PLAN.md 8.4): one player's season. On tablets and desktops the same
+ * page opens in a pane beside the list instead. (A rivalry had a page too, dropped 2026-12-19.)
  */
-export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
+export function StatsSheet({ ref, userId, boot, stats, seasonName }: Props) {
   const insets = useSafeAreaInsets();
   const nameOf = (id: number) => boot.core.members.find((m) => m.userId === id)?.name ?? '?';
   const close = () => (ref && 'current' in ref ? ref.current?.dismiss() : undefined);
@@ -69,9 +66,6 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
     ),
     [],
   );
-
-  const title =
-    view?.kind === 'player' ? nameOf(view.userId) : view ? `${nameOf(view.aId)} vs ${nameOf(view.bId)}` : '';
 
   const side = useSheetSide();
   return (
@@ -84,27 +78,19 @@ export function StatsSheet({ ref, view, boot, stats, seasonName }: Props) {
       backgroundStyle={styles.sheet}
       handleIndicatorStyle={styles.handle}>
       <View style={styles.header}>
-        {view?.kind === 'player' && (
+        {userId !== null && (
           <View style={styles.face}>
-            <PlayerFace
-              userId={view.userId}
-              name={nameOf(view.userId)}
-              size={40}
-              crowned={view.userId === stats.leaderId}
-            />
+            <PlayerFace userId={userId} name={nameOf(userId)} size={40} crowned={userId === stats.leaderId} />
           </View>
         )}
         <Text variant="heading" style={styles.flex} numberOfLines={1}>
-          {title}
-          {view?.kind === 'player' && view.userId === stats.leaderId ? <Text variant="heading" color={colors.winner}> ♛</Text> : null}
+          {userId !== null ? nameOf(userId) : ''}
+          {userId !== null && userId === stats.leaderId ? <Text variant="heading" color={colors.winner}> ♛</Text> : null}
         </Text>
         <IconButton icon={X} label="Close" onPress={close} />
       </View>
       <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section }]}>
-        {view?.kind === 'player' && <PlayerView userId={view.userId} boot={boot} stats={stats} seasonName={seasonName} nameOf={nameOf} />}
-        {view?.kind === 'rivalry' && (
-          <RivalryView r={rivalry(stats.matches, view.aId, view.bId, nameOf)} boot={boot} matches={stats.matches} nameOf={nameOf} />
-        )}
+        {userId !== null && <PlayerView userId={userId} boot={boot} stats={stats} seasonName={seasonName} nameOf={nameOf} />}
       </BottomSheetScrollView>
     </BottomSheetModal>
   );

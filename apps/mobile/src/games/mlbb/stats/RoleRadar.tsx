@@ -23,18 +23,8 @@ const LABEL_H = 50;
  * and 100%. At each spoke's end stands the role's icon alone, in the role's own colour, with the win rate
  * under it: no name and nothing behind it ("just have the icons ... don't complicate, it needs to be
  * subtle"); a role they haven't played is greyed and counts as nothing. Needs three roles to be a shape.
- *
- * versus: a second player's roles, in the same order, drawn as a second shape behind the first to compare
- * the two (a rivalry's page). Then the spokes carry only the icons, no numbers, and `ink` and `versusInk`
- * say which shape is which (amber is for whoever is ahead).
  */
-export function RoleRadar({ roles, size, versus, ink = colors.winner, versusInk = colors.textMuted }: {
-  roles: RoleShare[];
-  size: number;
-  versus?: RoleShare[];
-  ink?: string;
-  versusInk?: string;
-}) {
+export function RoleRadar({ roles, size }: { roles: RoleShare[]; size: number }) {
   const n = roles.length;
   if (n < 3 || size <= 0) return null;
   const c = size / 2;
@@ -47,10 +37,8 @@ export function RoleRadar({ roles, size, versus, ink = colors.winner, versusInk 
   const share = (r: RoleShare) => (r.played ? r.wins / r.played : 0);
   const ring = (k: number) => roles.map((_, i) => point(i, reach * k).map((v) => v.toFixed(1)).join(',')).join(' ');
   // A sliver at the centre for a role without a win, so the shape stays a shape.
-  const shapeOf = (of: RoleShare[]) => of.map((r, i) => point(i, reach * Math.max(0.04, share(r))).map((v) => v.toFixed(1)).join(',')).join(' ');
-  const shape = shapeOf(roles);
-  const pct = (r: RoleShare | undefined) => (r?.played ? `${Math.round(share(r) * 100)}%` : 'not played');
-  const said = roles.map((r, i) => `${r.name} ${pct(r)}${versus ? ` against ${pct(versus[i])}` : ''}`).join(', ');
+  const shape = roles.map((r, i) => point(i, reach * Math.max(0.04, share(r))).map((v) => v.toFixed(1)).join(',')).join(' ');
+  const said = roles.map((r) => `${r.name} ${r.played ? `${Math.round(share(r) * 100)}%` : 'not played'}`).join(', ');
   return (
     <View style={[styles.root, { width: size, height: size }]} accessible accessibilityLabel={`Win rate by role: ${said}`}>
       <Svg width={size} height={size}>
@@ -61,26 +49,22 @@ export function RoleRadar({ roles, size, versus, ink = colors.winner, versusInk 
           const [x, y] = point(i, reach);
           return <Line key={r.name} x1={c} y1={c} x2={x} y2={y} stroke={colors.border} strokeWidth={1} />;
         })}
-        {versus && <Polygon points={shapeOf(versus)} fill={versusInk} fillOpacity={0.14} stroke={versusInk} strokeWidth={2} strokeLinejoin="round" />}
-        <Polygon points={shape} fill={ink} fillOpacity={0.24} stroke={ink} strokeWidth={2} strokeLinejoin="round" />
+        <Polygon points={shape} fill={colors.winner} fillOpacity={0.24} stroke={colors.winnerEdge} strokeWidth={2} strokeLinejoin="round" />
         {roles.map((r, i) => {
           if (!r.played) return null;
           const [x, y] = point(i, reach * Math.max(0.04, share(r)));
-          return <Circle key={r.name} cx={x} cy={y} r={3.5} fill={ink} />;
+          return <Circle key={r.name} cx={x} cy={y} r={3.5} fill={colors.winnerEdge} />;
         })}
       </Svg>
       {roles.map((r, i) => {
         const [x, y] = point(i, reach + 32);
         const Icon = roleIcon(r.icon);
-        const any = r.played > 0 || (versus?.[i]?.played ?? 0) > 0;
         return (
           <View key={r.name} pointerEvents="none" style={[styles.label, { left: x - LABEL_W / 2, top: y - LABEL_H / 2 }]}>
-            <Icon size={26} strokeWidth={2} color={any ? roleLine(roleFill(r.name, r.color)) : colors.textMuted} />
-            {!versus && (
-              <Text fixed style={styles.pct} color={r.played ? colors.text : colors.textMuted}>
-                {r.played ? `${Math.round(share(r) * 100)}%` : '–'}
-              </Text>
-            )}
+            <Icon size={26} strokeWidth={2} color={r.played ? roleLine(roleFill(r.name, r.color)) : colors.textMuted} />
+            <Text fixed style={styles.pct} color={r.played ? colors.text : colors.textMuted}>
+              {r.played ? `${Math.round(share(r) * 100)}%` : '–'}
+            </Text>
           </View>
         );
       })}
