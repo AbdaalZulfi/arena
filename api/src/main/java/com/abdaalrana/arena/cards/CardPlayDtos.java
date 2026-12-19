@@ -28,7 +28,7 @@ public final class CardPlayDtos {
     public record PlayResultDto(Long playId, Long cardId, String state, String summary) {
     }
 
-    /** One of your cards in this game: ready to play, or why not. */
+    /** One of your cards in this game: ready to play, or why not (null for an answer that only waits for a card to answer). */
     public record CardStateDto(Long cardId, String key, boolean ready, @ApiNullable String reason) {
     }
 

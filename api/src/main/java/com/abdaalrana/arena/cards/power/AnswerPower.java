@@ -14,14 +14,6 @@ public interface AnswerPower extends CardPower {
     /** It can answer this card. */
     boolean answers(GamePower incoming);
 
-    /**
-     * What it answers, while that card waits for you. ON_YOU: a card played on you (Freeze, Mirror).
-     * THEIR_OWN: a card your opponent played on themselves (owner 2026-12-18: Switcheroo, Deny, Leech).
-     */
-    default On on() {
-        return On.ON_YOU;
-    }
-
     /** It stops the card it answers, which then never acts. Leech doesn't: the card goes through for them. */
     default boolean undoes() {
         return true;
@@ -30,10 +22,6 @@ public interface AnswerPower extends CardPower {
     /** Why it can't answer this very card now (it would do nothing for you); null when it can. */
     default String whyNotThis(GameContext g, GamePower incoming) {
         return null;
-    }
-
-    enum On {
-        ON_YOU, THEIR_OWN
     }
 
     /** Why it can't be played now, beyond the rules every card has; null when it can. */

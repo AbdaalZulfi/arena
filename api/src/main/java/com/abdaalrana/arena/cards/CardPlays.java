@@ -399,9 +399,9 @@ public class CardPlays {
         for (Card c : held) {
             String no = c.power().timing() == CardPower.Timing.OUTSIDE ? "Use it from your cards, outside a game." : whyNot(g, c, ctx);
             blocked.put(c.id(), no);
-            String why = no != null || !(c.power() instanceof AnswerPower a) ? no
-                    : a.on() == AnswerPower.On.THEIR_OWN ? "Play it when your opponent plays a card on themselves." : "Play it when a card lands on you.";
-            mine.add(new CardStateDto(c.id(), c.key(), why == null, why));
+            // An answer waits for a card to answer: not ready, and nothing to say about it. Its colour says it's
+            // a defence (owner 2026-12-19: no "Play it when..." line in your cards).
+            mine.add(new CardStateDto(c.id(), c.key(), no == null && !(c.power() instanceof AnswerPower), no));
         }
         PlayResultDto myPlay = jdbc.sql("""
                 select id, card_id, state, summary from card_plays where series_id = :s and game = :g and user_id = :u

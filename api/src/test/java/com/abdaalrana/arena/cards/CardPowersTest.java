@@ -50,22 +50,25 @@ class CardPowersTest extends IntegrationTest {
     }
 
     /**
-     * An answer is for one kind of card: Freeze and Mirror for a card played on you, never one your opponent
-     * played on themselves; Switcheroo, Deny and Leech the other way round, and only a card that says it
-     * can be answered after it acted.
+     * An answer is for one kind of card: Freeze and Mirror for a card played on you, Switcheroo, Deny and
+     * Leech for one your opponent played on themselves, and then only a card that says it can be answered.
      */
     @Test
     void anAnswerIsForACardPlayedOnYouOrForOneTheyPlayedOnThemselves() {
-        for (CardPower p : powers.all()) {
-            if (!(p instanceof GamePower g)) continue;
-            boolean onYou = g.target() == GamePower.Target.OPPONENT;
-            for (CardPower a : powers.all()) {
-                if (!(a instanceof AnswerPower answer)) continue;
-                boolean forOnYou = answer.on() == AnswerPower.On.ON_YOU;
-                if (forOnYou != onYou || (!onYou && !g.answerable())) {
-                    assertThat(answer.answers(g)).as(a.key() + " answers " + g.key()).isFalse();
+        for (CardPower a : powers.all()) {
+            if (!(a instanceof AnswerPower answer)) continue;
+            boolean onYou = false;
+            boolean theirOwn = false;
+            for (CardPower p : powers.all()) {
+                if (!(p instanceof GamePower g) || !answer.answers(g)) continue;
+                if (g.target() == GamePower.Target.OPPONENT) onYou = true;
+                else {
+                    theirOwn = true;
+                    assertThat(g.answerable()).as(a.key() + " answers " + g.key()).isTrue();
                 }
             }
+            assertThat(onYou && theirOwn).as(a.key() + " answers both kinds").isFalse();
+            assertThat(onYou || theirOwn).as(a.key() + " answers something").isTrue();
         }
     }
 

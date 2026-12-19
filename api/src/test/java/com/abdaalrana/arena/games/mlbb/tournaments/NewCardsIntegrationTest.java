@@ -179,7 +179,9 @@ class NewCardsIntegrationTest extends IntegrationTest {
         give(g, g.p1(), "fourth");
         give(g, g.p2(), "deny");
         List<Long> before = hand(g, g.p1());
-        assertThat(card(g, g.p2(), "deny").get("reason").asString()).isEqualTo("Play it when your opponent plays a card on themselves.");
+        // An answer isn't ready until there's a card to answer, and says nothing about it.
+        assertThat(card(g, g.p2(), "deny").get("ready").asBoolean()).isFalse();
+        assertThat(card(g, g.p2(), "deny").get("reason").isNull()).isTrue();
 
         long playId = waiting(g, g.p1(), "fourth");
         assertThat(answerable(g, g.p2())).containsExactly("deny");

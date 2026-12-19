@@ -10,11 +10,6 @@ import com.abdaalrana.arena.cards.power.GamePower;
 abstract class OwnCardAnswer implements AnswerPower {
 
     @Override
-    public On on() {
-        return On.THEIR_OWN;
-    }
-
-    @Override
     public boolean answers(GamePower incoming) {
         return incoming.target() == GamePower.Target.SELF && incoming.answerable();
     }
