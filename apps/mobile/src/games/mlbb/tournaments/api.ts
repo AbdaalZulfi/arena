@@ -1,5 +1,5 @@
 import type { ArenaClient } from '@arena/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import { apiMessage } from '@/src/core/apiError';
@@ -97,19 +97,31 @@ export function usePickHero(leagueId: number) {
   );
 }
 
+type Picks = Record<number, [boolean, boolean]>;
+
+const picksQuery = (api: ReturnType<typeof useApi>, leagueId: number, tournamentId: number | null) => ({
+  queryKey: ['mlbb', 'picks', leagueId, tournamentId],
+  enabled: tournamentId !== null,
+  queryFn: async (): Promise<Picks> => {
+    const { data, error } = await api.GET('/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/picks', {
+      params: { path: { leagueId, tournamentId: tournamentId! } },
+    });
+    if (error || !data) throw new Error('Could not load the picks');
+    return Object.fromEntries(data.map((p) => [p.seriesId, [p.player1Picked, p.player2Picked] as [boolean, boolean]]));
+  },
+});
+
 /** Who has picked in each series of a tournament (booleans only), by series id. */
-export function useSeriesPicks(leagueId: number, tournamentId: number | null): Record<number, [boolean, boolean]> | undefined {
+export function useSeriesPicks(leagueId: number, tournamentId: number | null): Picks | undefined {
   const api = useApi();
-  const q = useQuery({
-    queryKey: ['mlbb', 'picks', leagueId, tournamentId],
-    enabled: tournamentId !== null,
-    queryFn: async () => {
-      const { data, error } = await api.GET('/v1/mlbb/leagues/{leagueId}/tournaments/{tournamentId}/picks', {
-        params: { path: { leagueId, tournamentId: tournamentId! } },
-      });
-      if (error || !data) throw new Error('Could not load the picks');
-      return Object.fromEntries(data.map((p) => [p.seriesId, [p.player1Picked, p.player2Picked] as [boolean, boolean]]));
-    },
+  return useQuery(picksQuery(api, leagueId, tournamentId)).data;
+}
+
+/** The same for several tournaments at once (every live one: a Challenge can be live beside the tournament), in one list by series id. */
+export function usePicksOf(leagueId: number, tournamentIds: number[]): Picks {
+  const api = useApi();
+  return useQueries({
+    queries: tournamentIds.map((id) => picksQuery(api, leagueId, id)),
+    combine: (results) => Object.assign({}, ...results.map((r) => r.data ?? {})) as Picks,
   });
-  return q.data;
 }

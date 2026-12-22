@@ -12,7 +12,6 @@ import { faceOf } from '@/src/games/mlbb/faces';
 import { asStats } from '@/src/games/mlbb/asStats';
 import { useFlushPendingSaves } from '@/src/games/mlbb/saves';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
-import { PlayTournamentCard } from '@/src/games/mlbb/tournaments/PlayTournamentCard';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
 import { SmokePreload } from '@/src/games/mlbb/tournaments/SmokeReveal';
@@ -266,12 +265,9 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
         disabled={phase === 'spinning'}
       />
     );
-    // The page is the wheel, with what's on now above it; nothing else.
+    // The page is the wheel; what's on now, a tournament match ready to play included, floats over the app.
     return (
       <View style={styles.flex}>
-        <View style={[styles.live, { paddingHorizontal: gutter }]}>
-          <PlayTournamentCard leagueId={leagueId} boot={boot} />
-        </View>
         {stage}
         <SmokePreload />
         <SidePanel open={setupOpen} title="Spin setup" onClose={() => setSetupOpen(false)}>
@@ -283,7 +279,6 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
 
   return (
     <View style={[styles.root, compact && styles.rootCompact]}>
-      <PlayTournamentCard leagueId={leagueId} boot={boot} />
       <SmokePreload />
 
       <View style={styles.area} onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
@@ -329,8 +324,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   // Big screens.
   stage: { flex: 1, alignItems: 'center', gap: 26 },
-  // The live cards keep to a readable width in the middle of a wide page.
-  live: { width: '100%', maxWidth: 720, alignSelf: 'center' },
   wideActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md, minHeight: 48 },
   wideButton: { width: 300 },
 });

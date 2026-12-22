@@ -6,7 +6,7 @@ import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, SectionList, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
+import { seasonLabel } from '@/src/core/league/SeasonPicker';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useMlbbBootstrap, useSeasonMatches, type MlbbBootstrap, type MlbbMatch } from '@/src/games/mlbb/api';
@@ -64,7 +64,7 @@ function group(matches: MlbbMatch[]): Section[] {
 
 /**
  * MLBB History (PLAN.md 8.5): newest first, grouped by day, filtered by players, the round's role or a
- * hero (header filter button; active filters as chips), season picker. Admins tap a row to edit or delete it.
+ * hero (header filter button; active filters as chips), and by season, first in the filters. Admins tap a row to edit or delete it.
  * Queued offline saves sit at the top.
  *
  * Tablets and desktops (PLAN.md 8, user decision 2026-12-17): the list and the selected match side by
@@ -103,7 +103,7 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
   const active = filterCount(filter);
   const shownCount = sections.reduce((n, sec) => n + sec.data.length, 0);
 
-  // Season and search live in the shared header, like Play's and Stats'.
+  // The season's name and the filters' button live in the shared header; the season is picked in the filters.
   useHeaderSlot(
     {
       subtitle: boot.data ? seasonLabel(boot.data.core.seasons, selectedSeason) : null,
@@ -115,7 +115,6 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
             <IconButton icon={ListFilter} label={active ? `Filter matches, ${active} on` : 'Filter matches'} onPress={() => (wide ? setFiltering(true) : filterSheet.current?.present())} />
             {active > 0 && <View style={styles.filterDot} pointerEvents="none" />}
           </View>
-          {boot.data && <SeasonPicker variant="icon" seasons={boot.data.core.seasons} selectedId={selectedSeason ?? 0} onSelect={setSeasonId} />}
         </>
       ),
     },
@@ -285,9 +284,9 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
       ) : (
         list
       )}
-      <HistoryFilterSheet ref={filterSheet} boot={data} filter={filter} onChange={setFilter} count={shownCount} />
+      <HistoryFilterSheet ref={filterSheet} boot={data} filter={filter} onChange={setFilter} count={shownCount} seasonId={selectedSeason} onSeason={setSeasonId} />
       <SidePanel open={wide && filtering} title={shownCount === 1 ? '1 match' : `${shownCount} matches`} onClose={() => setFiltering(false)}>
-        <FilterPanel boot={data} filter={filter} onChange={setFilter} />
+        <FilterPanel boot={data} filter={filter} onChange={setFilter} seasonId={selectedSeason} onSeason={setSeasonId} />
       </SidePanel>
       <EditMatchSheet
         ref={sheet}
@@ -432,7 +431,8 @@ function Side({
 const styles = StyleSheet.create({
   rowPressed: { opacity: 0.7 },
   root: { paddingBottom: space.section },
-  rootWide: { paddingTop: 0 },
+  // Room between the rows and the scrollbar.
+  rootWide: { paddingTop: 0, paddingRight: space.sm },
   flush: { paddingHorizontal: 0, marginBottom: 0 },
   columns: { flex: 1, flexDirection: 'row', alignItems: 'stretch', width: '100%', maxWidth: 1360, alignSelf: 'center' },
   sideTop: { paddingTop: space.lg, paddingBottom: space.section },

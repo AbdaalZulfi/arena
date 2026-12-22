@@ -2,6 +2,7 @@ import { Check, Search, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { SeasonSelect } from '@/src/core/league/SeasonPicker';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { NO_FILTER, filterCount, type HistoryFilter } from '@/src/games/mlbb/history/HistoryFilter';
@@ -16,15 +17,18 @@ interface Props {
   boot: MlbbBootstrap;
   filter: HistoryFilter;
   onChange: (f: HistoryFilter) => void;
+  /** The season on screen. Not one of the filters: clearing them keeps it. */
+  seasonId: number | null;
+  onSeason: (seasonId: number) => void;
 }
 
 /**
  * History's filters on tablets and desktops, inside the side panel the filter button opens (owner
  * 2026-12-19: not a column on the page), drawn like the spin setup panel. The same filter the sheet edits
- * (HistoryFilter): a row for each player (one: their matches; two: only between them), the result once a
+ * (HistoryFilter), after the season: a row for each player (one: their matches; two: only between them), the result once a
  * player is picked, the round's role as tiles three a row, and a hero. Changes apply at once.
  */
-export function FilterPanel({ boot, filter, onChange }: Props) {
+export function FilterPanel({ boot, filter, onChange, seasonId, onSeason }: Props) {
   const [query, setQuery] = useState<string>('');
   const members = useMemo(() => [...boot.core.members].filter((m) => m.active).sort((a, b) => a.sortOrder - b.sortOrder), [boot.core.members]);
   const roles = boot.roles.filter((r) => r.active);
@@ -57,6 +61,15 @@ export function FilterPanel({ boot, filter, onChange }: Props) {
 
   return (
     <View style={styles.root} accessibilityLabel="Filter matches">
+      {boot.core.seasons.length > 1 && (
+        <View style={styles.group}>
+          <Text variant="heading" style={styles.title}>
+            Season
+          </Text>
+          <SeasonSelect seasons={boot.core.seasons} selectedId={seasonId} onSelect={onSeason} />
+        </View>
+      )}
+
       <View style={styles.group}>
         <Text variant="heading" style={styles.title}>
           Player

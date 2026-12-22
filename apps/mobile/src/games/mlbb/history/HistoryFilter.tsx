@@ -3,6 +3,7 @@ import { X } from 'lucide-react-native';
 import { useState, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { SeasonSelect } from '@/src/core/league/SeasonPicker';
 import type { MlbbBootstrap, MlbbMatch } from '@/src/games/mlbb/api';
 import { colors, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -54,10 +55,13 @@ interface SheetProps {
   onChange: (f: HistoryFilter) => void;
   /** Matches the current filter leaves, for the button. */
   count: number;
+  /** The season on screen. Not one of the filters: clearing them keeps it. */
+  seasonId: number | null;
+  onSeason: (seasonId: number) => void;
 }
 
 /** The filter sheet: changes apply as you tap; the button just closes it. */
-export function HistoryFilterSheet({ ref, boot, filter, onChange, count }: SheetProps) {
+export function HistoryFilterSheet({ ref, boot, filter, onChange, count, seasonId, onSeason }: SheetProps) {
   const [heroQuery, setHeroQuery] = useState<string>('');
   const members = [...boot.core.members].filter((m) => m.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const roles = boot.roles.filter((r) => r.active);
@@ -86,6 +90,14 @@ export function HistoryFilterSheet({ ref, boot, filter, onChange, count }: Sheet
 
   return (
     <Sheet ref={ref} title="Filter matches" tallWhenSmall>
+      {boot.core.seasons.length > 1 && (
+        <>
+          <Text variant="label" muted>
+            Season
+          </Text>
+          <SeasonSelect seasons={boot.core.seasons} selectedId={seasonId} onSelect={onSeason} />
+        </>
+      )}
       <Text variant="label" muted>
         Players
       </Text>

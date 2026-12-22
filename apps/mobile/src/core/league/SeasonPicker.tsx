@@ -1,22 +1,20 @@
 import type { components } from '@arena/shared';
-import { CalendarRange, Check, ChevronDown } from 'lucide-react-native';
-import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { CalendarRange, Check, ChevronDown, ChevronUp } from 'lucide-react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
+import type { PressState } from '@/src/ui/pressState';
 import { Text } from '@/src/ui/Text';
 
 type Season = components['schemas']['SeasonDto'];
 
 interface Props {
   seasons: Season[];
-  selectedId: number;
+  selectedId: number | null;
   onSelect: (seasonId: number) => void;
-  /** "icon": a header icon button (shown only when there is more than one season). */
-  variant?: 'inline' | 'icon';
 }
 
 /** "Season 2" / "Season 1 (ended)", for a header subtitle. */
@@ -25,68 +23,105 @@ export function seasonLabel(seasons: Season[], selectedId: number | null): strin
   return s ? `${s.name}${s.current ? '' : ' (ended)'}` : '';
 }
 
-/** "Season 1 ▾": switches History and Stats between seasons (PLAN.md 8.4, 8.5). Core: every game has seasons. */
-export function SeasonPicker({ seasons, selectedId, onSelect, variant = 'inline' }: Props) {
-  const insets = useSafeAreaInsets();
-  const [open, setOpen] = useState<boolean>(false);
-  const reduceMotion = useReducedMotion();
-  const selected = seasons.find((s) => s.id === selectedId);
-  const canSwitch = seasons.length > 1;
+/** One row a season: its name, whether it's on or over, and a tick on the one on screen. */
+function Options({ seasons, selectedId, onSelect }: Props) {
+  return seasons.map((s) => (
+    <Pressable
+      key={s.id}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: s.id === selectedId }}
+      accessibilityLabel={`${s.name}, ${s.current ? 'current' : 'ended'}`}
+      onPress={() => onSelect(s.id)}
+      style={({ pressed, hovered }: PressState) => [styles.option, (pressed || hovered) && styles.optionOn]}>
+      <Text numberOfLines={1} style={styles.flex}>
+        {s.name}
+      </Text>
+      {s.id === selectedId ? (
+        <Check size={iconSize.sm} strokeWidth={2.25} color={colors.text} />
+      ) : (
+        <Text variant="small" muted>
+          {s.current ? 'Current' : 'Ended'}
+        </Text>
+      )}
+    </Pressable>
+  ));
+}
 
-  if (variant === 'icon' && !canSwitch) return null;
+const MENU_WIDTH = 220;
+
+/**
+ * Stats' season button in the header (PLAN.md 8.4): a small menu under the button, only once there is more
+ * than one season. Core: every game has seasons. (Until 2026-12-22 it was a card across the whole window.)
+ */
+export function SeasonPicker({ seasons, selectedId, onSelect }: Props) {
+  const button = useRef<ComponentRef<typeof View>>(null);
+  const { width, height } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const selected = seasons.find((s) => s.id === selectedId);
+
+  if (seasons.length < 2) return null;
+  const open = () => button.current?.measureInWindow((x, y, w, h) => setAt({ top: y + h + space.xs, right: Math.max(space.sm, width - x - w) }));
   return (
     <>
-      {variant === 'icon' ? (
-        <IconButton icon={CalendarRange} label={`${selected?.name ?? 'Season'}, switch season`} onPress={() => setOpen(true)} />
-      ) : (
-      <Pressable
-        accessibilityRole={canSwitch ? 'button' : 'text'}
-        accessibilityLabel={canSwitch ? `${selected?.name ?? 'Season'}, switch season` : selected?.name}
-        disabled={!canSwitch}
-        onPress={() => setOpen(true)}
-        style={styles.trigger}>
-        <Text variant="label" muted>
-          {selected?.name ?? 'Season'}
-          {selected && !selected.current ? ' (ended)' : ''}
-        </Text>
-        {canSwitch && <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />}
-      </Pressable>
-      )}
-
-      <Modal visible={open} transparent animationType={reduceMotion ? "none" : "fade"} onRequestClose={() => setOpen(false)}>
-        <View style={styles.scrim}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Close season picker" />
-          <View style={[styles.sheet, { marginTop: insets.top + 96 }]}>
-            {seasons.map((s, i) => (
-              <Pressable
-                key={s.id}
-                accessibilityRole="button"
-                onPress={() => {
-                  onSelect(s.id);
-                  setOpen(false);
-                }}
-                style={[styles.option, i > 0 && styles.divider]}>
-                <View style={styles.flex}>
-                  <Text>{s.name}</Text>
-                  <Text variant="small" muted>
-                    {s.current ? 'Current' : 'Ended'}
-                  </Text>
-                </View>
-                {s.id === selectedId && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
-              </Pressable>
-            ))}
+      <View ref={button} collapsable={false}>
+        <IconButton icon={CalendarRange} label={`${selected?.name ?? 'Season'}, switch season`} onPress={open} />
+      </View>
+      <Modal visible={at !== null} transparent statusBarTranslucent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setAt(null)}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setAt(null)} accessibilityRole="button" accessibilityLabel="Close season menu" />
+        {at && (
+          <View style={[styles.menu, at, { maxHeight: height - at.top - space.section }]} accessibilityRole="radiogroup">
+            <ScrollView>
+              <Options seasons={seasons} selectedId={selectedId} onSelect={(id) => { onSelect(id); setAt(null); }} />
+            </ScrollView>
           </View>
-        </View>
+        )}
       </Modal>
     </>
   );
 }
 
+/** The season as a select in History's filters: the one on screen, and the rest open under it. */
+export function SeasonSelect({ seasons, selectedId, onSelect }: Props) {
+  const [open, setOpen] = useState<boolean>(false);
+  const selected = seasons.find((s) => s.id === selectedId);
+  const Chevron = open ? ChevronUp : ChevronDown;
+  return (
+    <View style={styles.select}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`Season: ${selected?.name ?? 'none'}`}
+        onPress={() => setOpen(!open)}
+        style={({ pressed }) => [styles.option, pressed && styles.optionOn]}>
+        <Text numberOfLines={1} style={styles.flex}>
+          {seasonLabel(seasons, selectedId)}
+        </Text>
+        <Chevron size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+      </Pressable>
+      {open && (
+        <View style={styles.list} accessibilityRole="radiogroup">
+          <Options seasons={seasons} selectedId={selectedId} onSelect={(id) => { onSelect(id); setOpen(false); }} />
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  trigger: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: space.touch },
-  scrim: { flex: 1, backgroundColor: colors.scrim, paddingHorizontal: space.edge },
-  sheet: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border },
-  option: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: space.lg },
-  divider: { borderTopWidth: 1, borderTopColor: colors.border },
+  option: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md },
+  optionOn: { backgroundColor: colors.surfaceRaised },
+  menu: {
+    position: 'absolute',
+    width: MENU_WIDTH,
+    backgroundColor: colors.surface,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
+  },
+  select: { borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  list: { borderTopWidth: 1, borderTopColor: colors.border },
   flex: { flex: 1 },
 });

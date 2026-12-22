@@ -20,6 +20,8 @@ const dark = {
   winnerEdge: '#F59E0B',
   danger: '#F87171',
   ok: '#34D399',
+  /** Not started yet (the dot of a match still being picked for). Yellow, not the winner's amber. */
+  pending: '#FDE047',
   scrim: 'rgba(0,0,0,0.6)',
   /** A see-through strip over a portrait (kill counts) and the text on it. */
   overlay: 'rgba(17,24,39,0.72)',
@@ -53,6 +55,7 @@ const light = {
   winnerEdge: '#F59E0B',
   danger: '#DC2626',
   ok: '#047857',
+  pending: '#CA8A04',
   scrim: 'rgba(17,24,39,0.38)',
   overlay: 'rgba(255,255,255,0.84)',
   onOverlay: '#111827',

@@ -74,7 +74,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   useHeaderSlot(
     {
       subtitle: boot.data ? seasonLabel(boot.data.core.seasons, selectedSeason) : null,
-      actions: boot.data ? <SeasonPicker variant="icon" seasons={boot.data.core.seasons} selectedId={selectedSeason ?? 0} onSelect={setSeasonId} /> : null,
+      actions: boot.data ? <SeasonPicker seasons={boot.data.core.seasons} selectedId={selectedSeason ?? 0} onSelect={setSeasonId} /> : null,
     },
     [selectedSeason, boot.data?.core.seasons.length],
   );

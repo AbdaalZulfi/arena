@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Redirect, useRouter } from 'expo-router';
 import { ChevronLeft, Dices, Eye, Minus, Play, Plus, Save } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -43,6 +43,7 @@ import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 import { asStats } from '@/src/games/mlbb/asStats';
 import { useToast } from '@/src/ui/Toast';
+import { useDragScroll } from '@/src/ui/useDragScroll';
 
 type Hero = MlbbBootstrap['heroes'][number];
 type Side = 'left' | 'right';
@@ -181,7 +182,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const [pickBusy, setPickBusy] = useState<boolean>(false);
   const [handW, setHandW] = useState<number>(0);
   const [handPage, setHandPage] = useState<number>(0);
-  const handPager = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { ref: handPagerRef, scroll: handPager } = useDragScroll();
   const peeked = (hand.data?.hand?.opponentHeroIds.length ?? 0) > 0;
   useEffect(() => {
     if (!peeked || handW === 0) return;
@@ -732,7 +733,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
                   <View style={[styles.dot, handPage === 1 && styles.dotOn]} />
                 </View>
               </Pressable>
-              <ScrollView ref={handPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+              <ScrollView ref={handPagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
                 style={[{ width: handW }, webPages]}
                 onScroll={(e) => setHandPage(Math.round(e.nativeEvent.contentOffset.x / Math.max(1, handW)))}>
                 <View style={[{ width: handW }, webPage]}>
