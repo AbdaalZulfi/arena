@@ -4,15 +4,15 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withRepea
 
 import { colors } from '@/src/theme/tokens';
 
-/** The "on air" dot. Still with reduced motion. */
-export function PulseDot() {
+/** The "on air" dot: green unless given another colour. Still with reduced motion. */
+export function PulseDot({ color }: { color?: string } = {}) {
   const still = useReducedMotion();
   const o = useSharedValue<number>(1);
   useEffect(() => {
     if (!still) o.value = withRepeat(withTiming(0.3, { duration: 900 }), -1, true);
   }, [still, o]);
   const style = useAnimatedStyle(() => ({ opacity: o.value }));
-  return <Animated.View style={[styles.dot, style]} />;
+  return <Animated.View style={[styles.dot, color ? { backgroundColor: color } : null, style]} />;
 }
 
 const styles = StyleSheet.create({

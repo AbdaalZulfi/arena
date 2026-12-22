@@ -31,14 +31,19 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colors.bg);
   // Scrollbars in the theme (user request 2026-12-17): a slim thumb on no track, brighter while held
   // or hovered, so a long page on a tablet or desktop doesn't show the browser's grey bar.
+  // Chrome ignores all of the ::-webkit- rules once scrollbar-width or scrollbar-color is set (that brought
+  // Windows' arrows back, owner 2026-12-22), so those two are only for browsers without them (Firefox).
+  // Touch screens keep their own floating bar, which takes no room.
   const bars = document.createElement('style');
   bars.textContent = `
-    * { scrollbar-width: thin; scrollbar-color: ${colors.track} transparent; }
-    ::-webkit-scrollbar { width: 10px; height: 10px; }
-    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: ${colors.track}; border-radius: 4px; border: 3px solid transparent; background-clip: padding-box; }
-    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: ${colors.textMuted}; background-clip: padding-box; border: 2px solid transparent; }
-    ::-webkit-scrollbar-button { display: none; }
+    @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: ${colors.track} transparent; } }
+    @media (pointer: fine) {
+      ::-webkit-scrollbar { width: 10px; height: 10px; }
+      ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: ${colors.track}; border-radius: 5px; border: 3px solid transparent; background-clip: padding-box; }
+      ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: ${colors.textMuted}; border-width: 2px; }
+      ::-webkit-scrollbar-button { display: none; }
+    }
   `;
   document.head.appendChild(bars);
 }

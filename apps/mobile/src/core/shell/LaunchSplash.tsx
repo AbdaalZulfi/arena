@@ -152,7 +152,7 @@ export function LaunchSplash({ ready }: { ready: boolean }) {
       <Animated.View style={[StyleSheet.absoluteFill, styles.stage, stageStyle]}>
         <View style={{ width: size, height: size }}>
           {reduceMotion ? (
-            <ClashMark size={size} />
+            <ClashMark size={size} ink={false} />
           ) : (
             <>
               <Animated.View style={[styles.layer, ringStyle]}>

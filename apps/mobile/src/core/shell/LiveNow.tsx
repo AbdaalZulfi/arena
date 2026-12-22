@@ -3,25 +3,27 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { gameModules } from '@/src/games/registry';
+import { space } from '@/src/theme/tokens';
 
 /**
- * What's on right now, on every tab (owner 2026-12-19: over the app, not on the Play tab). The league's
- * game module draws it. Phones: a line under the header (`floating` off), part of the page so it covers
- * nothing. Tablets and desktops: its cards float in the bottom right corner over the page.
+ * What's on right now, floating over every tab (owner 2026-12-19: over the app, not on the Play tab; the
+ * same card on phones as on tablets, "on the top bar somewhere, like as a popover floating"). The
+ * league's game module draws it, cards or the small button they shrink to. Phones: across the top, just
+ * under the header (`top` is where the header ends). Tablets and desktops: the bottom right corner.
  */
-export function LiveNow({ floating }: { floating: boolean }) {
+export function LiveNow({ wide, top }: { wide: boolean; top: number }) {
   const insets = useSafeAreaInsets();
   const { current } = useLeague();
   const Bar = current ? gameModules[current.gameId]?.LiveBar : undefined;
   if (!current || !Bar) return null;
-  if (!floating) return <Bar leagueId={current.id} floating={false} />;
   return (
-    <View pointerEvents="box-none" style={[styles.corner, { bottom: insets.bottom + 20, right: insets.right + 24 }]}>
-      <Bar leagueId={current.id} floating />
+    <View pointerEvents="box-none" style={[styles.float, wide ? [styles.corner, { bottom: insets.bottom + 20, right: insets.right + 24 }] : { top: top + space.sm, left: space.edge, right: space.edge }]}>
+      <Bar leagueId={current.id} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  corner: { position: 'absolute', width: 320, maxWidth: '90%', boxShadow: '0 12px 32px rgba(0,0,0,0.45)' } as object,
+  float: { position: 'absolute' },
+  corner: { width: 320, maxWidth: '90%' },
 });

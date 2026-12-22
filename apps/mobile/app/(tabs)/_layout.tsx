@@ -1,5 +1,7 @@
 import { Tabs } from 'expo-router';
 import type { LucideIcon } from 'lucide-react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useRecapOnce } from '@/src/core/season/useRecapOnce';
@@ -27,6 +29,8 @@ export default function TabLayout() {
   const { wide } = useLayout();
   // Small windows (split screen, pop-ups, small phones): icons only; the titles stay as accessibility labels.
   const compact = scale < 0.9;
+  // Where the header ends: on phones what's on now floats just under it, over every tab.
+  const [headerHeight, setHeaderHeight] = useState<number>(0);
   return (
     <HeaderSlotProvider>
     <Tabs
@@ -34,12 +38,11 @@ export default function TabLayout() {
       screenOptions={{
         tabBarPosition: wide ? 'left' : 'bottom',
         header: ({ options }) => (
-          <>
+          // Every tab has its own copy of the header; one that's hidden measures nothing.
+          <View onLayout={(e) => e.nativeEvent.layout.height > 0 && setHeaderHeight(e.nativeEvent.layout.height)}>
             <Header title={wide ? options.title : undefined} />
             <UpdateBanner />
-            {/* What's on now, on every tab: a line under the header on phones (big screens float it, below). */}
-            {!wide && <LiveNow floating={false} />}
-          </>
+          </View>
         ),
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
@@ -60,7 +63,7 @@ export default function TabLayout() {
         <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, tabBarIcon: icon(t.icon) }} />
       ))}
     </Tabs>
-    {wide && <LiveNow floating />}
+    <LiveNow wide={wide} top={headerHeight} />
     </HeaderSlotProvider>
   );
 }

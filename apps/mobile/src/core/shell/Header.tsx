@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useHeaderSlotValue } from '@/src/core/shell/HeaderSlot';
+import { gameModules } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Mark } from '@/src/ui/Mark';
@@ -24,6 +25,8 @@ export function Header({ title }: { title?: string } = {}) {
   const canSwitch = leagues.length > 1 && !title;
   const slot = useHeaderSlotValue();
   const { gutter } = useLayout();
+  // What's on now, once its cards are put away: the game's icon that brings them back, before the page's own actions.
+  const LiveIcon = current ? gameModules[current.gameId]?.LiveIcon : undefined;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space.sm }, title ? [styles.wide, { paddingHorizontal: gutter }] : null]}>
@@ -48,7 +51,10 @@ export function Header({ title }: { title?: string } = {}) {
           ) : null}
         </View>
       </Pressable>
-      {slot?.actions ? <View style={styles.actions}>{slot.actions}</View> : null}
+      <View style={styles.actions}>
+        {current && LiveIcon && <LiveIcon leagueId={current.id} />}
+        {slot?.actions}
+      </View>
 
       <LeagueSwitcher open={open} onClose={() => setOpen(false)} top={insets.top + 56} />
     </View>

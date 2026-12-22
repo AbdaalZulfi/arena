@@ -24,7 +24,7 @@ import { mlbbEventKeys } from '@/src/games/mlbb/events';
 import { forgetArt } from '@/src/games/mlbb/heroes/useArt';
 import { PickForSheet } from '@/src/games/mlbb/tournaments/PickForSheet';
 import { TournamentPanel } from '@/src/games/mlbb/tournaments/TournamentPanel';
-import { LiveBar } from '@/src/games/mlbb/LiveBar';
+import { LiveBar, LiveIcon } from '@/src/games/mlbb/LiveBar';
 import { PlayedGames, PlayedMatchSheet } from '@/src/games/mlbb/tournaments/PlayedMatch';
 import { PlayerInk } from '@/src/games/mlbb/tournaments/PlayerInk';
 import { SeriesPanel } from '@/src/games/mlbb/tournaments/SeriesPanel';
@@ -55,10 +55,12 @@ export interface GameModuleScreens {
    */
   onEvent?: (event: LeagueEvent, leagueId: number, queryClient: QueryClient) => void;
   /**
-   * What's being played or picked right now, shown over the whole app (core/shell/LiveNow): floating, its
-   * cards for a corner of a big screen; otherwise a line a match for under a phone's header.
+   * What's being played or picked right now, as cards floated over the whole app (core/shell/LiveNow):
+   * a corner of a big screen, across the bottom of a phone above its tabs.
    */
-  LiveBar?: ComponentType<{ leagueId: number; floating: boolean }>;
+  LiveBar?: ComponentType<{ leagueId: number }>;
+  /** In the header (core/shell/Header) while those cards are put away and something is on: an icon that brings them back. */
+  LiveIcon?: ComponentType<{ leagueId: number }>;
   /** The module's own rows in Settings › Manage, admin only (MLBB: ink over the paintings). */
   AdminRows?: ComponentType<{ leagueId: number; divider?: boolean }>;
   /** The way into a match, played over the app while the match screen opens under it (MLBB: the smoke). */
@@ -114,7 +116,7 @@ export interface GameModuleScreens {
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { AdminRows: ArtStyleRow, LiveBar, eventKeys: mlbbEventKeys, onEvent: applyLiveEvent, forget: forgetArt, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, TournamentRecap, SeasonPoster,
+  mlbb: { AdminRows: ArtStyleRow, LiveBar, LiveIcon, eventKeys: mlbbEventKeys, onEvent: applyLiveEvent, forget: forgetArt, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, TournamentRecap, SeasonPoster,
     PosterPreview: SeasonPosterPreview,
     ProfileAvatar,
     ProfileHero,

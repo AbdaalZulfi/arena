@@ -12,6 +12,7 @@ import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { OpponentChoosing } from '@/src/core/cards/MatchCards';
 import { PulseDot } from '@/src/ui/PulseDot';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
+import { useDragScroll } from '@/src/ui/useDragScroll';
 import { Text } from '@/src/ui/Text';
 
 export interface RoleLook {
@@ -78,6 +79,7 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
   // Closed until you open it, unless one of them is being played right now.
   const [othersChosen, setOthersOpen] = useState<boolean | null>(null);
   const [page, setPage] = useState<number>(0);
+  const swiper = useDragScroll();
 
   const live = t.status === 'live';
   const open = t.series.filter((s) => s.winnerId == null && s.player1Id != null && s.player2Id != null && s.role != null);
@@ -118,7 +120,7 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
     turn: () => mine.length > 0 && myId !== null && (
         <View style={styles.section}>
           <SectionHead title="Your turn" count={mine.length} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast"
+          <ScrollView ref={swiper.ref} horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast"
             snapToInterval={cardWidth + space.sm} snapToAlignment="start" disableIntervalMomentum
             scrollEnabled={mine.length > 1} contentContainerStyle={[styles.swiper, inColumn && styles.swiperIn]} style={[styles.swiperBox, inColumn && styles.swiperBoxIn, webSnap]}
             onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (cardWidth + space.sm)))} scrollEventThrottle={32}>
@@ -137,7 +139,9 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
           {mine.length > 1 && (
             <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               {mine.map((s, i) => (
-                <View key={s.id} style={[styles.dotPage, i === Math.min(page, mine.length - 1) && styles.dotOn]} />
+                <Pressable key={s.id} hitSlop={{ top: 12, bottom: 12, left: 3, right: 3 }} focusable={false}
+                  onPress={() => swiper.scroll.current?.scrollTo({ x: i * (cardWidth + space.sm), animated: true })}
+                  style={[styles.dotPage, i === Math.min(page, mine.length - 1) && styles.dotOn]} />
               ))}
             </View>
           )}

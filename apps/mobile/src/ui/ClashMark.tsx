@@ -1,5 +1,7 @@
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { themeName } from '@/src/theme/tokens';
+
 /**
  * The Arena mark, "Clash" (user decision 2026-12-12): two swords crossed, an amber spark where they
  * meet. Drawn in a 100×100 box; the app icon, the splash and the header use the same geometry.
@@ -27,9 +29,20 @@ export const clashColors = {
   darkGrip: '#6B7280',
 } as const;
 
-function Sword({ side, id }: { side: 'left' | 'right'; id: string }) {
+/** The same swords on a light page: dark steel in front, grey behind (white steel vanished on it). */
+const inkColors = {
+  ...clashColors,
+  steelTop: '#4B5563',
+  steelBottom: '#111827',
+  light: '#111827',
+  lightGrip: '#374151',
+  darkTop: '#A3ABB8',
+  darkBottom: '#7A8392',
+} as const;
+
+function Sword({ side, id, ink }: { side: 'left' | 'right'; id: string; ink?: boolean }) {
   const left = side === 'left';
-  const c = clashColors;
+  const c = ink ? inkColors : clashColors;
   return (
     <>
       <Defs>
@@ -40,7 +53,7 @@ function Sword({ side, id }: { side: 'left' | 'right'; id: string }) {
       </Defs>
       <G transform={left ? SWORD_LEFT : SWORD_RIGHT}>
         <Path d="M0 -46 L3.4 -37 L3.4 18 L-3.4 18 L-3.4 -37 Z" fill={`url(#${id}b)`} />
-        <Path d="M0 -35 L0 14" stroke="#111827" strokeOpacity={0.18} strokeWidth={1.2} strokeLinecap="round" />
+        <Path d="M0 -35 L0 14" stroke={ink && left ? '#FFFFFF' : '#111827'} strokeOpacity={0.18} strokeWidth={1.2} strokeLinecap="round" />
         <Rect x={-11} y={18} width={22} height={5} rx={2.5} fill={left ? c.light : c.dark} />
         <Rect x={-2.4} y={23} width={4.8} height={10} rx={1.2} fill={left ? c.lightGrip : c.darkGrip} />
         <Circle cx={0} cy={36} r={3.8} fill={left ? c.light : c.dark} />
@@ -78,8 +91,8 @@ export function SparkSvg({ size, glow = true }: { size: number; glow?: boolean }
   );
 }
 
-/** The whole mark, still (header, sign-in, welcome). */
-export function ClashMark({ size = 24, glow = true }: { size?: number; glow?: boolean }) {
+/** The whole mark, still (header, sign-in, welcome). `ink`: on a light page, which is the light theme's. */
+export function ClashMark({ size = 24, glow = true, ink = themeName === 'light' }: { size?: number; glow?: boolean; ink?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="Arena">
       <Defs>
@@ -93,8 +106,8 @@ export function ClashMark({ size = 24, glow = true }: { size?: number; glow?: bo
         </RadialGradient>
       </Defs>
       {glow && <Circle cx={50} cy={50} r={22} fill="url(#markGlow)" />}
-      <Sword side="right" id="mr" />
-      <Sword side="left" id="ml" />
+      <Sword side="right" id="mr" ink={ink} />
+      <Sword side="left" id="ml" ink={ink} />
       <Path d="M50 35 L53.5 46.5 L65 50 L53.5 53.5 L50 65 L46.5 53.5 L35 50 L46.5 46.5 Z" fill="url(#markSpark)" />
     </Svg>
   );

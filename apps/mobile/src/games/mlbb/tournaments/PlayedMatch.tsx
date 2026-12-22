@@ -12,6 +12,7 @@ import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
+import { useDragScroll } from '@/src/ui/useDragScroll';
 
 type Hero = MlbbBootstrap['heroes'][number];
 
@@ -127,6 +128,7 @@ export function PlayedMatchSheet({ leagueId, tournament, series, onClose }: {
   useEffect(() => sheet.current?.present(), []);
   const [width, setWidth] = useState<number>(0);
   const [page, setPage] = useState<number>(0);
+  const pager = useDragScroll();
   const head = series.headStart1 + series.headStart2;
 
   const game = games[games.length - 1];
@@ -150,7 +152,7 @@ export function PlayedMatchSheet({ leagueId, tournament, series, onClose }: {
       {ready ? (
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
           {width > 0 && (
-            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={webPages}
+            <ScrollView ref={pager.ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={webPages}
               onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
               {games.map((g, i) => {
                 const role = series.games.find((x) => x.matchId === g.match.id)?.role ?? g.match.role;
