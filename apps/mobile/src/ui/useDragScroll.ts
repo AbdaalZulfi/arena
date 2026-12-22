@@ -29,20 +29,6 @@ function attach(node: HTMLElement): () => void {
   let dragging = false;
   let settle: ReturnType<typeof setTimeout> | undefined;
   const snap = node.style.scrollSnapType;
-  let target = 0;
-  /** Hands the swiper back to the browser's own snapping, once it is on its card. */
-  const rest = () => {
-    clearTimeout(settle);
-    node.removeEventListener('scrollend', ended);
-    if (Math.abs(node.scrollLeft - target) > 1) node.scrollLeft = target;
-    node.style.scrollSnapType = snap;
-  };
-  // The drag's own last step ends a scroll too: only the one that reached the card counts, or the
-  // browser snaps back to the card it came from.
-  const ended = () => {
-    if (Math.abs(node.scrollLeft - target) <= 1) rest();
-  };
-
   /** Where each card comes to rest, by the same alignment the browser snaps to. */
   const stops = (): number[] => {
     const max = node.scrollWidth - node.clientWidth;
@@ -55,6 +41,22 @@ function attach(node: HTMLElement): () => void {
   };
   const nearest = (left: number): number =>
     stops().reduce((best, s, i, all) => (Math.abs(s - left) < Math.abs((all[best] ?? 0) - left) ? i : best), 0);
+
+  let page = 0;
+  /** Where the card it's heading for is now: a sheet can change width while its cards move. */
+  const target = (): number => stops()[page] ?? 0;
+  /** Hands the swiper back to the browser's own snapping, once it is on its card. */
+  const rest = () => {
+    clearTimeout(settle);
+    node.removeEventListener('scrollend', ended);
+    if (Math.abs(node.scrollLeft - target()) > 1) node.scroll({ left: target(), behavior: 'instant' });
+    node.style.scrollSnapType = snap;
+  };
+  // The drag's own last step ends a scroll too: only the one that reached the card counts, or the
+  // browser snaps back to the card it came from.
+  const ended = () => {
+    if (Math.abs(node.scrollLeft - target()) <= 1) rest();
+  };
 
   const move = (e: PointerEvent) => {
     if (!from) return;
@@ -89,15 +91,14 @@ function attach(node: HTMLElement): () => void {
     setTimeout(() => node.removeEventListener('click', swallow, { capture: true }), 0);
     // A short flick still turns one card; a long drag lands on the nearest.
     const dx = e.clientX - start.x;
-    const all = stops();
-    let page = nearest(node.scrollLeft);
-    if (page === start.page && Math.abs(dx) > 40) page += dx < 0 ? 1 : -1;
-    target = all[Math.max(0, Math.min(all.length - 1, page))] ?? 0;
+    page = nearest(node.scrollLeft);
+    if (page === start.page && Math.abs(dx) > 40) page = Math.max(0, Math.min(stops().length - 1, page + (dx < 0 ? 1 : -1)));
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Not every browser says when a scroll ends, and one already on its card never does.
+    // scroll(), not scrollTo(): React Native Web puts its own scrollTo({ x, y }) on the element.
     node.addEventListener('scrollend', ended);
     settle = setTimeout(rest, 900);
-    node.scrollTo({ left: target, behavior: still ? 'auto' : 'smooth' });
+    node.scroll({ left: target(), behavior: still ? 'auto' : 'smooth' });
   };
   const down = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' || e.button !== 0 || node.scrollWidth <= node.clientWidth + 1) return;
