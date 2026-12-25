@@ -836,6 +836,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mlbb/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["guide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/guide/icons/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["icon_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mlbb/guide/skill-icons/{heroId}/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["skillIcon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mlbb/heroes": {
         parameters: {
             query?: never;
@@ -1479,6 +1527,66 @@ export interface components {
             /** @enum {string} */
             role: "ADMIN" | "PLAYER";
             username: string;
+        };
+        GuideDto: {
+            heroes: components["schemas"]["GuideHeroDto"][];
+            pairs: components["schemas"]["GuidePairDto"][];
+            things: components["schemas"]["GuideThingDto"][];
+        };
+        GuideHeroDto: {
+            /** Format: int64 */
+            heroId: number;
+            skills: components["schemas"]["GuideSkillDto"][];
+        };
+        GuidePairDto: {
+            a: string;
+            b: string;
+            good: boolean;
+            why: string;
+        };
+        GuideSkillDto: {
+            cooldown: string;
+            description: string;
+            /** Format: date-time */
+            iconAt?: string | null;
+            name: string;
+            /** Format: int32 */
+            slot: number;
+        };
+        GuideTagsDto: {
+            all?: string | null;
+            burst?: string | null;
+            dead?: string | null;
+            defence?: boolean | null;
+            /** Format: int32 */
+            fade?: number | null;
+            /** Format: int32 */
+            heal?: number | null;
+            healOnly?: boolean | null;
+            hit?: string | null;
+            magicHit?: string | null;
+            needsHeal?: boolean | null;
+            open?: string | null;
+            sameForAll?: boolean | null;
+            skillHit?: string | null;
+            ult?: string | null;
+            weave?: string | null;
+        };
+        GuideThingDto: {
+            category?: string | null;
+            /** Format: date-time */
+            iconAt?: string | null;
+            key: string;
+            /** @enum {string} */
+            kind: "ITEM" | "EMBLEM" | "TALENT_1" | "TALENT_2" | "TALENT_3";
+            name: string;
+            /** Format: int32 */
+            price?: number | null;
+            stats: {
+                [key: string]: number;
+            };
+            tags: components["schemas"]["GuideTagsDto"];
+            text: string;
         };
         HandDto: {
             copiedHeroIds: number[];
@@ -3349,6 +3457,75 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PushStatusDto"];
+                };
+            };
+        };
+    };
+    guide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GuideDto"];
+                };
+            };
+        };
+    };
+    icon_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+        };
+    };
+    skillIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                heroId: number;
+                slot: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
                 };
             };
         };

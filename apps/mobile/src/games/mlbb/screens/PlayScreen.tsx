@@ -1,8 +1,8 @@
 import { drawSpin, headToHead, unorderedPairs } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { Dices, RotateCcw, SlidersHorizontal, Users } from 'lucide-react-native';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { BookOpen, Dices, RotateCcw, SlidersHorizontal, Users } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -54,6 +54,7 @@ export function PlayScreen({ leagueId }: ModuleScreenProps) {
 function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   const router = useRouter();
   const { me } = useSession();
+  const signedIn = !!me;
   const { width } = useWindowDimensions();
   const { wide, gutter } = useLayout();
   // Tablets and desktops: spin setup opens in a panel from the side (owner 2026-12-19: not spread over the
@@ -162,10 +163,14 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
       subtitle: step,
       // Phones open the sheet, big screens the side panel.
       actions: (
-        <IconButton icon={SlidersHorizontal} label="Spin setup" onPress={() => (wide ? setSetupOpen(true) : setup.current?.present())} disabled={phase === 'spinning'} />
+        <>
+          {/* The guide (PLAN.md 8.9): heroes, items and emblems. Signed-in only: its texts are the game's. */}
+          {signedIn && <IconButton icon={BookOpen} label="Heroes" onPress={() => router.push('/guide' as Href)} />}
+          <IconButton icon={SlidersHorizontal} label="Spin setup" onPress={() => (wide ? setSetupOpen(true) : setup.current?.present())} disabled={phase === 'spinning'} />
+        </>
       ),
     },
-    [step, phase, wide],
+    [step, phase, wide, signedIn],
   );
   const resultColor = result ? roleLine(roleFill(result.role.name, result.role.color)) : colors.text;
 

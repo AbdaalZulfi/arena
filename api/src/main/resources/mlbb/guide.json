@@ -1,0 +1,1328 @@
+{
+ "things": [
+  {
+   "key": "antique-cuirass",
+   "name": "Antique Cuirass",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 2170,
+   "text": "Armour. Their skills hit you up to 18% softer.",
+   "stats": {
+    "hp": 920,
+    "rg": 4,
+    "pd": 40
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "arcane-boots",
+   "name": "Arcane Boots",
+   "kind": "ITEM",
+   "category": "Boots",
+   "price": 720,
+   "text": "Goes through some magic defence.",
+   "stats": {
+    "mp": 15,
+    "ms": 40,
+    "mpen": 10
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "berserkers-fury",
+   "name": "Berserker's Fury",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2390,
+   "text": "A quarter of your basic attacks crit. Each crit adds 5% attack.",
+   "stats": {
+    "crit": 25,
+    "ad": 60
+   },
+   "tags": {}
+  },
+  {
+   "key": "blade-armor",
+   "name": "Blade Armor",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 1910,
+   "text": "Armour. Basic attacks hurt the attacker back.",
+   "stats": {
+    "pd": 80
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "blade-of-despair",
+   "name": "Blade of Despair",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 3010,
+   "text": "The most attack of any item. Even more when they’re under half health.",
+   "stats": {
+    "ad": 160,
+    "msp": 5
+   },
+   "tags": {}
+  },
+  {
+   "key": "blade-of-the-heptaseas",
+   "name": "Blade of the Heptaseas",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 1950,
+   "text": "After 5 quiet seconds, your next basic attack hits much harder.",
+   "stats": {
+    "hp": 250,
+    "ad": 70
+   },
+   "tags": {
+    "open": "The first hit of a fight adds 160 and more."
+   }
+  },
+  {
+   "key": "blood-wings",
+   "name": "Blood Wings",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2100,
+   "text": "A shield of 800 or more that comes back after 20 quiet seconds.",
+   "stats": {
+    "mp": 90
+   },
+   "tags": {}
+  },
+  {
+   "key": "brute-force-breastplate",
+   "name": "Brute Force Breastplate",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 2070,
+   "text": "Health. Attack and speed build up while you fight.",
+   "stats": {
+    "hp": 800,
+    "pd": 20,
+    "cdr": 10
+   },
+   "tags": {
+    "all": "Each second of hitting adds 8 attack or magic power.",
+    "defence": true
+   }
+  },
+  {
+   "key": "chastise-pauldron",
+   "name": "Chastise Pauldron",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 2100,
+   "text": "Slows their attack speed. Heals 20% when you’re low.",
+   "stats": {
+    "hp": 900,
+    "pd": 40
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "clock-of-destiny",
+   "name": "Clock of Destiny",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2030,
+   "text": "Your magic hits make you tougher. At half health it heals 15%.",
+   "stats": {
+    "hp": 400,
+    "mana": 400,
+    "mp": 45,
+    "cdr": 10
+   },
+   "tags": {
+    "magicHit": "Each hit makes you tougher."
+   }
+  },
+  {
+   "key": "concentrated-energy",
+   "name": "Concentrated Energy",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2020,
+   "text": "6 quick magic hits, then 12% more magic damage. Heals too.",
+   "stats": {
+    "hp": 400,
+    "mp": 75
+   },
+   "tags": {
+    "magicHit": "Builds toward 12% more magic damage."
+   }
+  },
+  {
+   "key": "corrosion-scythe",
+   "name": "Corrosion Scythe",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2050,
+   "text": "Every basic attack adds 80 damage, slows them and speeds you up.",
+   "stats": {
+    "as": 30,
+    "ad": 30,
+    "msp": 5
+   },
+   "tags": {
+    "hit": "Each hit adds 80 damage and slows them."
+   }
+  },
+  {
+   "key": "cursed-helmet",
+   "name": "Cursed Helmet",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 1910,
+   "text": "Lots of health. Burns anyone standing near you.",
+   "stats": {
+    "hp": 1200,
+    "md": 20
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "demon-boots",
+   "name": "Demon Boots",
+   "kind": "ITEM",
+   "category": "Boots",
+   "price": 720,
+   "text": "Your mana comes back fast.",
+   "stats": {
+    "mr": 10,
+    "ms": 40
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "demon-hunter-sword",
+   "name": "Demon Hunter Sword",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2180,
+   "text": "Every basic attack takes 8% of their current health, and heals you.",
+   "stats": {
+    "as": 20,
+    "ad": 35
+   },
+   "tags": {
+    "hit": "Each hit takes 8% of their current health."
+   }
+  },
+  {
+   "key": "divine-glaive",
+   "name": "Divine Glaive",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 1970,
+   "text": "Goes through magic defence. Best when they stack it.",
+   "stats": {
+    "mp": 60
+   },
+   "tags": {}
+  },
+  {
+   "key": "dominance-ice",
+   "name": "Dominance Ice",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 2010,
+   "text": "Both defences. Cuts the healing of anyone near you to 60%.",
+   "stats": {
+    "md": 40,
+    "pd": 40,
+    "msp": 5
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "enchanted-talisman",
+   "name": "Enchanted Talisman",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2070,
+   "text": "Skills come back 15% sooner, and your mana keeps filling.",
+   "stats": {
+    "hp": 300,
+    "mp": 75,
+    "cdr": 15
+   },
+   "tags": {}
+  },
+  {
+   "key": "endless-battle",
+   "name": "Endless Battle",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2330,
+   "text": "After a skill, your next basic attack ignores defence and heals you.",
+   "stats": {
+    "hp": 250,
+    "mr": 5,
+    "ad": 60,
+    "cdr": 10,
+    "msp": 5
+   },
+   "tags": {
+    "weave": "After a skill, the next hit ignores defence."
+   }
+  },
+  {
+   "key": "feather-of-heaven",
+   "name": "Feather of Heaven",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2030,
+   "text": "Basic attacks add magic damage that grows with magic power.",
+   "stats": {
+    "ls": 10,
+    "mp": 60,
+    "as": 20,
+    "cdr": 5
+   },
+   "tags": {
+    "hit": "Each hit adds magic damage."
+   }
+  },
+  {
+   "key": "flask-of-the-oasis",
+   "name": "Flask of the Oasis",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 1850,
+   "text": "A shield when your heal lands on someone under 35% health.",
+   "stats": {
+    "hp": 300,
+    "mp": 60,
+    "cdr": 10
+   },
+   "tags": {
+    "needsHeal": true
+   }
+  },
+  {
+   "key": "fleeting-time",
+   "name": "Fleeting Time",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2050,
+   "text": "Lots of cooldown. A kill brings your ultimate back 30% sooner.",
+   "stats": {
+    "hp": 600,
+    "aa": 30,
+    "cdr": 15
+   },
+   "tags": {
+    "ult": "A kill brings it back 30% sooner."
+   }
+  },
+  {
+   "key": "genius-wand",
+   "name": "Genius Wand",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2000,
+   "text": "Each magic hit lowers their magic defence for 2 seconds.",
+   "stats": {
+    "mp": 75,
+    "msp": 5
+   },
+   "tags": {
+    "magicHit": "Hits again in time, so their defence stays down.",
+    "fade": 2
+   }
+  },
+  {
+   "key": "glowing-wand",
+   "name": "Glowing Wand",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2050,
+   "text": "Magic hits burn them for 3 seconds and cut their healing to 60%.",
+   "stats": {
+    "hp": 300,
+    "mp": 60,
+    "msp": 5
+   },
+   "tags": {
+    "magicHit": "Burns them for 3 seconds."
+   }
+  },
+  {
+   "key": "golden-staff",
+   "name": "Golden Staff",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2000,
+   "text": "Every third basic attack sets off hit effects three times.",
+   "stats": {
+    "as": 15,
+    "ad": 55
+   },
+   "tags": {
+    "hit": "Every third hit sets off hit effects three times."
+   }
+  },
+  {
+   "key": "great-dragon-spear",
+   "name": "Great Dragon Spear",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2140,
+   "text": "Attack, crit chance and cooldown. Your ultimate makes you run faster.",
+   "stats": {
+    "crit": 20,
+    "ad": 70,
+    "cdr": 10
+   },
+   "tags": {
+    "ult": "After it you run 30% faster."
+   }
+  },
+  {
+   "key": "guardian-helmet",
+   "name": "Guardian Helmet",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 2500,
+   "text": "The most health. Out of the fight for 5 seconds, it heals 2.5% a second.",
+   "stats": {
+    "hp": 1800,
+    "rg": 20
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "haas-claws",
+   "name": "Haas' Claws",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2020,
+   "text": "Crit chance. Each crit makes you attack faster.",
+   "stats": {
+    "crit": 20,
+    "as": 15,
+    "ad": 40
+   },
+   "tags": {}
+  },
+  {
+   "key": "holy-crystal",
+   "name": "Holy Crystal",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 3000,
+   "text": "The most magic power of any item, and it grows as you level.",
+   "stats": {
+    "mp": 165
+   },
+   "tags": {}
+  },
+  {
+   "key": "hunter-strike",
+   "name": "Hunter Strike",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2010,
+   "text": "Attack and cooldown. Hit them 5 times and you run faster.",
+   "stats": {
+    "ad": 80,
+    "cdr": 10
+   },
+   "tags": {}
+  },
+  {
+   "key": "ice-queen-wand",
+   "name": "Ice Queen Wand",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2040,
+   "text": "Your skills slow them. Skill damage heals you a little.",
+   "stats": {
+    "hp": 300,
+    "sv": 10,
+    "mp": 60,
+    "msp": 7
+   },
+   "tags": {}
+  },
+  {
+   "key": "immortality",
+   "name": "Immortality",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 2120,
+   "text": "Come back once with 16% health and a shield.",
+   "stats": {
+    "hp": 850,
+    "pd": 15
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "lightning-truncheon",
+   "name": "Lightning Truncheon",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2250,
+   "text": "Every 6 seconds a skill hits a second time.",
+   "stats": {
+    "mana": 400,
+    "mp": 75,
+    "cdr": 10
+   },
+   "tags": {
+    "skillHit": "Every 6 seconds it hits a second time."
+   }
+  },
+  {
+   "key": "magic-boots",
+   "name": "Magic Boots",
+   "kind": "ITEM",
+   "category": "Boots",
+   "price": 720,
+   "text": "Skills come back 10% sooner.",
+   "stats": {
+    "hp": 150,
+    "ms": 40,
+    "cdr": 10
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "malefic-gun",
+   "name": "Malefic Gun",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2120,
+   "text": "Ignores 30% of their armour, and you hit from further away.",
+   "stats": {
+    "as": 20,
+    "ad": 40
+   },
+   "tags": {}
+  },
+  {
+   "key": "malefic-roar",
+   "name": "Malefic Roar",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2060,
+   "text": "Ignores 30% or more of their armour.",
+   "stats": {
+    "ad": 60
+   },
+   "tags": {}
+  },
+  {
+   "key": "oracle",
+   "name": "Oracle",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 1860,
+   "text": "Every heal and shield you get is 25% bigger.",
+   "stats": {
+    "hp": 850,
+    "md": 20,
+    "pd": 20,
+    "cdr": 10
+   },
+   "tags": {
+    "heal": 25,
+    "defence": true
+   }
+  },
+  {
+   "key": "queens-wings",
+   "name": "Queen's Wings",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 2250,
+   "text": "Under 40% health, you take 30% less damage for 3 seconds.",
+   "stats": {
+    "hp": 750,
+    "sv": 10,
+    "aa": 30,
+    "cdr": 10
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "radiant-armor",
+   "name": "Radiant Armor",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 1880,
+   "text": "Magic defence that builds up when you’re hit often.",
+   "stats": {
+    "hp": 950,
+    "rg": 12,
+    "md": 40
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "rapid-boots",
+   "name": "Rapid Boots",
+   "kind": "ITEM",
+   "category": "Boots",
+   "price": 720,
+   "text": "The fastest boots. They slow down once you fight.",
+   "stats": {
+    "rg": 12,
+    "ms": 55
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "rose-gold-meteor",
+   "name": "Rose Gold Meteor",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2030,
+   "text": "A shield when you drop under 30% health.",
+   "stats": {
+    "ls": 10,
+    "as": 20,
+    "ad": 30
+   },
+   "tags": {}
+  },
+  {
+   "key": "sea-halberd",
+   "name": "Sea Halberd",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2050,
+   "text": "Attack and attack speed. Cuts their healing to 60%.",
+   "stats": {
+    "as": 20,
+    "ad": 80
+   },
+   "tags": {}
+  },
+  {
+   "key": "sky-piercer",
+   "name": "Sky Piercer",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 1500,
+   "text": "Kills a hero outright under 4% health. Grows with every kill.",
+   "stats": {
+    "ms": 15,
+    "aa": 60
+   },
+   "tags": {}
+  },
+  {
+   "key": "starlium-scythe",
+   "name": "Starlium Scythe",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2120,
+   "text": "After a skill, your next basic attack adds damage that ignores defence.",
+   "stats": {
+    "mr": 6,
+    "mp": 75,
+    "hl": 8,
+    "cdr": 10
+   },
+   "tags": {
+    "weave": "After a skill, the next hit ignores defence."
+   }
+  },
+  {
+   "key": "swift-boots",
+   "name": "Swift Boots",
+   "kind": "ITEM",
+   "category": "Boots",
+   "price": 720,
+   "text": "15% attack speed.",
+   "stats": {
+    "as": 15,
+    "ms": 40
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "thunder-belt",
+   "name": "Thunder Belt",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 1820,
+   "text": "Every 4 seconds a basic attack ignores defence. You get tougher each time.",
+   "stats": {
+    "hp": 600,
+    "md": 15,
+    "ms": 20,
+    "pd": 15
+   },
+   "tags": {
+    "hit": "Every 4 seconds a hit ignores defence.",
+    "defence": true
+   }
+  },
+  {
+   "key": "tough-boots",
+   "name": "Tough Boots",
+   "kind": "ITEM",
+   "category": "Boots",
+   "price": 720,
+   "text": "Magic defence.",
+   "stats": {
+    "md": 18,
+    "ms": 40
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "athenas-shield",
+   "name": "Athena's Shield",
+   "kind": "ITEM",
+   "category": "Defence",
+   "price": 2150,
+   "text": "25% less magic damage for 3 seconds when they hit you.",
+   "stats": {
+    "hp": 900,
+    "rg": 2,
+    "md": 48
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "war-axe",
+   "name": "War Axe",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 2100,
+   "text": "Attack that builds up while you keep hitting.",
+   "stats": {
+    "hp": 400,
+    "ad": 35,
+    "hl": 8,
+    "cdr": 10
+   },
+   "tags": {
+    "all": "Each second of hitting adds 12 attack."
+   }
+  },
+  {
+   "key": "warrior-boots",
+   "name": "Warrior Boots",
+   "kind": "ITEM",
+   "category": "Boots",
+   "price": 720,
+   "text": "Armour.",
+   "stats": {
+    "ms": 40,
+    "pd": 18
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "wind-of-nature",
+   "name": "Wind of Nature",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 1910,
+   "text": "Press it and physical damage can’t hurt you for 2 seconds.",
+   "stats": {
+    "ls": 10,
+    "as": 20,
+    "ad": 30
+   },
+   "tags": {}
+  },
+  {
+   "key": "windtalker",
+   "name": "Windtalker",
+   "kind": "ITEM",
+   "category": "Attack",
+   "price": 1880,
+   "text": "Lots of attack speed. Every few hits, one adds magic damage.",
+   "stats": {
+    "crit": 20,
+    "as": 35,
+    "ms": 20
+   },
+   "tags": {
+    "hit": "Every few hits, one adds magic damage."
+   }
+  },
+  {
+   "key": "winter-crown",
+   "name": "Winter Crown",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 1910,
+   "text": "Press it to freeze for 2 seconds. Nothing can hurt you.",
+   "stats": {
+    "hp": 400,
+    "aa": 45,
+    "cdr": 5
+   },
+   "tags": {}
+  },
+  {
+   "key": "wishing-lantern",
+   "name": "Wishing Lantern",
+   "kind": "ITEM",
+   "category": "Magic",
+   "price": 2250,
+   "text": "Every 900 magic damage you deal takes 8% of their current health.",
+   "stats": {
+    "mana": 400,
+    "mp": 75,
+    "cdr": 10
+   },
+   "tags": {
+    "magicHit": "Counts toward the 8% hit."
+   }
+  },
+  {
+   "key": "common",
+   "name": "Common",
+   "kind": "EMBLEM",
+   "text": "275 health and 22 attack or magic power.",
+   "stats": {
+    "hp": 275,
+    "aa": 22
+   },
+   "tags": {}
+  },
+  {
+   "key": "tank",
+   "name": "Tank",
+   "kind": "EMBLEM",
+   "text": "500 health and 10 of both defences.",
+   "stats": {
+    "hp": 500,
+    "pd": 10,
+    "md": 10
+   },
+   "tags": {
+    "defence": true
+   }
+  },
+  {
+   "key": "assassin",
+   "name": "Assassin",
+   "kind": "EMBLEM",
+   "text": "Goes through 14 defence. 10 attack or magic power.",
+   "stats": {
+    "aa": 10
+   },
+   "tags": {}
+  },
+  {
+   "key": "mage",
+   "name": "Mage",
+   "kind": "EMBLEM",
+   "text": "30 magic power, 5% cooldown, goes through 8 magic defence.",
+   "stats": {
+    "mp": 30,
+    "cdr": 5
+   },
+   "tags": {}
+  },
+  {
+   "key": "fighter",
+   "name": "Fighter",
+   "kind": "EMBLEM",
+   "text": "10% of skill damage heals you. 16 attack or magic power.",
+   "stats": {
+    "sv": 10,
+    "aa": 16,
+    "pd": 8,
+    "md": 8
+   },
+   "tags": {}
+  },
+  {
+   "key": "support",
+   "name": "Support",
+   "kind": "EMBLEM",
+   "text": "Heals are 12% bigger. 10% cooldown.",
+   "stats": {
+    "cdr": 10
+   },
+   "tags": {
+    "heal": 12,
+    "healOnly": true
+   }
+  },
+  {
+   "key": "marksman",
+   "name": "Marksman",
+   "kind": "EMBLEM",
+   "text": "15% attack speed and basic attacks heal you a little.",
+   "stats": {
+    "as": 15,
+    "aa": 16,
+    "ls": 5
+   },
+   "tags": {}
+  },
+  {
+   "key": "thrill",
+   "name": "Thrill",
+   "kind": "TALENT_1",
+   "text": "16 more attack or magic power.",
+   "stats": {
+    "aa": 16
+   },
+   "tags": {}
+  },
+  {
+   "key": "swift",
+   "name": "Swift",
+   "kind": "TALENT_1",
+   "text": "10% attack speed.",
+   "stats": {
+    "as": 10
+   },
+   "tags": {}
+  },
+  {
+   "key": "vitality",
+   "name": "Vitality",
+   "kind": "TALENT_1",
+   "text": "225 more health.",
+   "stats": {
+    "hp": 225
+   },
+   "tags": {
+    "sameForAll": true
+   }
+  },
+  {
+   "key": "rupture",
+   "name": "Rupture",
+   "kind": "TALENT_1",
+   "text": "Goes through 5 defence.",
+   "stats": {},
+   "tags": {
+    "all": "Goes through 5 of their defence."
+   }
+  },
+  {
+   "key": "inspire",
+   "name": "Inspire",
+   "kind": "TALENT_1",
+   "text": "5% cooldown, and more mana.",
+   "stats": {
+    "cdr": 5
+   },
+   "tags": {}
+  },
+  {
+   "key": "firmness",
+   "name": "Firmness",
+   "kind": "TALENT_1",
+   "text": "8 more of both defences.",
+   "stats": {
+    "pd": 8,
+    "md": 8
+   },
+   "tags": {
+    "sameForAll": true
+   }
+  },
+  {
+   "key": "fatal",
+   "name": "Fatal",
+   "kind": "TALENT_1",
+   "text": "5% crit chance. Only basic attacks crit.",
+   "stats": {
+    "crit": 5
+   },
+   "tags": {}
+  },
+  {
+   "key": "agility",
+   "name": "Agility",
+   "kind": "TALENT_1",
+   "text": "4% faster walking.",
+   "stats": {},
+   "tags": {
+    "sameForAll": true
+   }
+  },
+  {
+   "key": "master-assassin",
+   "name": "Master Assassin",
+   "kind": "TALENT_2",
+   "text": "7% more damage when they’re alone. In 1v1, they always are.",
+   "stats": {},
+   "tags": {
+    "all": "7% more damage in 1v1."
+   }
+  },
+  {
+   "key": "festival-of-blood",
+   "name": "Festival of Blood",
+   "kind": "TALENT_2",
+   "text": "6% of skill damage heals you, more with each kill.",
+   "stats": {
+    "sv": 6
+   },
+   "tags": {}
+  },
+  {
+   "key": "tenacity",
+   "name": "Tenacity",
+   "kind": "TALENT_2",
+   "text": "5% less damage taken under half health.",
+   "stats": {},
+   "tags": {
+    "sameForAll": true
+   }
+  },
+  {
+   "key": "weapon-master",
+   "name": "Weapon Master",
+   "kind": "TALENT_2",
+   "text": "8% more attack and magic power from your items.",
+   "stats": {},
+   "tags": {
+    "all": "About 8% more from your items."
+   }
+  },
+  {
+   "key": "bargain-hunter",
+   "name": "Bargain Hunter",
+   "kind": "TALENT_2",
+   "text": "Items cost 5% less.",
+   "stats": {},
+   "tags": {
+    "sameForAll": true
+   }
+  },
+  {
+   "key": "pull-yourself-together",
+   "name": "Pull Yourself Together",
+   "kind": "TALENT_2",
+   "text": "Your battle spell comes back 12% sooner.",
+   "stats": {},
+   "tags": {
+    "sameForAll": true
+   }
+  },
+  {
+   "key": "seasoned-hunter",
+   "name": "Seasoned Hunter",
+   "kind": "TALENT_2",
+   "text": "More damage to Lord and Turtle.",
+   "stats": {},
+   "tags": {
+    "dead": "There is no Lord or Turtle in 1v1."
+   }
+  },
+  {
+   "key": "wilderness-blessing",
+   "name": "Wilderness Blessing",
+   "kind": "TALENT_2",
+   "text": "Faster in the jungle and river.",
+   "stats": {},
+   "tags": {
+    "dead": "You never leave the lane in 1v1."
+   }
+  },
+  {
+   "key": "brave-smite",
+   "name": "Brave Smite",
+   "kind": "TALENT_3",
+   "text": "Every 6 seconds, a skill that hits a hero heals 5% of your health.",
+   "stats": {},
+   "tags": {
+    "skillHit": "When it hits, you heal 5% of your health."
+   }
+  },
+  {
+   "key": "impure-rage",
+   "name": "Impure Rage",
+   "kind": "TALENT_3",
+   "text": "Every 5 seconds, a skill adds 4% of their full health and gives mana.",
+   "stats": {},
+   "tags": {
+    "skillHit": "Adds 4% of their full health."
+   }
+  },
+  {
+   "key": "lethal-ignition",
+   "name": "Lethal Ignition",
+   "kind": "TALENT_3",
+   "text": "3 big hits in 5 seconds set them on fire.",
+   "stats": {},
+   "tags": {
+    "all": "Counts toward the 3 hits.",
+    "burst": "It needs 3 big hits in 5 seconds."
+   }
+  },
+  {
+   "key": "war-cry",
+   "name": "War Cry",
+   "kind": "TALENT_3",
+   "text": "3 hits on a hero, then 8% more damage for 6 seconds.",
+   "stats": {},
+   "tags": {
+    "all": "Counts toward the 3 hits."
+   }
+  },
+  {
+   "key": "temporal-reign",
+   "name": "Temporal Reign",
+   "kind": "TALENT_3",
+   "text": "After your ultimate, your other skills come back much faster.",
+   "stats": {},
+   "tags": {
+    "ult": "After it, your other skills come back faster."
+   }
+  },
+  {
+   "key": "killing-spree",
+   "name": "Killing Spree",
+   "kind": "TALENT_3",
+   "text": "Hit a hero under 30% health and you heal and speed up.",
+   "stats": {},
+   "tags": {
+    "sameForAll": true
+   }
+  },
+  {
+   "key": "concussive-blast",
+   "name": "Concussive Blast",
+   "kind": "TALENT_3",
+   "text": "Every 15 seconds a basic attack adds 7% of your own health as damage.",
+   "stats": {},
+   "tags": {
+    "hit": "Every 15 seconds a hit adds 7% of your health."
+   }
+  },
+  {
+   "key": "quantum-charge",
+   "name": "Quantum Charge",
+   "kind": "TALENT_3",
+   "text": "Every 10 seconds a basic attack heals you and speeds you up.",
+   "stats": {},
+   "tags": {
+    "hit": "Every 10 seconds a hit heals you."
+   }
+  },
+  {
+   "key": "weakness-finder",
+   "name": "Weakness Finder",
+   "kind": "TALENT_3",
+   "text": "Every 10 seconds a basic attack slows them and their attacks.",
+   "stats": {},
+   "tags": {
+    "hit": "Every 10 seconds a hit slows their attacks."
+   }
+  },
+  {
+   "key": "focusing-mark",
+   "name": "Focusing Mark",
+   "kind": "TALENT_3",
+   "text": "Teammates deal 6% more to whoever you hit.",
+   "stats": {},
+   "tags": {
+    "dead": "You have no teammates in 1v1."
+   }
+  }
+ ],
+ "pairs": [
+  {
+   "a": "golden-staff",
+   "b": "demon-hunter-sword",
+   "good": true,
+   "why": "The Staff sets the Sword off three times."
+  },
+  {
+   "a": "golden-staff",
+   "b": "corrosion-scythe",
+   "good": true,
+   "why": "The Staff sets the Scythe off three times."
+  },
+  {
+   "a": "golden-staff",
+   "b": "feather-of-heaven",
+   "good": true,
+   "why": "The Staff sets the Feather off three times."
+  },
+  {
+   "a": "golden-staff",
+   "b": "berserkers-fury",
+   "good": false,
+   "why": "The Staff turns crit chance into attack speed."
+  },
+  {
+   "a": "golden-staff",
+   "b": "haas-claws",
+   "good": false,
+   "why": "The Staff turns crit chance into attack speed."
+  },
+  {
+   "a": "golden-staff",
+   "b": "windtalker",
+   "good": false,
+   "why": "The Staff turns crit chance into attack speed."
+  },
+  {
+   "a": "berserkers-fury",
+   "b": "haas-claws",
+   "good": true,
+   "why": "Crit chance adds up: 25% and 20%."
+  },
+  {
+   "a": "berserkers-fury",
+   "b": "windtalker",
+   "good": true,
+   "why": "Crit chance adds up: 25% and 20%."
+  },
+  {
+   "a": "demon-hunter-sword",
+   "b": "corrosion-scythe",
+   "good": true,
+   "why": "More attack speed means more of both effects."
+  },
+  {
+   "a": "demon-hunter-sword",
+   "b": "windtalker",
+   "good": true,
+   "why": "More hits, so the Sword takes more."
+  },
+  {
+   "a": "oracle",
+   "b": "guardian-helmet",
+   "good": true,
+   "why": "The Helmet’s healing gets 25% bigger."
+  },
+  {
+   "a": "oracle",
+   "b": "blood-wings",
+   "good": true,
+   "why": "The shield gets 25% bigger."
+  },
+  {
+   "a": "oracle",
+   "b": "rose-gold-meteor",
+   "good": true,
+   "why": "The shield gets 25% bigger."
+  },
+  {
+   "a": "oracle",
+   "b": "immortality",
+   "good": true,
+   "why": "The shield gets 25% bigger."
+  },
+  {
+   "a": "sea-halberd",
+   "b": "dominance-ice",
+   "good": false,
+   "why": "Both cut healing to 60%. It doesn’t add up."
+  },
+  {
+   "a": "sea-halberd",
+   "b": "glowing-wand",
+   "good": false,
+   "why": "Both cut healing to 60%. It doesn’t add up."
+  },
+  {
+   "a": "glowing-wand",
+   "b": "dominance-ice",
+   "good": false,
+   "why": "Both cut healing to 60%. It doesn’t add up."
+  },
+  {
+   "a": "malefic-roar",
+   "b": "malefic-gun",
+   "good": false,
+   "why": "Both ignore 30% armour. You only get it once."
+  },
+  {
+   "a": "holy-crystal",
+   "b": "blood-wings",
+   "good": true,
+   "why": "More magic power, so a bigger shield."
+  },
+  {
+   "a": "holy-crystal",
+   "b": "feather-of-heaven",
+   "good": true,
+   "why": "More magic power, so each hit adds more."
+  },
+  {
+   "a": "enchanted-talisman",
+   "b": "fleeting-time",
+   "good": true,
+   "why": "Cooldown stops at 40%. The Talisman lifts that to 45%."
+  },
+  {
+   "a": "enchanted-talisman",
+   "b": "magic-boots",
+   "good": true,
+   "why": "Cooldown stops at 40%. The Talisman lifts that to 45%."
+  },
+  {
+   "a": "thunder-belt",
+   "b": "dominance-ice",
+   "good": true,
+   "why": "The Belt’s hit grows with your extra defence."
+  },
+  {
+   "a": "thunder-belt",
+   "b": "antique-cuirass",
+   "good": true,
+   "why": "The Belt’s hit grows with your extra defence."
+  },
+  {
+   "a": "cursed-helmet",
+   "b": "guardian-helmet",
+   "good": true,
+   "why": "More health, so the burn hurts more."
+  },
+  {
+   "a": "rose-gold-meteor",
+   "b": "blade-of-despair",
+   "good": true,
+   "why": "Extra attack turns into defence too."
+  }
+ ]
+}

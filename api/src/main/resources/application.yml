@@ -93,6 +93,8 @@ arena:
       portrait-hosts: ${MLBB_PORTRAIT_HOSTS:}
       # The battle spells' icons, "Name=https://…,Name=https://…"; their host must be in portrait-hosts.
       spell-icons: ${MLBB_SPELL_ICONS:}
+      # The guide's item and talent icons, "<catalogue key>=<url>"; their host must be in portrait-hosts.
+      guide-icons: ${MLBB_GUIDE_ICONS:}
       gap: 250ms
   # Push notifications (PLAN.md 3.10) through OneSignal's free plan. Both empty = push off. The REST
   # API key lives only in the server .env and is never logged.

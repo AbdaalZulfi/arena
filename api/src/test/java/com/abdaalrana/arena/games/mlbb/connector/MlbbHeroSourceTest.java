@@ -11,7 +11,12 @@ import com.abdaalrana.arena.games.mlbb.connector.MlbbHeroSource.Hero;
 import com.abdaalrana.arena.games.mlbb.connector.MlbbHeroSource.HeroData;
 import com.abdaalrana.arena.games.mlbb.connector.MlbbHeroSource.Rec;
 import com.abdaalrana.arena.games.mlbb.connector.MlbbHeroSource.RecData;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroSource;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceHero;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceSkill;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Mapping Moonton's hero records, and the portrait host guard. No network. */
 class MlbbHeroSourceTest {
@@ -35,6 +40,63 @@ class MlbbHeroSourceTest {
         // Falls back to the hero's own head image when the record has none.
         assertThat(MlbbHeroSource.map(rec(15, "Eudora", List.of("Mage"), "", "https://cdn.test/h.png")).portraitUrl())
                 .isEqualTo("https://cdn.test/h.png");
+    }
+
+    private static JsonNode json(String text) {
+        return JsonMapper.builder().build().readTree(text);
+    }
+
+    @Test
+    void skillsComeWithTheHeroAsPlainTextInTheGamesOrder() {
+        // Two forms (a hero that changes shape lists each form's skills): flattened, in order. The second form
+        // repeats a skill of the first (taken once) and has its own wording of another (kept).
+        JsonNode forms = json("""
+                [{"skilllist": [
+                    {"skillname": " Moon Blessing ", "skillcd&cost": "", "skillicon": "https://cdn.test/s/1.png",
+                     "skilldesc": "Gains 5% Attack Speed.\\n\\nDeals 25<font color=\\\"fba51f\\\"> (+0.2 Total Physical Attack)</font> <font color=\\\"fb1f1f\\\">Physical Damage</font>."},
+                    {"skillname": "Moon Arrow", "skillcd&cost": "CD: 11   Mana Cost: 60", "skillicon": "",
+                     "skilldesc": "Shoots 2 extra arrows.", "skillvideo": "", "skilltag": []}]},
+                 {"skilllist": [
+                    {"skillname": "Moon Arrow", "skillcd&cost": "CD: 11   Mana Cost: 60", "skilldesc": "Shoots 2 extra arrows.", "skillicon": ""},
+                    {"skillname": "Moon Arrow", "skillcd&cost": "CD: 9", "skilldesc": "Shoots 4 extra arrows.", "skillicon": ""},
+                    {"skillname": "Second Form", "skillcd&cost": "CD: 5", "skilldesc": "Leaps.", "skillicon": "https://cdn.test/s/3.png"},
+                    {"skillname": "", "skilldesc": "No name: skipped."},
+                    {"skillname": "No text", "skilldesc": " "}]}]""");
+        SourceHero h = MlbbHeroSource.map(new Rec(new RecData("https://cdn.test/face.jpg", null,
+                new Hero(new HeroData(1, "Miya", null, List.of("Marksman"), forms)))));
+
+        assertThat(h.skills()).containsExactly(
+                new SourceSkill("Moon Blessing", "", "Gains 5% Attack Speed. Deals 25 (+0.2 Total Physical Attack) Physical Damage.", "https://cdn.test/s/1.png"),
+                new SourceSkill("Moon Arrow", "CD: 11 Mana Cost: 60", "Shoots 2 extra arrows.", null),
+                new SourceSkill("Moon Arrow", "CD: 9", "Shoots 4 extra arrows.", null),
+                new SourceSkill("Second Form", "CD: 5", "Leaps.", "https://cdn.test/s/3.png"));
+    }
+
+    @Test
+    void aHeroWithoutSkillsOrWithAnOddListIsStillAHero() {
+        assertThat(MlbbHeroSource.map(rec(15, "Eudora", List.of("Mage"), null, null)).skills()).isEmpty();
+        for (String odd : List.of("null", "\"\"", "{}", "[1, \"x\", null, {}, {\"skilllist\": \"\"}, {\"skilllist\": [null, 3, {\"skillname\": 7}]}]")) {
+            SourceHero h = MlbbHeroSource.map(new Rec(new RecData(null, null, new Hero(new HeroData(15, "Eudora", null, List.of("Mage"), json(odd))))));
+            assertThat(h.name()).isEqualTo("Eudora");
+            assertThat(h.skills()).isEmpty();
+        }
+        // Never more than the cap, however long the list.
+        StringBuilder many = new StringBuilder("[{\"skilllist\": [");
+        for (int i = 0; i < 20; i++) many.append(i == 0 ? "" : ",").append("{\"skillname\": \"S").append(i).append("\", \"skilldesc\": \"d\"}");
+        assertThat(MlbbHeroSource.skills(json(many.append("]}]").toString()))).hasSize(HeroSource.MAX_SKILLS);
+    }
+
+    @Test
+    void aWholePageIsReadWithItsSkills() {
+        // The record as the list sends it, read the way the HTTP client reads it.
+        MlbbHeroSource.Page page = JsonMapper.builder().build().readValue("""
+                {"code": 0, "data": {"total": 1, "records": [{"data": {"head": "https://cdn.test/f.jpg", "head_big": "https://cdn.test/b.jpg",
+                  "hero": {"data": {"heroid": 1, "name": "Miya", "sortlabel": ["Marksman", ""], "difficulty": "10",
+                    "heroskilllist": [{"skilllist": [{"skillname": "Moon Blessing", "skillcd&cost": "", "skilldesc": "Text.", "skillicon": "https://cdn.test/s/1.png"}]}]}}}}]}}""",
+                MlbbHeroSource.Page.class);
+        SourceHero h = MlbbHeroSource.map(page.data().records().get(0));
+        assertThat(h.artUrl()).isEqualTo("https://cdn.test/b.jpg");
+        assertThat(h.skills()).containsExactly(new SourceSkill("Moon Blessing", "", "Text.", "https://cdn.test/s/1.png"));
     }
 
     @Test
