@@ -15,12 +15,15 @@ import org.springframework.web.client.RestClientResponseException;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.common.ArenaProperties;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceSkill;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import tools.jackson.databind.JsonNode;
+
 /**
  * Moonton's public hero list, the one the official hero page reads (PLAN.md 11 step 2): a JSON POST
- * with paging, answered with each hero's id, name, role and portrait URLs. Needs no player login.
+ * with paging, answered with each hero's id, name, role, portrait URLs and skills. Needs no player login.
  * On when MLBB_HERO_LIST_URL is set. Moonton's firewall answers bursts with HTML and 405: we stop and
  * report UPSTREAM_RATE_LIMITED rather than retry in a loop.
  */
@@ -103,7 +106,43 @@ class MlbbHeroSource implements HeroSource {
         String portrait = firstNonBlank(r.data().head(), h.head());
         // "head_big" is the 500 px painting (user decision 2026-12-17: the big picture on the match page).
         String art = firstNonBlank(r.data().headBig(), null);
-        return new SourceHero(h.name().trim(), role, second, String.valueOf(h.heroid()), portrait, art);
+        return new SourceHero(h.name().trim(), role, second, String.valueOf(h.heroid()), portrait, art, skills(h.heroskilllist()));
+    }
+
+    /**
+     * The hero's skills from "heroskilllist": a list of forms, each with a "skilllist" (a hero with two
+     * forms has two), flattened in the game's order. Each form repeats the skills it shares with the others
+     * (Beatrix lists her passive four times), so a skill already taken, same name and same text, is taken
+     * once. Read leniently, node by node: a missing or oddly shaped list gives no skills and never fails the hero.
+     */
+    static List<SourceSkill> skills(JsonNode forms) {
+        List<SourceSkill> out = new ArrayList<>();
+        if (forms == null || !forms.isArray()) return out;
+        for (JsonNode form : forms) {
+            JsonNode list = form == null ? null : form.get("skilllist");
+            if (list == null || !list.isArray()) continue;
+            for (JsonNode s : list) {
+                if (out.size() >= HeroSource.MAX_SKILLS) return out;
+                String name = plain(text(s, "skillname"));
+                String description = plain(text(s, "skilldesc"));
+                if (name.isEmpty() || description.isEmpty()) continue;
+                if (out.stream().anyMatch(o -> o.name().equals(name) && o.description().equals(description))) continue;
+                String icon = text(s, "skillicon").trim();
+                out.add(new SourceSkill(name, plain(text(s, "skillcd&cost")), description, icon.isEmpty() ? null : icon));
+            }
+        }
+        return out;
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode v = node == null ? null : node.get(field);
+        return v == null || !v.isString() ? "" : v.asString();
+    }
+
+    /** The game's text without its markup (<font color=…>), on one line. */
+    static String plain(String marked) {
+        if (marked == null) return "";
+        return marked.replaceAll("<[^>]*>", "").replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
     }
 
     private static String firstNonBlank(String a, String b) {
@@ -147,6 +186,10 @@ class MlbbHeroSource implements HeroSource {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record HeroData(Integer heroid, String name, String head, List<String> sortlabel) {
+    record HeroData(Integer heroid, String name, String head, List<String> sortlabel, JsonNode heroskilllist) {
+
+        HeroData(Integer heroid, String name, String head, List<String> sortlabel) {
+            this(heroid, name, head, sortlabel, null);
+        }
     }
 }

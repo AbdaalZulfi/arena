@@ -41,6 +41,11 @@ class HttpPortraitDownloader implements PortraitDownloader {
 
     @Override
     public Optional<Image> download(String url) {
+        return download(url, MAX_BYTES);
+    }
+
+    @Override
+    public Optional<Image> download(String url, int maxBytes) {
         if (!allowed(url, hosts)) {
             log.info("Portrait URL not on an allowed host, skipped: {}", url);
             return Optional.empty();
@@ -49,7 +54,7 @@ class HttpPortraitDownloader implements PortraitDownloader {
             ResponseEntity<byte[]> answer = http.get().uri(URI.create(url)).accept(MediaType.IMAGE_PNG, MediaType.IMAGE_JPEG,
                     MediaType.parseMediaType("image/webp")).retrieve().toEntity(byte[].class);
             byte[] bytes = answer.getBody();
-            String kind = bytes == null || bytes.length > MAX_BYTES ? null : sniff(bytes);
+            String kind = bytes == null || bytes.length > maxBytes ? null : sniff(bytes);
             if (kind == null) {
                 log.info("Portrait at {} isn't a small PNG/JPEG/WebP, skipped.", url);
                 return Optional.empty();

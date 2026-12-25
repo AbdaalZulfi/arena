@@ -20,6 +20,7 @@ import { BanPicker } from '@/src/games/mlbb/tournaments/BanPicker';
 import { saveBans, useSeriesPicks } from '@/src/games/mlbb/tournaments/api';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
 import { ArtStyleRow } from '@/src/games/mlbb/settings/ArtStyleRow';
+import { Guide } from '@/src/games/mlbb/guide/Guide';
 import { mlbbEventKeys } from '@/src/games/mlbb/events';
 import { forgetArt } from '@/src/games/mlbb/heroes/useArt';
 import { PickForSheet } from '@/src/games/mlbb/tournaments/PickForSheet';
@@ -45,6 +46,8 @@ export interface GameModuleScreens {
   History: ComponentType<ModuleScreenProps>;
   /** Where a drawn match is played and saved (MLBB: Face-off). */
   FaceOff: ComponentType<FaceOffProps>;
+  /** The game's own guide, a page over Play at /guide/... (MLBB: heroes, items and emblems, PLAN.md 8.9). `path` is what follows /guide. */
+  Guide?: ComponentType<ModuleScreenProps & { path: string[]; params: Record<string, string | undefined> }>;
   /** Drops what the module keeps on the device for a signed-in user, on sign-out (MLBB: the paintings). */
   forget?: () => void;
   /** What a league event changes in the module's cached data ('*': everything of that league). */
@@ -116,7 +119,7 @@ export interface GameModuleScreens {
 }
 
 export const gameModules: Record<string, GameModuleScreens> = {
-  mlbb: { AdminRows: ArtStyleRow, LiveBar, LiveIcon, eventKeys: mlbbEventKeys, onEvent: applyLiveEvent, forget: forgetArt, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, TournamentRecap, SeasonPoster,
+  mlbb: { AdminRows: ArtStyleRow, LiveBar, LiveIcon, eventKeys: mlbbEventKeys, onEvent: applyLiveEvent, forget: forgetArt, Guide, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, TournamentRecap, SeasonPoster,
     PosterPreview: SeasonPosterPreview,
     ProfileAvatar,
     ProfileHero,

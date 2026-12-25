@@ -15,8 +15,8 @@ import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroSyncResult;
 import com.abdaalrana.arena.games.mlbb.MlbbModule;
 
 /**
- * One hero refresh (PLAN.md 10): the hero list from Moonton into our database, then the portraits
- * that are new or changed. Every Monday at 04:00 UTC, by itself (user decision 2026-12-16). The app
+ * One hero refresh (PLAN.md 10): the hero list from Moonton into our database (skills with it), then the
+ * portraits, paintings and skill icons that are new or changed. Every Monday at 04:00 UTC, by itself (user decision 2026-12-16). The app
  * never calls Moonton; it reads heroes and portraits from our API.
  */
 @Service
@@ -32,10 +32,11 @@ public class HeroRefresh {
     private final ArtRepository art;
     private final JobScheduler jobs;
     private final CharacterRepository characters;
+    private final HeroSkills skills;
 
     public HeroRefresh(HeroSync sync, HeroPortraits portraits, EventLog events, TransactionTemplate tx,
             PortraitRepository stored, ArtRepository art, JobScheduler jobs,
-            CharacterRepository characters) {
+            CharacterRepository characters, HeroSkills skills) {
         this.sync = sync;
         this.portraits = portraits;
         this.events = events;
@@ -44,6 +45,7 @@ public class HeroRefresh {
         this.art = art;
         this.jobs = jobs;
         this.characters = characters;
+        this.skills = skills;
     }
 
     private HeroSyncResult run() {
@@ -51,12 +53,14 @@ public class HeroRefresh {
         int stored = portraits.refresh() + portraits.refreshArt();
         HeroSyncResult result = new HeroSyncResult(list.added(), list.updated(), stored, list.syncedAt());
         if (stored > 0) tx.executeWithoutResult(s -> events.record(null, null, "characters.updated", result));
+        // Skill icons are the guide's, not the hero list's: they are no part of the count or the event.
+        skills.refreshIcons();
         return result;
     }
 
     /**
-     * A server with the sync configured that is missing portraits or paintings Moonton lists (a fresh
-     * deploy, paintings added later, or a download that failed) fetches them at start, in the background.
+     * A server with the sync configured that is missing portraits, paintings, skills or skill icons Moonton
+     * lists (a fresh deploy, something added later, or a download that failed) fetches them at start, in the background.
      * Afterwards: weekly. A picture that keeps failing costs one background refresh per restart.
      */
     @EventListener(ApplicationReadyEvent.class)
@@ -64,7 +68,8 @@ public class HeroRefresh {
         if (!sync.available()) return;
         boolean missing = stored.count() == 0 || art.count() == 0
                 || characters.countByGameIdAndRemoteImageUrlIsNotNullAndPortraitAtIsNull(MlbbModule.GAME_ID) > 0
-                || characters.countByGameIdAndRemoteArtUrlIsNotNullAndArtAtIsNull(MlbbModule.GAME_ID) > 0;
+                || characters.countByGameIdAndRemoteArtUrlIsNotNullAndArtAtIsNull(MlbbModule.GAME_ID) > 0
+                || skills.needsRefresh();
         if (missing) jobs.<HeroRefresh>enqueue(h -> h.refresh());
     }
 

@@ -1,0 +1,92 @@
+import { readHero, type GuideHero, type GuidePair, type GuideThing } from '@arena/shared';
+import { useQuery } from '@tanstack/react-query';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+
+import { useApi, useSession } from '@/src/core/session/SessionProvider';
+import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
+
+export type Hero = MlbbBootstrap['heroes'][number];
+export type Role = MlbbBootstrap['roles'][number];
+
+/** A hero as the league knows it (name, roles, pictures) with its skills read for the guide. */
+export interface GuideEntry {
+  hero: Hero;
+  guide: GuideHero;
+}
+
+export interface Guide {
+  /** Heroes that have skills, by name. */
+  entries: GuideEntry[];
+  entry: (heroId: number) => GuideEntry | undefined;
+  things: GuideThing[];
+  thing: (key: string) => GuideThing | undefined;
+  pairs: GuidePair[];
+  roles: Role[];
+  artStyle: string | undefined;
+}
+
+/**
+ * The guide's data (PLAN.md 8.9): the heroes' skills as the sync stored them and our catalogue of items,
+ * emblems and talents, in one request kept for five minutes. For signed-in users: the skill texts are the game's.
+ */
+export function useGuide(leagueId: number) {
+  const api = useApi();
+  const { me } = useSession();
+  const boot = useMlbbBootstrap(leagueId);
+  const query = useQuery({
+    queryKey: ['mlbb', 'guide'],
+    enabled: !!me,
+    // As long as the server lets it be kept: skill pictures arrive a few minutes after a first sync.
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/v1/mlbb/guide');
+      if (error || !data) throw new Error('Could not load the guide');
+      return data;
+    },
+  });
+  const guide = useMemo<Guide | null>(() => {
+    if (!boot.data || !query.data) return null;
+    const heroes = new Map(boot.data.heroes.map((h) => [h.id, h]));
+    const entries: GuideEntry[] = [];
+    for (const g of query.data.heroes) {
+      const hero = heroes.get(g.heroId);
+      if (!hero || !hero.active || g.skills.length === 0) continue;
+      entries.push({ hero, guide: readHero({ heroId: hero.id, name: hero.name, role: hero.primaryRole, skills: g.skills }) });
+    }
+    entries.sort((a, b) => a.hero.name.localeCompare(b.hero.name));
+    const byId = new Map(entries.map((e) => [e.hero.id, e]));
+    const things: GuideThing[] = query.data.things;
+    const byKey = new Map(things.map((t) => [t.key, t]));
+    return {
+      entries,
+      entry: (id) => byId.get(id),
+      things,
+      thing: (key) => byKey.get(key),
+      pairs: query.data.pairs,
+      roles: boot.data.roles,
+      artStyle: boot.data.artStyle,
+    };
+  }, [boot.data, query.data]);
+  return {
+    guide,
+    signedOut: !me,
+    loading: !!me && (boot.isPending || query.isPending),
+    failed: boot.isError || query.isError,
+    retry: () => {
+      void boot.refetch();
+      void query.refetch();
+    },
+  };
+}
+
+const GuideContext = createContext<Guide | null>(null);
+
+export function GuideProvider({ guide, children }: { guide: Guide; children: ReactNode }) {
+  return <GuideContext.Provider value={guide}>{children}</GuideContext.Provider>;
+}
+
+export function useGuideData(): Guide {
+  const guide = useContext(GuideContext);
+  if (!guide) throw new Error('The guide is not loaded');
+  return guide;
+}

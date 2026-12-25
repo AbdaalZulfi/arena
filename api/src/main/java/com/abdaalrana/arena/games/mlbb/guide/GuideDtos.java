@@ -1,0 +1,62 @@
+package com.abdaalrana.arena.games.mlbb.guide;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import com.abdaalrana.arena.common.ApiNullable;
+
+/** What the guide sends the app (owner 2026-12-24): every hero's skills and our catalogue of items, emblems and talents. */
+public final class GuideDtos {
+
+    private GuideDtos() {
+    }
+
+    /** What a catalogue entry is: an item, one of the seven emblems, or a talent of the first, second or main tier. */
+    public enum GuideKind {
+        ITEM, EMBLEM, TALENT_1, TALENT_2, TALENT_3
+    }
+
+    /** heroes: only those with skills stored. things and pairs: the catalogue, in its own order. */
+    public record GuideDto(List<GuideHeroDto> heroes, List<GuideThingDto> things, List<GuidePairDto> pairs) {
+    }
+
+    /** heroId is the hero's id in the hero list (HeroDto.id). */
+    public record GuideHeroDto(Long heroId, List<GuideSkillDto> skills) {
+    }
+
+    /**
+     * One skill in the game's own words. slot: its place in the game's order (0 is the passive). cooldown: the
+     * game's line ("CD: 8 Mana Cost: 70"), "" when it has none. iconAt: when its icon was stored, null without one.
+     */
+    public record GuideSkillDto(int slot, String name, String cooldown, String description, @ApiNullable Instant iconAt) {
+    }
+
+    /**
+     * An item, emblem or talent. category and price: items only. text: one plain line on what it does. stats: what
+     * it gives, by short code (ad, mp, hp, cdr, ...). iconAt: when its icon was stored, null without one.
+     */
+    public record GuideThingDto(String key, String name, GuideKind kind, @ApiNullable String category, @ApiNullable Integer price,
+            String text, Map<String, Integer> stats, GuideTagsDto tags, @ApiNullable Instant iconAt) {
+    }
+
+    /**
+     * How a thing works, for the app's matching rules; every field may be missing. The texts are the line shown
+     * on a skill it powers: hit (set off by basic attacks), weave (the basic attack after a skill), open (the first
+     * hit of a fight), skillHit (when a skill hits), magicHit (on magic damage), ult (the ultimate), all (any
+     * damage), burst (what it needs to work at all), dead (why it does nothing in 1v1). heal: heals and shields
+     * are that many percent bigger (healOnly: heals, not shields). fade: seconds its effect lasts. needsHeal: only
+     * for heroes with a heal or shield. defence: a defensive pick. sameForAll: works the same on every hero.
+     */
+    public record GuideTagsDto(@ApiNullable String hit, @ApiNullable String weave, @ApiNullable String open, @ApiNullable String skillHit,
+            @ApiNullable String magicHit, @ApiNullable String ult, @ApiNullable String all, @ApiNullable String burst, @ApiNullable String dead,
+            @ApiNullable Integer heal, @ApiNullable Integer fade, @ApiNullable Boolean healOnly, @ApiNullable Boolean needsHeal,
+            @ApiNullable Boolean defence, @ApiNullable Boolean sameForAll) {
+
+        static final GuideTagsDto NONE = new GuideTagsDto(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    /** Two catalogue keys that go together (good) or shouldn't be bought together, and why. */
+    public record GuidePairDto(String a, String b, boolean good, String why) {
+    }
+}

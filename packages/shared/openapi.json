@@ -659,6 +659,179 @@
         "required" : [ "role", "username" ],
         "type" : "object"
       },
+      "GuideDto" : {
+        "properties" : {
+          "heroes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuideHeroDto"
+            },
+            "type" : "array"
+          },
+          "pairs" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuidePairDto"
+            },
+            "type" : "array"
+          },
+          "things" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuideThingDto"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "heroes", "pairs", "things" ],
+        "type" : "object"
+      },
+      "GuideHeroDto" : {
+        "properties" : {
+          "heroId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "skills" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuideSkillDto"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "heroId", "skills" ],
+        "type" : "object"
+      },
+      "GuidePairDto" : {
+        "properties" : {
+          "a" : {
+            "type" : "string"
+          },
+          "b" : {
+            "type" : "string"
+          },
+          "good" : {
+            "type" : "boolean"
+          },
+          "why" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "a", "b", "good", "why" ],
+        "type" : "object"
+      },
+      "GuideSkillDto" : {
+        "properties" : {
+          "cooldown" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "iconAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slot" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cooldown", "description", "name", "slot" ],
+        "type" : "object"
+      },
+      "GuideTagsDto" : {
+        "properties" : {
+          "all" : {
+            "type" : [ "string", "null" ]
+          },
+          "burst" : {
+            "type" : [ "string", "null" ]
+          },
+          "dead" : {
+            "type" : [ "string", "null" ]
+          },
+          "defence" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "fade" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "heal" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "healOnly" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "hit" : {
+            "type" : [ "string", "null" ]
+          },
+          "magicHit" : {
+            "type" : [ "string", "null" ]
+          },
+          "needsHeal" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "open" : {
+            "type" : [ "string", "null" ]
+          },
+          "sameForAll" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "skillHit" : {
+            "type" : [ "string", "null" ]
+          },
+          "ult" : {
+            "type" : [ "string", "null" ]
+          },
+          "weave" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "GuideThingDto" : {
+        "properties" : {
+          "category" : {
+            "type" : [ "string", "null" ]
+          },
+          "iconAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ITEM", "EMBLEM", "TALENT_1", "TALENT_2", "TALENT_3" ],
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "price" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "stats" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "tags" : {
+            "$ref" : "#/components/schemas/GuideTagsDto"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "key", "kind", "name", "stats", "tags", "text" ],
+        "type" : "object"
+      },
       "HandDto" : {
         "properties" : {
           "copiedHeroIds" : {
@@ -3964,6 +4137,111 @@
           }
         },
         "tags" : [ "push-controller" ]
+      }
+    },
+    "/v1/mlbb/guide" : {
+      "get" : {
+        "operationId" : "guide",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GuideDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "guide-controller" ]
+      }
+    },
+    "/v1/mlbb/guide/icons/{key}" : {
+      "get" : {
+        "operationId" : "icon_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/png" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/webp" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "guide-controller" ]
+      }
+    },
+    "/v1/mlbb/guide/skill-icons/{heroId}/{slot}" : {
+      "get" : {
+        "operationId" : "skillIcon",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "heroId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "slot",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/png" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              },
+              "image/webp" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "guide-controller" ]
       }
     },
     "/v1/mlbb/heroes" : {
