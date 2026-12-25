@@ -1528,15 +1528,26 @@ export interface components {
             role: "ADMIN" | "PLAYER";
             username: string;
         };
+        GuideAnswerDto: {
+            /** @enum {string} */
+            fact: "MIXED" | "MAGIC_BURST" | "MAGIC" | "BASIC" | "PHYSICAL" | "HEAL" | "BURST" | "PHYSICAL_BURST" | "TANK";
+            only: boolean;
+            thing: string;
+            why: string;
+        };
         GuideDto: {
+            answers: components["schemas"]["GuideAnswerDto"][];
             heroes: components["schemas"]["GuideHeroDto"][];
             pairs: components["schemas"]["GuidePairDto"][];
             things: components["schemas"]["GuideThingDto"][];
         };
         GuideHeroDto: {
+            /** Format: int32 */
+            durability?: number | null;
             /** Format: int64 */
             heroId: number;
             skills: components["schemas"]["GuideSkillDto"][];
+            specialities: string[];
         };
         GuidePairDto: {
             a: string;

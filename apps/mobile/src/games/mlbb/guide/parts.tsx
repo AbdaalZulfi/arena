@@ -28,6 +28,8 @@ export function useBack(): () => void {
 export const guideHref = {
   heroes: '/guide' as Href,
   hero: (id: number, thing?: string): Href => (thing ? `/guide/hero/${id}?thing=${encodeURIComponent(thing)}` : `/guide/hero/${id}`) as Href,
+  /** A build for this hero against one enemy. */
+  fight: (id: number, enemy: number): Href => `/guide/hero/${id}/against/${enemy}` as Href,
   items: '/guide/items' as Href,
   emblems: '/guide/emblems' as Href,
   thing: (key: string): Href => `/guide/thing/${encodeURIComponent(key)}` as Href,

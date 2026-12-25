@@ -1,4 +1,4 @@
-import { readHero, type GuideHero, type GuidePair, type GuideThing } from '@arena/shared';
+import { readHero, type GuideAnswer, type GuideHero, type GuidePair, type GuideThing } from '@arena/shared';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
@@ -21,13 +21,15 @@ export interface Guide {
   things: GuideThing[];
   thing: (key: string) => GuideThing | undefined;
   pairs: GuidePair[];
+  /** Which item answers which fact about an enemy, in the catalogue's order. */
+  answers: GuideAnswer[];
   roles: Role[];
   artStyle: string | undefined;
 }
 
 /**
  * The guide's data (PLAN.md 8.9): the heroes' skills as the sync stored them and our catalogue of items,
- * emblems and talents, in one request kept for five minutes. For signed-in users: the skill texts are the game's.
+ * emblems and talents (with which item answers which kind of enemy), in one request kept for five minutes. For signed-in users: the skill texts are the game's.
  */
 export function useGuide(leagueId: number) {
   const api = useApi();
@@ -51,7 +53,7 @@ export function useGuide(leagueId: number) {
     for (const g of query.data.heroes) {
       const hero = heroes.get(g.heroId);
       if (!hero || !hero.active || g.skills.length === 0) continue;
-      entries.push({ hero, guide: readHero({ heroId: hero.id, name: hero.name, role: hero.primaryRole, skills: g.skills }) });
+      entries.push({ hero, guide: readHero({ heroId: hero.id, name: hero.name, role: hero.primaryRole, skills: g.skills, specialities: g.specialities ?? [], durability: g.durability ?? null }) });
     }
     entries.sort((a, b) => a.hero.name.localeCompare(b.hero.name));
     const byId = new Map(entries.map((e) => [e.hero.id, e]));
@@ -63,6 +65,8 @@ export function useGuide(leagueId: number) {
       things,
       thing: (key) => byKey.get(key),
       pairs: query.data.pairs,
+      // A guide kept from before the answers existed (or a server one deploy behind) has none: the page then leaves that row out.
+      answers: query.data.answers ?? [],
       roles: boot.data.roles,
       artStyle: boot.data.artStyle,
     };

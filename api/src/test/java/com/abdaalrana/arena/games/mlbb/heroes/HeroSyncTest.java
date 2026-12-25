@@ -15,6 +15,7 @@ import com.abdaalrana.arena.events.EventLog;
 import com.abdaalrana.arena.games.GameRepository;
 import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroSyncResult;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceSkill;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceTraits;
 import com.abdaalrana.arena.support.IntegrationTest;
 
 class HeroSyncTest extends IntegrationTest {
@@ -32,6 +33,9 @@ class HeroSyncTest extends IntegrationTest {
     private HeroSkills skills;
 
     @Autowired
+    private HeroTraits traits;
+
+    @Autowired
     private com.abdaalrana.arena.common.ArenaProperties props;
 
     @Test
@@ -43,7 +47,7 @@ class HeroSyncTest extends IntegrationTest {
                 new HeroSource.SourceHero("Yi Sun-Shin", "Assassin", null, "77", "https://img.test/77.png", null), // name differs in case
                 new HeroSource.SourceHero("X Borg", "Fighter", null, "88", "https://img.test/88.png", null),        // punctuation differs
                 new HeroSource.SourceHero("Brandnew", "Mage", "Support", "999", "https://img.test/999.png", null));
-        HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module, skills);
+        HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module, skills, traits);
 
         HeroSyncResult result = sync.sync(null);
 
@@ -72,7 +76,7 @@ class HeroSyncTest extends IntegrationTest {
                 new HeroSource.SourceHero("Xavier", "Wizard", "Mage", "22", null, null),       // unknown primary: keeps ours
                 new HeroSource.SourceHero("Vale", "Mage", "Jungler", "23", null, null),        // unknown second: dropped
                 new HeroSource.SourceHero("Nobody", "Wizard", null, "24", null, null));        // new with unknown role: skipped
-        HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module, skills);
+        HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module, skills, traits);
 
         HeroSyncResult result = sync.sync(null);
 
@@ -106,7 +110,7 @@ class HeroSyncTest extends IntegrationTest {
         List<HeroSource.SourceHero> list = new ArrayList<>(List.of(xavier(passive, first, ult),
                 // A new hero gets its skills in the same run.
                 new HeroSource.SourceHero("Brandnew", "Mage", null, "999", null, null, List.of(passive))));
-        HeroSync sync = new HeroSync(Optional.of(() -> list), characters, games, events, clock, module, skills);
+        HeroSync sync = new HeroSync(Optional.of(() -> list), characters, games, events, clock, module, skills, traits);
 
         sync.sync(null);
 
@@ -138,6 +142,56 @@ class HeroSyncTest extends IntegrationTest {
         list.set(0, xavier());
         sync.sync(null);
         assertThat(skillsOf(xavier)).hasSize(2);
+    }
+
+    @Test
+    @Transactional
+    void traitsAreStoredWithTheHeroAndRewrittenOnlyWhenTheyChange() {
+        seed.run();
+        long xavier = characters.findByGameIdAndName("mlbb", "Xavier").orElseThrow().getId();
+        sql.sql("delete from mlbb_hero_traits").update();
+        assertThat(traits.missing()).isTrue(); // heroes, and no traits yet: a refresh has work
+        String none = traits.version();
+        List<HeroSource.SourceHero> list = new ArrayList<>(List.of(
+                new HeroSource.SourceHero("Xavier", "Mage", null, "115", null, null, List.of(), new SourceTraits(List.of("Sniper", "Wall breaker"), 30, 80, null, 55)),
+                // A new hero gets its traits in the same run; one the list says nothing about gets no row.
+                new HeroSource.SourceHero("Brandnew", "Mage", null, "999", null, null, List.of(), new SourceTraits(List.of(), 90, null, null, null)),
+                new HeroSource.SourceHero("Vale", "Mage", null, "23", null, null)));
+        HeroSync sync = new HeroSync(Optional.of(() -> list), characters, games, events, clock, module, skills, traits);
+
+        sync.sync(null);
+
+        assertThat(traits.missing()).isFalse();
+        assertThat(traits.all().get(xavier)).isEqualTo(new HeroTraits.Traits(List.of("Sniper", "Wall breaker"), 30, 80, null, 55));
+        long brandnew = characters.findByGameIdAndName("mlbb", "Brandnew").orElseThrow().getId();
+        assertThat(traits.all().get(brandnew)).isEqualTo(new HeroTraits.Traits(List.of(), 90, null, null, null));
+        assertThat(traits.all()).doesNotContainKey(characters.findByGameIdAndName("mlbb", "Vale").orElseThrow().getId());
+        String first = traits.version();
+        assertThat(first).isNotEqualTo(none);
+        var stored = sql.sql("select updated_at from mlbb_hero_traits where character_id = :h").param("h", xavier).query(java.sql.Timestamp.class).single();
+        var other = sql.sql("select updated_at from mlbb_hero_traits where character_id = :h").param("h", brandnew).query(java.sql.Timestamp.class).single();
+
+        // The same list again, later: nothing is rewritten, and the guide's version stays.
+        clock.advance(Duration.ofDays(7));
+        sync.sync(null);
+        assertThat(sql.sql("select updated_at from mlbb_hero_traits where character_id = :h").param("h", xavier).query(java.sql.Timestamp.class).single())
+                .isEqualTo(stored);
+        assertThat(traits.version()).isEqualTo(first);
+
+        // A patch changes one rating: that hero's row is rewritten, the other's stays.
+        list.set(0, new HeroSource.SourceHero("Xavier", "Mage", null, "115", null, null, List.of(), new SourceTraits(List.of("Sniper", "Wall breaker"), 40, 80, null, 55)));
+        sync.sync(null);
+        assertThat(traits.all().get(xavier).durability()).isEqualTo(40);
+        assertThat(sql.sql("select updated_at from mlbb_hero_traits where character_id = :h").param("h", xavier).query(java.sql.Timestamp.class).single())
+                .isAfter(stored);
+        assertThat(sql.sql("select updated_at from mlbb_hero_traits where character_id = :h").param("h", brandnew).query(java.sql.Timestamp.class).single())
+                .isEqualTo(other);
+        assertThat(traits.version()).isNotEqualTo(first);
+
+        // A list that carries no traits for the hero changes nothing.
+        list.set(0, new HeroSource.SourceHero("Xavier", "Mage", null, "115", null, null));
+        sync.sync(null);
+        assertThat(traits.all().get(xavier).specialities()).containsExactly("Sniper", "Wall breaker");
     }
 
     @Test

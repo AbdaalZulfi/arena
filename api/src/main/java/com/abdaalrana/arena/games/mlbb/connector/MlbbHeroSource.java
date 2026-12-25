@@ -16,6 +16,7 @@ import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.common.ArenaProperties;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceSkill;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceTraits;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -23,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Moonton's public hero list, the one the official hero page reads (PLAN.md 11 step 2): a JSON POST
- * with paging, answered with each hero's id, name, role, portrait URLs and skills. Needs no player login.
+ * with paging, answered with each hero's id, name, role, portrait URLs, skills and traits. Needs no player login.
  * On when MLBB_HERO_LIST_URL is set. Moonton's firewall answers bursts with HTML and 405: we stop and
  * report UPSTREAM_RATE_LIMITED rather than retry in a loop.
  */
@@ -106,7 +107,8 @@ class MlbbHeroSource implements HeroSource {
         String portrait = firstNonBlank(r.data().head(), h.head());
         // "head_big" is the 500 px painting (user decision 2026-12-17: the big picture on the match page).
         String art = firstNonBlank(r.data().headBig(), null);
-        return new SourceHero(h.name().trim(), role, second, String.valueOf(h.heroid()), portrait, art, skills(h.heroskilllist()));
+        return new SourceHero(h.name().trim(), role, second, String.valueOf(h.heroid()), portrait, art, skills(h.heroskilllist()),
+                traits(h.speciality(), h.abilityshow()));
     }
 
     /**
@@ -132,6 +134,42 @@ class MlbbHeroSource implements HeroSource {
             }
         }
         return out;
+    }
+
+    /**
+     * What the game says the hero is like: "speciality" (its words, blanks dropped, in order) and
+     * "abilityshow" (four ratings out of 100: durability, offense, ability effects, difficulty). Read
+     * leniently like the skills: anything missing or odd is left out and never fails the hero.
+     */
+    static SourceTraits traits(JsonNode speciality, JsonNode abilityshow) {
+        List<String> words = new ArrayList<>();
+        if (speciality != null && speciality.isArray()) {
+            for (JsonNode s : speciality) {
+                if (words.size() >= HeroSource.MAX_SPECIALITIES) break;
+                if (s == null || !s.isString()) continue;
+                // Stored comma-separated, so a word never carries one.
+                String word = plain(s.asString()).replace(',', ' ').replaceAll("\\s+", " ").trim();
+                if (word.length() > HeroSource.MAX_SPECIALITY_LENGTH) word = word.substring(0, HeroSource.MAX_SPECIALITY_LENGTH).trim();
+                if (!word.isEmpty() && !words.contains(word)) words.add(word);
+            }
+        }
+        return new SourceTraits(words, rating(abilityshow, 0), rating(abilityshow, 1), rating(abilityshow, 2), rating(abilityshow, 3));
+    }
+
+    /** One rating of "abilityshow": a whole number from 0 to 100, as a number or as text; null for anything else. */
+    private static Integer rating(JsonNode list, int index) {
+        JsonNode v = list == null || !list.isArray() ? null : list.get(index);
+        if (v == null) return null;
+        long n;
+        if (v.isIntegralNumber()) {
+            if (!v.canConvertToLong()) return null;
+            n = v.asLong();
+        } else if (v.isString() && v.asString().trim().matches("\\d{1,3}")) {
+            n = Long.parseLong(v.asString().trim());
+        } else {
+            return null;
+        }
+        return n < 0 || n > 100 ? null : (int) n;
     }
 
     private static String text(JsonNode node, String field) {
@@ -186,10 +224,15 @@ class MlbbHeroSource implements HeroSource {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record HeroData(Integer heroid, String name, String head, List<String> sortlabel, JsonNode heroskilllist) {
+    record HeroData(Integer heroid, String name, String head, List<String> sortlabel, JsonNode heroskilllist, JsonNode speciality,
+            JsonNode abilityshow) {
+
+        HeroData(Integer heroid, String name, String head, List<String> sortlabel, JsonNode heroskilllist) {
+            this(heroid, name, head, sortlabel, heroskilllist, null, null);
+        }
 
         HeroData(Integer heroid, String name, String head, List<String> sortlabel) {
-            this(heroid, name, head, sortlabel, null);
+            this(heroid, name, head, sortlabel, null, null, null);
         }
     }
 }

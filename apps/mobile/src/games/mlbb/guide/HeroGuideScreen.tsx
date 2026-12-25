@@ -1,50 +1,79 @@
-import { heroGuide, skillLine, kindName, type GuideThing } from '@arena/shared';
+import { facing, heroGuide, type GuideThing } from '@arena/shared';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useRouter } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Swords } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SkillIcon, ThingIcon } from '@/src/games/mlbb/guide/GuideIcons';
-import { MatchSheet } from '@/src/games/mlbb/guide/MatchSheet';
-import { Label, Line, Poster, guideHref, useBack, useColumn } from '@/src/games/mlbb/guide/parts';
-import { useGuideData, type GuideEntry } from '@/src/games/mlbb/guide/useGuide';
 import { HeroBanner } from '@/src/games/mlbb/guide/HeroBanner';
+import { HeroListSheet, type HeroList } from '@/src/games/mlbb/guide/HeroSheets';
+import { MatchSheet } from '@/src/games/mlbb/guide/MatchSheet';
+import { Poster, guideHref, useBack, useColumn } from '@/src/games/mlbb/guide/parts';
+import { useGuideData, type GuideEntry } from '@/src/games/mlbb/guide/useGuide';
+import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { useLayout } from '@/src/theme/layout';
-import { colors, space } from '@/src/theme/tokens';
+import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
-const ART = 340;
+const ART = 336;
+const PIC = 36;
+/** As many pictures as a row holds on a phone. */
+const PICS = 7;
+
+/** The first of each group, then the second of each, so a row of pictures shows every group. */
+function across<T>(groups: readonly (readonly T[])[], max: number): T[] {
+  const out: T[] = [];
+  for (let i = 0; out.length < max && groups.some((g) => g.length > i); i++) {
+    for (const g of groups) {
+      const x = g[i];
+      if (x !== undefined && !out.includes(x) && out.length < max) out.push(x);
+    }
+  }
+  return out;
+}
 
 /**
- * A hero's page (PLAN.md 8.9): the painting and name as on the match page, the skills with what each
- * grows with (tap one for the game's own words), the items that power the hero most, the ones wasted here
- * and why, and the emblem and talents that fit. Tapping an item opens it on this hero.
+ * A hero's page (PLAN.md 8.9, owner 2026-12-25): the painting and name, the skills as a strip of pictures
+ * under the name, then five rows that each open one sheet: Build, Don't build, When you face them, Against
+ * an enemy, Emblem. Everything on it is worked out from the hero's skills and the catalogue.
  */
 export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: string | undefined }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const back = useBack();
   const width = useColumn();
-  const { things, thing, roles, artStyle } = useGuideData();
+  const { things, thing, pairs, answers, roles, artStyle, entries } = useGuideData();
   const { hero, guide } = entry;
-  const page = useMemo(() => heroGuide(guide, things), [guide, things]);
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const page = useMemo(() => heroGuide(guide, things, pairs), [guide, things, pairs]);
+  const faced = useMemo(() => facing(guide, things, answers), [guide, things, answers]);
+  const [list, setList] = useState<HeroList>('build');
   const [picked, setPicked] = useState<GuideThing | null>(open ? (thing(open) ?? null) : null);
-  const sheet = useRef<BottomSheetModal>(null);
-  const show = (t: GuideThing) => {
+  const lists = useRef<BottomSheetModal>(null);
+  const item = useRef<BottomSheetModal>(null);
+  const picker = useRef<BottomSheetModal>(null);
+  const show = (k: HeroList) => {
+    setList(k);
+    lists.current?.present();
+  };
+  const showThing = (t: GuideThing) => {
     setPicked(t);
-    sheet.current?.present();
+    item.current?.present();
+  };
+  const toPage = (t: GuideThing) => {
+    lists.current?.dismiss();
+    item.current?.dismiss();
+    router.push(guideHref.thing(t.key));
   };
   // Opened from an item's page: that item on this hero comes up by itself.
   useEffect(() => {
     if (!open || !thing(open)) return;
     // After the page has slid in: a sheet presented while the page is still arriving doesn't come up.
-    const timer = setTimeout(() => sheet.current?.present(), 350);
+    const timer = setTimeout(() => item.current?.present(), 350);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -53,8 +82,14 @@ export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: str
   const RoleIcon = roleIcon(role?.icon);
   const artWidth = width + space.edge * 2;
   const { pageWidth } = useLayout();
-  // On big screens the back button stays with the column, not out at the window's edge.
+  // On big screens the back button and the role stay with the column, not out at the window's edge.
   const side = Math.max(0, (pageWidth - artWidth) / 2);
+  const enemies = useMemo(() => entries.filter((e) => e.hero.id !== hero.id).map((e) => e.hero), [entries, hero.id]);
+
+  const things7 = (list7: readonly GuideThing[]) => list7.map((t) => <ThingIcon key={t.key} thing={t} size={PIC} />);
+  const build = [...page.damage, ...page.defence].slice(0, PICS).map((p) => p.thing);
+  const skip = across(page.wasted.map((w) => w.picks.map((p) => p.thing)), PICS - 1);
+  const answer = across(faced.map((g) => g.picks.map((x) => x.thing)), PICS - 1);
 
   return (
     <View style={styles.root}>
@@ -62,75 +97,79 @@ export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: str
         <View style={[styles.art, { width: artWidth, height: ART + insets.top }]}>
           <HeroBanner hero={hero} ink={matchArtInk(artStyle)} width={artWidth} height={ART + insets.top} />
           <View style={[styles.name, { width }]}>
-            <Poster text={hero.name} width={width} max={124} min={50} />
-            <View style={styles.role}>
-              <View style={[styles.badge, { backgroundColor: roleFill(hero.primaryRole, role?.color) }]}>
-                <RoleIcon size={14} strokeWidth={2} color={colors.onColor} />
-              </View>
-              <Text muted>{hero.secondaryRole ? `${hero.primaryRole}, ${hero.secondaryRole}` : hero.primaryRole}</Text>
-            </View>
+            <Poster text={hero.name} width={width} max={110} min={50} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Skills" onPress={() => show('skills')} style={({ pressed }) => [styles.skills, pressed && styles.dim]}>
+              {guide.skills.map((s) => (
+                <SkillIcon key={s.slot} heroId={hero.id} slot={s.slot} iconAt={s.iconAt} size={PIC} />
+              ))}
+            </Pressable>
           </View>
         </View>
         <View style={[styles.column, { width }]}>
-          <Label first>Skills</Label>
-          {guide.skills.map((s) => {
-            const isOpen = expanded === s.slot;
-            return (
-              <Pressable key={s.slot} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} accessibilityLabel={`${s.name}. ${skillLine(s)}`}
-                onPress={() => setExpanded(isOpen ? null : s.slot)} style={({ pressed }) => [styles.skill, pressed && styles.pressed]}>
-                <View style={styles.skillTop}>
-                  <SkillIcon heroId={hero.id} slot={s.slot} iconAt={s.iconAt} size={44} />
-                  <View style={styles.flex}>
-                    <Text variant="subheading">{s.name}</Text>
-                    {!!skillLine(s) && <Text muted>{skillLine(s)}</Text>}
-                  </View>
-                  <Text variant="label" muted numeric>
-                    {s.cooldown ? `${s.cooldown}s` : s.kind === 'Passive' ? 'Passive' : ''}
-                  </Text>
-                </View>
-                {isOpen && <Text style={styles.words}>{s.description}</Text>}
-              </Pressable>
-            );
-          })}
-
-          <Label>Fits</Label>
-          {page.fits.map((p) => (
-            <Line key={p.thing.key} icon={<ThingIcon thing={p.thing} size={44} />} title={p.thing.name} sub={p.why} onPress={() => show(p.thing)} />
-          ))}
-
-          {page.wasted.length > 0 && <Label>Wasted</Label>}
-          {page.wasted.map((w) => (
-            <View key={w.reason} style={styles.wasted}>
-              <Text color={colors.danger}>{w.reason}</Text>
-              <View style={styles.icons}>
-                {w.picks.map((p) => (
-                  <Pressable key={p.thing.key} accessibilityRole="button" accessibilityLabel={p.thing.name} hitSlop={2} onPress={() => show(p.thing)} style={({ pressed }) => pressed && styles.dim}>
-                    <ThingIcon thing={p.thing} size={42} />
-                  </Pressable>
-                ))}
-              </View>
+          <Row label="Build" onPress={() => show('build')}>
+            {things7(build)}
+          </Row>
+          {skip.length > 0 && (
+            <Row label="Don’t build" onPress={() => show('skip')}>
+              {things7(skip)}
+            </Row>
+          )}
+          {answer.length > 0 && (
+            <Row label={`When you face ${hero.name}`} onPress={() => show('facing')}>
+              {things7(answer)}
+            </Row>
+          )}
+          <Row label="Against an enemy" onPress={() => picker.current?.present()}>
+            <View style={styles.pick}>
+              <Swords size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
             </View>
-          ))}
-
-          <Label>Emblem and talents</Label>
-          {page.runes.map((p) => (
-            <Line key={p.thing.key} icon={<ThingIcon thing={p.thing} size={44} />} title={p.thing.name} sub={p.why} side={kindName(p.thing.kind).replace(/^(First|Second) talent$/, 'Talent')} onPress={() => show(p.thing)} />
-          ))}
+            <Text>Pick one</Text>
+          </Row>
+          {page.runes.length > 0 && (
+            <Row label="Emblem" onPress={() => show('emblem')}>
+              {things7(page.runes.map((p) => p.thing))}
+            </Row>
+          )}
         </View>
       </ScrollView>
       <View style={[styles.back, { top: insets.top + space.sm, left: side + space.sm }]}>
         <IconButton icon={ChevronLeft} label="Back" onPress={back} />
       </View>
-      <MatchSheet
-        ref={sheet}
-        hero={guide}
-        thing={picked}
-        onOpen={(t) => {
-          sheet.current?.dismiss();
-          router.push(guideHref.thing(t.key));
+      <View accessible accessibilityRole="image" accessibilityLabel={hero.secondaryRole ? `${hero.primaryRole}, ${hero.secondaryRole}` : hero.primaryRole}
+        style={[styles.role, { top: insets.top + space.sm + 6, right: side + 14, backgroundColor: roleFill(hero.primaryRole, role?.color) }]}>
+        <RoleIcon size={18} strokeWidth={2} color={colors.onColor} />
+      </View>
+      <HeroListSheet ref={lists} kind={list} entry={entry} page={page} faced={faced} onThing={showThing} onPage={toPage} />
+      <MatchSheet ref={item} hero={guide} thing={picked} onOpen={toPage} />
+      <HeroPickerSheet
+        ref={picker}
+        heroes={enemies}
+        roles={roles}
+        roundRole={null}
+        playerName={hero.name}
+        title={`${hero.name} against`}
+        selectedId={null}
+        onPick={(enemy) => {
+          picker.current?.dismiss();
+          router.push(guideHref.fight(hero.id, enemy.id));
         }}
       />
     </View>
+  );
+}
+
+/** One row of the page: a small label, the pictures that say what is behind it, and a chevron. */
+function Row({ label, onPress, children }: { label: string; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      <View style={styles.flex}>
+        <Text variant="label" muted>
+          {label}
+        </Text>
+        <View style={styles.pics}>{children}</View>
+      </View>
+      <ChevronRight size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+    </Pressable>
   );
 }
 
@@ -140,14 +179,12 @@ const styles = StyleSheet.create({
   column: { alignSelf: 'center' },
   art: { alignSelf: 'center', justifyContent: 'flex-end', alignItems: 'center', overflow: 'hidden' },
   name: { paddingBottom: space.sm },
-  role: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
-  badge: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  skills: { flexDirection: 'row', gap: space.sm, marginTop: 10, alignSelf: 'flex-start' },
   back: { position: 'absolute', backgroundColor: colors.overlay, borderRadius: 4 },
-  skill: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, gap: space.sm },
-  skillTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  words: { marginLeft: 44 + space.md },
+  role: { position: 'absolute', width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  pics: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: PIC, marginTop: 6, overflow: 'hidden' },
+  pick: { width: PIC, height: PIC, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised },
   pressed: { backgroundColor: colors.surfaceRaised },
-  wasted: { paddingVertical: space.md, gap: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  icons: { flexDirection: 'row', gap: space.sm },
   dim: { opacity: 0.7 },
 });

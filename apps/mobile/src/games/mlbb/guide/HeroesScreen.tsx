@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Backpack, ChevronLeft, Hexagon, Search, SearchX } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeroCell, guideHref, useBack, useColumn } from '@/src/games/mlbb/guide/parts';
@@ -10,15 +10,14 @@ import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { IconButton } from '@/src/ui/IconButton';
-import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
 const GAP = 10;
 const TILE = 80;
 
 /**
- * The guide's way in (PLAN.md 8.9): every hero, found by name or by role, with Items and Emblems behind
- * two icons. No pick counts or win rates here either: it teaches the game, it doesn't scout the league.
+ * The guide's way in (PLAN.md 8.9): every hero, found by name, with Items and Emblems behind two icons.
+ * No role buttons (owner 2026-12-25: "I'll just search for a hero ... less clicky"). No pick counts or win rates here either: it teaches the game, it doesn't scout the league.
  */
 export function HeroesScreen() {
   const router = useRouter();
@@ -28,34 +27,20 @@ export function HeroesScreen() {
   const { pageWidth } = useLayout();
   // The list is as wide as the page, so its scrollbar (big screens) sits at the edge, not over the heroes.
   const side = Math.max(0, (pageWidth - width) / 2);
-  const { entries, roles } = useGuideData();
+  const { entries } = useGuideData();
   const [query, setQuery] = useState<string>('');
-  const [role, setRole] = useState<string | null>(null);
   const columns = Math.max(4, Math.floor((width + GAP) / (TILE + GAP)));
   const cell = Math.floor((width - GAP * (columns - 1)) / columns);
   const shown = useMemo<GuideEntry[]>(() => {
     const q = query.trim().toLowerCase();
-    return entries.filter((e) => (!q || e.hero.name.toLowerCase().includes(q)) && (!role || e.hero.primaryRole === role || e.hero.secondaryRole === role));
-  }, [entries, query, role]);
-  const tiles = roles.filter((r) => r.active).sort((a, b) => a.sortOrder - b.sortOrder);
+    return q ? entries.filter((e) => e.hero.name.toLowerCase().includes(q)) : entries;
+  }, [entries, query]);
 
   const header = (
     <View style={styles.header}>
       <View style={styles.search}>
         <Search size={iconSize.md} strokeWidth={iconStroke} color={colors.placeholder} />
         <TextInput value={query} onChangeText={setQuery} placeholder="Find a hero" placeholderTextColor={colors.placeholder} accessibilityLabel="Find a hero" autoCorrect={false} style={styles.input} />
-      </View>
-      <View style={styles.roles}>
-        {tiles.map((r) => {
-          const on = role === r.name;
-          const Icon = roleIcon(r.icon);
-          return (
-            <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={r.name} accessibilityState={{ selected: on }} onPress={() => setRole(on ? null : r.name)}
-              style={[styles.role, on && { backgroundColor: roleFill(r.name, r.color) }]}>
-              <Icon size={iconSize.lg} strokeWidth={iconStroke} color={on ? colors.onColor : colors.textMuted} />
-            </Pressable>
-          );
-        })}
       </View>
     </View>
   );
@@ -99,7 +84,5 @@ const styles = StyleSheet.create({
   header: { gap: GAP, paddingTop: space.xs, paddingBottom: space.xs },
   search: { flexDirection: 'row', alignItems: 'center', gap: space.md, height: 44, paddingHorizontal: space.md, borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
   input: { flex: 1, height: 44, padding: 0, fontFamily: fonts.regular, fontSize: 15, color: colors.text },
-  roles: { flexDirection: 'row', gap: space.sm },
-  role: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control, backgroundColor: colors.surfaceRaised },
   rowGap: { gap: GAP },
 });
