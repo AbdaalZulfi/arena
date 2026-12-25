@@ -61,6 +61,22 @@ class GuideIntegrationTest extends IntegrationTest {
         assertThat(guide.get("heroes")).isEmpty(); // only heroes with skills are listed
         assertThat(guide.get("things")).hasSize(87);
         assertThat(guide.get("pairs")).hasSize(26);
+        // Which item answers which fact about an enemy, in the file's own order.
+        assertThat(guide.get("answers")).hasSize(17);
+        JsonNode firstAnswer = guide.get("answers").get(0);
+        assertThat(firstAnswer.get("fact").asString()).isEqualTo("MIXED");
+        assertThat(firstAnswer.get("thing").asString()).isEqualTo("dominance-ice");
+        assertThat(firstAnswer.get("why").asString()).isNotBlank();
+        assertThat(firstAnswer.get("only").asBoolean()).isFalse(); // left out of the file: false
+        assertThat(guide.get("answers").get(1).get("fact").asString()).isEqualTo("MAGIC_BURST");
+        assertThat(guide.get("answers").get(1).get("thing").asString()).isEqualTo("athenas-shield");
+        assertThat(guide.get("answers").get(1).get("only").asBoolean()).isTrue();
+        assertThat(guide.get("answers").get(2).get("thing").asString()).isEqualTo("radiant-armor");
+        assertThat(guide.get("answers").get(16).get("fact").asString()).isEqualTo("TANK");
+        assertThat(guide.get("answers").get(16).get("thing").asString()).isEqualTo("malefic-roar");
+        Set<String> keys = new java.util.HashSet<>();
+        for (JsonNode t : guide.get("things")) keys.add(t.get("key").asString());
+        for (JsonNode a : guide.get("answers")) assertThat(keys).contains(a.get("thing").asString());
         assertThat(empty.getResponse().getHeader("Cache-Control")).contains("private").contains("max-age=300");
         String etag = empty.getResponse().getHeader("ETag");
         assertThat(etag).isNotBlank();
@@ -110,6 +126,30 @@ class GuideIntegrationTest extends IntegrationTest {
         for (JsonNode t : guide.get("things")) {
             if ("golden-staff".equals(t.get("key").asString())) assertThat(t.get("iconAt").asString()).isNotBlank();
         }
+        // Nothing is known of the hero yet: no words, no rating.
+        assertThat(listed.get("specialities")).isEmpty();
+        assertThat(listed.get("durability") == null || listed.get("durability").isNull()).isTrue();
+
+        // The sync brings what the game says the hero is like: it comes with the hero, and the read has a new version.
+        String before = full.getResponse().getHeader("ETag");
+        sql.sql("insert into mlbb_hero_traits (character_id, specialities, durability, offense, ability_effects, difficulty, updated_at) values (:h, 'Sniper,Wall breaker', 30, null, null, null, :at)")
+                .param("h", hero).param("at", Timestamp.from(clock.instant())).update();
+        MvcTestResult known = mvc.get().uri("/v1/mlbb/guide").header("Authorization", "Bearer " + token).header("If-None-Match", before).exchange();
+        assertThat(known).hasStatusOk();
+        assertThat(known.getResponse().getHeader("ETag")).isNotEqualTo(before);
+        listed = read(known).get("heroes").get(0);
+        assertThat(listed.get("specialities")).hasSize(2);
+        assertThat(listed.get("specialities").get(0).asString()).isEqualTo("Sniper");
+        assertThat(listed.get("specialities").get(1).asString()).isEqualTo("Wall breaker");
+        assertThat(listed.get("durability").asInt()).isEqualTo(30);
+
+        // A changed rating is a new version too.
+        String withTraits = known.getResponse().getHeader("ETag");
+        clock.advance(java.time.Duration.ofMinutes(1));
+        sql.sql("update mlbb_hero_traits set durability = 40, updated_at = :at where character_id = :h").param("h", hero).param("at", Timestamp.from(clock.instant())).update();
+        MvcTestResult changed = mvc.get().uri("/v1/mlbb/guide").header("Authorization", "Bearer " + token).header("If-None-Match", withTraits).exchange();
+        assertThat(changed).hasStatusOk();
+        assertThat(read(changed).get("heroes").get(0).get("durability").asInt()).isEqualTo(40);
     }
 
     @Test
@@ -165,6 +205,22 @@ class GuideIntegrationTest extends IntegrationTest {
         assertBad("{\"things\":[" + thing.replace("\"heal\":25", "\"heel\":25") + "],\"pairs\":[]}", "isn't valid"); // a misspelt tag
         assertBad("{\"things\":[" + thing.replace("\"key\":\"oracle\"", "\"key\":\"Oracle!\"") + "],\"pairs\":[]}", "hyphens");
         assertBad("{\"things\":[" + thing + "],\"pairs\":[{\"a\":\"oracle\",\"b\":\"ghost\",\"good\":true,\"why\":\"x\"}]}", "doesn't list");
+
+        // Answers: read in order, \"only\" false when left out; a bad one says what is wrong.
+        String heal = "{\"fact\":\"HEAL\",\"thing\":\"oracle\",\"why\":\"Made up.\"}";
+        String tank = "{\"fact\":\"TANK\",\"thing\":\"oracle\",\"why\":\"Made up too.\",\"only\":true}";
+        var answered = GuideCatalogue.read(json, ("{\"things\":[" + thing + "],\"pairs\":[],\"answers\":[" + tank + "," + heal + "]}").getBytes(StandardCharsets.UTF_8));
+        assertThat(answered.answers()).containsExactly(new GuideDtos.GuideAnswerDto(GuideDtos.GuideFact.TANK, "oracle", "Made up too.", true),
+                new GuideDtos.GuideAnswerDto(GuideDtos.GuideFact.HEAL, "oracle", "Made up.", false));
+        assertThat(ok.answers()).isEmpty();
+        String start = "{\"things\":[" + thing + "],\"pairs\":[],\"answers\":[";
+        assertBad(start + heal.replace("HEAL", "SLEEPY") + "]}", "isn't valid"); // an unknown fact
+        assertBad(start + heal.replace("\"fact\":\"HEAL\",", "") + "]}", "missing its fact");
+        assertBad(start + heal.replace("oracle", "ghost") + "]}", "doesn't list");
+        assertBad(start + heal.replace("Made up.", " ") + "]}", "no reason");
+        assertBad(start + heal.replace("Made up.", "x".repeat(121)) + "]}", "over 120");
+        assertBad(start + heal + "," + tank + "," + heal + "]}", "there twice");
+        assertBad(start + heal.replace("\"why\"", "\"because\"") + "]}", "isn't valid"); // a misspelt field
     }
 
     private void assertBad(String file, String says) {

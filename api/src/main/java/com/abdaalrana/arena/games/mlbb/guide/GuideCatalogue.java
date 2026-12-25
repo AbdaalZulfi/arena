@@ -16,14 +16,17 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideAnswerDto;
+import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideFact;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideKind;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuidePairDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideTagsDto;
 
 /**
- * Our catalogue of items, emblems and talents (resources/mlbb/guide.json): our own one-line wording and the
- * tags the app's matching rules read. Loaded once; a file that is broken, repeats a key or pairs something
- * it doesn't list stops the server from starting, so a bad edit never reaches players.
+ * Our catalogue of items, emblems and talents (resources/mlbb/guide.json): our own one-line wording, the
+ * tags the app's matching rules read, which things go together, and which item answers which fact about an
+ * enemy. Loaded once; a file that is broken, repeats a key, or pairs or answers with something it doesn't
+ * list stops the server from starting, so a bad edit never reaches players.
  */
 @Component
 public class GuideCatalogue {
@@ -35,11 +38,24 @@ public class GuideCatalogue {
             GuideTagsDto tags) {
     }
 
-    record Source(List<Thing> things, List<GuidePairDto> pairs) {
+    /** The longest reason an answer may carry: one line on a phone. */
+    static final int MAX_WHY = 120;
+
+    /** One answer as the file has it; "only" may be left out (false). */
+    record FileAnswer(GuideFact fact, String thing, String why, Boolean only) {
+    }
+
+    /** The file as written. */
+    record FileSource(List<Thing> things, List<GuidePairDto> pairs, List<FileAnswer> answers) {
+    }
+
+    /** The file, checked. */
+    record Source(List<Thing> things, List<GuidePairDto> pairs, List<GuideAnswerDto> answers) {
     }
 
     private final List<Thing> things;
     private final List<GuidePairDto> pairs;
+    private final List<GuideAnswerDto> answers;
     private final Set<String> keys;
     private final String version;
 
@@ -53,6 +69,7 @@ public class GuideCatalogue {
         Source source = read(json, bytes);
         this.things = source.things();
         this.pairs = source.pairs();
+        this.answers = source.answers();
         Set<String> all = new HashSet<>();
         for (Thing t : things) all.add(t.key());
         this.keys = Set.copyOf(all);
@@ -65,10 +82,10 @@ public class GuideCatalogue {
 
     /** Parses and checks a catalogue; throws IllegalStateException saying what is wrong with it. */
     static Source read(JsonMapper json, byte[] bytes) {
-        Source raw;
+        FileSource raw;
         try {
             // Strict here, whatever the app's mapper allows: a misspelt tag must not be skipped quietly.
-            raw = json.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build().readValue(bytes, Source.class);
+            raw = json.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build().readValue(bytes, FileSource.class);
         } catch (RuntimeException e) {
             throw new IllegalStateException("The guide catalogue (" + FILE + ") isn't valid: " + e.getMessage(), e);
         }
@@ -91,7 +108,17 @@ public class GuideCatalogue {
                 throw bad("a pair names something it doesn't list" + (p == null ? "" : " (" + p.a() + ", " + p.b() + ")"));
             }
         }
-        return new Source(things, pairs);
+        Set<String> answered = new HashSet<>();
+        List<GuideAnswerDto> answers = (raw.answers() == null ? List.<FileAnswer>of() : raw.answers()).stream().map(a -> {
+            if (a == null || a.fact() == null || blank(a.thing())) throw bad("an answer is missing its fact or its thing");
+            if (!seen.contains(a.thing())) throw bad("an answer names something it doesn't list (" + a.fact() + ", " + a.thing() + ")");
+            if (blank(a.why()) || a.why().length() > MAX_WHY) {
+                throw bad("the answer " + a.fact() + " " + a.thing() + " has no reason, or one over " + MAX_WHY + " characters");
+            }
+            if (!answered.add(a.fact() + " " + a.thing())) throw bad("the answer " + a.fact() + " " + a.thing() + " is there twice");
+            return new GuideAnswerDto(a.fact(), a.thing(), a.why().trim(), Boolean.TRUE.equals(a.only()));
+        }).toList();
+        return new Source(things, pairs, answers);
     }
 
     private static boolean blank(String s) {
@@ -108,6 +135,11 @@ public class GuideCatalogue {
 
     public List<GuidePairDto> pairs() {
         return pairs;
+    }
+
+    /** Which item answers which fact about an enemy, in the file's order. */
+    public List<GuideAnswerDto> answers() {
+        return answers;
     }
 
     public boolean has(String key) {

@@ -14,6 +14,7 @@ import com.abdaalrana.arena.games.mlbb.connector.MlbbHeroSource.RecData;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceHero;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceSkill;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceTraits;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -87,16 +88,56 @@ class MlbbHeroSourceTest {
     }
 
     @Test
+    void traitsComeWithTheHeroWordsInOrderAndRatingsOutOfAHundred() {
+        SourceTraits t = MlbbHeroSource.traits(json("[\" Leaper \", \"\", \"Brawler\", \"Leaper\", \"<b>Wall, breaker</b>\"]"), json("[\"60\", 45, \" 100 \", \"0\"]"));
+        // Trimmed, blanks and repeats dropped, markup and commas out (they are stored comma-separated).
+        assertThat(t.specialities()).containsExactly("Leaper", "Brawler", "Wall breaker");
+        assertThat(t).extracting(SourceTraits::durability, SourceTraits::offense, SourceTraits::abilityEffects, SourceTraits::difficulty)
+                .containsExactly(60, 45, 100, 0);
+        assertThat(t.isEmpty()).isFalse();
+
+        // On the hero, next to its skills.
+        SourceHero h = MlbbHeroSource.map(new Rec(new RecData(null, null,
+                new Hero(new HeroData(1, "Miya", null, List.of("Marksman"), null, json("[\"Sniper\"]"), json("[\"10\"]"))))));
+        assertThat(h.traits()).isEqualTo(new SourceTraits(List.of("Sniper"), 10, null, null, null));
+    }
+
+    @Test
+    void oddTraitsAreLeftOutAndNeverFailTheHero() {
+        assertThat(MlbbHeroSource.map(rec(15, "Eudora", List.of("Mage"), null, null)).traits()).isEqualTo(SourceTraits.NONE);
+        assertThat(SourceTraits.NONE.isEmpty()).isTrue();
+        for (String odd : List.of("null", "\"\"", "{}", "7", "[null, 3, {}, [], true, \"  \"]")) {
+            SourceTraits t = MlbbHeroSource.traits(json(odd), json(odd));
+            assertThat(t.specialities()).isEmpty();
+            assertThat(t.durability()).isNull();
+            assertThat(t.difficulty()).isNull();
+        }
+        assertThat(MlbbHeroSource.traits(null, null)).isEqualTo(SourceTraits.NONE);
+        // Not a whole number from 0 to 100: left out, the others kept.
+        SourceTraits ratings = MlbbHeroSource.traits(null, json("[\"101\", \"-5\", \"6.5\", \"ten\", \"70\"]"));
+        assertThat(ratings).isEqualTo(new SourceTraits(List.of(), null, null, null, null));
+        assertThat(MlbbHeroSource.traits(null, json("[250, 4.5, -1, 33]")).difficulty()).isEqualTo(33);
+        assertThat(MlbbHeroSource.traits(null, json("[250, 4.5, -1, 33]")).durability()).isNull();
+        // Never more words than the cap, never a longer word than the cap.
+        StringBuilder many = new StringBuilder("[");
+        for (int i = 0; i < 12; i++) many.append(i == 0 ? "" : ",").append("\"W").append(i).append("\"");
+        assertThat(MlbbHeroSource.traits(json(many.append("]").toString()), null).specialities()).hasSize(HeroSource.MAX_SPECIALITIES);
+        assertThat(MlbbHeroSource.traits(json("[\"" + "x".repeat(90) + "\"]"), null).specialities().get(0)).hasSize(HeroSource.MAX_SPECIALITY_LENGTH);
+    }
+
+    @Test
     void aWholePageIsReadWithItsSkills() {
         // The record as the list sends it, read the way the HTTP client reads it.
         MlbbHeroSource.Page page = JsonMapper.builder().build().readValue("""
                 {"code": 0, "data": {"total": 1, "records": [{"data": {"head": "https://cdn.test/f.jpg", "head_big": "https://cdn.test/b.jpg",
                   "hero": {"data": {"heroid": 1, "name": "Miya", "sortlabel": ["Marksman", ""], "difficulty": "10",
+                    "speciality": ["Sniper", ""], "abilityshow": ["10", "80", "35", "20"],
                     "heroskilllist": [{"skilllist": [{"skillname": "Moon Blessing", "skillcd&cost": "", "skilldesc": "Text.", "skillicon": "https://cdn.test/s/1.png"}]}]}}}}]}}""",
                 MlbbHeroSource.Page.class);
         SourceHero h = MlbbHeroSource.map(page.data().records().get(0));
         assertThat(h.artUrl()).isEqualTo("https://cdn.test/b.jpg");
         assertThat(h.skills()).containsExactly(new SourceSkill("Moon Blessing", "", "Text.", "https://cdn.test/s/1.png"));
+        assertThat(h.traits()).isEqualTo(new SourceTraits(List.of("Sniper"), 10, 80, 35, 20));
     }
 
     @Test

@@ -23,8 +23,8 @@ import com.abdaalrana.arena.games.mlbb.MlbbModule;
 
 /**
  * Brings Moonton's hero list into our database (PLAN.md 10). Upserts by Moonton id, then by normalised
- * name ("Popol and Kupa", "Yi Sun-shin", "X.Borg"); never deletes. Each hero's skills come with the list
- * and are stored with it (HeroSkills). HeroRefresh runs it with the picture downloads, weekly.
+ * name ("Popol and Kupa", "Yi Sun-shin", "X.Borg"); never deletes. Each hero's skills and traits come with
+ * the list and are stored with it (HeroSkills, HeroTraits). HeroRefresh runs it with the picture downloads, weekly.
  */
 @Service
 public class HeroSync {
@@ -38,9 +38,10 @@ public class HeroSync {
     private final Clock clock;
     private final MlbbModule module;
     private final HeroSkills skills;
+    private final HeroTraits traits;
 
     public HeroSync(Optional<HeroSource> source, CharacterRepository characters, GameRepository games, EventLog events,
-            Clock clock, MlbbModule module, HeroSkills skills) {
+            Clock clock, MlbbModule module, HeroSkills skills, HeroTraits traits) {
         this.source = source;
         this.characters = characters;
         this.games = games;
@@ -48,6 +49,7 @@ public class HeroSync {
         this.clock = clock;
         this.module = module;
         this.skills = skills;
+        this.traits = traits;
     }
 
     /** True when a hero source is configured (MLBB_HERO_LIST_URL). */
@@ -101,6 +103,7 @@ public class HeroSync {
             hero.setRemoteArtUrl(h.artUrl());
             hero = characters.save(hero);
             skills.store(hero.getId(), h.skills());
+            traits.store(hero.getId(), h.traits());
         }
         Instant now = clock.instant();
         GameEntity game = games.findById(MlbbModule.GAME_ID).orElseThrow();

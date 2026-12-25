@@ -1324,5 +1324,101 @@
    "good": true,
    "why": "Extra attack turns into defence too."
   }
+ ],
+ "answers": [
+  {
+   "fact": "MIXED",
+   "thing": "dominance-ice",
+   "why": "Both defences in one item."
+  },
+  {
+   "fact": "MAGIC_BURST",
+   "thing": "athenas-shield",
+   "why": "Takes 25% off the burst.",
+   "only": true
+  },
+  {
+   "fact": "MAGIC_BURST",
+   "thing": "radiant-armor",
+   "why": "Magic defence that grows as they keep hitting.",
+   "only": true
+  },
+  {
+   "fact": "MAGIC",
+   "thing": "radiant-armor",
+   "why": "Builds up the more often they hit you.",
+   "only": true
+  },
+  {
+   "fact": "MAGIC",
+   "thing": "athenas-shield",
+   "why": "Takes 25% off the first hit of each fight.",
+   "only": true
+  },
+  {
+   "fact": "BASIC",
+   "thing": "blade-armor",
+   "why": "Every basic attack hurts them back.",
+   "only": true
+  },
+  {
+   "fact": "BASIC",
+   "thing": "chastise-pauldron",
+   "why": "Slows their attack speed.",
+   "only": true
+  },
+  {
+   "fact": "PHYSICAL",
+   "thing": "antique-cuirass",
+   "why": "Each skill that lands makes the next one softer.",
+   "only": true
+  },
+  {
+   "fact": "HEAL",
+   "thing": "dominance-ice",
+   "why": "On any hero. Cuts healing near you to 60%.",
+   "only": true
+  },
+  {
+   "fact": "HEAL",
+   "thing": "sea-halberd",
+   "why": "If you fight with attack. Cuts healing to 60%.",
+   "only": true
+  },
+  {
+   "fact": "HEAL",
+   "thing": "glowing-wand",
+   "why": "If you fight with magic. Cuts healing to 60%."
+  },
+  {
+   "fact": "BURST",
+   "thing": "immortality",
+   "why": "Come back once, with a shield."
+  },
+  {
+   "fact": "BURST",
+   "thing": "winter-crown",
+   "why": "Freeze for 2 seconds and the combo is spent."
+  },
+  {
+   "fact": "PHYSICAL_BURST",
+   "thing": "wind-of-nature",
+   "why": "Press it as they land. Physical damage can't hurt you."
+  },
+  {
+   "fact": "TANK",
+   "thing": "demon-hunter-sword",
+   "why": "If you use basic attacks. Each takes 8% of their health."
+  },
+  {
+   "fact": "TANK",
+   "thing": "wishing-lantern",
+   "why": "If you fight with magic. Takes 8% of their health."
+  },
+  {
+   "fact": "TANK",
+   "thing": "malefic-roar",
+   "why": "If you fight with attack. Ignores their armour."
+  }
  ]
 }

@@ -15,7 +15,7 @@ import com.abdaalrana.arena.games.mlbb.MlbbDtos.HeroSyncResult;
 import com.abdaalrana.arena.games.mlbb.MlbbModule;
 
 /**
- * One hero refresh (PLAN.md 10): the hero list from Moonton into our database (skills with it), then the
+ * One hero refresh (PLAN.md 10): the hero list from Moonton into our database (skills and traits with it), then the
  * portraits, paintings and skill icons that are new or changed. Every Monday at 04:00 UTC, by itself (user decision 2026-12-16). The app
  * never calls Moonton; it reads heroes and portraits from our API.
  */
@@ -33,10 +33,11 @@ public class HeroRefresh {
     private final JobScheduler jobs;
     private final CharacterRepository characters;
     private final HeroSkills skills;
+    private final HeroTraits traits;
 
     public HeroRefresh(HeroSync sync, HeroPortraits portraits, EventLog events, TransactionTemplate tx,
             PortraitRepository stored, ArtRepository art, JobScheduler jobs,
-            CharacterRepository characters, HeroSkills skills) {
+            CharacterRepository characters, HeroSkills skills, HeroTraits traits) {
         this.sync = sync;
         this.portraits = portraits;
         this.events = events;
@@ -46,6 +47,7 @@ public class HeroRefresh {
         this.jobs = jobs;
         this.characters = characters;
         this.skills = skills;
+        this.traits = traits;
     }
 
     private HeroSyncResult run() {
@@ -59,7 +61,7 @@ public class HeroRefresh {
     }
 
     /**
-     * A server with the sync configured that is missing portraits, paintings, skills or skill icons Moonton
+     * A server with the sync configured that is missing portraits, paintings, skills, traits or skill icons Moonton
      * lists (a fresh deploy, something added later, or a download that failed) fetches them at start, in the background.
      * Afterwards: weekly. A picture that keeps failing costs one background refresh per restart.
      */
@@ -69,7 +71,7 @@ public class HeroRefresh {
         boolean missing = stored.count() == 0 || art.count() == 0
                 || characters.countByGameIdAndRemoteImageUrlIsNotNullAndPortraitAtIsNull(MlbbModule.GAME_ID) > 0
                 || characters.countByGameIdAndRemoteArtUrlIsNotNullAndArtAtIsNull(MlbbModule.GAME_ID) > 0
-                || skills.needsRefresh();
+                || skills.needsRefresh() || traits.missing();
         if (missing) jobs.<HeroRefresh>enqueue(h -> h.refresh());
     }
 

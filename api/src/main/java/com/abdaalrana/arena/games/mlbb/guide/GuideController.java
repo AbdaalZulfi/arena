@@ -22,10 +22,12 @@ import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideHeroDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideSkillDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideThingDto;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSkills;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroTraits;
 
 /**
- * The guide (owner 2026-12-24): every hero's skills as the game words them, and our catalogue of items,
- * emblems and talents, in one read the app keeps; plus the skill, item and talent icons. Signed-in users
+ * The guide (owner 2026-12-24): every hero's skills as the game words them, what the game says the hero is
+ * like (owner 2026-12-25), and our catalogue of items, emblems and talents with which item answers which
+ * kind of enemy, in one read the app keeps; plus the skill, item and talent icons. Signed-in users
  * only, like hero portraits: the text and the pictures are the game's (PLAN.md 10). The app's own rules
  * work out what fits whom; nothing here is per-player.
  */
@@ -35,11 +37,13 @@ public class GuideController {
     public static final String PATH = "/v1/mlbb/guide";
 
     private final HeroSkills skills;
+    private final HeroTraits traits;
     private final GuideCatalogue catalogue;
     private final GuideIcons icons;
 
-    public GuideController(HeroSkills skills, GuideCatalogue catalogue, GuideIcons icons) {
+    public GuideController(HeroSkills skills, HeroTraits traits, GuideCatalogue catalogue, GuideIcons icons) {
         this.skills = skills;
+        this.traits = traits;
         this.catalogue = catalogue;
         this.icons = icons;
     }
@@ -47,7 +51,7 @@ public class GuideController {
     @GetMapping(PATH)
     public ResponseEntity<GuideDto> guide(WebRequest request) {
         Map<String, Instant> iconAt = new TreeMap<>(icons.fetchedAt());
-        StringBuilder version = new StringBuilder(catalogue.version()).append('|').append(skills.version());
+        StringBuilder version = new StringBuilder(catalogue.version()).append('|').append(skills.version()).append('|').append(traits.version());
         iconAt.forEach((key, at) -> version.append('|').append(key).append('@').append(at.toEpochMilli()));
         String etag = "\"" + Integer.toHexString(version.toString().hashCode()) + "-" + version.length() + "\"";
         CacheControl cache = CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate();
@@ -58,11 +62,15 @@ public class GuideController {
             byHero.computeIfAbsent(s.heroId(), id -> new ArrayList<>())
                     .add(new GuideSkillDto(s.slot(), s.name(), s.cooldown(), s.description(), s.iconAt()));
         }
-        List<GuideHeroDto> heroes = byHero.entrySet().stream().map(e -> new GuideHeroDto(e.getKey(), e.getValue())).toList();
+        Map<Long, HeroTraits.Traits> like = traits.all();
+        List<GuideHeroDto> heroes = byHero.entrySet().stream().map(e -> {
+            HeroTraits.Traits t = like.get(e.getKey());
+            return new GuideHeroDto(e.getKey(), e.getValue(), t == null ? List.of() : t.specialities(), t == null ? null : t.durability());
+        }).toList();
         List<GuideThingDto> things = catalogue.things().stream()
                 .map(t -> new GuideThingDto(t.key(), t.name(), t.kind(), t.category(), t.price(), t.text(), t.stats(), t.tags(), iconAt.get(t.key())))
                 .toList();
-        return ResponseEntity.ok().cacheControl(cache).eTag(etag).body(new GuideDto(heroes, things, catalogue.pairs()));
+        return ResponseEntity.ok().cacheControl(cache).eTag(etag).body(new GuideDto(heroes, things, catalogue.pairs(), catalogue.answers()));
     }
 
     @GetMapping(path = PATH + "/skill-icons/{heroId}/{slot}", produces = {"image/png", "image/jpeg", "image/webp"})

@@ -17,12 +17,25 @@ public final class GuideDtos {
         ITEM, EMBLEM, TALENT_1, TALENT_2, TALENT_3
     }
 
-    /** heroes: only those with skills stored. things and pairs: the catalogue, in its own order. */
-    public record GuideDto(List<GuideHeroDto> heroes, List<GuideThingDto> things, List<GuidePairDto> pairs) {
+    /**
+     * A fact about an enemy that an item can answer, worked out by the app from the enemy's skills and traits.
+     * MIXED: deals both magic and physical damage. MAGIC_BURST: magic, in one combo. MAGIC: magic, again and again.
+     * BASIC: physical, with basic attacks. PHYSICAL: physical, with skills. HEAL: has a heal. BURST: wants the kill
+     * in one combo. PHYSICAL_BURST: that combo is physical. TANK: has a lot of health.
+     */
+    public enum GuideFact {
+        MIXED, MAGIC_BURST, MAGIC, BASIC, PHYSICAL, HEAL, BURST, PHYSICAL_BURST, TANK
     }
 
-    /** heroId is the hero's id in the hero list (HeroDto.id). */
-    public record GuideHeroDto(Long heroId, List<GuideSkillDto> skills) {
+    /** heroes: only those with skills stored. things, pairs and answers: the catalogue, in its own order. */
+    public record GuideDto(List<GuideHeroDto> heroes, List<GuideThingDto> things, List<GuidePairDto> pairs, List<GuideAnswerDto> answers) {
+    }
+
+    /**
+     * heroId is the hero's id in the hero list (HeroDto.id). specialities: the game's own words for the hero
+     * ("Charge", "Burst"), empty when unknown. durability: the game's rating out of 100, null when unknown.
+     */
+    public record GuideHeroDto(Long heroId, List<GuideSkillDto> skills, List<String> specialities, @ApiNullable Integer durability) {
     }
 
     /**
@@ -54,6 +67,14 @@ public final class GuideDtos {
             @ApiNullable Boolean defence, @ApiNullable Boolean sameForAll) {
 
         static final GuideTagsDto NONE = new GuideTagsDto(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    /**
+     * What to buy against an enemy of whom the fact is true: thing is a catalogue key, why the one line shown
+     * with it. The order in the list is the order to show and to choose in. only: it answers nothing but this
+     * fact, so against an enemy without it the item is one to skip.
+     */
+    public record GuideAnswerDto(GuideFact fact, String thing, String why, boolean only) {
     }
 
     /** Two catalogue keys that go together (good) or shouldn't be bought together, and why. */

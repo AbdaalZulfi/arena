@@ -659,8 +659,33 @@
         "required" : [ "role", "username" ],
         "type" : "object"
       },
+      "GuideAnswerDto" : {
+        "properties" : {
+          "fact" : {
+            "enum" : [ "MIXED", "MAGIC_BURST", "MAGIC", "BASIC", "PHYSICAL", "HEAL", "BURST", "PHYSICAL_BURST", "TANK" ],
+            "type" : "string"
+          },
+          "only" : {
+            "type" : "boolean"
+          },
+          "thing" : {
+            "type" : "string"
+          },
+          "why" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "fact", "only", "thing", "why" ],
+        "type" : "object"
+      },
       "GuideDto" : {
         "properties" : {
+          "answers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuideAnswerDto"
+            },
+            "type" : "array"
+          },
           "heroes" : {
             "items" : {
               "$ref" : "#/components/schemas/GuideHeroDto"
@@ -680,11 +705,15 @@
             "type" : "array"
           }
         },
-        "required" : [ "heroes", "pairs", "things" ],
+        "required" : [ "answers", "heroes", "pairs", "things" ],
         "type" : "object"
       },
       "GuideHeroDto" : {
         "properties" : {
+          "durability" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
           "heroId" : {
             "format" : "int64",
             "type" : "integer"
@@ -694,9 +723,15 @@
               "$ref" : "#/components/schemas/GuideSkillDto"
             },
             "type" : "array"
+          },
+          "specialities" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
-        "required" : [ "heroId", "skills" ],
+        "required" : [ "heroId", "skills", "specialities" ],
         "type" : "object"
       },
       "GuidePairDto" : {
