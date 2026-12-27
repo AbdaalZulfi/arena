@@ -1,4 +1,4 @@
-import { readHero, type GuideAnswer, type GuideHero, type GuidePair, type GuideThing } from '@arena/shared';
+import { guideDifferences, readHero, type GuideAnswer, type GuideDifference, type GuideHero, type GuidePair, type GuideSpell, type GuideThing } from '@arena/shared';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
@@ -23,6 +23,12 @@ export interface Guide {
   pairs: GuidePair[];
   /** Which item answers which fact about an enemy, in the catalogue's order. */
   answers: GuideAnswer[];
+  /** The battle spells in the game's words; empty until the server has fetched them. */
+  spells: GuideSpell[];
+  /** Numbers of ours that the game states differently: for an admin to check in the shop. */
+  differences: GuideDifference[];
+  /** Whether any of the game's own words are shown, and so the credit their source asks for. */
+  credited: boolean;
   roles: Role[];
   artStyle: string | undefined;
 }
@@ -67,6 +73,10 @@ export function useGuide(leagueId: number) {
       pairs: query.data.pairs,
       // A guide kept from before the answers existed (or a server one deploy behind) has none: the page then leaves that row out.
       answers: query.data.answers ?? [],
+      // The same goes for the game's own words, which arrive with a later sync.
+      spells: query.data.spells ?? [],
+      differences: guideDifferences(things),
+      credited: (query.data.spells ?? []).length > 0 || things.some((t) => !!t.game),
       roles: boot.data.roles,
       artStyle: boot.data.artStyle,
     };

@@ -27,8 +27,20 @@ public final class GuideDtos {
         MIXED, MAGIC_BURST, MAGIC, BASIC, PHYSICAL, HEAL, BURST, PHYSICAL_BURST, TANK
     }
 
-    /** heroes: only those with skills stored. things, pairs and answers: the catalogue, in its own order. */
-    public record GuideDto(List<GuideHeroDto> heroes, List<GuideThingDto> things, List<GuidePairDto> pairs, List<GuideAnswerDto> answers) {
+    /**
+     * heroes: only those with skills stored. things, pairs and answers: the catalogue, in its own order.
+     * spells: the battle spells in the game's words, by name; empty until the game texts have been fetched.
+     */
+    public record GuideDto(List<GuideHeroDto> heroes, List<GuideThingDto> things, List<GuidePairDto> pairs, List<GuideAnswerDto> answers,
+            List<GuideSpellDto> spells) {
+    }
+
+    /** A battle spell as the game words it. */
+    public record GuideSpellDto(String name, String text) {
+    }
+
+    /** A thing as the game itself words it: its stat lines ("+80 Extra Physical Attack") and what it does. */
+    public record GuideGameTextDto(List<String> stats, String text) {
     }
 
     /**
@@ -48,9 +60,13 @@ public final class GuideDtos {
     /**
      * An item, emblem or talent. category and price: items only. text: one plain line on what it does. stats: what
      * it gives, by short code (ad, mp, hp, cdr, ...). iconAt: when its icon was stored, null without one.
+     * game: the game's own words for it, matched by name; null for emblems and until they have been fetched.
+     * settled: stats where the game's published text says this number and ours was checked in the game's shop
+     * and kept; empty for most.
      */
     public record GuideThingDto(String key, String name, GuideKind kind, @ApiNullable String category, @ApiNullable Integer price,
-            String text, Map<String, Integer> stats, GuideTagsDto tags, @ApiNullable Instant iconAt) {
+            String text, Map<String, Integer> stats, GuideTagsDto tags, @ApiNullable Instant iconAt, @ApiNullable GuideGameTextDto game,
+            Map<String, Integer> settled) {
     }
 
     /**

@@ -32,6 +32,9 @@ export const guideHref = {
   fight: (id: number, enemy: number): Href => `/guide/hero/${id}/against/${enemy}` as Href,
   items: '/guide/items' as Href,
   emblems: '/guide/emblems' as Href,
+  spells: '/guide/spells' as Href,
+  /** Admins: our numbers against the game's. */
+  differences: '/guide/differences' as Href,
   thing: (key: string): Href => `/guide/thing/${encodeURIComponent(key)}` as Href,
 };
 

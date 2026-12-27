@@ -29,7 +29,14 @@ public record ArenaProperties(
     }
 
     /** mlbb: the account connector (milestone 11). mlbbHeroes: the hero list and portrait sync. */
-    public record Connectors(boolean mlbb, MlbbHeroes mlbbHeroes) {
+    public record Connectors(boolean mlbb, MlbbHeroes mlbbHeroes, MlbbGameTexts mlbbGameTexts) {
+    }
+
+    /**
+     * Where the game's words for items, battle spells and talents are read from (the Rone Arena API's base
+     * URL, ending in /api). Empty = off. userAgent: sent with each read; empty = the one our hero sync uses.
+     */
+    public record MlbbGameTexts(String url, String userAgent) {
     }
 
     /**

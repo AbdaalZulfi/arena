@@ -4,7 +4,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -17,7 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 
 import com.abdaalrana.arena.common.ApiException;
+import com.abdaalrana.arena.games.mlbb.guide.GameTextSource.Kind;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideDto;
+import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideGameTextDto;
+import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideKind;
+import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideSpellDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideHeroDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideSkillDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideThingDto;
@@ -40,8 +46,10 @@ public class GuideController {
     private final HeroTraits traits;
     private final GuideCatalogue catalogue;
     private final GuideIcons icons;
+    private final GameTexts texts;
 
-    public GuideController(HeroSkills skills, HeroTraits traits, GuideCatalogue catalogue, GuideIcons icons) {
+    public GuideController(HeroSkills skills, HeroTraits traits, GuideCatalogue catalogue, GuideIcons icons, GameTexts texts) {
+        this.texts = texts;
         this.skills = skills;
         this.traits = traits;
         this.catalogue = catalogue;
@@ -51,7 +59,8 @@ public class GuideController {
     @GetMapping(PATH)
     public ResponseEntity<GuideDto> guide(WebRequest request) {
         Map<String, Instant> iconAt = new TreeMap<>(icons.fetchedAt());
-        StringBuilder version = new StringBuilder(catalogue.version()).append('|').append(skills.version()).append('|').append(traits.version());
+        StringBuilder version = new StringBuilder(catalogue.version()).append('|').append(skills.version()).append('|').append(traits.version())
+                .append('|').append(texts.version());
         iconAt.forEach((key, at) -> version.append('|').append(key).append('@').append(at.toEpochMilli()));
         String etag = "\"" + Integer.toHexString(version.toString().hashCode()) + "-" + version.length() + "\"";
         CacheControl cache = CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate();
@@ -67,10 +76,19 @@ public class GuideController {
             HeroTraits.Traits t = like.get(e.getKey());
             return new GuideHeroDto(e.getKey(), e.getValue(), t == null ? List.of() : t.specialities(), t == null ? null : t.durability());
         }).toList();
+        // The game's own words, found by name: "Haas' Claws" is ours and theirs alike once the punctuation is gone.
+        Map<String, GuideGameTextDto> game = new HashMap<>();
+        List<GuideSpellDto> spells = new ArrayList<>();
+        for (GameTexts.Text t : texts.all()) {
+            if (t.kind() == Kind.SPELL) spells.add(new GuideSpellDto(t.name(), t.text()));
+            else game.put(t.kind() + ":" + plain(t.name()), new GuideGameTextDto(t.stats(), t.text()));
+        }
         List<GuideThingDto> things = catalogue.things().stream()
-                .map(t -> new GuideThingDto(t.key(), t.name(), t.kind(), t.category(), t.price(), t.text(), t.stats(), t.tags(), iconAt.get(t.key())))
+                .map(t -> new GuideThingDto(t.key(), t.name(), t.kind(), t.category(), t.price(), t.text(), t.stats(), t.tags(), iconAt.get(t.key()),
+                        t.kind() == GuideKind.EMBLEM ? null : game.get((t.kind() == GuideKind.ITEM ? Kind.ITEM : Kind.TALENT) + ":" + plain(t.name())),
+                        t.settled()))
                 .toList();
-        return ResponseEntity.ok().cacheControl(cache).eTag(etag).body(new GuideDto(heroes, things, catalogue.pairs(), catalogue.answers()));
+        return ResponseEntity.ok().cacheControl(cache).eTag(etag).body(new GuideDto(heroes, things, catalogue.pairs(), catalogue.answers(), spells));
     }
 
     @GetMapping(path = PATH + "/skill-icons/{heroId}/{slot}", produces = {"image/png", "image/jpeg", "image/webp"})
@@ -89,6 +107,10 @@ public class GuideController {
         if (request.checkNotModified(etag)) return null;
         GuideIcons.Icon icon = icons.find(key).orElseThrow(() -> ApiException.notFound("Guide icon"));
         return picture(icon.contentType(), icon.bytes(), etag);
+    }
+
+    private static String plain(String name) {
+        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
     private static ResponseEntity<byte[]> picture(String contentType, byte[] bytes, String etag) {

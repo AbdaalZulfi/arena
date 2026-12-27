@@ -38,12 +38,15 @@
    "kind": "ITEM",
    "category": "Attack",
    "price": 2390,
-   "text": "A quarter of your basic attacks crit. Each crit adds 5% attack.",
+   "text": "A quarter of your basic attacks crit, and a crit adds 12% as true damage.",
    "stats": {
     "crit": 25,
     "ad": 60
    },
-   "tags": {}
+   "tags": {},
+   "settled": {
+    "ad": 65
+   }
   },
   {
    "key": "blade-armor",
@@ -233,7 +236,8 @@
    "price": 1970,
    "text": "Goes through magic defence. Best when they stack it.",
    "stats": {
-    "mp": 60
+    "mp": 60,
+    "mpp": 40
    },
    "tags": {}
   },
@@ -343,7 +347,8 @@
    "text": "Each magic hit lowers their magic defence for 2 seconds.",
    "stats": {
     "mp": 75,
-    "msp": 5
+    "msp": 5,
+    "mpen": 10
    },
    "tags": {
     "magicHit": "Hits again in time, so their defence stays down.",
@@ -418,11 +423,12 @@
    "kind": "ITEM",
    "category": "Attack",
    "price": 2020,
-   "text": "Crit chance. Each crit makes you attack faster.",
+   "text": "Crit chance and lifesteal. Each crit makes you attack faster.",
    "stats": {
     "crit": 20,
     "as": 15,
-    "ad": 40
+    "ad": 40,
+    "ls": 20
    },
    "tags": {}
   },
@@ -602,6 +608,9 @@
    },
    "tags": {
     "defence": true
+   },
+   "settled": {
+    "ms": 65
    }
   },
   {
@@ -1018,7 +1027,7 @@
   },
   {
    "key": "weapon-master",
-   "name": "Weapon Master",
+   "name": "Weapons Master",
    "kind": "TALENT_2",
    "text": "8% more attack and magic power from your items.",
    "stats": {},

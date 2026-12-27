@@ -1,0 +1,56 @@
+package com.abdaalrana.arena.games.mlbb.connector;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import com.abdaalrana.arena.games.mlbb.guide.GameTextSource.Kind;
+import com.abdaalrana.arena.games.mlbb.guide.GameTextSource.SourceText;
+
+/** How the Rone Arena API's records become ours: markup out, stat lines apart, unfilled lines dropped. */
+class RoneArenaSourceTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private static JsonNode node(String json) {
+        return JSON.readTree(json);
+    }
+
+    @Test
+    void anItemKeepsItsStatLinesAndItsTextWithoutMarkup() {
+        SourceText item = RoneArenaSource.item(node("""
+                {"equipid": 3013, "equipname": " Tide Spear ", "equiptips": "+80 Extra Physical Attack<br>+20% Extra Attack Speed<br>",
+                 "equipskilldesc": "\\nLifebane: Cuts <font color=\\"62f8fe\\">Shield</font> and HP Regen to 60% for 3s.\\nPunish: 8% more damage.\\n: ",
+                 "equiptypename": "Attack"}"""));
+        assertThat(item.kind()).isEqualTo(Kind.ITEM);
+        assertThat(item.id()).isEqualTo(3013);
+        assertThat(item.name()).isEqualTo("Tide Spear");
+        assertThat(item.stats()).containsExactly("+80 Extra Physical Attack", "+20% Extra Attack Speed");
+        assertThat(item.text()).isEqualTo("Lifebane: Cuts Shield and HP Regen to 60% for 3s.\nPunish: 8% more damage.");
+    }
+
+    @Test
+    void aRecordWithoutAnIdOrANameIsLeftOut() {
+        assertThat(RoneArenaSource.item(node("{\"equipname\": \"Nameless\"}"))).isNull();
+        assertThat(RoneArenaSource.item(node("{\"equipid\": 7, \"equipname\": \"  \"}"))).isNull();
+        assertThat(RoneArenaSource.spell(node("{\"skillname\": \"Ward\"}"))).isNull();
+    }
+
+    @Test
+    void spellsAndTalentsAreReadFromTheirOwnFields() {
+        SourceText spell = RoneArenaSource.spell(node("{\"skillid\": 20060, \"skillname\": \"Ward\", \"skilldesc\": \"Gain a <font color=\\\"62f8fe\\\">shield</font> for 5s.\"}"));
+        assertThat(spell).isEqualTo(new SourceText(Kind.SPELL, 20060, "Ward", java.util.List.of(), "Gain a shield for 5s."));
+        SourceText talent = RoneArenaSource.talent(node("{\"skillid\": 61010, \"skillname\": \"Smith\", \"skilldesc\": \"Attack from items is 5% bigger.\"}"));
+        assertThat(talent.kind()).isEqualTo(Kind.TALENT);
+        assertThat(talent.text()).isEqualTo("Attack from items is 5% bigger.");
+    }
+
+    @Test
+    void emptyLabelLinesGoButARealLineEndingInAColonStays() {
+        assertThat(RoneArenaSource.text("\nPassive - Favor: \n: \nMysticism: A kill restores 4% Mana.")).isEqualTo("Mysticism: A kill restores 4% Mana.");
+        assertThat(RoneArenaSource.text("When all of these are true, the following applies:\nIt works.")).contains("applies:");
+    }
+}

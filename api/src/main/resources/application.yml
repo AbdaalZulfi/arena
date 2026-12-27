@@ -96,6 +96,11 @@ arena:
       # The guide's item and talent icons, "<catalogue key>=<url>"; their host must be in portrait-hosts.
       guide-icons: ${MLBB_GUIDE_ICONS:}
       gap: 250ms
+    # Items, battle spells and talents in the game's own words, from the Rone Arena API (its base URL, ending
+    # in /api). Empty = off. Its terms ask callers to name their app: the User-Agent, when not ours.
+    mlbb-game-texts:
+      url: ${MLBB_GAME_TEXTS_URL:}
+      user-agent: ${MLBB_GAME_TEXTS_USER_AGENT:}
   # Push notifications (PLAN.md 3.10) through OneSignal's free plan. Both empty = push off. The REST
   # API key lives only in the server .env and is never logged.
   push:
