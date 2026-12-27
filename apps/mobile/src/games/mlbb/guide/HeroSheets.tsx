@@ -4,14 +4,14 @@ import { useState, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { SkillIcon, ThingIcon } from '@/src/games/mlbb/guide/GuideIcons';
-import { Line } from '@/src/games/mlbb/guide/parts';
+import { HeroCell, Line } from '@/src/games/mlbb/guide/parts';
 import { GuideProvider, useGuideData, type GuideEntry } from '@/src/games/mlbb/guide/useGuide';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
 /** The lists behind a hero's page, one sheet each. */
-export type HeroList = 'build' | 'skip' | 'facing' | 'emblem' | 'skills';
+export type HeroList = 'build' | 'skip' | 'facing' | 'counters' | 'emblem' | 'skills';
 
 const RAIL = 56;
 const price = (thing: GuideThing) => (thing.price ? thing.price.toLocaleString('en-US') : undefined);
@@ -26,6 +26,8 @@ interface Props {
   onThing: (thing: GuideThing) => void;
   /** An item's own page (an item that answers this hero is not about this hero's build). */
   onPage: (thing: GuideThing) => void;
+  /** Another hero from the counters: this hero's build against them. */
+  onHero: (heroId: number) => void;
 }
 
 /**
@@ -33,11 +35,12 @@ interface Props {
  * Don't build (what is wasted, by reason), When you face them (what answers the hero), the one recommended
  * emblem with its talents, and the skills. One sheet, so only one is ever open.
  */
-export function HeroListSheet({ ref, kind, entry, page, faced, onThing, onPage }: Props) {
+export function HeroListSheet({ ref, kind, entry, page, faced, onThing, onPage, onHero }: Props) {
   // A sheet is drawn outside the page (at the app's root), so it brings the guide's data along.
   const guide = useGuideData();
   const name = entry.hero.name;
-  const title = kind === 'build' ? 'Build' : kind === 'skip' ? 'Don’t build' : kind === 'facing' ? `When you face ${name}` : kind === 'emblem' ? 'Emblem' : 'Skills';
+  const title =
+    kind === 'build' ? 'Build' : kind === 'skip' ? 'Don’t build' : kind === 'facing' ? `When you face ${name}` : kind === 'counters' ? 'Counters' : kind === 'emblem' ? 'Emblem' : 'Skills';
   return (
     <Sheet ref={ref} title={title} closable={false}>
       <GuideProvider guide={guide}>
@@ -46,6 +49,7 @@ export function HeroListSheet({ ref, kind, entry, page, faced, onThing, onPage }
           {kind === 'build' && <Build page={page} onThing={onThing} />}
           {kind === 'skip' && <Skip page={page} onThing={onThing} />}
           {kind === 'facing' && <Facing faced={faced} onPage={onPage} />}
+          {kind === 'counters' && <Counters entry={entry} onHero={onHero} />}
           {kind === 'emblem' && <Emblem page={page} onThing={onThing} />}
           {kind === 'skills' && <Skills entry={entry} />}
         </View>
@@ -128,6 +132,34 @@ function Facing({ faced, onPage }: { faced: GuideFacing[]; onPage: (thing: Guide
   );
 }
 
+/**
+ * Who beats this hero and who it beats, as the game itself says (owner 2026-12-27): its own sentence and the
+ * heroes it names. A hero opens this hero's build against them. No win rates: this teaches, it doesn't scout.
+ */
+function Counters({ entry, onHero }: { entry: GuideEntry; onHero: (heroId: number) => void }) {
+  const { entry: find } = useGuideData();
+  // Who counters the hero first: that is the question a player comes with.
+  const lists = [...entry.relations].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'WEAK' ? -1 : 1));
+  return (
+    <>
+      {lists.map((r, i) => {
+        const heroes = r.heroIds.map((id) => find(id)).filter((e): e is GuideEntry => !!e);
+        return (
+          <View key={r.kind}>
+            <Group first={i === 0}>{r.kind === 'WEAK' ? 'Countered by' : 'Strong against'}</Group>
+            {!!r.text && <Text style={styles.says}>{r.text}</Text>}
+            <View style={styles.faces}>
+              {heroes.map((e) => (
+                <HeroCell key={e.hero.id} hero={e.hero} size={72} onPress={() => onHero(e.hero.id)} />
+              ))}
+            </View>
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
 /** The one setup that fits: the emblem, and its three talents hanging off it. */
 function Emblem({ page, onThing }: { page: HeroGuide; onThing: (thing: GuideThing) => void }) {
   const emblem = page.runes.find((p) => p.thing.kind === 'EMBLEM');
@@ -200,6 +232,8 @@ const styles = StyleSheet.create({
   groupFirst: { marginTop: 0 },
   strong: { fontFamily: fonts.bold },
   note: { marginTop: space.lg },
+  says: { marginTop: space.xs },
+  faces: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.md },
   cells: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md, marginTop: space.sm },
   cell: { width: '25%', alignItems: 'center', gap: space.xs, paddingHorizontal: 2 },
   cellName: { textAlign: 'center' },

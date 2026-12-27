@@ -115,6 +115,7 @@ class GuideIntegrationTest extends IntegrationTest {
         JsonNode listed = guide.get("heroes").get(0);
         assertThat(listed.get("heroId").asLong()).isEqualTo(hero);
         assertThat(listed.get("skills")).hasSize(2);
+        assertThat(listed.get("relations")).isEmpty(); // the game has said nothing yet
         assertThat(listed.get("skills").get(0).get("slot").asInt()).isZero();
         assertThat(listed.get("skills").get(0).get("name").asString()).isEqualTo("Transcendence");
         assertThat(listed.get("skills").get(0).get("cooldown").asString()).isEmpty();

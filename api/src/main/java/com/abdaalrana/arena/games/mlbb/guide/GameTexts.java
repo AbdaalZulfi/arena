@@ -73,8 +73,9 @@ public class GameTexts {
                 }).list();
     }
 
-    public boolean empty() {
-        return jdbc.sql("select not exists (select 1 from mlbb_game_texts)").query(Boolean.class).single();
+    /** True when some kind has nothing stored yet: a first start, or a kind we began to sync later. */
+    public boolean incomplete() {
+        return jdbc.sql("select count(distinct kind) from mlbb_game_texts").query(Long.class).single() < Kind.values().length;
     }
 
     /** What changes when any text does: for the guide's ETag. */

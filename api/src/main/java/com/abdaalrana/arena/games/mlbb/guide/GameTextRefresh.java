@@ -19,7 +19,7 @@ import com.abdaalrana.arena.games.mlbb.guide.GameTextSource.SourceText;
 
 /**
  * Brings the game's words for items, battle spells and talents into our database (owner 2026-12-27): every
- * Monday at 05:00 UTC, an hour after the heroes, and at start when we have none yet. Off without a source.
+ * Monday at 05:00 UTC, an hour after the heroes, and at start when a kind of them is still missing. Off without a source.
  * The app never calls the source; it reads the texts with the guide.
  */
 @Service
@@ -58,7 +58,7 @@ public class GameTextRefresh {
 
     @EventListener(ApplicationReadyEvent.class)
     public void firstRun() {
-        if (available() && texts.empty()) jobs.<GameTextRefresh>enqueue(r -> r.refresh());
+        if (available() && texts.incomplete()) jobs.<GameTextRefresh>enqueue(r -> r.refresh());
     }
 
     /** A failure is thrown, so the job is retried and shows as failed. */
