@@ -46,8 +46,19 @@ public final class GuideDtos {
     /**
      * heroId is the hero's id in the hero list (HeroDto.id). specialities: the game's own words for the hero
      * ("Charge", "Burst"), empty when unknown. durability: the game's rating out of 100, null when unknown.
+     * relations: who the game says the hero is strong and weak against; empty when it says nothing.
      */
-    public record GuideHeroDto(Long heroId, List<GuideSkillDto> skills, List<String> specialities, @ApiNullable Integer durability) {
+    public record GuideHeroDto(Long heroId, List<GuideSkillDto> skills, List<String> specialities, @ApiNullable Integer durability,
+            List<GuideRelationDto> relations) {
+    }
+
+    /** STRONG: heroes this hero does well against. WEAK: heroes that counter it. */
+    public enum GuideRelationKind {
+        STRONG, WEAK
+    }
+
+    /** One list in the game's words: its sentence ("" when it has none) and our ids of the heroes it names, in its order. */
+    public record GuideRelationDto(GuideRelationKind kind, String text, List<Long> heroIds) {
     }
 
     /**
@@ -60,7 +71,7 @@ public final class GuideDtos {
     /**
      * An item, emblem or talent. category and price: items only. text: one plain line on what it does. stats: what
      * it gives, by short code (ad, mp, hp, cdr, ...). iconAt: when its icon was stored, null without one.
-     * game: the game's own words for it, matched by name; null for emblems and until they have been fetched.
+     * game: the game's own words for it, matched by name; null until they have been fetched.
      * settled: stats where the game's published text says this number and ours was checked in the game's shop
      * and kept; empty for most.
      */

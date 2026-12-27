@@ -30,6 +30,7 @@ class GameTextsIntegrationTest extends IntegrationTest {
     private static final SourceText CLAWS = new SourceText(Kind.ITEM, 2002, "Haas' Claws", List.of("+20% Lifesteal"), "Frenzy.");
     private static final SourceText SHIELD = new SourceText(Kind.SPELL, 20060, "Aegis", List.of(), "Gain a shield for 5s.");
     private static final SourceText MASTER = new SourceText(Kind.TALENT, 61010, "Weapons Master", List.of(), "Attack from items is 5% bigger.");
+    private static final SourceText ALL = new SourceText(Kind.EMBLEM, 20001, "All", List.of("+275 Extra Max HP", "+22 Adaptive Attack"), "");
 
     private JsonNode thing(JsonNode guide, String key) {
         for (JsonNode t : guide.get("things")) if (key.equals(t.get("key").asString())) return t;
@@ -53,7 +54,7 @@ class GameTextsIntegrationTest extends IntegrationTest {
         assertThat(none == null || none.isNull()).isTrue();
         String etag = before.getResponse().getHeader("ETag");
 
-        assertThat(refresh.run(() -> List.of(STAFF, CLAWS, SHIELD, MASTER))).isEqualTo(4);
+        assertThat(refresh.run(() -> List.of(STAFF, CLAWS, SHIELD, MASTER, ALL))).isEqualTo(5);
         assertThat(sql.sql("select count(*) from events_log where kind = 'mlbb.guide.updated'").query(Long.class).single()).isEqualTo(1);
 
         MvcTestResult after = get("/v1/mlbb/guide", token);
@@ -66,8 +67,10 @@ class GameTextsIntegrationTest extends IntegrationTest {
         // Found by name whatever the punctuation, and a talent by its own kind.
         assertThat(thing(guide, "haas-claws").get("game").get("stats").get(0).asString()).isEqualTo("+20% Lifesteal");
         assertThat(thing(guide, "weapon-master").get("game").get("text").asString()).contains("5%");
-        JsonNode emblem = thing(guide, "common").get("game");
-        assertThat(emblem == null || emblem.isNull()).isTrue();
+        // The game's "All" is the emblem set we, and its own menus, call Common; one it hasn't listed has nothing.
+        assertThat(thing(guide, "common").get("game").get("stats").get(1).asString()).isEqualTo("+22 Adaptive Attack");
+        JsonNode tank = thing(guide, "tank").get("game");
+        assertThat(tank == null || tank.isNull()).isTrue();
         assertThat(guide.get("spells")).hasSize(1);
         assertThat(guide.get("spells").get(0).get("name").asString()).isEqualTo("Aegis");
         assertThat(guide.get("spells").get(0).get("text").asString()).contains("shield");

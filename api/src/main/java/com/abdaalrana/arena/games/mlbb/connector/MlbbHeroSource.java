@@ -2,6 +2,7 @@ package com.abdaalrana.arena.games.mlbb.connector;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,6 +16,8 @@ import org.springframework.web.client.RestClientResponseException;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.common.ArenaProperties;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.RelationKind;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceRelation;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceSkill;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceTraits;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -108,7 +111,35 @@ class MlbbHeroSource implements HeroSource {
         // "head_big" is the 500 px painting (user decision 2026-12-17: the big picture on the match page).
         String art = firstNonBlank(r.data().headBig(), null);
         return new SourceHero(h.name().trim(), role, second, String.valueOf(h.heroid()), portrait, art, skills(h.heroskilllist()),
-                traits(h.speciality(), h.abilityshow()));
+                traits(h.speciality(), h.abilityshow()), relations(r.data().relation()));
+    }
+
+    /**
+     * Who the hero is strong and weak against, from the record's "relation": for each, one sentence ("desc")
+     * and the game's hero ids ("target_hero_id", padded with zeros, which are dropped). A list with neither
+     * a sentence nor a hero is left out. Read leniently like the skills; "assist" (who it teams up with) is not read.
+     */
+    static List<SourceRelation> relations(JsonNode relation) {
+        List<SourceRelation> out = new ArrayList<>();
+        if (relation == null || !relation.isObject()) return out;
+        for (RelationKind kind : RelationKind.values()) {
+            JsonNode one = relation.get(kind.name().toLowerCase(Locale.ROOT));
+            if (one == null || !one.isObject()) continue;
+            String text = plain(text(one, "desc"));
+            if (text.length() > HeroSource.MAX_RELATION_TEXT) text = text.substring(0, HeroSource.MAX_RELATION_TEXT).trim();
+            List<String> ids = new ArrayList<>();
+            JsonNode targets = one.get("target_hero_id");
+            if (targets != null && targets.isArray()) {
+                for (JsonNode t : targets) {
+                    if (ids.size() >= HeroSource.MAX_RELATED) break;
+                    if (t == null || !t.isIntegralNumber() || !t.canConvertToLong() || t.asLong() <= 0) continue;
+                    String id = String.valueOf(t.asLong());
+                    if (!ids.contains(id)) ids.add(id);
+                }
+            }
+            if (!text.isEmpty() || !ids.isEmpty()) out.add(new SourceRelation(kind, text, ids));
+        }
+        return out;
     }
 
     /**
@@ -216,7 +247,11 @@ class MlbbHeroSource implements HeroSource {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record RecData(String head, @JsonProperty("head_big") String headBig, Hero hero) {
+    record RecData(String head, @JsonProperty("head_big") String headBig, Hero hero, JsonNode relation) {
+
+        RecData(String head, String headBig, Hero hero) {
+            this(head, headBig, hero, null);
+        }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

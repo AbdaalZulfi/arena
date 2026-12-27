@@ -1551,6 +1551,7 @@ export interface components {
             durability?: number | null;
             /** Format: int64 */
             heroId: number;
+            relations: components["schemas"]["GuideRelationDto"][];
             skills: components["schemas"]["GuideSkillDto"][];
             specialities: string[];
         };
@@ -1559,6 +1560,12 @@ export interface components {
             b: string;
             good: boolean;
             why: string;
+        };
+        GuideRelationDto: {
+            heroIds: number[];
+            /** @enum {string} */
+            kind: "STRONG" | "WEAK";
+            text: string;
         };
         GuideSkillDto: {
             cooldown: string;

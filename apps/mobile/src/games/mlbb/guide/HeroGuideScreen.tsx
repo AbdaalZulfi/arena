@@ -13,6 +13,7 @@ import { MatchSheet } from '@/src/games/mlbb/guide/MatchSheet';
 import { Poster, guideHref, useBack, useColumn } from '@/src/games/mlbb/guide/parts';
 import { useGuideData, type GuideEntry } from '@/src/games/mlbb/guide/useGuide';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
+import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { useLayout } from '@/src/theme/layout';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -39,7 +40,7 @@ function across<T>(groups: readonly (readonly T[])[], max: number): T[] {
 
 /**
  * A hero's page (PLAN.md 8.9, owner 2026-12-25): the painting and name, the skills as a strip of pictures
- * under the name, then five rows that each open one sheet: Build, Don't build, When you face them, Against
+ * under the name, then rows that each open one sheet: Build, Don't build, When you face them, Counters, Against
  * an enemy, Emblem. Everything on it is worked out from the hero's skills and the catalogue.
  */
 export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: string | undefined }) {
@@ -47,7 +48,7 @@ export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: str
   const insets = useSafeAreaInsets();
   const back = useBack();
   const width = useColumn();
-  const { things, thing, pairs, answers, roles, artStyle, entries } = useGuideData();
+  const { things, thing, pairs, answers, roles, artStyle, entries, entry: find } = useGuideData();
   const { hero, guide } = entry;
   const page = useMemo(() => heroGuide(guide, things, pairs), [guide, things, pairs]);
   const faced = useMemo(() => facing(guide, things, answers), [guide, things, answers]);
@@ -63,6 +64,10 @@ export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: str
   const showThing = (t: GuideThing) => {
     setPicked(t);
     item.current?.present();
+  };
+  const toFight = (enemyId: number) => {
+    lists.current?.dismiss();
+    router.push(guideHref.fight(entry.hero.id, enemyId));
   };
   const toPage = (t: GuideThing) => {
     lists.current?.dismiss();
@@ -90,6 +95,13 @@ export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: str
   const build = [...page.damage, ...page.defence].slice(0, PICS).map((p) => p.thing);
   const skip = across(page.wasted.map((w) => w.picks.map((p) => p.thing)), PICS - 1);
   const answer = across(faced.map((g) => g.picks.map((x) => x.thing)), PICS - 1);
+  // Who counters the hero first, then who it beats: the row shows a face from each.
+  const rivals = across(
+    [...entry.relations].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'WEAK' ? -1 : 1)).map((r) => r.heroIds),
+    PICS - 1,
+  )
+    .map((id) => find(id)?.hero)
+    .filter((h): h is NonNullable<typeof h> => !!h);
 
   return (
     <View style={styles.root}>
@@ -119,6 +131,14 @@ export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: str
               {things7(answer)}
             </Row>
           )}
+          {rivals.length > 0 && (
+            <Row label="Counters" onPress={() => show('counters')}>
+              {rivals.map((h) => {
+                const fill = roles.find((r) => r.name === h.primaryRole);
+                return <HeroTile key={h.id} name={h.name} fill={roleFill(h.primaryRole, fill?.color)} icon={fill?.icon} size={PIC} portraitId={h.hasPortrait ? h.id : null} bare />;
+              })}
+            </Row>
+          )}
           <Row label="Against an enemy" onPress={() => picker.current?.present()}>
             <View style={styles.pick}>
               <Swords size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
@@ -139,7 +159,7 @@ export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: str
         style={[styles.role, { top: insets.top + space.sm + 6, right: side + 14, backgroundColor: roleFill(hero.primaryRole, role?.color) }]}>
         <RoleIcon size={18} strokeWidth={2} color={colors.onColor} />
       </View>
-      <HeroListSheet ref={lists} kind={list} entry={entry} page={page} faced={faced} onThing={showThing} onPage={toPage} />
+      <HeroListSheet ref={lists} kind={list} entry={entry} page={page} faced={faced} onThing={showThing} onPage={toPage} onHero={toFight} />
       <MatchSheet ref={item} hero={guide} thing={picked} onOpen={toPage} />
       <HeroPickerSheet
         ref={picker}

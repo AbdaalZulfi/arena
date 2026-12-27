@@ -23,10 +23,13 @@ import com.abdaalrana.arena.games.mlbb.guide.GameTextSource.Kind;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideGameTextDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideKind;
+import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideRelationDto;
+import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideRelationKind;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideSpellDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideHeroDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideSkillDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideThingDto;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroRelations;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSkills;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroTraits;
 
@@ -47,9 +50,12 @@ public class GuideController {
     private final GuideCatalogue catalogue;
     private final GuideIcons icons;
     private final GameTexts texts;
+    private final HeroRelations relations;
 
-    public GuideController(HeroSkills skills, HeroTraits traits, GuideCatalogue catalogue, GuideIcons icons, GameTexts texts) {
+    public GuideController(HeroSkills skills, HeroTraits traits, GuideCatalogue catalogue, GuideIcons icons, GameTexts texts,
+            HeroRelations relations) {
         this.texts = texts;
+        this.relations = relations;
         this.skills = skills;
         this.traits = traits;
         this.catalogue = catalogue;
@@ -60,7 +66,7 @@ public class GuideController {
     public ResponseEntity<GuideDto> guide(WebRequest request) {
         Map<String, Instant> iconAt = new TreeMap<>(icons.fetchedAt());
         StringBuilder version = new StringBuilder(catalogue.version()).append('|').append(skills.version()).append('|').append(traits.version())
-                .append('|').append(texts.version());
+                .append('|').append(texts.version()).append('|').append(relations.version());
         iconAt.forEach((key, at) -> version.append('|').append(key).append('@').append(at.toEpochMilli()));
         String etag = "\"" + Integer.toHexString(version.toString().hashCode()) + "-" + version.length() + "\"";
         CacheControl cache = CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate();
@@ -72,20 +78,25 @@ public class GuideController {
                     .add(new GuideSkillDto(s.slot(), s.name(), s.cooldown(), s.description(), s.iconAt()));
         }
         Map<Long, HeroTraits.Traits> like = traits.all();
+        Map<Long, List<HeroRelations.Relation>> against = relations.all();
         List<GuideHeroDto> heroes = byHero.entrySet().stream().map(e -> {
             HeroTraits.Traits t = like.get(e.getKey());
-            return new GuideHeroDto(e.getKey(), e.getValue(), t == null ? List.of() : t.specialities(), t == null ? null : t.durability());
+            List<GuideRelationDto> lists = against.getOrDefault(e.getKey(), List.of()).stream()
+                    .map(r -> new GuideRelationDto(GuideRelationKind.valueOf(r.kind().name()), r.text(), r.heroIds())).toList();
+            return new GuideHeroDto(e.getKey(), e.getValue(), t == null ? List.of() : t.specialities(), t == null ? null : t.durability(), lists);
         }).toList();
         // The game's own words, found by name: "Haas' Claws" is ours and theirs alike once the punctuation is gone.
         Map<String, GuideGameTextDto> game = new HashMap<>();
         List<GuideSpellDto> spells = new ArrayList<>();
         for (GameTexts.Text t : texts.all()) {
             if (t.kind() == Kind.SPELL) spells.add(new GuideSpellDto(t.name(), t.text()));
+            // The game calls the first emblem set "All"; in its own menus, and in our list, it is Common.
+            else if (t.kind() == Kind.EMBLEM && plain(t.name()).equals("all")) game.put(Kind.EMBLEM + ":common", new GuideGameTextDto(t.stats(), t.text()));
             else game.put(t.kind() + ":" + plain(t.name()), new GuideGameTextDto(t.stats(), t.text()));
         }
         List<GuideThingDto> things = catalogue.things().stream()
                 .map(t -> new GuideThingDto(t.key(), t.name(), t.kind(), t.category(), t.price(), t.text(), t.stats(), t.tags(), iconAt.get(t.key()),
-                        t.kind() == GuideKind.EMBLEM ? null : game.get((t.kind() == GuideKind.ITEM ? Kind.ITEM : Kind.TALENT) + ":" + plain(t.name())),
+                        game.get((t.kind() == GuideKind.ITEM ? Kind.ITEM : t.kind() == GuideKind.EMBLEM ? Kind.EMBLEM : Kind.TALENT) + ":" + plain(t.name())),
                         t.settled()))
                 .toList();
         return ResponseEntity.ok().cacheControl(cache).eTag(etag).body(new GuideDto(heroes, things, catalogue.pairs(), catalogue.answers(), spells));

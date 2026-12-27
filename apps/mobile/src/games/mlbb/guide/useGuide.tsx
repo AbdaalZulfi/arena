@@ -8,10 +8,19 @@ import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 export type Hero = MlbbBootstrap['heroes'][number];
 export type Role = MlbbBootstrap['roles'][number];
 
+/** Heroes the game says a hero does well against (STRONG) or is countered by (WEAK), with its one sentence why. */
+export interface GuideRelation {
+  kind: 'STRONG' | 'WEAK';
+  text: string;
+  heroIds: number[];
+}
+
 /** A hero as the league knows it (name, roles, pictures) with its skills read for the guide. */
 export interface GuideEntry {
   hero: Hero;
   guide: GuideHero;
+  /** In the game's own words; empty until the hero sync has brought them. */
+  relations: GuideRelation[];
 }
 
 export interface Guide {
@@ -59,7 +68,11 @@ export function useGuide(leagueId: number) {
     for (const g of query.data.heroes) {
       const hero = heroes.get(g.heroId);
       if (!hero || !hero.active || g.skills.length === 0) continue;
-      entries.push({ hero, guide: readHero({ heroId: hero.id, name: hero.name, role: hero.primaryRole, skills: g.skills, specialities: g.specialities ?? [], durability: g.durability ?? null }) });
+      entries.push({
+        hero,
+        guide: readHero({ heroId: hero.id, name: hero.name, role: hero.primaryRole, skills: g.skills, specialities: g.specialities ?? [], durability: g.durability ?? null }),
+        relations: g.relations ?? [],
+      });
     }
     entries.sort((a, b) => a.hero.name.localeCompare(b.hero.name));
     const byId = new Map(entries.map((e) => [e.hero.id, e]));

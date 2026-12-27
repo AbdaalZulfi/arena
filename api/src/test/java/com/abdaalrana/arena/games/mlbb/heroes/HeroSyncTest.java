@@ -36,6 +36,9 @@ class HeroSyncTest extends IntegrationTest {
     private HeroTraits traits;
 
     @Autowired
+    private HeroRelations relations;
+
+    @Autowired
     private com.abdaalrana.arena.common.ArenaProperties props;
 
     @Test
@@ -47,7 +50,7 @@ class HeroSyncTest extends IntegrationTest {
                 new HeroSource.SourceHero("Yi Sun-Shin", "Assassin", null, "77", "https://img.test/77.png", null), // name differs in case
                 new HeroSource.SourceHero("X Borg", "Fighter", null, "88", "https://img.test/88.png", null),        // punctuation differs
                 new HeroSource.SourceHero("Brandnew", "Mage", "Support", "999", "https://img.test/999.png", null));
-        HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module, skills, traits);
+        HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module, skills, traits, relations);
 
         HeroSyncResult result = sync.sync(null);
 
@@ -76,7 +79,7 @@ class HeroSyncTest extends IntegrationTest {
                 new HeroSource.SourceHero("Xavier", "Wizard", "Mage", "22", null, null),       // unknown primary: keeps ours
                 new HeroSource.SourceHero("Vale", "Mage", "Jungler", "23", null, null),        // unknown second: dropped
                 new HeroSource.SourceHero("Nobody", "Wizard", null, "24", null, null));        // new with unknown role: skipped
-        HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module, skills, traits);
+        HeroSync sync = new HeroSync(Optional.of(moonton), characters, games, events, clock, module, skills, traits, relations);
 
         HeroSyncResult result = sync.sync(null);
 
@@ -110,7 +113,7 @@ class HeroSyncTest extends IntegrationTest {
         List<HeroSource.SourceHero> list = new ArrayList<>(List.of(xavier(passive, first, ult),
                 // A new hero gets its skills in the same run.
                 new HeroSource.SourceHero("Brandnew", "Mage", null, "999", null, null, List.of(passive))));
-        HeroSync sync = new HeroSync(Optional.of(() -> list), characters, games, events, clock, module, skills, traits);
+        HeroSync sync = new HeroSync(Optional.of(() -> list), characters, games, events, clock, module, skills, traits, relations);
 
         sync.sync(null);
 
@@ -157,7 +160,7 @@ class HeroSyncTest extends IntegrationTest {
                 // A new hero gets its traits in the same run; one the list says nothing about gets no row.
                 new HeroSource.SourceHero("Brandnew", "Mage", null, "999", null, null, List.of(), new SourceTraits(List.of(), 90, null, null, null)),
                 new HeroSource.SourceHero("Vale", "Mage", null, "23", null, null)));
-        HeroSync sync = new HeroSync(Optional.of(() -> list), characters, games, events, clock, module, skills, traits);
+        HeroSync sync = new HeroSync(Optional.of(() -> list), characters, games, events, clock, module, skills, traits, relations);
 
         sync.sync(null);
 
@@ -236,5 +239,47 @@ class HeroSyncTest extends IntegrationTest {
 
         // Without a downloader nothing is fetched.
         assertThat(new HeroSkills(sql, Optional.empty(), clock, props).refreshIcons()).isZero();
+    }
+
+    @Test
+    @Transactional
+    void whoAHeroCountersIsStoredWithTheHeroAndReadAsOurHeroes() {
+        seed.run();
+        long xavier = characters.findByGameIdAndName("mlbb", "Xavier").orElseThrow().getId();
+        sql.sql("delete from mlbb_hero_relations").update();
+        assertThat(relations.missing()).isTrue();
+        var strong = new HeroSource.SourceRelation(HeroSource.RelationKind.STRONG, "Good against slow heroes.", List.of("23", "999", "404"));
+        var weak = new HeroSource.SourceRelation(HeroSource.RelationKind.WEAK, "Dies to divers.", List.of("999"));
+        List<HeroSource.SourceHero> list = new ArrayList<>(List.of(
+                new HeroSource.SourceHero("Xavier", "Mage", null, "115", null, null, List.of(), SourceTraits.NONE, List.of(strong, weak)),
+                new HeroSource.SourceHero("Vale", "Mage", null, "23", null, null),
+                new HeroSource.SourceHero("Brandnew", "Mage", null, "999", null, null)));
+        HeroSync sync = new HeroSync(Optional.of(() -> list), characters, games, events, clock, module, skills, traits, relations);
+
+        sync.sync(null);
+
+        long vale = characters.findByGameIdAndName("mlbb", "Vale").orElseThrow().getId();
+        long brandnew = characters.findByGameIdAndName("mlbb", "Brandnew").orElseThrow().getId();
+        assertThat(relations.missing()).isFalse();
+        // The game's ids become ours, in its order; a hero we don't have (404) is left out.
+        assertThat(relations.all().get(xavier)).containsExactly(
+                new HeroRelations.Relation(HeroSource.RelationKind.STRONG, "Good against slow heroes.", List.of(vale, brandnew)),
+                new HeroRelations.Relation(HeroSource.RelationKind.WEAK, "Dies to divers.", List.of(brandnew)));
+        assertThat(relations.all()).doesNotContainKey(vale);
+        String first = relations.version();
+
+        // The same list again, later: nothing is rewritten. A list that says nothing about the hero keeps what it had.
+        clock.advance(Duration.ofDays(7));
+        list.set(0, new HeroSource.SourceHero("Xavier", "Mage", null, "115", null, null));
+        sync.sync(null);
+        assertThat(relations.version()).isEqualTo(first);
+        assertThat(relations.all().get(xavier)).hasSize(2);
+
+        // A patch rewrites one sentence: only that row moves.
+        list.set(0, new HeroSource.SourceHero("Xavier", "Mage", null, "115", null, null, List.of(), SourceTraits.NONE,
+                List.of(strong, new HeroSource.SourceRelation(HeroSource.RelationKind.WEAK, "Dies to assassins.", List.of("999")))));
+        sync.sync(null);
+        assertThat(relations.all().get(xavier).get(1).text()).isEqualTo("Dies to assassins.");
+        assertThat(relations.version()).isNotEqualTo(first);
     }
 }

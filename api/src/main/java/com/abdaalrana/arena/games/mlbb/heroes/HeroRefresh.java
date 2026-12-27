@@ -34,10 +34,12 @@ public class HeroRefresh {
     private final CharacterRepository characters;
     private final HeroSkills skills;
     private final HeroTraits traits;
+    private final HeroRelations relations;
 
     public HeroRefresh(HeroSync sync, HeroPortraits portraits, EventLog events, TransactionTemplate tx,
             PortraitRepository stored, ArtRepository art, JobScheduler jobs,
-            CharacterRepository characters, HeroSkills skills, HeroTraits traits) {
+            CharacterRepository characters, HeroSkills skills, HeroTraits traits, HeroRelations relations) {
+        this.relations = relations;
         this.sync = sync;
         this.portraits = portraits;
         this.events = events;
@@ -71,7 +73,7 @@ public class HeroRefresh {
         boolean missing = stored.count() == 0 || art.count() == 0
                 || characters.countByGameIdAndRemoteImageUrlIsNotNullAndPortraitAtIsNull(MlbbModule.GAME_ID) > 0
                 || characters.countByGameIdAndRemoteArtUrlIsNotNullAndArtAtIsNull(MlbbModule.GAME_ID) > 0
-                || skills.needsRefresh() || traits.missing();
+                || skills.needsRefresh() || traits.missing() || relations.missing();
         if (missing) jobs.<HeroRefresh>enqueue(h -> h.refresh());
     }
 

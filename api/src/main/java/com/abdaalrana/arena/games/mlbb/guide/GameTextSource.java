@@ -2,7 +2,7 @@ package com.abdaalrana.arena.games.mlbb.guide;
 
 import java.util.List;
 
-/** Where the game's own words for items, battle spells and talents come from (PLAN.md 10). */
+/** Where the game's own words for items, battle spells, talents and emblem sets come from (PLAN.md 10). */
 public interface GameTextSource {
 
     /** The longest name, stat line and description kept, and the most stat lines for one thing. */
@@ -12,10 +12,10 @@ public interface GameTextSource {
     int MAX_TEXT = 4000;
 
     enum Kind {
-        ITEM, SPELL, TALENT
+        ITEM, SPELL, TALENT, EMBLEM
     }
 
-    /** One item, spell or talent as the game words it. stats: its stat lines ("+80 Extra Physical Attack"); none for spells and talents. */
+    /** One item, spell, talent or emblem set as the game words it. stats: its stat lines ("+80 Extra Physical Attack"); none for spells and talents. */
     record SourceText(Kind kind, long id, String name, List<String> stats, String text) {
     }
 

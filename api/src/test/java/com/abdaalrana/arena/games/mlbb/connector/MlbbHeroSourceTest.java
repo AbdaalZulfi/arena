@@ -161,4 +161,21 @@ class MlbbHeroSourceTest {
         assertThat(HttpPortraitDownloader.allowed("https://169.254.169.254/latest", hosts)).isFalse();
         assertThat(HttpPortraitDownloader.allowed(null, hosts)).isFalse();
     }
+
+    @Test
+    void whoAHeroIsStrongAndWeakAgainstIsReadWithItsSentenceAndWithoutThePadding() throws Exception {
+        tools.jackson.databind.JsonNode relation = tools.jackson.databind.json.JsonMapper.builder().build().readTree("""
+                {"assist": {"desc": "Teams up with others.", "target_hero_id": [5, 6]},
+                 "strong": {"desc": "Works well against <font color='62f8fe'>short</font> ranges.", "target_hero_id": [117, 11, 0, 11]},
+                 "weak": {"desc": "", "target_hero_id": [3, "x", 109]}}""");
+        java.util.List<com.abdaalrana.arena.games.mlbb.heroes.HeroSource.SourceRelation> lists = MlbbHeroSource.relations(relation);
+        assertThat(lists).hasSize(2); // who it teams up with is not read
+        assertThat(lists.get(0).kind()).isEqualTo(com.abdaalrana.arena.games.mlbb.heroes.HeroSource.RelationKind.STRONG);
+        assertThat(lists.get(0).text()).isEqualTo("Works well against short ranges.");
+        assertThat(lists.get(0).targetIds()).containsExactly("117", "11");
+        assertThat(lists.get(1).text()).isEmpty();
+        assertThat(lists.get(1).targetIds()).containsExactly("3", "109");
+        assertThat(MlbbHeroSource.relations(null)).isEmpty();
+        assertThat(MlbbHeroSource.relations(tools.jackson.databind.json.JsonMapper.builder().build().readTree("{\"strong\": {\"desc\": \"\", \"target_hero_id\": [0]}}"))).isEmpty();
+    }
 }

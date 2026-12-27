@@ -739,6 +739,12 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "relations" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuideRelationDto"
+            },
+            "type" : "array"
+          },
           "skills" : {
             "items" : {
               "$ref" : "#/components/schemas/GuideSkillDto"
@@ -752,7 +758,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "heroId", "skills", "specialities" ],
+        "required" : [ "heroId", "relations", "skills", "specialities" ],
         "type" : "object"
       },
       "GuidePairDto" : {
@@ -771,6 +777,26 @@
           }
         },
         "required" : [ "a", "b", "good", "why" ],
+        "type" : "object"
+      },
+      "GuideRelationDto" : {
+        "properties" : {
+          "heroIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "kind" : {
+            "enum" : [ "STRONG", "WEAK" ],
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "heroIds", "kind", "text" ],
         "type" : "object"
       },
       "GuideSkillDto" : {

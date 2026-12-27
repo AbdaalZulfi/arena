@@ -49,6 +49,15 @@ class RoneArenaSourceTest {
     }
 
     @Test
+    void anEmblemSetIsItsNameAndItsStatLines() {
+        SourceText emblem = RoneArenaSource.emblem(node("""
+                {"emblem_id": 20003, "emblem_title": "Tank",
+                 "emblem_detail": {"data": {"emblemattr": {"emblemattr": "+500 Extra Max HP\\n+10 Extra Physical Defense\\n"}}}}"""));
+        assertThat(emblem).isEqualTo(new SourceText(Kind.EMBLEM, 20003, "Tank", java.util.List.of("+500 Extra Max HP", "+10 Extra Physical Defense"), ""));
+        assertThat(RoneArenaSource.emblem(node("{\"emblem_title\": \"Tank\"}"))).isNull();
+    }
+
+    @Test
     void emptyLabelLinesGoButARealLineEndingInAColonStays() {
         assertThat(RoneArenaSource.text("\nPassive - Favor: \n: \nMysticism: A kill restores 4% Mana.")).isEqualTo("Mysticism: A kill restores 4% Mana.");
         assertThat(RoneArenaSource.text("When all of these are true, the following applies:\nIt works.")).contains("applies:");

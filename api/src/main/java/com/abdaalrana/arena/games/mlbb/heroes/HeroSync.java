@@ -39,9 +39,11 @@ public class HeroSync {
     private final MlbbModule module;
     private final HeroSkills skills;
     private final HeroTraits traits;
+    private final HeroRelations relations;
 
     public HeroSync(Optional<HeroSource> source, CharacterRepository characters, GameRepository games, EventLog events,
-            Clock clock, MlbbModule module, HeroSkills skills, HeroTraits traits) {
+            Clock clock, MlbbModule module, HeroSkills skills, HeroTraits traits, HeroRelations relations) {
+        this.relations = relations;
         this.source = source;
         this.characters = characters;
         this.games = games;
@@ -104,6 +106,7 @@ public class HeroSync {
             hero = characters.save(hero);
             skills.store(hero.getId(), h.skills());
             traits.store(hero.getId(), h.traits());
+            relations.store(hero.getId(), h.relations());
         }
         Instant now = clock.instant();
         GameEntity game = games.findById(MlbbModule.GAME_ID).orElseThrow();

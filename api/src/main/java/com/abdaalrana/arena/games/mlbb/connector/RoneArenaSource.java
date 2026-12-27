@@ -20,7 +20,7 @@ import com.abdaalrana.arena.games.mlbb.guide.GameTextSource;
 
 /**
  * The Rone Arena API (owner 2026-12-27: "get items, spells and emblems through Rone Arena's API"): a free,
- * documented relay of the game's own item, battle spell and talent texts. Three reads a week, one at a time,
+ * documented relay of the game's own item, battle spell, talent and emblem texts. Four reads a week, one at a time,
  * with our honest User-Agent; its terms ask for a visible credit, which the guide's first page carries.
  * On when MLBB_GAME_TEXTS_URL is set. It has no prices and no spell cooldowns: those stay ours.
  */
@@ -52,6 +52,8 @@ class RoneArenaSource implements GameTextSource {
         for (JsonNode r : records("/academy/spells")) add(out, spell(r.path("data").path("__data")));
         pause();
         for (JsonNode r : records("/academy/emblems")) add(out, talent(r.path("data").path("emblemskill")));
+        pause();
+        for (JsonNode r : records("/academy/roles")) add(out, emblem(r.path("data")));
         for (Kind kind : Kind.values()) {
             if (out.stream().noneMatch(t -> t.kind() == kind)) throw upstream("The game text source listed no " + kind.name().toLowerCase() + "s.");
         }
@@ -83,6 +85,18 @@ class RoneArenaSource implements GameTextSource {
         String name = clean(d.path("skillname").asString(""));
         if (!d.path("skillid").isNumber() || name.isEmpty()) return null;
         return new SourceText(Kind.TALENT, d.path("skillid").asLong(), cut(name, MAX_NAME), List.of(), text(d.path("skilldesc").asString("")));
+    }
+
+    /** One of the seven emblem sets: its name and its stat lines, which the game gives one to a line. It has no text of its own. */
+    static SourceText emblem(JsonNode d) {
+        String name = clean(d.path("emblem_title").asString(""));
+        if (!d.path("emblem_id").isNumber() || name.isEmpty()) return null;
+        List<String> stats = new ArrayList<>();
+        for (String line : d.path("emblem_detail").path("data").path("emblemattr").path("emblemattr").asString("").split("\n|(?i)<br\\s*/?>")) {
+            String stat = clean(line);
+            if (!stat.isEmpty() && stats.size() < MAX_STATS) stats.add(cut(stat, MAX_STAT));
+        }
+        return new SourceText(Kind.EMBLEM, d.path("emblem_id").asLong(), cut(name, MAX_NAME), stats, "");
     }
 
     /** The game's markup out, its line breaks kept, and the lines it left unfilled ("Passive - : ") dropped. */
