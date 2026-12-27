@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import {
   because,
   facing,
+  guideDifferences,
   heroGuide,
   match,
   profile,
   readHero,
   readSkill,
+  readStatLine,
   reasons,
   skillLabels,
   skillLine,
@@ -206,7 +208,8 @@ describe("reading a skill", () => {
     expect(match(gunner, thing("golden-staff")).part).toEqual([]);
     const build = heroGuide(sharpshooter, catalogue.things, catalogue.pairs);
     expect(build.damage.map((p) => p.thing.key)).toContain("berserkers-fury");
-    expect(build.damage.map((p) => p.thing.key)).toContain("endless-battle");
+    // What follows a skill counts for more than what needs many hits.
+    expect(match(sharpshooter, thing("endless-battle")).score).toBeGreaterThan(staff.score);
     expect(build.damage.filter((p) => p.thing.stats.as && p.thing.tags.hit)).toEqual([]);
     expect(reasons(sharpshooter, thing("berserkers-fury"))).toContain("Passive “Second Shot” can crit. This adds 25% to the chance.");
   });
@@ -540,5 +543,42 @@ describe("the catalogue", () => {
     for (const a of catalogue.answers) expect(keys).toContain(a.thing);
     // Boots are never advised, so none may sit in the answers.
     expect(catalogue.answers.filter((a) => thing(a.thing).category === "Boots")).toEqual([]);
+  });
+});
+
+describe("our numbers against the game's", () => {
+  it("reads the game's stat lines as our codes", () => {
+    expect(readStatLine("+80 Extra Physical Attack")).toEqual(["ad", 80]);
+    expect(readStatLine("+20% Hybrid Lifesteal")).toEqual(["hl", 20]);
+    expect(readStatLine("+10% Lifesteal")).toEqual(["ls", 10]);
+    expect(readStatLine("+400 Extra Max HP")).toEqual(["hp", 400]);
+    expect(readStatLine("+12 HP Regen")).toEqual(["rg", 12]);
+    expect(readStatLine("+6 Mana Regen")).toEqual(["mr", 6]);
+    expect(readStatLine("+400 Mana")).toEqual(["mana", 400]);
+    expect(readStatLine("+20 Movement Speed")).toEqual(["ms", 20]);
+    expect(readStatLine("+5% Movement Speed")).toEqual(["msp", 5]);
+    expect(readStatLine("+60 Adaptive Attack")).toEqual(["aa", 60]);
+    expect(readStatLine("+10% Cooldown Reduction")).toEqual(["cdr", 10]);
+    expect(readStatLine("+10 Magic Penetration")).toEqual(["mpen", 10]);
+    expect(readStatLine("+40% Magic Penetration")).toEqual(["mpp", 40]);
+    // A stat we keep no number for.
+    expect(readStatLine("+40% Crit Damage")).toBeNull();
+    expect(readStatLine("Unique")).toBeNull();
+  });
+
+  it("lists only the numbers that differ, for things the game's words have arrived for", () => {
+    const axe = { ...thing("war-axe"), game: { stats: ["+35 Extra Physical Attack", "+400 Extra Max HP", "+10% Cooldown Reduction", "+8% Hybrid Lifesteal"], text: "" } };
+    const staff = { ...thing("golden-staff"), game: { stats: ["+60 Extra Physical Attack", "+15% Extra Attack Speed", "+5% Lifesteal", "+40% Crit Damage"], text: "" } };
+    const untouched = thing("oracle");
+    expect(guideDifferences([axe, untouched])).toEqual([]);
+    expect(guideDifferences([axe, staff, untouched]).map((d) => [d.thing.key, d.stat, d.ours, d.game])).toEqual([
+      ["golden-staff", "attack", 55, 60],
+      ["golden-staff", "lifesteal", null, 5],
+    ]);
+    // Checked in the game's shop and kept: quiet until the game's text says something else again.
+    const kept = { ...staff, settled: { ad: 60 } };
+    expect(guideDifferences([kept]).map((d) => d.stat)).toEqual(["lifesteal"]);
+    const moved = { ...kept, game: { stats: ["+65 Extra Physical Attack", "+15% Extra Attack Speed"], text: "" } };
+    expect(guideDifferences([moved]).map((d) => [d.stat, d.game])).toEqual([["attack", 65]]);
   });
 });

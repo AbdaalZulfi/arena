@@ -33,9 +33,13 @@ public class GuideCatalogue {
 
     static final String FILE = "mlbb/guide.json";
 
-    /** One entry as the file has it. */
+    /**
+     * One entry as the file has it. settled (may be left out): stats where the game's published text says this
+     * number, we checked the game's own shop and kept ours; the app stops listing that difference until the
+     * game's text says something else.
+     */
     public record Thing(String key, String name, GuideKind kind, String category, Integer price, String text, Map<String, Integer> stats,
-            GuideTagsDto tags) {
+            GuideTagsDto tags, Map<String, Integer> settled) {
     }
 
     /** The longest reason an answer may carry: one line on a phone. */
@@ -99,8 +103,9 @@ public class GuideCatalogue {
             if (!seen.add(t.key())) throw bad("the key " + t.key() + " is there twice");
             if (t.kind() == GuideKind.ITEM && (blank(t.category()) || t.price() == null)) throw bad("the item " + t.key() + " has no category or price");
             if (t.stats() != null && t.stats().values().stream().anyMatch(v -> v == null)) throw bad(t.key() + " has a stat without a number");
+            if (t.settled() != null && t.settled().values().stream().anyMatch(v -> v == null)) throw bad(t.key() + " has a settled stat without a number");
             return new Thing(t.key(), t.name(), t.kind(), t.category(), t.price(), t.text(), t.stats() == null ? Map.of() : Map.copyOf(t.stats()),
-                    t.tags() == null ? GuideTagsDto.NONE : t.tags());
+                    t.tags() == null ? GuideTagsDto.NONE : t.tags(), t.settled() == null ? Map.of() : Map.copyOf(t.settled()));
         }).toList();
         List<GuidePairDto> pairs = raw.pairs() == null ? List.of() : List.copyOf(raw.pairs());
         for (GuidePairDto p : pairs) {

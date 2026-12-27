@@ -1539,7 +1539,12 @@ export interface components {
             answers: components["schemas"]["GuideAnswerDto"][];
             heroes: components["schemas"]["GuideHeroDto"][];
             pairs: components["schemas"]["GuidePairDto"][];
+            spells: components["schemas"]["GuideSpellDto"][];
             things: components["schemas"]["GuideThingDto"][];
+        };
+        GuideGameTextDto: {
+            stats: string[];
+            text: string;
         };
         GuideHeroDto: {
             /** Format: int32 */
@@ -1564,6 +1569,10 @@ export interface components {
             /** Format: int32 */
             slot: number;
         };
+        GuideSpellDto: {
+            name: string;
+            text: string;
+        };
         GuideTagsDto: {
             all?: string | null;
             burst?: string | null;
@@ -1585,6 +1594,7 @@ export interface components {
         };
         GuideThingDto: {
             category?: string | null;
+            game?: components["schemas"]["GuideGameTextDto"] | null;
             /** Format: date-time */
             iconAt?: string | null;
             key: string;
@@ -1593,6 +1603,9 @@ export interface components {
             name: string;
             /** Format: int32 */
             price?: number | null;
+            settled: {
+                [key: string]: number;
+            };
             stats: {
                 [key: string]: number;
             };

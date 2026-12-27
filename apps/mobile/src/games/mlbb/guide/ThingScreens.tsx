@@ -1,12 +1,15 @@
 import { kindName, label, thingGuide, type GuideThing } from '@arena/shared';
 import { useRouter } from 'expo-router';
+import { Check, Sparkles } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThingIcon } from '@/src/games/mlbb/guide/GuideIcons';
 import { GuidePage, HeroCell, Label, Line, Poster, guideHref, useColumn } from '@/src/games/mlbb/guide/parts';
 import { useGuideData } from '@/src/games/mlbb/guide/useGuide';
+import { SpellIcon } from '@/src/games/mlbb/spells/SpellIcon';
 import { colors, space } from '@/src/theme/tokens';
+import { EmptyState } from '@/src/ui/EmptyState';
 import { Text } from '@/src/ui/Text';
 
 const ITEM_GROUPS = ['Attack', 'Magic', 'Defence', 'Boots'];
@@ -52,6 +55,50 @@ export function EmblemsScreen() {
   );
 }
 
+/** The twelve battle spells, each in the game's own words (owner 2026-12-27). */
+export function SpellsScreen() {
+  const { spells } = useGuideData();
+  return (
+    <GuidePage title="Battle spells">
+      {spells.length === 0 && <EmptyState icon={Sparkles} title="No battle spells yet" body="They arrive with the next sync." />}
+      {spells.map((spell) => (
+        <View key={spell.name} style={styles.spell}>
+          <SpellIcon name={spell.name} size={44} />
+          <View style={styles.flex}>
+            <Text variant="subheading">{spell.name}</Text>
+            <Text muted>{spell.text}</Text>
+          </View>
+        </View>
+      ))}
+    </GuidePage>
+  );
+}
+
+const number = (n: number | null) => (n === null ? 'none' : n.toLocaleString('en-US'));
+
+/**
+ * For admins: every number of ours that the game states differently, to check in the game's shop
+ * (owner 2026-12-27, after our list had Concentrated Energy without its lifesteal). The game's text can lag a patch too.
+ */
+export function DifferencesScreen() {
+  const router = useRouter();
+  const { differences } = useGuideData();
+  return (
+    <GuidePage title="Differs from the game">
+      {differences.length === 0 && <EmptyState icon={Check} title="Our numbers match the game's" />}
+      {differences.map((d) => (
+        <Line
+          key={`${d.thing.key}-${d.stat}`}
+          icon={<ThingIcon thing={d.thing} size={40} />}
+          title={d.thing.name}
+          sub={`${d.stat}: ours ${number(d.ours)}, the game ${number(d.game)}`}
+          onPress={() => router.push(guideHref.thing(d.thing.key))}
+        />
+      ))}
+    </GuidePage>
+  );
+}
+
 const GAP = 10;
 
 /**
@@ -92,6 +139,17 @@ export function ThingScreen({ thing }: { thing: GuideThing }) {
           </Text>
         </View>
       ))}
+      {!!thing.game && (thing.game.stats.length > 0 || !!thing.game.text) && (
+        <>
+          <Label>In the game’s words</Label>
+          {thing.game.stats.length > 0 && <Text style={styles.words}>{thing.game.stats.join(', ')}</Text>}
+          {!!thing.game.text && (
+            <Text muted style={styles.words}>
+              {thing.game.text}
+            </Text>
+          )}
+        </>
+      )}
       {page.goesWith.length > 0 && <Label>Goes with</Label>}
       {page.goesWith.map(link)}
       {page.avoid.length > 0 && <Label>Don’t pair with</Label>}
@@ -113,5 +171,7 @@ const styles = StyleSheet.create({
   what: { marginTop: 14, fontFamily: undefined },
   give: { flexDirection: 'row', gap: space.md, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   value: { width: 132, fontFamily: 'PulpDisplay-SemiBold' },
+  words: { marginTop: 10 },
+  spell: { flexDirection: 'row', gap: space.md, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, rowGap: 14, marginTop: space.md },
 });

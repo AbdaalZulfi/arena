@@ -56,6 +56,16 @@ export interface GuideThing {
   stats: Record<string, number>;
   tags: GuideTags;
   iconAt?: string | null;
+  /** The game's own words for it, as the weekly sync stored them: its stat lines and what it does. Missing until fetched. */
+  game?: { stats: string[]; text: string } | null;
+  /** Stats where the game's published text says this number, and ours was checked in the game's shop and kept. */
+  settled?: Record<string, number>;
+}
+
+/** A battle spell as the game words it. */
+export interface GuideSpell {
+  name: string;
+  text: string;
 }
 
 export interface GuidePair {
@@ -578,6 +588,7 @@ export const GUIDE_STATS: Record<string, { name: string; means: string; percent?
   sv: { name: "spell vamp", means: "Skill damage heals you.", percent: true },
   hl: { name: "lifesteal and spell vamp", means: "Basic attacks and skills heal you.", percent: true },
   mpen: { name: "magic piercing", means: "Goes through that much magic defence." },
+  mpp: { name: "magic piercing", means: "Goes through that share of magic defence.", percent: true },
   crit: { name: "crit chance", means: "That share of basic attacks deals double.", percent: true },
   mana: { name: "mana", means: "More skills before you run dry." },
   mr: { name: "mana regen", means: "Mana comes back faster." },
@@ -911,4 +922,88 @@ export function versus(
     );
   }
   return { rows: [...damage, ...live], skip };
+}
+
+/** A game stat line as one of our codes and its number: "+80 Extra Physical Attack" is ["ad", 80]. Null for a stat we keep no number for. */
+export function readStatLine(line: string): [key: string, value: number] | null {
+  const m = /\+?\s*([\d.]+)\s*(%?)\s*(.*)/.exec(line);
+  if (!m) return null;
+  const value = Number(m[1]);
+  const of = m[3] ?? "";
+  if (!Number.isFinite(value)) return null;
+  const key = /Hybrid Lifesteal/i.test(of)
+    ? "hl"
+    : /Spell Vamp/i.test(of)
+      ? "sv"
+      : /Lifesteal/i.test(of)
+        ? "ls"
+        : /Physical Attack/i.test(of)
+          ? "ad"
+          : /Adaptive Attack/i.test(of)
+            ? "aa"
+            : /Magic Power/i.test(of)
+              ? "mp"
+              : /Physical Defense/i.test(of)
+                ? "pd"
+                : /Magic Defense/i.test(of)
+                  ? "md"
+                  : /Attack Speed/i.test(of)
+                    ? "as"
+                    : /Cooldown Reduction/i.test(of)
+                      ? "cdr"
+                      : /Crit Chance/i.test(of)
+                        ? "crit"
+                        : /Mana Regen/i.test(of)
+                          ? "mr"
+                          : /HP Regen/i.test(of)
+                            ? "rg"
+                            : /\bMana\b/i.test(of)
+                              ? "mana"
+                              : /\bHP\b/i.test(of)
+                                ? "hp"
+                                : /Movement Speed/i.test(of)
+                                  ? m[2] === "%"
+                                    ? "msp"
+                                    : "ms"
+                                  : /Magic Penetration/i.test(of)
+                                    ? m[2] === "%"
+                                      ? "mpp"
+                                      : "mpen"
+                                    : null;
+  return key ? [key, value] : null;
+}
+
+/** One number of ours that the game states differently. ours or game is null when that side has no such number. */
+export interface GuideDifference {
+  thing: GuideThing;
+  /** The stat's plain name: "attack", "lifesteal". */
+  stat: string;
+  ours: number | null;
+  game: number | null;
+}
+
+/**
+ * Where our hand-kept numbers and the game's own stat lines disagree (owner 2026-12-27: our list said
+ * Concentrated Energy had no lifesteal). Only things the game's words have arrived for, and only stats we
+ * keep a number for. The game's text can itself lag a patch, so this is a list to check in the shop, not a verdict.
+ */
+export function guideDifferences(things: readonly GuideThing[]): GuideDifference[] {
+  const out: GuideDifference[] = [];
+  for (const thing of things) {
+    const lines = thing.game?.stats ?? [];
+    if (lines.length === 0) continue;
+    const game: Record<string, number> = {};
+    for (const line of lines) {
+      const read = readStatLine(line);
+      if (read) game[read[0]] = read[1];
+    }
+    for (const key of new Set([...Object.keys(thing.stats), ...Object.keys(game)])) {
+      const ours = thing.stats[key] ?? null;
+      const theirs = game[key] ?? null;
+      // Checked in the game's shop already: the published text is the one that is behind.
+      if (theirs !== null && thing.settled?.[key] === theirs) continue;
+      if (ours !== theirs) out.push({ thing, stat: GUIDE_STATS[key]?.name ?? key, ours, game: theirs });
+    }
+  }
+  return out;
 }
