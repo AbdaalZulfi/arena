@@ -81,7 +81,21 @@ export interface GuideSkill {
   countsAsBasic: boolean;
   mentionsBasic: boolean;
   heals: boolean;
+  /** The skill gives the hero lifesteal or spell vamp worth cutting ("gains 5% - 20% Hybrid Lifesteal"). */
+  steals: boolean;
   shields: boolean;
+  /** Speaks of "the next Basic Attack": one enhanced hit, not a stream of them. */
+  nextHit: boolean;
+  /** Speaks of Attack Speed. */
+  swift: boolean;
+  /** Speaks of crit chance or crit damage, or says it can crit. */
+  crits: boolean;
+  /** Its damage takes a share of the target's max health, so health alone doesn't blunt it. */
+  takesMaxHp: boolean;
+  /** "HP obtained from equipment is increased by 30%": this many percent more health from items; 0 when none. */
+  hpBonus: number;
+  /** "converts each point of Extra Physical Defense and Extra Magic Defense into 3.5 Magic Power"; null when none. */
+  defPower: { per: number; stat: string } | null;
   damage: GuideDamage;
   description: string;
   iconAt: string | null;
@@ -97,6 +111,13 @@ export interface GuideHero {
   basic: 0 | 1 | 2;
   /** Moonton's own words for the hero ("Burst", "Regen", ...), as the sync stored them. */
   specialities: string[];
+  /**
+   * Basic attacks come one at a time, each made bigger by a skill, and nothing in the kit speaks of attack speed
+   * (owner's Clint and Lesley, 2026-12-27): attack, crit and after-a-skill effects fit, a stream of fast hits doesn't.
+   */
+  heavy: boolean;
+  /** Some skill speaks of crit, so crit chance is worth more here. */
+  crits: boolean;
   /** Tries to kill in one combo: Moonton calls the hero Burst or Finisher. */
   burst: boolean;
   /** A lot of health: a Tank, or Moonton's durability of 80 and up. */
@@ -137,22 +158,88 @@ function readScales(text: string): GuideSkill["scales"] {
   return out;
 }
 
-/** One skill's traits from the game's text. */
-export function readSkill(source: GuideSkillSource, index: number, count: number): GuideSkill {
+const seconds = (cooldown: string) => {
+  const cd = Number(/CD:\s*([\d.]+)/.exec(cooldown)?.[1] ?? 0);
+  return Number.isFinite(cd) ? cd : 0;
+};
+
+/** A cooldown this long belongs to an ultimate. */
+const ULT_CD = 30;
+
+/**
+ * Which button each skill sits on. Four skills are the passive, two skills and the ultimate; five have a third
+ * skill. A hero with forms lists the base set first and each form's skills after it, so the last one is not the
+ * ultimate: that is the first long cooldown, and a form's skills start again at Skill 1 (owner 2026-12-27:
+ * the skill that lifts Edith out of Phylax is her ult, and the page called it Skill 3).
+ */
+export function skillLabels(skills: readonly { name: string; cooldown: string }[]): string[] {
+  const n = skills.length;
+  const cd = skills.map((s) => seconds(s.cooldown));
+  const plain = skills.map((_, i) => (i === 0 ? "Passive" : i === n - 1 ? "Ultimate" : `Skill ${i}`));
+  if (n <= 4) return plain;
+  const long = cd.findIndex((c, i) => i >= 3 && c >= ULT_CD);
+  if (n === 5) {
+    // The ultimate comes fourth and a third skill after it, or the other way round.
+    return long === 3 ? ["Passive", "Skill 1", "Skill 2", "Ultimate", "Skill 3"] : plain;
+  }
+  // Three skills on one cooldown and no long one: there is no ultimate, and the forms repeat the three.
+  const none = long < 0 && (cd[1] ?? 0) > 0 && cd[1] === cd[2] && cd[2] === cd[3];
+  const ult = none ? -1 : long < 0 ? 3 : long;
+  const buttons = none ? 3 : ult;
+  const out: string[] = [];
+  skills.forEach((s, i) => {
+    const same = skills.findIndex((o) => o.name === s.name);
+    if (same < i) out.push(out[same] ?? "Skill 1");
+    else if (i === 0) out.push("Passive");
+    else if (i === ult || (ult > 0 && i > ult && (cd[i] ?? 0) >= ULT_CD)) out.push("Ultimate");
+    else if (ult < 0 || i < ult) out.push(`Skill ${ult < 0 ? ((i - 1) % buttons) + 1 : i}`);
+    else {
+      const k = (i - ult - 1) % buttons;
+      out.push(k < buttons - 1 ? `Skill ${k + 1}` : "Ultimate");
+    }
+  });
+  return out;
+}
+
+/** "gains 5% - 20% Hybrid Lifesteal", "Spell Vamp by 1.25% per stack": a real amount, or one that stacks. Not "benefits from 50% Spell Vamp". */
+function givesLifesteal(text: string): boolean {
+  for (const sentence of text.split(/\.\s+(?=[A-Z])/)) {
+    const grows = /stack|up to/i.test(sentence);
+    for (const m of sentence.matchAll(/(from\s+)?(\d+(?:\.\d+)?)%\s*(?:extra\s+)?(?:Hybrid\s+)?(?:Lifesteal|Spell Vamp)\b(?!\s*Ratio)/gi)) {
+      if (!m[1] && (Number(m[2]) >= 10 || grows)) return true;
+    }
+    for (const m of sentence.matchAll(/(?:Lifesteal|Spell Vamp)\s+by\s+(\d+(?:\.\d+)?)%/gi)) {
+      if (Number(m[1]) >= 10 || grows) return true;
+    }
+  }
+  return false;
+}
+
+/** One skill's traits from the game's text. `label` is its button when the hero has forms (see skillLabels). */
+export function readSkill(source: GuideSkillSource, index: number, count: number, label?: string): GuideSkill {
   const text = source.description.replace(/\s+/g, " ").trim();
-  const cd = Number(/CD:\s*([\d.]+)/.exec(source.cooldown)?.[1] ?? 0);
+  const cd = seconds(source.cooldown);
   const kind = /(Magic|Physical|True) Damage/.exec(text)?.[1];
+  const button = label ?? (index === 0 ? "Passive" : index === count - 1 ? "Ultimate" : `Skill ${index}`);
+  const turns = /converts? each point of (?:Extra )?(?:Physical|Magic) Defense[^.]*? into ([\d.]+) (Magic Power|Physical Attack)/i.exec(text);
   return {
     slot: source.slot,
     name: source.name,
-    kind: index === 0 ? "Passive" : index === count - 1 ? "Ultimate" : "Skill",
-    label: index === 0 ? "Passive" : index === count - 1 ? "Ultimate" : `Skill ${index}`,
-    cooldown: Number.isFinite(cd) ? cd : 0,
+    kind: button === "Passive" ? "Passive" : button === "Ultimate" ? "Ultimate" : "Skill",
+    label: button,
+    cooldown: cd,
     scales: readScales(text),
     countsAsBasic: /attack effects?|Basic Attack Damage|(counts?|considered|treated) as (a )?Basic Attack/i.test(text),
     mentionsBasic: /Basic Attack/i.test(text),
     heals: /(recover|restor|regenerat|heal)[^!?;]{0,60}\bHP\b/i.test(text),
+    steals: givesLifesteal(text),
     shields: /\bshield\b/i.test(text),
+    nextHit: /next (?:\d+ )?(?:enhanced )?Basic Attack/i.test(text),
+    swift: /Attack Speed/i.test(text),
+    crits: /crit chance|crit damage|can crit/i.test(text),
+    takesMaxHp: !!kind && /(?:target|enem(?:y|ies))['’]?s?['’]? Max HP/i.test(text),
+    hpBonus: Number(/HP (?:obtained|gained) from (?:equipment|items)[^.]*?increased by (\d+)%/i.exec(text)?.[1] ?? 0),
+    defPower: turns ? { per: Number(turns[1]), stat: /Magic/i.test(turns[2] ?? "") ? "magic power" : "attack" } : null,
     damage: kind === "Magic" ? "m" : kind === "Physical" ? "p" : kind === "True" ? "t" : "",
     description: text,
     iconAt: source.iconAt ?? null,
@@ -171,7 +258,8 @@ export function readHero(input: {
   durability?: number | null;
 }): GuideHero {
   const sorted = [...input.skills].sort((a, b) => a.slot - b.slot);
-  const all = sorted.map((s, i) => readSkill(s, i, sorted.length));
+  const buttons = skillLabels(sorted);
+  const all = sorted.map((s, i) => readSkill(s, i, sorted.length, buttons[i]));
   const skills =
     all.length <= MAX_SKILLS
       ? all
@@ -183,7 +271,8 @@ export function readHero(input: {
     (physical === 0 && all.filter((s) => s.damage === "m").length > all.filter((s) => s.damage === "p").length);
   const mentions = all.filter((s) => s.mentionsBasic).length;
   const basic: 0 | 1 | 2 =
-    /Marksman/i.test(input.role) || mentions >= 3 ? 2 : mentions >= 2 || (mentions >= 1 && /Fighter|Assassin/i.test(input.role)) ? 1 : 0;
+    // A marksman lives on basic attacks, unless no skill of theirs speaks of one: that one shoots with skills (owner's Granger, 2026-12-27).
+    (/Marksman/i.test(input.role) && mentions >= 1) || mentions >= 3 ? 2 : mentions >= 2 || (mentions >= 1 && /Fighter|Assassin/i.test(input.role)) ? 1 : 0;
   const specialities = [...(input.specialities ?? [])];
   return {
     heroId: input.heroId,
@@ -192,6 +281,8 @@ export function readHero(input: {
     magic,
     basic,
     specialities,
+    heavy: all.some((s) => s.nextHit) && !all.some((s) => s.swift),
+    crits: all.some((s) => s.crits),
     burst: specialities.some((s) => /^(burst|finisher)$/i.test(s.trim())),
     tank: /^tank/i.test(input.role) || (input.durability ?? 0) >= 80,
     skills,
@@ -279,6 +370,13 @@ export function match(hero: GuideHero, thing: GuideThing): GuideMatch {
       const sooner = (s.cooldown * stat("cdr")) / 100;
       if (sooner >= 0.3) r.push([`Ready ${sooner.toFixed(1)}s sooner.`, stat("cdr") * 0.035]);
     }
+    if (s.hpBonus && stat("hp")) {
+      r.push([`Its ${num(stat("hp"))} health counts as ${num(stat("hp") * (1 + s.hpBonus / 100))}.`, Math.min(4, (stat("hp") * s.hpBonus) / 100 / 100)]);
+    }
+    const armour = stat("pd") + stat("md");
+    if (s.defPower && armour) {
+      r.push([`Its ${armour} defence becomes ${num(armour * s.defPower.per)} ${s.defPower.stat}.`, Math.min(2.5, (armour * s.defPower.per) / 100)]);
+    }
     if (tags.all && s.damage) r.push([tags.all, 0.5]);
     if (vamp && s.damage) r.push([`Heals you for ${vamp}% of its damage.`, vamp * 0.04]);
     rows.push(close(s.slot, s.name, s.label, r));
@@ -287,12 +385,15 @@ export function match(hero: GuideHero, thing: GuideThing): GuideMatch {
   {
     const w = BASIC_WEIGHT[hero.basic];
     const r: Reason[] = [];
-    if (usesBasic && tags.hit) r.push([tags.hit, 2 * w]);
-    if (tags.weave) r.push([tags.weave, 1.2 * w]);
-    if (usesBasic && tags.open) r.push([tags.open, 0.8 * w]);
-    if (ad) r.push([`${num(ad)} attack on every hit.`, (ad / 60) * w]);
-    if (usesBasic && stat("as")) r.push([`${stat("as")}% more hits.`, (stat("as") / 15) * w]);
-    if (usesBasic && stat("crit")) r.push([`1 hit in ${Math.round(100 / stat("crit"))} deals double.`, (stat("crit") / 15) * w]);
+    // One big hit after each skill: what makes that hit bigger counts for more, what needs many hits for less.
+    const many = hero.heavy ? 0.25 : 1;
+    const big = hero.heavy ? 1.6 : 1;
+    if (usesBasic && tags.hit) r.push([tags.hit, 2 * w * many]);
+    if (tags.weave) r.push([tags.weave, 1.2 * w * big]);
+    if (usesBasic && tags.open) r.push([tags.open, 0.8 * w * big]);
+    if (ad) r.push([`${num(ad)} attack on every hit.`, (ad / 60) * w * big]);
+    if (usesBasic && stat("as")) r.push([`${stat("as")}% more hits.`, (stat("as") / 15) * w * many]);
+    if (usesBasic && stat("crit")) r.push([`1 hit in ${Math.round(100 / stat("crit"))} deals double.`, (stat("crit") / 15) * w * (hero.crits ? 1.6 : 1)]);
     if (usesBasic && steal) r.push([`Each hit heals ${steal}% of its damage.`, (steal / 10) * w]);
     rows.push(close(null, "Basic attacks", null, r));
   }
@@ -300,8 +401,12 @@ export function match(hero: GuideHero, thing: GuideThing): GuideMatch {
   const waste: string[] = [];
   const part: string[] = [];
   const grows = (k: keyof GuideSkill["scales"]) => hero.skills.some((s) => s.scales[k] !== undefined);
+  const deals = (kind: GuideDamage) => hero.skills.some((s) => s.damage === kind);
   if (stat("mp") > 0 && !grows("mp")) waste.push(`No ${hero.name} skill uses magic power.`);
+  // One odd ratio doesn't make a magic item fit an attack hero, nor the other way round.
+  else if (stat("mp") > 0 && !hero.magic && (grows("pa") || grows("xpa")) && !deals("m")) waste.push(`${hero.name} fights with attack, not magic power.`);
   if (stat("ad") > 0 && !grows("pa") && !grows("xpa") && hero.basic < 2) waste.push(`No ${hero.name} skill uses attack.`);
+  else if (stat("ad") > 0 && hero.magic && hero.basic < 2 && !deals("p")) waste.push(`${hero.name} fights with magic power, not attack.`);
   if (tags.magicHit && magicSkills.length === 0) waste.push(`It needs magic damage. ${hero.name} has none.`);
   else if (tags.fade && !magicSkills.some((s) => s.cooldown > 0 && s.cooldown <= (tags.fade ?? 0) + 1)) {
     waste.push(`Its effect fades in ${tags.fade} seconds. ${hero.name} hits too slowly.`);
@@ -310,6 +415,10 @@ export function match(hero: GuideHero, thing: GuideThing): GuideMatch {
   if (tags.burst && damaging.filter((s) => s.cooldown > 0 && s.cooldown <= 5).length < 2 && !anyCounts) waste.push(tags.burst);
   if (tags.dead) waste.push(tags.dead);
   const forHits = stat("as") + stat("crit") * 1.5 + stat("ls") * 1.5 + (tags.hit ? 30 : 0);
+  // Said outright only of a hero who lives on basic attacks; for the rest such items just rank lower.
+  if (hero.heavy && hero.basic === 2 && tags.hit && stat("as") && !stat("crit") && waste.length === 0) {
+    part.push(`Made for a stream of fast hits. ${hero.name} lands one big hit after each skill.`);
+  }
   if (!usesBasic && forHits > 30 && waste.length === 0) {
     (ad || mp ? part : waste).push(`Made for basic attacks. ${hero.name} fights with skills.`);
   }
@@ -388,10 +497,15 @@ export interface HeroGuide {
   wasted: { reason: string; picks: GuidePick[] }[];
   /** The emblem and one talent of each kind that fit best. */
   runes: GuidePick[];
+  /** A tank: health and defence come first, and there is more of it (owner's Belerick, 2026-12-27). */
+  defenceFirst: boolean;
 }
 
 const DAMAGE = 4;
 const DEFENCE = 3;
+/** A tank's seven the other way round. */
+const TANK_DAMAGE = 2;
+const TANK_DEFENCE = 5;
 const WASTED_REASONS = 4;
 const WASTED_ITEMS = 8;
 
@@ -416,12 +530,13 @@ export function heroGuide(hero: GuideHero, things: readonly GuideThing[], pairs:
   const items = all.filter((p) => p.thing.kind === "ITEM" && !isBoots(p.thing));
   const ranked = items.filter((p) => fine(p.match)).sort((a, b) => b.match.score - a.match.score);
   const damage: GuidePick[] = [];
+  const most = hero.tank ? { damage: TANK_DAMAGE, defence: TANK_DEFENCE } : { damage: DAMAGE, defence: DEFENCE };
   for (const p of ranked) {
-    if (damage.length >= DAMAGE) break;
+    if (damage.length >= most.damage) break;
     if (p.thing.tags.defence || clashes(p.thing.key, damage.map((d) => d.thing.key), pairs)) continue;
     damage.push(p);
   }
-  const defence = ranked.filter((p) => p.thing.tags.defence && p.match.score > 0).slice(0, DEFENCE);
+  const defence = ranked.filter((p) => p.thing.tags.defence && p.match.score > 0).slice(0, most.defence);
 
   const groups = new Map<string, GuidePick[]>();
   for (const p of items) {
@@ -446,7 +561,7 @@ export function heroGuide(hero: GuideHero, things: readonly GuideThing[], pairs:
     const top = all.filter((p) => p.thing.kind === kind && !p.match.waste.length).sort((a, b) => b.match.score - a.match.score)[0];
     if (top) runes.push(top);
   }
-  return { damage, defence, wasted, runes };
+  return { damage, defence, wasted, runes, defenceFirst: hero.tank };
 }
 
 /** A stat's plain name, what it means, and whether its number is a percentage. */
@@ -565,6 +680,15 @@ export function reasons(hero: GuideHero, thing: GuideThing, m: GuideMatch = matc
     const s = hero.skills.find((k) => k.heals) ?? (tags.healOnly ? undefined : hero.skills.find((k) => k.shields));
     if (s) out.push(`${skillName(s)} ${s.heals ? "heals" : "shields"} ${n}, and this makes it ${tags.heal}% bigger.`);
   }
+  const armour = stat("pd") + stat("md");
+  const turns = hero.skills.find((k) => k.defPower);
+  if (turns?.defPower && armour) {
+    out.push(`${skillName(turns)} turns defence into ${turns.defPower.stat}. This item’s ${armour} becomes ${num(armour * turns.defPower.per)}.`);
+  }
+  const bigger = hero.skills.find((k) => k.hpBonus > 0);
+  if (bigger && stat("hp")) {
+    out.push(`${skillName(bigger)} makes health from items ${bigger.hpBonus}% bigger. This item’s ${num(stat("hp"))} counts as ${num(stat("hp") * (1 + bigger.hpBonus / 100))}.`);
+  }
   if (tags.hit && hero.basic === 2) out.push(`${n} fights with basic attacks, so this goes off all the time.`);
   else if (tags.hit && counts) out.push(`${skillName(counts)} counts as a basic attack, so it sets this off too.`);
   if (tags.weave && hero.basic >= 1 && dealt.length) out.push(`${n} has ${dealt.length} skills to set it off, one basic attack after each.`);
@@ -586,7 +710,9 @@ export function reasons(hero: GuideHero, thing: GuideThing, m: GuideMatch = matc
     const longest = ult && (!slow || ult.cooldown > slow.cooldown) ? ult : slow;
     if (longest) out.push(`${n} lives on skills. ${skillName(longest)} comes back ${((longest.cooldown * stat("cdr")) / 100).toFixed(1)}s sooner.`);
   }
-  if (hero.basic === 2 && stat("crit")) out.push(`${n} fights with basic attacks. 1 in ${Math.round(100 / stat("crit"))} deals double.`);
+  const critSkill = hero.skills.find((k) => k.crits && k.nextHit) ?? hero.skills.find((k) => k.crits);
+  if (stat("crit") && hero.basic >= 1 && critSkill) out.push(`${skillName(critSkill)} can crit. This adds ${stat("crit")}% to the chance.`);
+  else if (hero.basic === 2 && stat("crit")) out.push(`${n} fights with basic attacks. 1 in ${Math.round(100 / stat("crit"))} deals double.`);
   if (hero.basic === 2 && stat("as")) out.push(`${n} fights with basic attacks. This gives ${stat("as")}% more of them.`);
   const steal = stat("ls") + stat("hl");
   if (hero.basic >= 1 && steal) out.push(`Each basic attack heals ${n} for ${steal}% of its damage.`);
@@ -616,8 +742,13 @@ export interface GuideProfile {
   magic: boolean;
   /** Both kinds of damage, neither much more than the other. */
   mixed: boolean;
-  /** The first skill that heals the hero, if any. */
+  /** The first skill that heals the hero, or failing that gives lifesteal or spell vamp, if any. */
   heal: GuideSkill | null;
+  /** Has a skill that deals magic damage, and one that deals physical: the other defence still does something. */
+  hitsMagic: boolean;
+  hitsPhysical: boolean;
+  /** A skill whose damage takes a share of your max health, if any. */
+  maxHp: GuideSkill | null;
   /** Lives on basic attacks. */
   basic: boolean;
   /** Tries to kill in one combo. */
@@ -632,7 +763,10 @@ export function profile(hero: GuideHero): GuideProfile {
   return {
     magic: m > p || (m === p && hero.magic),
     mixed: m > 0 && p > 0 && Math.min(m, p) / Math.max(m, p) >= 0.6,
-    heal: hero.skills.find((s) => s.heals) ?? null,
+    heal: hero.skills.find((s) => s.heals) ?? hero.skills.find((s) => s.steals) ?? null,
+    hitsMagic: dealt.some((s) => s.damage === "m"),
+    hitsPhysical: dealt.some((s) => s.damage === "p"),
+    maxHp: hero.skills.find((s) => s.takesMaxHp) ?? null,
     basic: hero.basic === 2,
     burst: hero.burst && hero.basic < 2,
     tank: hero.tank,
@@ -666,7 +800,7 @@ export function facing(enemy: GuideHero, things: readonly GuideThing[], answers:
   else if (p.magic) add(`${n} hits with magic.`, p.burst ? "MAGIC_BURST" : "MAGIC");
   else if (p.basic) add(`${n} fights with basic attacks.`, "BASIC");
   else add(`${n} hits with physical damage.`, "PHYSICAL");
-  if (p.heal) add(`${n} heals with ${skillName(p.heal)}.`, "HEAL");
+  if (p.heal) add(p.heal.heals ? `${n} heals with ${skillName(p.heal)}.` : `${n} gets lifesteal from ${skillName(p.heal)}.`, "HEAL");
   if (p.burst) add(`${n} wants the kill in one combo.`, "BURST", ...(p.magic ? [] : (["PHYSICAL_BURST"] as const)));
   if (p.tank) add(`${n} has a lot of health.`, "TANK");
   return out;
@@ -678,8 +812,12 @@ export interface GuideFight {
   skip: { reason: string; things: GuideThing[] }[];
 }
 
+const FIGHT_ITEMS = 5;
+/** How many of the five are the hero's own damage; a tank turns it round. */
 const FIGHT_DAMAGE = 3;
-const FIGHT_DEFENCE = 2;
+const FIGHT_DAMAGE_TANK = 2;
+/** This much health on a defence item and it is bought for the health. */
+const BIG_HEALTH = 1000;
 /** "If you fight with attack. Cuts healing to 60%." is said to a buyer we don't know; here we do. */
 const plain = (why: string) => why.replace(/^(If you [^.]*\.|On any hero\.)\s*/, "");
 
@@ -704,6 +842,9 @@ export function versus(
     matches.set(thing.key, m);
     return m;
   };
+  const nDamage = hero.tank ? FIGHT_DAMAGE_TANK : FIGHT_DAMAGE;
+  const nDefence = FIGHT_ITEMS - nDamage;
+  const forHealth = (thing: GuideThing) => !!thing.tags.defence && (thing.stats.hp ?? 0) >= BIG_HEALTH;
   const chosen: string[] = [];
   const free = (thing: GuideThing) => !chosen.includes(thing.key) && !clashes(thing.key, chosen, pairs);
   const damage: GuideFight["rows"] = [];
@@ -711,6 +852,7 @@ export function versus(
 
   // A damage item that also answers the enemy, when one suits the hero.
   for (const fact of ["HEAL", "TANK"] as const) {
+    if (damage.length >= nDamage) break;
     const best = (groups.find((g) => g.fact === fact)?.picks ?? [])
       .filter((x) => !x.thing.tags.defence && fine(of(x.thing)) && free(x.thing))
       .sort((a, b) => of(b.thing).score - of(a.thing).score)[0];
@@ -720,16 +862,16 @@ export function versus(
   }
   const items = things.filter((t) => t.kind === "ITEM" && !isBoots(t) && fine(of(t))).sort((a, b) => of(b).score - of(a).score);
   for (const thing of items) {
-    if (damage.length >= FIGHT_DAMAGE) break;
+    if (damage.length >= nDamage) break;
     if (thing.tags.defence || !free(thing)) continue;
     damage.push({ thing, why: because(hero, thing, of(thing)), forEnemy: false });
     chosen.push(thing.key);
   }
 
   // Defence by what the enemy does: one answer to each fact first, then second answers.
-  for (let round = 0; round < 3 && live.length < FIGHT_DEFENCE; round++) {
+  for (let round = 0; round < 3 && live.length < nDefence; round++) {
     for (const g of groups) {
-      if (live.length >= FIGHT_DEFENCE) break;
+      if (live.length >= nDefence) break;
       const x = g.picks.filter((c) => (c.thing.tags.defence || (g.fact === "BURST" && fine(of(c.thing)))) && free(c.thing))[0];
       if (!x || (round === 0 && live.some((r) => r.thing.key === x.thing.key))) continue;
       live.push({ thing: x.thing, why: plain(x.why), forEnemy: true });
@@ -738,8 +880,8 @@ export function versus(
   }
   // Nothing left to answer: defence that goes with the hero's own skills.
   for (const thing of items) {
-    if (live.length >= FIGHT_DEFENCE) break;
-    if (!thing.tags.defence || of(thing).score <= 0 || !free(thing)) continue;
+    if (live.length >= nDefence) break;
+    if (!thing.tags.defence || of(thing).score <= 0 || !free(thing) || (p.maxHp && forHealth(thing))) continue;
     live.push({ thing, why: because(hero, thing, of(thing)), forEnemy: false });
     chosen.push(thing.key);
   }
@@ -758,9 +900,15 @@ export function versus(
     if (list.length) skip.push({ reason, things: list });
   };
   const n = enemy.name;
-  if (!p.mixed && p.magic) leave(`${n} hits with magic. Armour does nothing.`, bought("PHYSICAL", "BASIC"));
-  if (!p.mixed && !p.magic) leave(`${n} hits with physical damage. Magic defence does nothing.`, bought("MAGIC_BURST", "MAGIC"));
+  if (!p.mixed && p.magic && !p.hitsPhysical) leave(`${n} hits with magic. Armour does nothing.`, bought("PHYSICAL", "BASIC"));
+  if (!p.mixed && !p.magic && !p.hitsMagic) leave(`${n} hits with physical damage. Magic defence does nothing.`, bought("MAGIC_BURST", "MAGIC"));
   if (!p.magic && !p.basic) leave(`${n} fights with skills, not basic attacks.`, bought("BASIC"));
   if (!p.heal) leave(`${n} doesn’t heal, so there is nothing to cut.`, bought("HEAL"));
+  if (p.maxHp) {
+    leave(
+      `${n}’s ${skillName(p.maxHp)} takes a share of your max health. More health feeds it.`,
+      things.filter((t) => t.kind === "ITEM" && forHealth(t) && !chosen.includes(t.key)),
+    );
+  }
   return { rows: [...damage, ...live], skip };
 }

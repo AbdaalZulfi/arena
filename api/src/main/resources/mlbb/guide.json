@@ -154,10 +154,11 @@
    "kind": "ITEM",
    "category": "Magic",
    "price": 2020,
-   "text": "6 quick magic hits, then 12% more magic damage. Heals too.",
+   "text": "6 quick magic hits, then 12% more magic damage. 20% of your damage heals you.",
    "stats": {
     "hp": 400,
-    "mp": 75
+    "mp": 75,
+    "hl": 20
    },
    "tags": {
     "magicHit": "Builds toward 12% more magic damage."
@@ -242,7 +243,7 @@
    "kind": "ITEM",
    "category": "Defence",
    "price": 2010,
-   "text": "Both defences. Cuts the healing of anyone near you to 60%.",
+   "text": "Both defences. Cuts the healing and shields of anyone near you to 60%.",
    "stats": {
     "md": 40,
     "pd": 40,
@@ -623,7 +624,7 @@
    "kind": "ITEM",
    "category": "Attack",
    "price": 2050,
-   "text": "Attack and attack speed. Cuts their healing to 60%.",
+   "text": "Attack and attack speed. Cuts their healing and shields to 60%.",
    "stats": {
     "as": 20,
     "ad": 80
