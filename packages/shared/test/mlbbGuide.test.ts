@@ -10,6 +10,7 @@ import {
   readHero,
   readSkill,
   reasons,
+  skillLabels,
   skillLine,
   skillName,
   statLine,
@@ -99,6 +100,48 @@ const sage = readHero({
   ],
 });
 
+/** Two forms: physical on foot, then an ultimate that lifts her into a magic form with its own two skills and lifesteal. */
+const rider = readHero({
+  heroId: 8,
+  name: "Rider",
+  role: "Tank",
+  durability: 90,
+  skills: [
+    skill(0, "Charged", "", "After each skill cast, her hits deal (+0.2 Total Magic Power) (+ 3% target's Max HP) extra Magic Damage."),
+    skill(1, "Stomp", "CD: 8.5", "Deals 210 (+0.1 Max HP) Physical Damage and knocks enemies airborne."),
+    skill(2, "Rush", "CD: 10", "Charges, dealing 90 (+0.03 Max HP) Physical Damage."),
+    skill(3, "Take Wing", "CD: 40", "Leaves her mount for up to 6s, her Basic Attacks dealing 120 (+0.3 Total Magic Power) Magic Damage. She gains a 300 (+0.1 Max HP) shield, 40% - 120% extra Attack Speed, and 5% - 20% Hybrid Lifesteal, more the angrier she is, and converts each point of Extra Physical Defense and Extra Magic Defense into 3.5 Magic Power."),
+    skill(4, "Judgement", "CD: 5", "Deals 170 (+0.4 Total Magic Power) Magic Damage to enemies hit."),
+    skill(5, "Bolt", "CD: 10", "Deals 150 (+0.5 Total Magic Power) Magic Damage to the first enemy hero hit."),
+  ],
+});
+
+/** A marksman whose basic attack is one big shot after each skill, and can crit; one skill has an odd magic ratio. */
+const sharpshooter = readHero({
+  heroId: 10,
+  name: "Sharpshooter",
+  role: "Marksman",
+  skills: [
+    skill(0, "Second Shot", "", "After each skill cast, his next Basic Attack within 4s deals 150 (+1 Total Physical Attack) Physical Damage. The part that grows with attack can Crit."),
+    skill(1, "Fan Fire", "CD: 8", "Fires 5 bullets, each dealing 250 (+0.85 Total Physical Attack) Physical Damage."),
+    skill(2, "Net", "CD: 10", "Deals 140 (+0.3 Total Physical Attack) (+1.5 Total Magic Power) Physical Damage and immobilizes the first enemy hit."),
+    skill(3, "Grenade", "CD: 1.5", "Deals 280 (+1 Total Physical Attack) Physical Damage."),
+  ],
+});
+
+/** A tank whose health from items counts for more. */
+const oak = readHero({
+  heroId: 11,
+  name: "Oak",
+  role: "Tank",
+  skills: [
+    skill(0, "Thorns", "", "When he takes damage he may deal 55 (+ 1.8% of his Max HP) Magic Damage. His HP obtained from equipment and emblems is increased by 30%."),
+    skill(1, "Vines", "CD: 8", "Deals 200 (+0.5 Total Magic Power) Magic Damage."),
+    skill(2, "Strike", "CD: 14", "Deals 300 (+0.6 Total Magic Power) Magic Damage and recovers 240 HP."),
+    skill(3, "Grove", "CD: 50", "Taunts and deals 100 (+0.3 Total Magic Power) Magic Damage 4 times."),
+  ],
+});
+
 describe("reading a skill", () => {
   it("finds what it grows with, as a ratio", () => {
     expect(lancer.skills[1]?.scales).toEqual({ pa: 0.6 });
@@ -119,6 +162,65 @@ describe("reading a skill", () => {
     expect(lancer.skills[2]?.heals).toBe(true);
     expect(sage.skills[2]?.shields).toBe(true);
     expect(gunner.skills[2]?.countsAsBasic).toBe(true);
+  });
+
+  it("finds the ultimate of a hero with forms, and starts a form's skills again at Skill 1", () => {
+    expect(rider.skills.map((s) => s.label)).toEqual(["Passive", "Skill 1", "Skill 2", "Ultimate", "Skill 1", "Skill 2"]);
+    expect(rider.skills.map((s) => s.kind)).toEqual(["Passive", "Skill", "Skill", "Ultimate", "Skill", "Skill"]);
+    const cds = (...list: string[]) => list.map((cooldown, i) => ({ name: `S${i}`, cooldown }));
+    // Five skills: a third skill before the ultimate, or after it.
+    expect(skillLabels(cds("", "CD: 6", "CD: 12", "CD: 14", "CD: 85"))).toEqual(["Passive", "Skill 1", "Skill 2", "Skill 3", "Ultimate"]);
+    expect(skillLabels(cds("", "CD: 8", "CD: 6.5", "CD: 36", "CD: 23"))).toEqual(["Passive", "Skill 1", "Skill 2", "Ultimate", "Skill 3"]);
+    // A form whose third skill sits on the ultimate's button, and a form change with no long cooldown.
+    expect(skillLabels(cds("", "CD: 6", "CD: 10", "CD: 30", "CD: 10", "CD: 6", "CD: 40")).slice(3)).toEqual(["Ultimate", "Skill 1", "Skill 2", "Ultimate"]);
+    expect(skillLabels(cds("", "CD: 7", "CD: 10", "CD: 7.5", "CD: 15", "CD: 10", "CD: 7.5")).slice(3)).toEqual(["Ultimate", "Skill 1", "Skill 2", "Ultimate"]);
+    // The same skill listed again keeps its button.
+    const twice = [..."abcd"].map((name, i) => ({ name, cooldown: i === 3 ? "CD: 36" : i ? "CD: 9" : "" }));
+    expect(skillLabels([...twice, twice[2]!, twice[3]!]).slice(4)).toEqual(["Skill 2", "Ultimate"]);
+    // Three skills on one cooldown and nothing long: no ultimate at all.
+    expect(skillLabels(cds("", "CD: 9", "CD: 9", "CD: 9", "CD: 0", "CD: 0", "CD: 0"))).toEqual(["Passive", "Skill 1", "Skill 2", "Skill 3", "Skill 1", "Skill 2", "Skill 3"]);
+  });
+
+  it("counts lifesteal or spell vamp a skill gives as healing, when it is a real amount", () => {
+    const gives = (text: string) => readSkill(skill(1, "X", "CD: 9", text), 1, 4).steals;
+    expect(rider.skills[3]).toMatchObject({ steals: true, heals: false });
+    expect(gives("Passive: He permanently gains 12% Hybrid Lifesteal. Active: Deals 100 Physical Damage.")).toBe(true);
+    expect(gives("She gains 80% Attack Speed and 35% Lifesteal inside the ring.")).toBe(true);
+    expect(gives("He gains 12% extra Hybrid Lifesteal for 4s each time a skill hits an enemy hero.")).toBe(true);
+    // Small, but it stacks.
+    expect(gives("He gains 6% Hybrid Lifesteal for each enemy hero nearby, stacking up to 30%.")).toBe(true);
+    expect(gives("Raising her Movement Speed by 1% and Spell Vamp by 1.5% per stack, up to 8 times.")).toBe(true);
+    // Too little to buy an item against, a rule about lifesteal, and a ratio.
+    expect(gives("Passive: He permanently gains 4% Spell Vamp. Active: Throws 2 blades.")).toBe(false);
+    expect(gives("Enhanced Basic Attacks only benefit from 50% Spell Vamp.")).toBe(false);
+    expect(gives("Her skills have a 75% Spell Vamp Ratio.")).toBe(false);
+    expect(gives("She gains Spell Vamp equal to 100% of her Lifesteal.")).toBe(false);
+  });
+
+  it("tells one big shot after a skill from a stream of fast hits", () => {
+    // Owner 2026-12-27: Clint and Lesley were offered attack-speed items; Miya is the one who wants them.
+    expect(sharpshooter).toMatchObject({ basic: 2, heavy: true, crits: true });
+    expect(gunner).toMatchObject({ basic: 2, heavy: false, crits: false });
+    const staff = match(sharpshooter, thing("golden-staff"));
+    expect(verdict(sharpshooter, thing("golden-staff"), staff)).toMatchObject({ title: "HALF WASTED", reason: "Made for a stream of fast hits. Sharpshooter lands one big hit after each skill." });
+    expect(match(gunner, thing("golden-staff")).part).toEqual([]);
+    const build = heroGuide(sharpshooter, catalogue.things, catalogue.pairs);
+    expect(build.damage.map((p) => p.thing.key)).toContain("berserkers-fury");
+    expect(build.damage.map((p) => p.thing.key)).toContain("endless-battle");
+    expect(build.damage.filter((p) => p.thing.stats.as && p.thing.tags.hit)).toEqual([]);
+    expect(reasons(sharpshooter, thing("berserkers-fury"))).toContain("Passive “Second Shot” can crit. This adds 25% to the chance.");
+  });
+
+  it("does not let one odd ratio make a magic item fit an attack hero", () => {
+    expect(match(sharpshooter, thing("feather-of-heaven")).waste).toEqual(["Sharpshooter fights with attack, not magic power."]);
+    expect(match(sage, thing("blade-of-despair")).waste[0]).toBe("No Sage skill uses attack.");
+  });
+
+  it("reads health from items counting for more, and defence turned into power", () => {
+    expect(oak.skills[0]?.hpBonus).toBe(30);
+    expect(reasons(oak, thing("cursed-helmet"))[0]).toBe("Passive “Thorns” makes health from items 30% bigger. This item’s 1,200 counts as 1,560.");
+    expect(rider.skills[3]?.defPower).toEqual({ per: 3.5, stat: "magic power" });
+    expect(reasons(rider, thing("dominance-ice"))[0]).toBe("Ultimate “Take Wing” turns defence into magic power. This item’s 80 becomes 280.");
   });
 
   it("says what a skill grows with in one line", () => {
@@ -282,6 +384,15 @@ describe("facing a hero", () => {
     expect(profile(wall)).toMatchObject({ tank: true, magic: true });
   });
 
+  it("reads a marksman who shoots with skills as a skill hero", () => {
+    const shots = [skill(0, "Energy", "", "His weapons run on energy."), skill(1, "Burst Fire", "CD: 0.3", "Fires 6 shots, each dealing 60 (+0.45 Total Physical Attack) Physical Damage."), skill(2, "Cannon", "CD: 0.6", "Deals 150 (+1.1 Total Physical Attack) Physical Damage.")];
+    const hunter = readHero({ heroId: 9, name: "Hunter", role: "Marksman", specialities: ["Burst"], skills: shots });
+    expect(hunter.basic).toBe(0);
+    expect(profile(hunter)).toMatchObject({ basic: false, burst: true });
+    expect(facing(hunter, catalogue.things, catalogue.answers).map((x) => x.fact)).toEqual(["PHYSICAL", "BURST"]);
+    expect(gunner.basic).toBe(2);
+  });
+
   it("answers magic with magic defence, and never with boots", () => {
     const g = facing(sage, catalogue.things, catalogue.answers);
     expect(g[0]?.says).toBe("Sage hits with magic.");
@@ -300,6 +411,14 @@ describe("facing a hero", () => {
     // A physical combo can also be sat out.
     expect(duel[1]?.picks.map((x) => x.thing.key)).toEqual(["immortality", "winter-crown", "wind-of-nature"]);
     expect(facing(wall, catalogue.things, catalogue.answers).map((x) => x.fact)).toEqual(["MAGIC", "HEAL", "TANK"]);
+  });
+
+  it("answers lifesteal from a skill the same way as a heal", () => {
+    // Owner 2026-12-27: Edith's ultimate gives her lifesteal and the page said she doesn't heal.
+    expect(profile(rider).heal?.name).toBe("Take Wing");
+    const g = facing(rider, catalogue.things, catalogue.answers);
+    expect(g.find((x) => x.fact === "HEAL")?.says).toBe("Rider gets lifesteal from Ultimate “Take Wing”.");
+    expect(g.find((x) => x.fact === "HEAL")?.picks.map((x) => x.thing.key)).toEqual(["dominance-ice", "sea-halberd", "glowing-wand"]);
   });
 });
 
@@ -326,6 +445,37 @@ describe("a build for one fight", () => {
     expect(f.skip[0]?.reason).toBe("Sage hits with magic. Armour does nothing.");
     expect(f.skip[0]?.things.map((t) => t.key)).toEqual(["blade-armor", "chastise-pauldron", "antique-cuirass"]);
     expect(f.skip.map((s) => s.reason)).toContain("Sage doesn’t heal, so there is nothing to cut.");
+  });
+
+  it("never says a defence does nothing against a hero who deals both kinds of damage", () => {
+    // Mostly magic, but two of her skills are physical: armour still does something.
+    expect(profile(rider)).toMatchObject({ magic: true, mixed: false, hitsMagic: true, hitsPhysical: true });
+    const f = fight(gunner, rider);
+    expect(f.skip.map((s) => s.reason).filter((r) => /does nothing|doesn’t heal/.test(r))).toEqual([]);
+    expect(f.rows[0]?.thing.key).toBe("sea-halberd");
+  });
+
+  it("warns that health feeds a skill that takes a share of it", () => {
+    expect(profile(rider).maxHp?.name).toBe("Charged");
+    const f = fight(gunner, rider);
+    const warned = f.skip.find((s) => s.reason === "Rider’s Passive “Charged” takes a share of your max health. More health feeds it.");
+    expect(warned?.things.map((t) => t.key).sort()).toEqual(["cursed-helmet", "guardian-helmet"]);
+    expect(f.rows.filter((r) => (r.thing.stats.hp ?? 0) >= 1000)).toEqual([]);
+    expect(profile(lancer).maxHp?.name).toBe("Cleave");
+    expect(profile(duelist).maxHp).toBeNull();
+  });
+
+  it("builds a tank the other way round: more defence than damage", () => {
+    // Owner 2026-12-27: Belerick was offered four mage items; what won was health and defence.
+    const page = heroGuide(oak, catalogue.things, catalogue.pairs);
+    expect(page.defenceFirst).toBe(true);
+    expect(page.damage).toHaveLength(2);
+    expect(page.defence).toHaveLength(5);
+    expect(page.defence.map((p) => p.thing.key)).toEqual(expect.arrayContaining(["cursed-helmet", "guardian-helmet", "oracle"]));
+    expect(heroGuide(lancer, catalogue.things, catalogue.pairs).defenceFirst).toBe(false);
+    const rows = fight(oak, sage).rows;
+    expect(rows.filter((r) => r.thing.tags.defence)).toHaveLength(3);
+    expect(fight(lancer, sage).rows.filter((r) => r.thing.tags.defence)).toHaveLength(2);
   });
 
   it("cuts a healer's healing with an item that suits the buyer", () => {

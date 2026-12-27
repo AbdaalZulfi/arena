@@ -67,12 +67,18 @@ function Build({ page, onThing }: { page: HeroGuide; onThing: (thing: GuideThing
   const row = (thing: GuideThing) => (
     <Line key={thing.key} icon={<ThingIcon thing={thing} size={44} />} title={thing.name} sub={statLine(thing, 3) || thing.text} side={price(thing)} onPress={() => onThing(thing)} />
   );
+  const damage = { title: 'Damage', picks: page.damage };
+  const defence = { title: 'Defence', picks: page.defence };
+  const parts = (page.defenceFirst ? [defence, damage] : [damage, defence]).filter((part) => part.picks.length > 0);
   return (
     <>
-      <Group first>Damage</Group>
-      {page.damage.map((p) => row(p.thing))}
-      {page.defence.length > 0 && <Group>Defence</Group>}
-      {page.defence.map((p) => row(p.thing))}
+      {/* A tank's page leads with what keeps it standing. */}
+      {parts.map((part, i) => (
+        <View key={part.title}>
+          <Group first={i === 0}>{part.title}</Group>
+          {part.picks.map((p) => row(p.thing))}
+        </View>
+      ))}
       <Text variant="label" muted style={styles.note}>
         Who you face changes the defence. Pick them under Against an enemy.
       </Text>
