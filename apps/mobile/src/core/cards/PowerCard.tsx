@@ -4,6 +4,7 @@ import Animated, { type SharedValue, useAnimatedStyle, useDerivedValue, useShare
 import { parse, SvgAst, SvgXml } from 'react-native-svg';
 
 import { emblemBody } from '@/src/core/cards/emblems';
+import { outline } from '@/src/core/cards/outline';
 import { fonts } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
@@ -110,11 +111,10 @@ function nameFoil(finish: string, m: { light: string; mid: string }): [string, s
   }
 }
 
-const xmlText = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
+/** The name as outlines, not SVG text: a phone's text engine may place SVG text letter by letter, badly (see `outline`). */
 function nameXml(card: CardFace, finish: string, uid: string): string {
   const [a, b, c] = nameFoil(finish, KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!);
-  return `<svg width="174" height="34" viewBox="0 0 174 34"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><text x="0" y="29" font-family="${fonts.display}" font-size="30" letter-spacing="0.5" fill="url(#n${uid})">${xmlText(card.name.toUpperCase())}</text></svg>`;
+  return `<svg width="174" height="34" viewBox="0 0 174 34"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><path d="${outline(card.name, 30, { y: 29, letterSpacing: 0.5 }).d}" fill="url(#n${uid})"/></svg>`;
 }
 
 /**

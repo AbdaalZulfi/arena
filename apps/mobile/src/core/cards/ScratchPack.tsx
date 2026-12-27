@@ -5,10 +5,11 @@ import { Modal, Platform, StyleSheet, View, useWindowDimensions } from 'react-na
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, G, Line, LinearGradient, Mask, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, G, Line, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 
 import { useOpenPack, type Card, type Pack } from '@/src/core/cards/api';
 import { CARD_RATIO, CardBack, PowerCard } from '@/src/core/cards/PowerCard';
+import { outline } from '@/src/core/cards/outline';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
@@ -197,8 +198,9 @@ function Foil({ width, height, title, scratched }: { width: number; height: numb
       <G mask="url(#scratched)">
         <Rect x="0" y="0" width={width} height={height} rx={14} fill="url(#foil)" />
         {lines}
-        <SvgText x={width / 2} y={height * 0.44} fontSize={width * 0.2} fontFamily={fonts.display} fill="#374151" textAnchor="middle">SCRATCH</SvgText>
-        <SvgText x={width / 2} y={height * 0.56} fontSize={width * 0.062} fontFamily={fonts.display} fill="#4B5563" textAnchor="middle">{title.toUpperCase()}</SvgText>
+        {/* Outlines, not SVG text: see `outline`. */}
+        <Path d={outline('SCRATCH', width * 0.2, { x: width / 2, y: height * 0.44, anchor: 'middle' }).d} fill="#374151" />
+        <Path d={outline(title, width * 0.062, { x: width / 2, y: height * 0.56, anchor: 'middle' }).d} fill="#4B5563" />
       </G>
     </Svg>
   );
