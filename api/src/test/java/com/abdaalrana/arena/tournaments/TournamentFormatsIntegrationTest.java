@@ -154,6 +154,31 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         assertThat(read(get("/v1/leagues/" + league.id() + "/titles", null)).get(0).get("userId").asLong()).isEqualTo(a);
     }
 
+    /** The roles of a stage's series, round by round. */
+    private static Map<Integer, List<String>> rolesByRound(JsonNode t, String stage) {
+        Map<Integer, List<String>> out = new java.util.TreeMap<>();
+        for (JsonNode s : series(t, stage)) out.computeIfAbsent(s.get("round").asInt(), r -> new ArrayList<>()).add(s.get("role").asString());
+        return out;
+    }
+
+    @Test
+    void aRoleBelongsToAMatchNotToARound() {
+        // Owner 2026-12-27: in round 1 you can meet one player as Fighter and the other as Mage.
+        League league = newLeague();
+        Map<Integer, List<String>> rounds = rolesByRound(startWithThree(league, "round_robin"), "round_robin");
+        assertThat(rounds).hasSize(3);
+        // Three matches a round, three different roles.
+        for (List<String> roles : rounds.values()) assertThat(roles).hasSize(3).doesNotHaveDuplicates();
+        // No role comes back before all six have had a turn: rounds 1 and 2 use each once.
+        List<String> firstSix = new ArrayList<>(rounds.get(1));
+        firstSix.addAll(rounds.get(2));
+        assertThat(firstSix).doesNotHaveDuplicates();
+
+        // The same in the other formats' everyone-plays-everyone stages.
+        assertThat(rolesByRound(startWithThree(newLeague(), "climb"), "qualifier").get(1)).hasSize(3).doesNotHaveDuplicates();
+        assertThat(rolesByRound(startWithThree(newLeague(), "double_elim"), "group").get(1)).hasSize(3).doesNotHaveDuplicates();
+    }
+
     @Test
     void aTieAtTheTopOfARoundRobinGetsADecider() {
         League league = newLeague();

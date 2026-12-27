@@ -88,14 +88,16 @@ public class TournamentEngine {
     @Transactional(propagation = Propagation.MANDATORY)
     public void generate(Tournament t, List<Long> entrants) {
         int n = entrants.size();
+        // A role belongs to a match, not to a round (owner 2026-12-27): each series of a pass draws its own.
+        int each = Bracket.pairs(entrants).size();
         List<String> roles = new ArrayList<>();
         int round = 0;
         if (Bracket.ROUND_ROBIN.equals(t.getFormat())) {
             int passes = Bracket.roundRobinPasses(n);
-            roles = drawRoles(t.getLeagueId(), passes, Set.of());
+            roles = drawRoles(t.getLeagueId(), passes * each, Set.of());
             for (int p = 0; p < passes; p++) {
                 round++;
-                addPass(t, TournamentSeries.ROUND_ROBIN, round, roles.get(p), entrants);
+                addPass(t, TournamentSeries.ROUND_ROBIN, round, roles.subList(p * each, (p + 1) * each), entrants);
             }
             return;
         }
@@ -113,15 +115,15 @@ public class TournamentEngine {
         // The Climb: a qualifier (none with two players), then the ladder.
         int passes = Bracket.qualifierPasses(n);
         int rungs = Bracket.ladderSize(n) - 1;
-        roles = drawRoles(t.getLeagueId(), passes + rungs, Set.of());
+        roles = drawRoles(t.getLeagueId(), passes * each + rungs, Set.of());
         for (int p = 0; p < passes; p++) {
             round++;
-            addPass(t, TournamentSeries.QUALIFIER, round, roles.get(p), entrants);
+            addPass(t, TournamentSeries.QUALIFIER, round, roles.subList(p * each, (p + 1) * each), entrants);
         }
         for (int r = 0; r < rungs; r++) {
             round++;
             // Best of 3 up the ladder, best of 5 for the final (user decision 2026-12-17).
-            TournamentSeries rung = new TournamentSeries(t.getId(), TournamentSeries.CLIMB, round, 1, roles.get(passes + r),
+            TournamentSeries rung = new TournamentSeries(t.getId(), TournamentSeries.CLIMB, round, 1, roles.get(passes * each + r),
                     null, null, r == rungs - 1 ? Bracket.FINAL_WINS : Bracket.BRACKET_WINS);
             if (passes == 0) { // two players: straight to the final
                 rung.setPlayer1Id(entrants.get(0));
@@ -149,9 +151,10 @@ public class TournamentEngine {
             return;
         }
         boolean four = Bracket.ladderSize(n) == 4;
-        List<String> roles = drawRoles(t.getLeagueId(), four ? 7 : 5, Set.of());
-        addPass(t, TournamentSeries.GROUP, 1, roles.get(0), entrants);
-        int r = 1;
+        int each = Bracket.pairs(entrants).size();
+        List<String> roles = drawRoles(t.getLeagueId(), each + (four ? 6 : 4), Set.of());
+        addPass(t, TournamentSeries.GROUP, 1, roles.subList(0, each), entrants);
+        int r = each;
         String upper = TournamentSeries.UPPER;
         String lower = TournamentSeries.LOWER;
         seriesRepo.save(new TournamentSeries(t.getId(), upper, 2, 1, roles.get(r++), null, null, Bracket.BRACKET_WINS));
@@ -162,9 +165,11 @@ public class TournamentEngine {
         seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.GRAND, 5, 1, roles.get(r), null, null, Bracket.FINAL_WINS));
     }
 
-    private void addPass(Tournament t, String stage, int round, String role, List<Long> entrants) {
+    /** One pass of everyone against everyone; roles: one per series, in the order of the pairs. */
+    private void addPass(Tournament t, String stage, int round, List<String> roles, List<Long> entrants) {
         int slot = 0;
         for (long[] pair : Bracket.pairs(entrants)) {
+            String role = roles.get(slot);
             seriesRepo.save(new TournamentSeries(t.getId(), stage, round, ++slot, role, pair[0], pair[1], 1));
         }
     }
