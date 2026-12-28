@@ -27,6 +27,9 @@ export function mlbbEventKeys(kind: string, leagueId: number): QueryKey[] {
     // Synced heroes or new portraits: every league's hero list and prints.
     case 'characters.updated':
       return [['mlbb']];
+    // The game's texts, win rates or counters were fetched again: the guide's one read.
+    case 'mlbb.guide.updated':
+      return [['mlbb', 'guide']];
     case 'match.started':
     case 'match.live':
     case 'match.stopped':

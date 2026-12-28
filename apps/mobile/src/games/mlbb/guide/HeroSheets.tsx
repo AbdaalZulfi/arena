@@ -3,8 +3,11 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useState, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
+import { roleFill } from '@/src/ui/roleIcons';
+
 import { SkillIcon, ThingIcon } from '@/src/games/mlbb/guide/GuideIcons';
-import { HeroCell, Line } from '@/src/games/mlbb/guide/parts';
+import { Line } from '@/src/games/mlbb/guide/parts';
 import { GuideProvider, useGuideData, type GuideEntry } from '@/src/games/mlbb/guide/useGuide';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { Sheet } from '@/src/ui/Sheet';
@@ -67,9 +70,10 @@ function Group({ children, first, color, says }: { children: string; first?: boo
   );
 }
 
-function Build({ page, onThing }: { page: HeroGuide; onThing: (thing: GuideThing) => void }) {
+/** onThing: what a tap on an item does; without it (the match's sheet) the rows are only read. */
+export function Build({ page, onThing, note = true }: { page: HeroGuide; onThing?: (thing: GuideThing) => void; note?: boolean }) {
   const row = (thing: GuideThing) => (
-    <Line key={thing.key} icon={<ThingIcon thing={thing} size={44} />} title={thing.name} sub={statLine(thing, 3) || thing.text} side={price(thing)} onPress={() => onThing(thing)} />
+    <Line key={thing.key} icon={<ThingIcon thing={thing} size={44} />} title={thing.name} sub={statLine(thing, 3) || thing.text} side={price(thing)} onPress={onThing ? () => onThing(thing) : undefined} />
   );
   const damage = { title: 'Damage', picks: page.damage };
   const defence = { title: 'Defence', picks: page.defence };
@@ -83,14 +87,16 @@ function Build({ page, onThing }: { page: HeroGuide; onThing: (thing: GuideThing
           {part.picks.map((p) => row(p.thing))}
         </View>
       ))}
-      <Text variant="label" muted style={styles.note}>
-        Who you face changes the defence. Pick them under Against an enemy.
-      </Text>
+      {note && (
+        <Text variant="label" muted style={styles.note}>
+          Who you face changes the defence. Pick them under Against an enemy.
+        </Text>
+      )}
     </>
   );
 }
 
-function Skip({ page, onThing }: { page: HeroGuide; onThing: (thing: GuideThing) => void }) {
+export function Skip({ page, onThing }: { page: HeroGuide; onThing?: (thing: GuideThing) => void }) {
   if (page.wasted.length === 0) return <Text muted>Nothing is wasted on this hero.</Text>;
   return (
     <>
@@ -101,7 +107,7 @@ function Skip({ page, onThing }: { page: HeroGuide; onThing: (thing: GuideThing)
           </Group>
           <View style={styles.cells}>
             {w.picks.map((p) => (
-              <Pressable key={p.thing.key} accessibilityRole="button" accessibilityLabel={p.thing.name} onPress={() => onThing(p.thing)} style={({ pressed }) => [styles.cell, pressed && styles.dim]}>
+              <Pressable key={p.thing.key} accessibilityRole={onThing ? 'button' : 'image'} accessibilityLabel={p.thing.name} disabled={!onThing} onPress={() => onThing?.(p.thing)} style={({ pressed }) => [styles.cell, pressed && styles.dim]}>
                 <ThingIcon thing={p.thing} size={48} />
                 <Text variant="small" muted numberOfLines={2} style={styles.cellName}>
                   {p.thing.name}
@@ -133,25 +139,55 @@ function Facing({ faced, onPage }: { faced: GuideFacing[]; onPage: (thing: Guide
 }
 
 /**
- * Who beats this hero and who it beats, as the game itself says (owner 2026-12-27): its own sentence and the
- * heroes it names. A hero opens this hero's build against them. No win rates: this teaches, it doesn't scout.
+ * Who does best against this hero and who it does best against (owner 2026-12-27: "just use the hero avatar",
+ * with a number, like the game's own rank page): faces in a row, each with how far the ranked win rate moves
+ * in that matchup. From the game's 5v5 ranked games. Until those numbers arrive, the heroes the game names
+ * in its own sentences, without a number. onHero: a tap opens this hero's build against them.
  */
-function Counters({ entry, onHero }: { entry: GuideEntry; onHero: (heroId: number) => void }) {
-  const { entry: find } = useGuideData();
-  // Who counters the hero first: that is the question a player comes with.
-  const lists = [...entry.relations].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'WEAK' ? -1 : 1));
+export function Counters({ entry, onHero }: { entry: GuideEntry; onHero?: (heroId: number) => void }) {
+  const { entry: find, roles } = useGuideData();
+  const ranked = entry.counters.length > 0;
+  const groups = (['COUNTERED_BY', 'STRONG'] as const).map((kind) => ({
+    kind,
+    list: ranked
+      ? entry.counters.filter((c) => c.kind === kind).map((c) => ({ heroId: c.heroId, edge: c.edge as number | null }))
+      : (entry.relations.find((r) => r.kind === (kind === 'STRONG' ? 'STRONG' : 'WEAK'))?.heroIds ?? []).map((heroId) => ({ heroId, edge: null as number | null })),
+  }));
   return (
     <>
-      {lists.map((r, i) => {
-        const heroes = r.heroIds.map((id) => find(id)).filter((e): e is GuideEntry => !!e);
+      {groups.map((g, i) => {
+        const tiles = g.list.flatMap((c) => {
+          const e = find(c.heroId);
+          return e ? [{ hero: e.hero, edge: c.edge }] : [];
+        });
+        if (tiles.length === 0) return null;
         return (
-          <View key={r.kind}>
-            <Group first={i === 0}>{r.kind === 'WEAK' ? 'Countered by' : 'Strong against'}</Group>
-            {!!r.text && <Text style={styles.says}>{r.text}</Text>}
+          <View key={g.kind} style={i > 0 && styles.next}>
+            <View style={styles.heads}>
+              <Group first>{g.kind === 'COUNTERED_BY' ? 'Countered by' : 'Strong against'}</Group>
+              {ranked && <Group first>{g.kind === 'COUNTERED_BY' ? 'Their edge' : `${entry.hero.name}’s edge`}</Group>}
+            </View>
             <View style={styles.faces}>
-              {heroes.map((e) => (
-                <HeroCell key={e.hero.id} hero={e.hero} size={72} onPress={() => onHero(e.hero.id)} />
-              ))}
+              {tiles.map(({ hero, edge }) => {
+                const look = roles.find((r) => r.name === hero.primaryRole);
+                const said = edge === null ? hero.name : `${hero.name}, ${(edge * 100).toFixed(1)} percent`;
+                return (
+                  <Pressable key={hero.id} accessibilityRole={onHero ? 'button' : 'image'} accessibilityLabel={said} disabled={!onHero} onPress={() => onHero?.(hero.id)} style={({ pressed }) => [styles.face, pressed && styles.dim]}>
+                    <HeroTile bare name={hero.name} fill={roleFill(hero.primaryRole, look?.color)} icon={look?.icon} size={56} portraitId={hero.hasPortrait ? hero.id : null} />
+                    {edge !== null && (
+                      <Text fixed numeric style={styles.edge}>
+                        {`+${(edge * 100).toFixed(1)}`}
+                        <Text variant="small" muted>
+                          %
+                        </Text>
+                      </Text>
+                    )}
+                    <Text variant="small" muted numberOfLines={1} style={styles.cellName}>
+                      {hero.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         );
@@ -161,13 +197,13 @@ function Counters({ entry, onHero }: { entry: GuideEntry; onHero: (heroId: numbe
 }
 
 /** The one setup that fits: the emblem, and its three talents hanging off it. */
-function Emblem({ page, onThing }: { page: HeroGuide; onThing: (thing: GuideThing) => void }) {
+export function Emblem({ page, onThing }: { page: HeroGuide; onThing?: (thing: GuideThing) => void }) {
   const emblem = page.runes.find((p) => p.thing.kind === 'EMBLEM');
   const talents = page.runes.filter((p) => p.thing.kind !== 'EMBLEM');
   return (
     <>
       {emblem && (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${emblem.thing.name} emblem. ${emblem.why}`} onPress={() => onThing(emblem.thing)} style={({ pressed }) => [styles.emblem, pressed && styles.dim]}>
+        <Pressable accessibilityRole={onThing ? 'button' : 'text'} accessibilityLabel={`${emblem.thing.name} emblem. ${emblem.why}`} disabled={!onThing} onPress={() => onThing?.(emblem.thing)} style={({ pressed }) => [styles.emblem, pressed && styles.dim]}>
           <ThingIcon thing={emblem.thing} size={RAIL} />
           <View style={styles.flex}>
             <Text variant="heading">{emblem.thing.name}</Text>
@@ -176,7 +212,7 @@ function Emblem({ page, onThing }: { page: HeroGuide; onThing: (thing: GuideThin
         </Pressable>
       )}
       {talents.map((p, i) => (
-        <Pressable key={p.thing.key} accessibilityRole="button" accessibilityLabel={`${kindName(p.thing.kind)}: ${p.thing.name}. ${p.why}`} onPress={() => onThing(p.thing)} style={({ pressed }) => [styles.talent, pressed && styles.dim]}>
+        <Pressable key={p.thing.key} accessibilityRole={onThing ? 'button' : 'text'} accessibilityLabel={`${kindName(p.thing.kind)}: ${p.thing.name}. ${p.why}`} disabled={!onThing} onPress={() => onThing?.(p.thing)} style={({ pressed }) => [styles.talent, pressed && styles.dim]}>
           <View style={styles.rail}>
             <View style={[styles.wire, i === talents.length - 1 && styles.wireLast]} />
             <View style={styles.knot}>
@@ -196,7 +232,7 @@ function Emblem({ page, onThing }: { page: HeroGuide; onThing: (thing: GuideThin
   );
 }
 
-function Skills({ entry }: { entry: GuideEntry }) {
+export function Skills({ entry }: { entry: GuideEntry }) {
   const [expanded, setExpanded] = useState<number | null>(null);
   return (
     <>
@@ -232,8 +268,11 @@ const styles = StyleSheet.create({
   groupFirst: { marginTop: 0 },
   strong: { fontFamily: fonts.bold },
   note: { marginTop: space.lg },
-  says: { marginTop: space.xs },
+  heads: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  next: { marginTop: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   faces: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.md },
+  face: { width: 56, alignItems: 'center' },
+  edge: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, marginTop: 6 },
   cells: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md, marginTop: space.sm },
   cell: { width: '25%', alignItems: 'center', gap: space.xs, paddingHorizontal: 2 },
   cellName: { textAlign: 'center' },

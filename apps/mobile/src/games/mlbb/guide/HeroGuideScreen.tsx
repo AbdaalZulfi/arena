@@ -97,7 +97,10 @@ export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: str
   const answer = across(faced.map((g) => g.picks.map((x) => x.thing)), PICS - 1);
   // Who counters the hero first, then who it beats: the row shows a face from each.
   const rivals = across(
-    [...entry.relations].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'WEAK' ? -1 : 1)).map((r) => r.heroIds),
+    // The ranked numbers' heroes once they are in (the sheet shows those); the game's own sentences' heroes until then.
+    entry.counters.length > 0
+      ? (['COUNTERED_BY', 'STRONG'] as const).map((kind) => entry.counters.filter((c) => c.kind === kind).map((c) => c.heroId))
+      : [...entry.relations].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'WEAK' ? -1 : 1)).map((r) => r.heroIds),
     PICS - 1,
   )
     .map((id) => find(id)?.hero)

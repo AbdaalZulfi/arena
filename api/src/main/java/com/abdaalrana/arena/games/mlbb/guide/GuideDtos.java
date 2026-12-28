@@ -47,9 +47,20 @@ public final class GuideDtos {
      * heroId is the hero's id in the hero list (HeroDto.id). specialities: the game's own words for the hero
      * ("Charge", "Burst"), empty when unknown. durability: the game's rating out of 100, null when unknown.
      * relations: who the game says the hero is strong and weak against; empty when it says nothing.
+     * winRate: the hero's ranked win rate over the last seven days, as a fraction; null until fetched.
+     * counters: the heroes that do best against it and the ones it does best against, best first; empty until fetched.
      */
     public record GuideHeroDto(Long heroId, List<GuideSkillDto> skills, List<String> specialities, @ApiNullable Integer durability,
-            List<GuideRelationDto> relations) {
+            List<GuideRelationDto> relations, @ApiNullable Double winRate, List<GuideCounterDto> counters) {
+    }
+
+    /** COUNTERED_BY: that hero does well against this one. STRONG: this hero does well against that one. */
+    public enum GuideCounterKind {
+        COUNTERED_BY, STRONG
+    }
+
+    /** One matchup from the ranked numbers: our id of the other hero, and how far the win rate moves, as a fraction. */
+    public record GuideCounterDto(GuideCounterKind kind, Long heroId, double edge) {
     }
 
     /** STRONG: heroes this hero does well against. WEAK: heroes that counter it. */

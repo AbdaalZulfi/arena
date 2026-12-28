@@ -17,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.common.ArenaProperties;
 import com.abdaalrana.arena.games.mlbb.guide.GameTextSource;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroStatsSource;
 
 /**
  * The Rone Arena API (owner 2026-12-27: "get items, spells and emblems through Rone Arena's API"): a free,
@@ -26,13 +27,15 @@ import com.abdaalrana.arena.games.mlbb.guide.GameTextSource;
  */
 @Component
 @ConditionalOnExpression("!'${arena.connectors.mlbb-game-texts.url:}'.isBlank()")
-class RoneArenaSource implements GameTextSource {
+class RoneArenaSource implements GameTextSource, HeroStatsSource {
 
     private static final Logger log = LoggerFactory.getLogger(RoneArenaSource.class);
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 5;
     /** Their limit is 50 requests in 10 s; we are nowhere near it and still wait between calls. */
     private static final long GAP_MS = 1500;
+    /** The ranked numbers are taken over this many days: steadier than one day's. */
+    private static final int STATS_DAYS = 7;
 
     private final RestClient http = MlbbHttp.client();
     private final String url;
@@ -56,6 +59,45 @@ class RoneArenaSource implements GameTextSource {
         for (JsonNode r : records("/academy/roles")) add(out, emblem(r.path("data")));
         for (Kind kind : Kind.values()) {
             if (out.stream().noneMatch(t -> t.kind() == kind)) throw upstream("The game text source listed no " + kind.name().toLowerCase() + "s.");
+        }
+        return out;
+    }
+
+    /**
+     * One read for every hero's win rate, then one a hero for its counters (the list alone has who beats
+     * a hero, not who it beats): about 135 reads, a second and a half apart.
+     */
+    @Override
+    public List<SourceStats> fetchStats() {
+        List<SourceStats> out = new ArrayList<>();
+        for (JsonNode r : records("/heroes/rank?days=" + STATS_DAYS)) {
+            JsonNode d = r.path("data");
+            if (!d.path("main_heroid").isNumber() || !d.path("main_hero_win_rate").isNumber()) continue;
+            long id = d.path("main_heroid").asLong();
+            pause();
+            JsonNode both = get("/heroes/" + id + "/counters?days=" + STATS_DAYS).path("data").path("records").path(0).path("data");
+            out.add(stats(d, both));
+        }
+        if (out.isEmpty()) throw upstream("The hero statistics came back empty.");
+        return out;
+    }
+
+    /** One hero from its row of the ranked list and its own counters record (which may be missing: then the row's list is used). */
+    static SourceStats stats(JsonNode ranked, JsonNode both) {
+        JsonNode beatenBy = both.path("sub_hero").isArray() ? both.path("sub_hero") : ranked.path("sub_hero");
+        return new SourceStats(String.valueOf(ranked.path("main_heroid").asLong()), ranked.path("main_hero_win_rate").asDouble(),
+                counters(beatenBy, 1), counters(both.path("sub_hero_last"), -1));
+    }
+
+    /** sign: the side of zero this list's numbers lie on; an entry on the other side, or without a hero, is left out. */
+    private static List<SourceCounter> counters(JsonNode list, int sign) {
+        List<SourceCounter> out = new ArrayList<>();
+        if (!list.isArray()) return out;
+        for (JsonNode c : list) {
+            if (out.size() >= MAX_COUNTERS) break;
+            double edge = c.path("increase_win_rate").asDouble(0) * sign;
+            if (!c.path("heroid").isNumber() || c.path("heroid").asLong() <= 0 || edge <= 0) continue;
+            out.add(new SourceCounter(String.valueOf(c.path("heroid").asLong()), edge));
         }
         return out;
     }
@@ -123,7 +165,7 @@ class RoneArenaSource implements GameTextSource {
         List<JsonNode> out = new ArrayList<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
             if (page > 1) pause();
-            JsonNode data = get(path + "?size=" + PAGE_SIZE + "&index=" + page).path("data");
+            JsonNode data = get(path + (path.contains("?") ? "&" : "?") + "size=" + PAGE_SIZE + "&index=" + page).path("data");
             int before = out.size();
             data.path("records").forEach(out::add);
             int got = out.size() - before;

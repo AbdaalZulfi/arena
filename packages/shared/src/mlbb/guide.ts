@@ -1007,3 +1007,53 @@ export function guideDifferences(things: readonly GuideThing[]): GuideDifference
   }
   return out;
 }
+
+/** How a hero has done in the league's own 1v1 matches. */
+export interface HeroRecord {
+  games: number;
+  wins: number;
+}
+
+/** Every hero's record from the league's matches (all seasons). The winner is the stored one, never worked out from kills. */
+export function heroRecords(
+  matches: readonly { player1Id: number; player2Id: number; character1Id?: number | null; character2Id?: number | null; winnerId?: number | null }[],
+): Map<number, HeroRecord> {
+  const out = new Map<number, HeroRecord>();
+  const add = (heroId: number, won: boolean) => {
+    const r = out.get(heroId) ?? { games: 0, wins: 0 };
+    out.set(heroId, { games: r.games + 1, wins: r.wins + (won ? 1 : 0) });
+  };
+  for (const m of matches) {
+    if (m.winnerId == null) continue;
+    // An old match saved without its heroes says nothing about either.
+    if (m.character1Id != null) add(m.character1Id, m.winnerId === m.player1Id);
+    if (m.character2Id != null) add(m.character2Id, m.winnerId === m.player2Id);
+  }
+  return out;
+}
+
+/** One hero of a hand with the number it is ranked by. league: from our own 1v1s; otherwise the game's ranked rate stands in. */
+export interface HandRate {
+  heroId: number;
+  /** A fraction; null when nothing is known about the hero. */
+  rate: number | null;
+  league: boolean;
+  /** League matches behind the number; 0 when it is the stand-in. */
+  games: number;
+}
+
+/**
+ * A hand, best first (owner 2026-12-28: "the win rate is backed by all the matches that have been played by
+ * that hero in our 1 vs 1. If not there then you can do logic"). A hero the league has played is ranked by its
+ * record here; one it hasn't, by the game's ranked win rate. Ties: our own number before a stand-in, then the
+ * one with more matches behind it, then the hand's own order. A hero with no number at all comes last.
+ */
+export function rankHand(heroIds: readonly number[], records: ReadonlyMap<number, HeroRecord>, ranked: (heroId: number) => number | null): HandRate[] {
+  const rows = heroIds.map((heroId, at) => {
+    const r = records.get(heroId);
+    const league = !!r && r.games > 0;
+    return { heroId, rate: league ? r.wins / r.games : ranked(heroId), league, games: league ? r.games : 0, at };
+  });
+  rows.sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || Number(b.league) - Number(a.league) || b.games - a.games || a.at - b.at);
+  return rows.map(({ at: _at, ...row }) => row);
+}
