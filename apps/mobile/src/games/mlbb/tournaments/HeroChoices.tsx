@@ -18,11 +18,13 @@ function Mark({ icon: Icon }: { icon: LucideIcon }) {
 }
 
 /** The heroes of a hand (three; four or five with a power card), side by side; tap one to choose it. */
-export function HeroChoices({ boot, heroes, chosenId, onChoose, tile, readOnly, gone = [], copied = [] }: {
+export function HeroChoices({ boot, heroes, chosenId, onChoose, onHold, tile, readOnly, gone = [], copied = [] }: {
   boot: MlbbBootstrap;
   heroes: MlbbBootstrap['heroes'];
   chosenId: number | null;
   onChoose: (id: number) => void;
+  /** Holding a hero (owner 2026-12-27): its details, without choosing it. */
+  onHold?: (id: number) => void;
   /** The portraits' size; by default as big as the hand allows in a sheet. */
   tile?: number;
   /** A hand you only look at (the other player's, after a Peek): nothing to tap. */
@@ -46,6 +48,9 @@ export function HeroChoices({ boot, heroes, chosenId, onChoose, tile, readOnly, 
               onChoose(h.id);
               Haptics.selectionAsync().catch(() => undefined);
             }}
+            onLongPress={onHold ? () => onHold(h.id) : undefined}
+            delayLongPress={350}
+            accessibilityHint={onHold ? 'Hold for details' : undefined}
             style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && styles.pressed]}>
             <View>
               <HeroTile bare name={h.name} fill={roleFill(h.primaryRole, look?.color)} size={size} portraitId={h.hasPortrait ? h.id : null} />

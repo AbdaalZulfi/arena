@@ -20,6 +20,8 @@ import org.springframework.web.context.request.WebRequest;
 
 import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.games.mlbb.guide.GameTextSource.Kind;
+import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideCounterDto;
+import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideCounterKind;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideGameTextDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideKind;
@@ -31,6 +33,7 @@ import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideSkillDto;
 import com.abdaalrana.arena.games.mlbb.guide.GuideDtos.GuideThingDto;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroRelations;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroSkills;
+import com.abdaalrana.arena.games.mlbb.heroes.HeroStats;
 import com.abdaalrana.arena.games.mlbb.heroes.HeroTraits;
 
 /**
@@ -51,9 +54,11 @@ public class GuideController {
     private final GuideIcons icons;
     private final GameTexts texts;
     private final HeroRelations relations;
+    private final HeroStats stats;
 
     public GuideController(HeroSkills skills, HeroTraits traits, GuideCatalogue catalogue, GuideIcons icons, GameTexts texts,
-            HeroRelations relations) {
+            HeroRelations relations, HeroStats stats) {
+        this.stats = stats;
         this.texts = texts;
         this.relations = relations;
         this.skills = skills;
@@ -66,7 +71,7 @@ public class GuideController {
     public ResponseEntity<GuideDto> guide(WebRequest request) {
         Map<String, Instant> iconAt = new TreeMap<>(icons.fetchedAt());
         StringBuilder version = new StringBuilder(catalogue.version()).append('|').append(skills.version()).append('|').append(traits.version())
-                .append('|').append(texts.version()).append('|').append(relations.version());
+                .append('|').append(texts.version()).append('|').append(relations.version()).append('|').append(stats.version());
         iconAt.forEach((key, at) -> version.append('|').append(key).append('@').append(at.toEpochMilli()));
         String etag = "\"" + Integer.toHexString(version.toString().hashCode()) + "-" + version.length() + "\"";
         CacheControl cache = CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate();
@@ -79,11 +84,19 @@ public class GuideController {
         }
         Map<Long, HeroTraits.Traits> like = traits.all();
         Map<Long, List<HeroRelations.Relation>> against = relations.all();
+        Map<Long, HeroStats.Stats> ranked = stats.all();
         List<GuideHeroDto> heroes = byHero.entrySet().stream().map(e -> {
             HeroTraits.Traits t = like.get(e.getKey());
             List<GuideRelationDto> lists = against.getOrDefault(e.getKey(), List.of()).stream()
                     .map(r -> new GuideRelationDto(GuideRelationKind.valueOf(r.kind().name()), r.text(), r.heroIds())).toList();
-            return new GuideHeroDto(e.getKey(), e.getValue(), t == null ? List.of() : t.specialities(), t == null ? null : t.durability(), lists);
+            HeroStats.Stats s = ranked.get(e.getKey());
+            List<GuideCounterDto> counters = new ArrayList<>();
+            if (s != null) {
+                for (HeroStats.Counter c : s.counteredBy()) counters.add(new GuideCounterDto(GuideCounterKind.COUNTERED_BY, c.heroId(), c.edge()));
+                for (HeroStats.Counter c : s.strongAgainst()) counters.add(new GuideCounterDto(GuideCounterKind.STRONG, c.heroId(), c.edge()));
+            }
+            return new GuideHeroDto(e.getKey(), e.getValue(), t == null ? List.of() : t.specialities(), t == null ? null : t.durability(), lists,
+                    s == null ? null : s.winRate(), counters);
         }).toList();
         // The game's own words, found by name: "Haas' Claws" is ours and theirs alike once the punctuation is gone.
         Map<String, GuideGameTextDto> game = new HashMap<>();

@@ -678,6 +678,24 @@
         "required" : [ "fact", "only", "thing", "why" ],
         "type" : "object"
       },
+      "GuideCounterDto" : {
+        "properties" : {
+          "edge" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "heroId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kind" : {
+            "enum" : [ "COUNTERED_BY", "STRONG" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "edge", "heroId", "kind" ],
+        "type" : "object"
+      },
       "GuideDto" : {
         "properties" : {
           "answers" : {
@@ -731,6 +749,12 @@
       },
       "GuideHeroDto" : {
         "properties" : {
+          "counters" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuideCounterDto"
+            },
+            "type" : "array"
+          },
           "durability" : {
             "format" : "int32",
             "type" : [ "integer", "null" ]
@@ -756,9 +780,13 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "winRate" : {
+            "format" : "double",
+            "type" : [ "number", "null" ]
           }
         },
-        "required" : [ "heroId", "relations", "skills", "specialities" ],
+        "required" : [ "counters", "heroId", "relations", "skills", "specialities" ],
         "type" : "object"
       },
       "GuidePairDto" : {

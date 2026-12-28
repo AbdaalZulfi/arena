@@ -6,8 +6,10 @@ import {
   facing,
   guideDifferences,
   heroGuide,
+  heroRecords,
   match,
   profile,
+  rankHand,
   readHero,
   readSkill,
   readStatLine,
@@ -580,5 +582,33 @@ describe("our numbers against the game's", () => {
     expect(guideDifferences([kept]).map((d) => d.stat)).toEqual(["lifesteal"]);
     const moved = { ...kept, game: { stats: ["+65 Extra Physical Attack", "+15% Extra Attack Speed"], text: "" } };
     expect(guideDifferences([moved]).map((d) => [d.stat, d.game])).toEqual([["attack", 65]]);
+  });
+});
+
+describe("a hand, best first", () => {
+  const m = (c1: number, c2: number, winner: 1 | 2 | null) => ({ player1Id: 1, player2Id: 2, character1Id: c1, character2Id: c2, winnerId: winner });
+
+  it("counts a hero's league matches by the stored winner, and leaves out a match without one", () => {
+    const records = heroRecords([m(10, 20, 1), m(10, 30, 2), m(20, 10, 1), m(40, 10, null)]);
+    expect(records.get(10)).toEqual({ games: 3, wins: 1 });
+    expect(records.get(20)).toEqual({ games: 2, wins: 1 });
+    expect(records.get(30)).toEqual({ games: 1, wins: 1 });
+    expect(records.has(40)).toBe(false);
+  });
+
+  it("ranks by our own record, and by the game's ranked rate for a hero the league hasn't played", () => {
+    const records = heroRecords([m(10, 20, 1), m(10, 30, 2), m(20, 10, 1)]);
+    const ranked = (id: number) => ({ 10: 0.6, 20: 0.4, 50: 0.52, 60: 0.5 })[id] ?? null;
+    // 30 won its only match; 20 is one for two; 50 and 60 have no league match; 10 is one for three; 70 is unknown.
+    expect(rankHand([10, 20, 30, 50, 60, 70], records, ranked)).toEqual([
+      { heroId: 30, rate: 1, league: true, games: 1 },
+      { heroId: 50, rate: 0.52, league: false, games: 0 },
+      { heroId: 20, rate: 0.5, league: true, games: 2 },
+      { heroId: 60, rate: 0.5, league: false, games: 0 },
+      { heroId: 10, rate: 1 / 3, league: true, games: 3 },
+      { heroId: 70, rate: null, league: false, games: 0 },
+    ]);
+    // The same number: the hand's own order.
+    expect(rankHand([60, 61], new Map(), () => 0.5).map((r) => r.heroId)).toEqual([60, 61]);
   });
 });

@@ -7,7 +7,7 @@
 ## Hard rules from the plan
 - The winner is stored, never derived from kills (matches 22, 30, 31 prove it).
 - No player colours in the UI; only the winner is amber (with a ♛).
-- The hero picker never shows pick history or win rates.
+- The hero picker never shows a player's pick history or win rates. Since 2026-12-28 your own hand can be ranked by each hero's league-wide 1v1 win rate (the game's ranked rate when the league has none); never per player, never about the other player's hand.
 - All timestamps are `timestamptz` / `Instant`, UTC. Never `LocalDateTime`.
 - Secrets only from env. Never log passwords, JWTs, refresh tokens, MLBB codes or session tokens.
 - Shared core + one module per game (PLAN.md 1.1). Core code (auth, users, leagues, seasons, events, app shell) never imports a game module; MLBB lives in its own module, and a new game gets its own module instead of bending MLBB's 1v1 model.

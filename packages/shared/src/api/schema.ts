@@ -1535,6 +1535,14 @@ export interface components {
             thing: string;
             why: string;
         };
+        GuideCounterDto: {
+            /** Format: double */
+            edge: number;
+            /** Format: int64 */
+            heroId: number;
+            /** @enum {string} */
+            kind: "COUNTERED_BY" | "STRONG";
+        };
         GuideDto: {
             answers: components["schemas"]["GuideAnswerDto"][];
             heroes: components["schemas"]["GuideHeroDto"][];
@@ -1547,6 +1555,7 @@ export interface components {
             text: string;
         };
         GuideHeroDto: {
+            counters: components["schemas"]["GuideCounterDto"][];
             /** Format: int32 */
             durability?: number | null;
             /** Format: int64 */
@@ -1554,6 +1563,8 @@ export interface components {
             relations: components["schemas"]["GuideRelationDto"][];
             skills: components["schemas"]["GuideSkillDto"][];
             specialities: string[];
+            /** Format: double */
+            winRate?: number | null;
         };
         GuidePairDto: {
             a: string;

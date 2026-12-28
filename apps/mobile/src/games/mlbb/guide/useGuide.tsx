@@ -15,12 +15,23 @@ export interface GuideRelation {
   heroIds: number[];
 }
 
+/** A matchup from the game's ranked numbers: the other hero and how far the win rate moves, as a fraction. */
+export interface GuideCounter {
+  kind: 'COUNTERED_BY' | 'STRONG';
+  heroId: number;
+  edge: number;
+}
+
 /** A hero as the league knows it (name, roles, pictures) with its skills read for the guide. */
 export interface GuideEntry {
   hero: Hero;
   guide: GuideHero;
   /** In the game's own words; empty until the hero sync has brought them. */
   relations: GuideRelation[];
+  /** The hero's ranked win rate over the last week, as a fraction; null until the server has fetched it. */
+  winRate: number | null;
+  /** Who does best against the hero, and who it does best against, best first; empty until fetched. */
+  counters: GuideCounter[];
 }
 
 export interface Guide {
@@ -72,6 +83,8 @@ export function useGuide(leagueId: number) {
         hero,
         guide: readHero({ heroId: hero.id, name: hero.name, role: hero.primaryRole, skills: g.skills, specialities: g.specialities ?? [], durability: g.durability ?? null }),
         relations: g.relations ?? [],
+        winRate: g.winRate ?? null,
+        counters: g.counters ?? [],
       });
     }
     entries.sort((a, b) => a.hero.name.localeCompare(b.hero.name));

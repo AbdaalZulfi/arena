@@ -58,6 +58,27 @@ class RoneArenaSourceTest {
     }
 
     @Test
+    void aHerosNumbersComeFromItsRankedRowAndItsCountersRecord() {
+        JsonNode ranked = node("""
+                {"main_heroid": 111, "main_hero_win_rate": 0.534458,
+                 "sub_hero": [{"heroid": 76, "increase_win_rate": 0.043224}]}""");
+        JsonNode both = node("""
+                {"sub_hero": [{"heroid": 76, "increase_win_rate": 0.043224}, {"heroid": 4, "increase_win_rate": 0.038627}, {"heroid": 0, "increase_win_rate": 0.01}],
+                 "sub_hero_last": [{"heroid": 20, "increase_win_rate": -0.054011}, {"heroid": 105, "increase_win_rate": 0.02}]}""");
+        var stats = RoneArenaSource.stats(ranked, both);
+        assertThat(stats.externalId()).isEqualTo("111");
+        assertThat(stats.winRate()).isEqualTo(0.534458);
+        assertThat(stats.counteredBy()).extracting(c -> c.heroId()).containsExactly("76", "4");
+        // Who the hero beats comes with a falling number; it is kept as how far the rate moves.
+        assertThat(stats.strongAgainst()).hasSize(1);
+        assertThat(stats.strongAgainst().get(0).heroId()).isEqualTo("20");
+        assertThat(stats.strongAgainst().get(0).edge()).isEqualTo(0.054011);
+        // Without its own record, the ranked row's list still says who beats it.
+        assertThat(RoneArenaSource.stats(ranked, node("{}")).counteredBy()).hasSize(1);
+        assertThat(RoneArenaSource.stats(ranked, node("{}")).strongAgainst()).isEmpty();
+    }
+
+    @Test
     void emptyLabelLinesGoButARealLineEndingInAColonStays() {
         assertThat(RoneArenaSource.text("\nPassive - Favor: \n: \nMysticism: A kill restores 4% Mana.")).isEqualTo("Mysticism: A kill restores 4% Mana.");
         assertThat(RoneArenaSource.text("When all of these are true, the following applies:\nIt works.")).contains("applies:");
