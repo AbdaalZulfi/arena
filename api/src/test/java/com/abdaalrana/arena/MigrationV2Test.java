@@ -103,7 +103,8 @@ class MigrationV2Test extends IntegrationTest {
                 + "' and table_name = 'characters' and column_name = 'image_path'", Integer.class)).isZero();
         assertThat(jdbc.queryForList("select name, color, icon from " + S + ".roles order by sort_order"))
                 .extracting(r -> r.get("name") + " " + r.get("color") + " " + r.get("icon"))
-                .containsExactly("Fighter #D34247 swords", "Tank #123456 shield");
+                // Every later migration ran too: V41 gave the default Fighter the game's own red, and left the custom Tank.
+                .containsExactly("Fighter #E8232E swords", "Tank #123456 shield");
 
         // --- The new constraints hold.
         long rId = jdbc.queryForObject("select id from " + S + ".users where name = 'Rauf'", Long.class);

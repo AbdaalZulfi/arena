@@ -16,7 +16,7 @@ import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { useLayout } from '@/src/theme/layout';
-import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, iconSize, iconStroke, radius, space, onFill } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
@@ -160,7 +160,7 @@ export function HeroGuideScreen({ entry, open }: { entry: GuideEntry; open?: str
       </View>
       <View accessible accessibilityRole="image" accessibilityLabel={hero.secondaryRole ? `${hero.primaryRole}, ${hero.secondaryRole}` : hero.primaryRole}
         style={[styles.role, { top: insets.top + space.sm + 6, right: side + 14, backgroundColor: roleFill(hero.primaryRole, role?.color) }]}>
-        <RoleIcon size={18} strokeWidth={2} color={colors.onColor} />
+        <RoleIcon size={18} strokeWidth={2} color={onFill(roleFill(hero.primaryRole, role?.color))} />
       </View>
       <HeroListSheet ref={lists} kind={list} entry={entry} page={page} faced={faced} onThing={showThing} onPage={toPage} onHero={toFight} />
       <MatchSheet ref={item} hero={guide} thing={picked} onOpen={toPage} />

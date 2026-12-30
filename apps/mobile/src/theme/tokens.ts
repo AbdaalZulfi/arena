@@ -134,9 +134,32 @@ export const series = ['#338CED', '#E76624', '#00A888', '#9887EF', '#0AAC23', '#
  */
 export function roleLine(fill: string): string {
   const n = parseInt(fill.replace('#', ''), 16);
-  const mix = (c: number) => (themeName === 'light' ? Math.round(c * 0.75) : Math.round(c + (255 - c) * 0.35));
-  const r = mix((n >> 16) & 255);
-  const g = mix((n >> 8) & 255);
-  const b = mix(n & 255);
-  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0').toUpperCase()}`;
+  let rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  if (themeName === 'light') {
+    rgb = rgb.map((c) => Math.round(c * 0.75));
+    // A bright fill (the game's own cyan, gold, green) is still too pale on a white card: darker until it reads.
+    for (let i = 0; i < 12 && luminance(rgb) > 0.2; i++) rgb = rgb.map((c) => Math.round(c * 0.9));
+  } else {
+    rgb = rgb.map((c) => Math.round(c + (255 - c) * 0.35));
+  }
+  return `#${((rgb[0]! << 16) | (rgb[1]! << 8) | rgb[2]!).toString(16).padStart(6, '0').toUpperCase()}`;
+}
+
+/** How light a colour is, 0 (black) to 1 (white), as contrast is measured. */
+function luminance(rgb: readonly number[]): number {
+  const lin = (c: number) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(rgb[0]!) + 0.7152 * lin(rgb[1]!) + 0.0722 * lin(rgb[2]!);
+}
+
+/**
+ * Icons and text on a fill (a role's colour): black on a light fill, white on a dark one, whichever
+ * stands out more (owner 2026-12-30: the roles took the game's own bright colours, where white is lost).
+ */
+export function onFill(fill: string): string {
+  const n = parseInt(fill.replace('#', ''), 16);
+  if (Number.isNaN(n)) return '#FFFFFF';
+  return luminance([(n >> 16) & 255, (n >> 8) & 255, n & 255]) > 0.179 ? '#000000' : '#FFFFFF';
 }

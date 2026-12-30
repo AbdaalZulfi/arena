@@ -6,7 +6,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useSignedImage } from '@/src/core/session/useSignedImage';
 import { useGuideData } from '@/src/games/mlbb/guide/useGuide';
-import { colors } from '@/src/theme/tokens';
+import { colors, onFill } from '@/src/theme/tokens';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 
 /** Talents the game's data has no picture for: a plain icon that says roughly what they do. */
@@ -33,7 +33,7 @@ export const ThingIcon = memo(function ThingIcon({ thing, size }: { thing: Guide
     const Icon = role ? roleIcon(role.icon) : CircleDot;
     return (
       <View style={[styles.icon, round, { backgroundColor: role ? roleFill(role.name, role.color) : colors.textMuted }]} accessible={false}>
-        <Icon size={Math.round(size * 0.5)} strokeWidth={2} color={colors.onColor} />
+        <Icon size={Math.round(size * 0.5)} strokeWidth={2} color={role ? onFill(roleFill(role.name, role.color)) : colors.onColor} />
       </View>
     );
   }

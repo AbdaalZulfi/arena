@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { SeasonSelect } from '@/src/core/league/SeasonPicker';
 import type { MlbbBootstrap, MlbbMatch } from '@/src/games/mlbb/api';
-import { colors, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { colors, iconStroke, radius, roleLine, space, onFill } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Chip } from '@/src/ui/Chip';
 import { Field } from '@/src/ui/Field';
@@ -147,7 +147,7 @@ export function HistoryFilterSheet({ ref, boot, filter, onChange, count, seasonI
               hitSlop={4}
               onPress={() => onChange({ ...filter, role: on ? null : r.name })}
               style={({ pressed }) => [styles.role, on && { backgroundColor: fill, borderColor: fill }, pressed && styles.rolePressed]}>
-              <Icon size={20} strokeWidth={on ? 2.25 : iconStroke} color={on ? colors.onColor : roleLine(fill)} />
+              <Icon size={20} strokeWidth={on ? 2.25 : iconStroke} color={on ? onFill(fill) : roleLine(fill)} />
             </Pressable>
           );
         })}

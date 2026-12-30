@@ -21,7 +21,7 @@ class LeagueAdminIntegrationTest extends IntegrationTest {
         League league = newLeague();
         JsonNode boot = bootstrap(league.id());
         assertThat(names(boot.get("roles"))).containsExactly("Fighter", "Tank", "Assassin", "Mage", "Marksman", "Support");
-        assertThat(boot.get("roles").get(0).get("color").asString()).isEqualTo("#D34247");
+        assertThat(boot.get("roles").get(0).get("color").asString()).isEqualTo("#E8232E");
         assertThat(boot.get("core").get("season").get("name").asString()).isEqualTo("Season 1");
         assertThat(boot.get("core").get("members")).hasSize(3);
 

@@ -37,7 +37,7 @@ import { liveKey, type LiveMatch } from '@/src/games/mlbb/liveCache';
 import { useLiveScore } from '@/src/games/mlbb/useLiveScore';
 import { addMatchToCache, newKey, removeMatchFromCache, saveQueue, sendMatch } from '@/src/games/mlbb/saves';
 import type { FaceOffProps } from '@/src/games/registry';
-import { colors, fonts, iconSize, iconStroke, radius, space, themeName } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, iconStroke, radius, space, themeName, onFill } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
@@ -637,7 +637,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         {/* What round this is, up here (owner 2026-12-18): the middle keeps only what they play for and the VS. */}
         <View style={[styles.flex, styles.roleLine]}>
           <View style={[styles.roleBadge, { backgroundColor: roleFillColor }]}>
-            <RoleIcon size={12} strokeWidth={2.25} color={colors.onColor} />
+            <RoleIcon size={12} strokeWidth={2.25} color={onFill(roleFillColor)} />
           </View>
           <Text variant="label" numberOfLines={1} style={[styles.bold, styles.lit, styles.shrink]}>
             {posterStage ?? `${roleName} round`}

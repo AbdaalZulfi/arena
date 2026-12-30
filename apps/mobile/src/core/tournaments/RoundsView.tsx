@@ -8,7 +8,7 @@ import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
 import { readinessLine, seriesAction, useReadiness, type Readiness } from '@/src/core/tournaments/readiness';
-import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconStroke, radius, space, onFill } from '@/src/theme/tokens';
 import { OpponentChoosing } from '@/src/core/cards/MatchCards';
 import { PulseDot } from '@/src/ui/PulseDot';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
@@ -252,7 +252,7 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
   const head = (
     <View style={styles.matchHead}>
       <View style={[styles.roleDot, { backgroundColor: fill }]}>
-        <Icon size={13} strokeWidth={2.5} color={colors.onColor} />
+        <Icon size={13} strokeWidth={2.5} color={onFill(fill)} />
       </View>
       <Text variant="small" numberOfLines={1} style={styles.flex}>
         {[seriesLabel(p.t, s), bestOf(s), on ? `Game ${on.game}` : null, s.role].filter(Boolean).join(' · ')}
@@ -382,9 +382,10 @@ function RoleDot({ role, roles }: { role: string | null | undefined; roles: Role
   if (!role) return <View style={styles.roleSpacer} />;
   const look = roles.find((r) => r.name.toLowerCase() === role.toLowerCase());
   const Icon = roleIcon(look?.icon);
+  const fill = roleFill(role, look?.color);
   return (
-    <View style={[styles.roleDot, { backgroundColor: roleFill(role, look?.color) }]} accessible accessibilityLabel={role}>
-      <Icon size={13} strokeWidth={2.5} color={colors.onColor} />
+    <View style={[styles.roleDot, { backgroundColor: fill }]} accessible accessibilityLabel={role}>
+      <Icon size={13} strokeWidth={2.5} color={onFill(fill)} />
     </View>
   );
 }
