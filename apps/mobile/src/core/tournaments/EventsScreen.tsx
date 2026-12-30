@@ -24,6 +24,7 @@ import {
 import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
+import { LivesRoll } from '@/src/core/tournaments/LivesRoll';
 import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
@@ -96,6 +97,8 @@ export function EventsScreen() {
       style={styles.root}
       contentContainerStyle={styles.content}
       refreshControl={refresh}>
+      {/* Lucky Lives: your lives, rolled for you once when it starts. */}
+      <LivesRoll tournament={open} myId={me?.id ?? null} />
       <View style={styles.tabs} accessibilityRole="tablist">
         {(['tournament', 'hall'] as const).map((k) => (
           <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}

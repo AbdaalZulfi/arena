@@ -95,6 +95,20 @@ class BracketTest {
     }
 
     @Test
+    void luckyLivesAreDealtByThreeFairDice() {
+        // Every way three dice can land: 216, each as likely as the next.
+        java.util.Map<Integer, Integer> ways = new java.util.TreeMap<>();
+        for (int a = 0; a < 6; a++) for (int b = 0; b < 6; b++) for (int c = 0; c < 6; c++) ways.merge(Bracket.livesOf(a, b, c), 1, Integer::sum);
+        // Three skulls and three swords are 1 in 27 each; the middle numbers come up most.
+        assertThat(ways).containsExactly(java.util.Map.entry(7, 8), java.util.Map.entry(9, 19), java.util.Map.entry(10, 81),
+                java.util.Map.entry(11, 81), java.util.Map.entry(12, 19), java.util.Map.entry(14, 8));
+        // A skull alone is a 3, the swords alone a 4.
+        assertThat(Bracket.livesOf(0, 2, 3)).isEqualTo(10);
+        assertThat(Bracket.livesOf(5, 4, 3)).isEqualTo(12);
+        assertThat(Bracket.livesOf(1, 0, 2)).isEqualTo(9);
+    }
+
+    @Test
     void inLuckyLivesTheSeatGoesRoundAndEveryKillOnYouCostsALife() {
         // Three players: the last sits out first, then the one before, and round again.
         List<Long> three = List.of(1L, 2L, 3L);
