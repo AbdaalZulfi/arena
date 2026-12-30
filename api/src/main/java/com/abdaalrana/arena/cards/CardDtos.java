@@ -24,17 +24,20 @@ public final class CardDtos {
 
     /**
      * A power card of the deck (PLAN.md 3.9). Never who holds it (user decision 2026-12-17: nobody knows
-     * your cards). kind: luck, rival, role or guard; rarity: common, rare, epic, legendary or ghost (its
+     * your cards). taken: somebody in the league holds it (owner 2026-12-30: every card exists once, so the
+     * library says which are taken, never by whom). kind: luck, rival, role or guard; rarity: common, rare, epic, legendary or ghost (its
      * finish, only a look); cooldown: tournament, season, week, final or title_fight; play: how it's played.
      */
     public record CardDto(Long id, String key, String name, String kind, String rarity, Long titleId, String title,
-            String description, String cooldown, PlayDto play) {
+            String description, String cooldown, PlayDto play, boolean taken) {
     }
 
     /**
      * How a card is played, from its power. timing: game (in a game, before you pick), answer (only as an
      * answer to a card played on you) or outside (from your cards, outside a game). In a game: target
-     * (self or opponent), choose (nothing, their_hero, role or option), mirrorable. Outside: prompt, the question
+     * (self, opponent, or both: the game for both of you), choose (nothing, their_hero, role or option;
+     * a role or an option is declared as the card is played, a hero is pointed at after it has landed),
+     * mirrorable. Outside: prompt, the question
      * its choices answer. An answer: stops, it stops the card it answers (Leech doesn't: theirs stands).
      * options: what a card that chooses "option" chooses from (the battle spells), else empty. inMatch: a card
      * that's used (timing outside) is used from your cards in a match, not from My power cards.

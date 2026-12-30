@@ -15,7 +15,7 @@ public final class CardPlayDtos {
 
     /**
      * Playing a card. position: which of the opponent's face-down heroes (1-based; Steal, Copycat), else
-     * one at random; role: Call the role; heroId: Second wind's hero, else the one played most recently;
+     * one at random; role: Call the role; heroId: a hero of your own hand (Keep);
      * option: one of the card's own options (a battle spell).
      */
     public record PlayRequest(@ApiNullable Integer position, @ApiNullable String role, @ApiNullable Long heroId, @ApiNullable String option) {
@@ -48,10 +48,13 @@ public final class CardPlayDtos {
     }
 
     /**
-     * A card waiting for your answer: one played on you, or one your opponent played on themselves that can
-     * be answered. answerable: your cards that can answer it.
+     * A card waiting for your answer: one played on you, one your opponent played on their own hand, or
+     * one played on the game for both. answerable: your cards that can answer it. declared: what it
+     * declared as it was played (a role, a battle spell), for you to see before you answer; null when it
+     * declares nothing.
      */
-    public record IncomingDto(Long playId, Long cardId, String key, String name, Long byUserId, String summary, List<String> answerable) {
+    public record IncomingDto(Long playId, Long cardId, String key, String name, Long byUserId, String summary, List<String> answerable,
+            @ApiNullable String declared) {
     }
 
     /**

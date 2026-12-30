@@ -54,11 +54,19 @@ public final class TournamentDtos {
     public record CrownRequest(@NotNull Long championId) {
     }
 
-    public record EntryDto(Long userId, Instant joinedAt) {
+    /**
+     * A player in a tournament. In Lucky Lives, once it has started: lives, what they were dealt; livesLeft,
+     * what the recorded kills leave them (never below zero); outInRound, the round they ran out in. Null in
+     * every other format.
+     */
+    public record EntryDto(Long userId, Instant joinedAt, @ApiNullable Integer lives, @ApiNullable Integer livesLeft, @ApiNullable Integer outInRound) {
+        public EntryDto(Long userId, Instant joinedAt) {
+            this(userId, joinedAt, null, null, null);
+        }
     }
 
     /**
-     * A tournament. format: round_robin or climb. status: announced, live, finished or cancelled. defenderUserId: who held the
+     * A tournament. format: round_robin, climb, double_elim, lucky_lives or challenge. status: announced, live, finished or cancelled. defenderUserId: who held the
      * title when it was announced (they defend it); null for a title nobody held.
      */
     /**

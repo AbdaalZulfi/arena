@@ -25,6 +25,12 @@ public class ShieldPower implements GamePower {
         return "shield";
     }
 
+    /** It changes the match's score, so it sits with the cards played on the match: Overrule stops it. */
+    @Override
+    public Target target() {
+        return Target.BOTH;
+    }
+
     @Override
     public String whyNot(GameContext g) {
         if (!g.bestOf() || !g.view().matchIds().isEmpty() || !g.defending()) return "Only at the start of a match where you defend your title.";

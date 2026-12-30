@@ -285,6 +285,37 @@ class TournamentsIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void theAdminAnnouncesTheNextOneWithoutWaitingOutTheBreak(@Autowired TournamentService service) {
+        League league = newLeague();
+        JsonNode t = announce(league);
+        for (Player p : List.of(league.a(), league.b())) act(league, t, "join", p.token());
+        act(league, t, "start", league.adminToken());
+        assertThat(postJson(base(league) + "/" + t.get("id").asLong() + "/crown", Map.of("championId", league.a().userId()), league.adminToken()))
+                .hasStatusOk();
+        // The break has a day to run: the app counts down.
+        assertThat(read(get(base(league) + "/next", null)).get("at").isNull()).isFalse();
+
+        // Only the admin; then it's announced as Arena would have: the same players in, starting by itself in an hour.
+        assertThat(postJson(base(league) + "/next", Map.of(), league.a().token())).hasStatus(403);
+        MvcTestResult now = postJson(base(league) + "/next", Map.of(), league.adminToken());
+        assertThat(now).hasStatus(201);
+        JsonNode next = read(now);
+        assertThat(next.get("id").asLong()).isNotEqualTo(t.get("id").asLong());
+        assertThat(next.get("status").asString()).isEqualTo("announced");
+        assertThat(entrants(next)).contains(league.a().userId(), league.b().userId());
+        assertThat(java.time.Instant.parse(next.get("startsAt").asString()))
+                .isBetween(clock.instant().plus(java.time.Duration.ofMinutes(59)), clock.instant().plus(java.time.Duration.ofMinutes(61)));
+        assertThat(read(get(base(league) + "/next", null)).get("at").isNull()).isTrue();
+
+        // Once is enough: a second press while it's open is refused, and the job left over from the break does nothing.
+        assertError(postJson(base(league) + "/next", Map.of(), league.adminToken()), 409, "TOURNAMENT_OPEN");
+        int size = read(get(base(league), null)).size();
+        clock.advance(java.time.Duration.ofHours(23));
+        service.announceNext(league.id(), t.get("id").asLong());
+        assertThat(read(get(base(league), null)).size()).isEqualTo(size);
+    }
+
+    @Test
     void threeNewTitlesThenATitleFight() {
         League league = newLeague();
         // Three tournaments in a row for a new title, each a different one, whoever holds what.

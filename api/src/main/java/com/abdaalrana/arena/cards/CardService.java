@@ -34,11 +34,12 @@ public class CardService {
         this.powers = powers;
     }
 
-    /** Every card of the league's game. Never who holds them. */
+    /** Every card of the league's game, and whether somebody in the league holds it. Never who. */
     @Transactional(readOnly = true)
     public List<CardDto> list(Long leagueId) {
         return jdbc.sql("""
-                select c.id, c.key, c.name, c.kind, c.rarity, c.title_id, t.name, c.description, c.cooldown, c.game_id
+                select c.id, c.key, c.name, c.kind, c.rarity, c.title_id, t.name, c.description, c.cooldown, c.game_id,
+                       exists (select 1 from card_holds h where h.league_id = l.id and h.card_id = c.id and h.until is null)
                 from leagues l join cards c on c.game_id = l.game_id join titles t on t.id = c.title_id
                 where l.id = :l order by c.id""")
                 .param("l", leagueId)
@@ -46,7 +47,7 @@ public class CardService {
                     Rarity rarity = Rarity.ofLevel(rs.getInt(5));
                     return new CardDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rarity.id(), rs.getLong(6),
                             rs.getString(7), rs.getString(8), rs.getString(9),
-                            PlayDto.of(powers.getObject().of(rs.getString(10), rs.getString(2))));
+                            PlayDto.of(powers.getObject().of(rs.getString(10), rs.getString(2))), rs.getBoolean(11));
                 })
                 .list();
     }

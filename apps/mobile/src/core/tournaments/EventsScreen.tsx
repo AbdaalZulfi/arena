@@ -74,7 +74,7 @@ export function EventsScreen() {
   const open = list.data.find((t) => isOpen(t) && t.format !== 'challenge') ?? null;
   const nextUp = open ? null : nextUpLine(next.data?.kind);
   // While none is on: a clock to when Arena announces the next one.
-  const countdown = !open && next.data?.at ? <NextCountdown kind={next.data.kind} at={next.data.at} /> : null;
+  const countdown = !open && next.data?.at ? <NextCountdown kind={next.data.kind} at={next.data.at} adminOf={admin ? leagueId : null} /> : null;
   // For a few days after it ends, Events celebrates the champion (user decision 2026-12-14).
   const champion =
     list.data
@@ -165,6 +165,12 @@ function howWon(t: Tournament, nameOf: (id: number | null | undefined) => string
   const champ = t.championUserId;
   const final = [...t.series].reverse().find((s) => (s.stage === 'climb' || s.stage === 'decider') && s.winnerId === champ);
   const verb = t.defenderUserId === champ ? 'Defended it' : t.defenderUserId ? `Took it from ${nameOf(t.defenderUserId)}` : 'First to hold it';
+  // Lucky Lives has no table: the last one in, or the most lives left when nobody ran out.
+  if (!final && t.format === 'lucky_lives') {
+    const others = t.entries.filter((e) => e.userId !== champ);
+    const mine = t.entries.find((e) => e.userId === champ)?.livesLeft;
+    return others.every((e) => e.livesLeft === 0) ? `${verb}. The last one in${mine ? `, ${mine} ${mine === 1 ? 'life' : 'lives'} left` : ''}.` : `${verb}. Most lives left${mine ? `: ${mine}` : ''}.`;
+  }
   if (!final) return `${verb}. Topped the table.`;
   const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
   // With a final, its score says it all (owner 2026-12-18).

@@ -43,6 +43,12 @@ public class RedoPower extends MlbbGamePower {
         return "redo";
     }
 
+    /** Played on the match for both: it waits for the other player's answer, and Overrule stops it. */
+    @Override
+    public Target target() {
+        return Target.BOTH;
+    }
+
     @Override
     public String whyNot(GameContext g) {
         List<Long> ids = g.view().matchIds();

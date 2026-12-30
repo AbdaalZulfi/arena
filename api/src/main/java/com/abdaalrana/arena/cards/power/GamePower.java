@@ -13,8 +13,12 @@ public interface GamePower extends CardPower {
     }
 
     /**
-     * OPPONENT: it's played on them. It lands on their screen with a push, a Ward of theirs stops it, and
-     * they can answer it before they pick. SELF: it's yours alone.
+     * Who the card is played on, which decides what can stop it (owner 2026-12-30: three groups, each with
+     * its own defences). OPPONENT: it's played on them. It lands on their screen with a push, a Ward of
+     * theirs stops it, and they can answer it before they pick (Freeze, Mirror). SELF: it's yours alone;
+     * one that changes your hand can be answered (Deny, Switcheroo, Leech). BOTH: it's played on the game or
+     * the match for both of you, a double-edged card (a role either may be better at, a round that counts
+     * double); it waits for their answer too, and only Overrule stops it: no Ward, no Freeze, no Mirror.
      */
     default Target target() {
         return Target.SELF;
@@ -37,6 +41,20 @@ public interface GamePower extends CardPower {
     /** What you choose when you play it. */
     default Choose choose() {
         return Choose.NOTHING;
+    }
+
+    /**
+     * What it chooses is declared as the card is played, and shown to the other player while it waits
+     * (owner 2026-12-30: "I declare a card ... then we wait for the opponent to respond"): a role or one of
+     * its options. A card that points at their hand is chosen after it has landed, as before.
+     */
+    default boolean declares() {
+        return choose() == Choose.ROLE || choose() == Choose.OPTION;
+    }
+
+    /** What it chooses comes with the play: what it declares, or a hero of your own hand (never shown to the other player). */
+    default boolean chosenAsPlayed() {
+        return declares() || choose() == Choose.OWN_HERO;
     }
 
     /** What Choose.OPTION chooses from, by name (MLBB: the battle spells). The same for every game. */
@@ -73,14 +91,15 @@ public interface GamePower extends CardPower {
     }
 
     enum Target {
-        SELF, OPPONENT
+        SELF, OPPONENT, BOTH
     }
 
     /**
      * NOTHING; THEIR_HERO: one of the opponent's face-down heroes (GameContext.position); ROLE: a role;
-     * OPTION: one of the card's own options (GameContext.option).
+     * OPTION: one of the card's own options (GameContext.option); OWN_HERO: a hero of your own hand
+     * (GameContext.heroId).
      */
     enum Choose {
-        NOTHING, THEIR_HERO, ROLE, OPTION
+        NOTHING, THEIR_HERO, ROLE, OPTION, OWN_HERO
     }
 }

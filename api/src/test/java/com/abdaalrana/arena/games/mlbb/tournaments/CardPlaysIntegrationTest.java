@@ -429,21 +429,26 @@ class CardPlaysIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void callTheRoleAsksForItsRoleOnceItsThrough() {
+    void callTheRoleIsDeclaredAsItIsPlayedAndShownWhileItWaits() {
         Game g = live();
         give(g, g.p1(), "call");
         String role = hand(g, g.id(), g.p1()).get("role").asString();
         String other = null;
         for (JsonNode r : cards(g, g.p1()).get("roles")) if (!r.asString().equals(role)) other = r.asString();
         assertThat(other).isNotNull();
-        // Played the way the app plays it, with no role yet: it waits, then asks.
-        long playId = waiting(g, g.p1(), "call").get("playId").asLong();
-        assertThat(read(letGo(g, playId, g.p2())).get("state").asString()).isEqualTo("choosing");
+        // No role with it: it isn't played (owner 2026-12-30: you declare first). Nor with the role the game has.
+        assertError(play(g, g.id(), g.p1(), "call", Map.of()), 400, "DECLARE_FIRST");
+        assertError(play(g, g.id(), g.p1(), "call", Map.of("role", role)), 400, "VALIDATION");
+        // Declared, it waits for the other player, who sees the role before answering.
+        MvcTestResult sent = play(g, g.id(), g.p1(), "call", Map.of("role", other));
+        assertThat(sent).hasStatusOk();
+        assertThat(read(sent).get("state").asString()).isEqualTo("pending");
+        assertThat(read(sent).get("summary").asString()).endsWith(": " + other + ".");
+        long playId = read(sent).get("playId").asLong();
+        assertThat(cards(g, g.p2()).get("incoming").get("declared").asString()).isEqualTo(other);
         assertThat(hand(g, g.id(), g.p2()).get("role").asString()).isEqualTo(role);
-        // The role this game already has is no choice; the card still asks.
-        assertError(choose(g, playId, g.p1(), Map.of("role", role)), 400, "VALIDATION");
-        assertThat(stateOf(playId)).isEqualTo("choosing");
-        assertThat(read(choose(g, playId, g.p1(), Map.of("role", other))).get("state").asString()).isEqualTo("applied");
+        // Let through, it does what was declared: nothing is asked afterwards.
+        assertThat(read(letGo(g, playId, g.p2())).get("state").asString()).isEqualTo("applied");
         assertThat(hand(g, g.id(), g.p1()).get("role").asString()).isEqualTo(other);
         assertThat(hand(g, g.id(), g.p2()).get("role").asString()).isEqualTo(other);
         // The new hands are of the new role, not the one the game had.

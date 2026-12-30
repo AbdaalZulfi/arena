@@ -5,7 +5,7 @@ import { Check } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
+import { type Card, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
 import { CardBack } from '@/src/core/cards/PowerCard';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -14,12 +14,115 @@ import { Text } from '@/src/ui/Text';
 import { Wheel } from '@/src/ui/Wheel';
 
 /**
- * What a card of yours asks you to choose, once it's through (owner 2026-12-18: you play the card first,
- * the other player answers or lets it pass, and only then you choose; each kind of choice has its own
- * sheet): one of their face-down heroes (Steal, Copycat, Sabotage), a role (Call the role), or one of the
- * card's own options (the spell cards: a battle spell). A spell card you bounced back with a Mirror asks
- * you the same way (owner 2026-12-19: whoever mirrors it names the spell). It opens by
- * itself when the card comes through; `ref.present()` opens it again. What it did shows on the match page.
+ * What a card declares as you play it (owner 2026-12-30: you declare, your opponent sees it and answers,
+ * and then it does what you declared; nothing is asked afterwards): a role (Call the role, Shutdown) or one
+ * of the card's own options (the spell cards: a battle spell). Or, never shown to them, a hero of your own
+ * hand (Keep). The button plays the card with it.
+ */
+export function DeclareSheet({ ref, leagueId, seriesId, card, roles, ownHeroes, optionIcon, onPlayed }: {
+  ref: RefObject<BottomSheetModal | null>;
+  leagueId: number;
+  seriesId: number;
+  /** The card being played; null while none is. */
+  card: Card | null;
+  /** The roles Call the role can declare. */
+  roles: string[];
+  /** Your hand, for a card that keeps one of it: the game module names them. */
+  ownHeroes?: { id: number; name: string }[];
+  optionIcon?: (option: string) => ReactNode;
+  /** state: applied or blocked, it's done; pending, it waits for their answer. */
+  onPlayed: (card: Card, line: string, state: string) => void;
+}) {
+  const actions = useCardActions(leagueId);
+  const [role, setRole] = useState<string | null>(null);
+  const [option, setOption] = useState<string | null>(null);
+  const [own, setOwn] = useState<number | null>(null);
+  const [busy, setBusy] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const cardId = card?.id ?? null;
+  useEffect(() => {
+    setRole(null);
+    setOption(null);
+    setOwn(null);
+    setError(null);
+  }, [cardId]);
+  const kind = card?.play.choose === 'role' ? 'role' : card?.play.choose === 'option' ? 'option' : card?.play.choose === 'own_hero' ? 'own' : null;
+  const ready = (kind === 'role' && role != null) || (kind === 'option' && option != null) || (kind === 'own' && own != null);
+  const go = async () => {
+    if (!card || !ready) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await actions.play({ seriesId, key: card.key, role: kind === 'role' ? role : null, option: kind === 'option' ? option : null, heroId: kind === 'own' ? own : null });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      ref.current?.dismiss();
+      onPlayed(card, r.summary ?? '', r.state);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // The same button while nothing about it changes (see CardChoiceSheet).
+  const send = useRef(go);
+  send.current = go;
+  // "Declare" is for what the other player sees; a hero of your own hand is only chosen.
+  const verb = kind === 'own' ? 'Play' : 'Declare';
+  const footer = useMemo(() => <Button title={verb} disabled={!ready} busy={busy} onPress={() => void send.current()} />, [verb, ready, busy]);
+  return (
+    <Sheet ref={ref} title={card?.name ?? 'Declare'} fixed={kind === 'option'} footer={footer}>
+      {kind === 'role' && (
+        <>
+          <Text muted>Declare the role.</Text>
+          {roles.map((r) => (
+            <Pressable key={r} accessibilityRole="radio" accessibilityState={{ checked: role === r }} accessibilityLabel={r}
+              onPress={() => {
+                setRole(r);
+                Haptics.selectionAsync().catch(() => undefined);
+              }}
+              style={({ pressed }) => [styles.row, role === r && styles.rowOn, pressed && styles.pressed]}>
+              <Text variant="subheading" style={styles.flex}>{r}</Text>
+              {role === r && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+            </Pressable>
+          ))}
+        </>
+      )}
+      {kind === 'own' && (
+        <>
+          <Text muted>Keep which hero?</Text>
+          {(ownHeroes ?? []).map((h) => (
+            <Pressable key={h.id} accessibilityRole="radio" accessibilityState={{ checked: own === h.id }} accessibilityLabel={h.name}
+              onPress={() => {
+                setOwn(h.id);
+                Haptics.selectionAsync().catch(() => undefined);
+              }}
+              style={({ pressed }) => [styles.row, own === h.id && styles.rowOn, pressed && styles.pressed]}>
+              <Text variant="subheading" style={styles.flex}>{h.name}</Text>
+              {own === h.id && <Check size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />}
+            </Pressable>
+          ))}
+        </>
+      )}
+      {kind === 'option' && card && (
+        <Wheel key={card.id} items={card.play.options ?? []} value={option} onChange={setOption}
+          render={(o) => (
+            <View style={styles.option}>
+              {optionIcon?.(o)}
+              <Text numberOfLines={1} style={styles.optionName}>{o}</Text>
+            </View>
+          )} />
+      )}
+      {error && <Text color={colors.danger}>{error}</Text>}
+    </Sheet>
+  );
+}
+
+/**
+ * What a card of yours asks you to point at once it's through: one of their face-down heroes (Steal,
+ * Copycat, Sabotage, Gauntlet). A card that declares a role or a battle spell does so as it's played
+ * (DeclareSheet), and a card bounced back comes back as declared, so nothing else is asked here; the role
+ * and option rows stay for a play left waiting from before that change. It opens by itself when the card
+ * comes through; `ref.present()` opens it again. What it did shows on the match page.
  */
 export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionIcon }: {
   ref: RefObject<BottomSheetModal | null>;

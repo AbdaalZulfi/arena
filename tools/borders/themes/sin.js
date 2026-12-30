@@ -2,7 +2,7 @@
 // round the top, a slit-pupilled eye in a sigil between them, smoke coiling round the outside in two
 // bands that turn against each other, the inner edge pulsing in the sin's colour, wisps rising.
 //
-// opts.variant picks the sin: gluttony, greed, envy, pride (the default), or supreme: Seven Sins
+// opts.variant picks the sin: gluttony, greed, envy, wrath, lust, pride (the default), or supreme: Seven Sins
 // Supreme, near-black with seven gems round the ring, one per sin, each pulsing in turn.
 // Every coloured part reads its colour from the variant's palette, so the five share one design.
 
@@ -24,6 +24,8 @@ const PALETTES = {
   greed: { main: [163, 176, 24], glow: [196, 214, 36], light: [238, 246, 160], deep: [44, 50, 6] },
   envy: { main: [5, 150, 105], glow: [14, 196, 138], light: [160, 244, 208], deep: [3, 48, 36] },
   pride: { main: [124, 58, 237], glow: [150, 96, 250], light: [224, 214, 254], deep: [36, 14, 88] },
+  wrath: { main: [200, 34, 34], glow: [240, 68, 56], light: [254, 202, 196], deep: [64, 8, 8] },
+  lust: { main: [219, 39, 119], glow: [244, 96, 168], light: [252, 208, 230], deep: [74, 10, 44] },
   supreme: { main: [200, 200, 214], glow: [232, 232, 244], light: [255, 255, 255], deep: [30, 30, 40], seven: true },
 };
 

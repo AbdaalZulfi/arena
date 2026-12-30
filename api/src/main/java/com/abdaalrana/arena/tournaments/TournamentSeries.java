@@ -28,6 +28,9 @@ public class TournamentSeries {
     public static final String UPPER = "upper";
     public static final String LOWER = "lower";
     public static final String GRAND = "grand";
+    /** Lucky Lives (owner 2026-12-30): a round's game, and the game for second place between two who ran out in the same round. */
+    public static final String LIVES = "lives";
+    public static final String PODIUM = "podium";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

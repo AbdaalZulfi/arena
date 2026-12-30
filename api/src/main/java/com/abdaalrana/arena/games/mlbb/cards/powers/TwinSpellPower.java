@@ -16,6 +16,11 @@ public class TwinSpellPower extends SpellPower {
     }
 
     @Override
+    public Target target() {
+        return Target.BOTH;
+    }
+
+    @Override
     public String apply(GameContext g) {
         String spell = spell(g);
         g.effects().rule(Kind.MUST_TAKE, g.userId(), spell);

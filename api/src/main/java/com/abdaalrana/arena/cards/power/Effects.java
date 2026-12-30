@@ -36,7 +36,11 @@ public final class Effects {
         /** The user's first buy in this game is this, kept to the end (detail: an item). */
         MUST_BUY,
         /** If the user wins this game it counts as two (matchId: the game, once it's saved; amount 1: it did). */
-        COUNTS_TWICE;
+        COUNTS_TWICE,
+        /** A rule on the round, counted in kills (owner 2026-12-30): the user starts it with one kill. */
+        KILL_UP,
+        /** A rule on the round: it ends at the first kill, whoever makes it. */
+        FIRST_KILL;
 
         public String value() {
             return name().toLowerCase(Locale.ROOT);

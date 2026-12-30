@@ -381,7 +381,7 @@ export interface paths {
         };
         get: operations["next"];
         put?: never;
-        post?: never;
+        post: operations["announceNow"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1378,6 +1378,7 @@ export interface components {
             name: string;
             play: components["schemas"]["PlayDto"];
             rarity: string;
+            taken: boolean;
             title: string;
             /** Format: int64 */
             titleId: number;
@@ -1464,6 +1465,12 @@ export interface components {
         EntryDto: {
             /** Format: date-time */
             joinedAt: string;
+            /** Format: int32 */
+            lives?: number | null;
+            /** Format: int32 */
+            livesLeft?: number | null;
+            /** Format: int32 */
+            outInRound?: number | null;
             /** Format: int64 */
             userId: number;
         };
@@ -1675,6 +1682,7 @@ export interface components {
             byUserId: number;
             /** Format: int64 */
             cardId: number;
+            declared?: string | null;
             key: string;
             name: string;
             /** Format: int64 */
@@ -2810,6 +2818,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["NextTournamentDto"];
+                };
+            };
+        };
+    };
+    announceNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
                 };
             };
         };

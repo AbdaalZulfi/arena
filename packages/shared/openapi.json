@@ -235,6 +235,9 @@
           "rarity" : {
             "type" : "string"
           },
+          "taken" : {
+            "type" : "boolean"
+          },
           "title" : {
             "type" : "string"
           },
@@ -243,7 +246,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "cooldown", "description", "id", "key", "kind", "name", "play", "rarity", "title", "titleId" ],
+        "required" : [ "cooldown", "description", "id", "key", "kind", "name", "play", "rarity", "taken", "title", "titleId" ],
         "type" : "object"
       },
       "CardPlayDto" : {
@@ -469,6 +472,18 @@
           "joinedAt" : {
             "format" : "date-time",
             "type" : "string"
+          },
+          "lives" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "livesLeft" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "outInRound" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
           "userId" : {
             "format" : "int64",
@@ -1097,6 +1112,9 @@
           "cardId" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "declared" : {
+            "type" : [ "string", "null" ]
           },
           "key" : {
             "type" : "string"
@@ -3270,6 +3288,31 @@
               }
             },
             "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      },
+      "post" : {
+        "operationId" : "announceNow",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "Created"
           }
         },
         "tags" : [ "tournament-controller" ]

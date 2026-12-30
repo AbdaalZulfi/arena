@@ -177,7 +177,7 @@ export function useTournamentAction(leagueId: number) {
 
 export type Series = Tournament['series'][number];
 
-export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb', double_elim: 'Double elimination', challenge: 'Challenge' };
+export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb', double_elim: 'Double elimination', lucky_lives: 'Lucky Lives', challenge: 'Challenge' };
 
 /** A series that can be played now: the tournament is live, both players are known and it isn't won. */
 export function playable(t: Tournament, s: Series): boolean {
@@ -365,11 +365,14 @@ export function placeholders(t: Tournament, s: Series, nameOf: (id: number | nul
   };
 }
 
-/** Where a series sits: "Round 2", "Qualifier round 1", "Rung 1", "The final", "Decider", "Upper final", "Grand final". */
+/** Where a series sits: "Round 2", "Qualifier round 1", "Rung 1", "The final", "Decider", "Upper final", "Grand final", "Second place". */
 export function seriesLabel(t: Tournament, s: Series): string {
   // A Challenge is its one match.
   if (t.format === 'challenge') return 'Challenge';
   if (s.stage === 'decider') return 'Decider';
+  // Lucky Lives: its rounds are numbered as they're played; two who ran out together play for second place.
+  if (s.stage === 'lives') return `Round ${s.round}`;
+  if (s.stage === 'podium') return 'Second place';
   if (s.stage === 'grand') return 'Grand final';
   if (s.stage === 'upper' || s.stage === 'lower') {
     const side = t.series.filter((x) => x.stage === s.stage);

@@ -2,7 +2,9 @@ package com.abdaalrana.arena.cards.power;
 
 /**
  * A card played only as an answer to a card that waits for you, before it acts: one played on you (Freeze,
- * Mirror), or one your opponent played on themselves (Switcheroo, Deny, Leech).
+ * Mirror), one your opponent played on their own hand (Switcheroo, Deny, Leech), or one played on the game
+ * for both of you (Overrule). An answer is never answered itself (owner 2026-12-30: one attack, one
+ * defence, and it's over).
  */
 public interface AnswerPower extends CardPower {
 
@@ -37,7 +39,10 @@ public interface AnswerPower extends CardPower {
      */
     Answer answer(GameContext g, Incoming incoming);
 
-    /** The card it answers: its power, its name and who played it. */
+    /**
+     * The card it answers: its power, its name and who played it. What that card declared (a role, a
+     * battle spell) is in the answerer's GameContext, so a card bounced back acts as it was declared.
+     */
     record Incoming(GamePower power, String cardName, Long byUserId) {
     }
 

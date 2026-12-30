@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Gem, Sparkles } from 'lucide-react-native';
+import { Gem, Sparkles, Skull } from 'lucide-react-native';
 import { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
@@ -41,6 +41,15 @@ const WORDS: Record<string, { over: string; said: (what: string) => string }> = 
 };
 
 /**
+ * Rules counted in kills (owner 2026-12-30: Discard, Sudden Death): no spell or item to show, only what the
+ * round is recorded as. The game is played to its end; the result follows the card.
+ */
+const KILLS: Record<string, { over: string; name: string; said: string }> = {
+  kill_up: { over: 'Starts with', name: 'One kill', said: 'Starts this round with one kill' },
+  first_kill: { over: 'Round ends at', name: 'First kill', said: 'This round ends at the first kill' },
+};
+
+/**
  * The rules cards put on one player inside the game itself this game, at the bottom of their half of the
  * match page, just above the heroes (owner 2026-12-18: the icon with the name, down there and easy to see):
  * a battle spell they must or can't take (Spell Ban, Edict, Twin Spell), an item they must buy first and
@@ -49,9 +58,21 @@ const WORDS: Record<string, { over: string; said: (what: string) => string }> = 
  */
 export function SpellRule({ rules: all, userId, end }: { rules: SeriesCards['rules']; userId: number; end?: boolean }) {
   const rules = all.filter((r) => r.userId === userId && WORDS[r.kind]);
-  if (rules.length === 0) return null;
+  const kills = all.filter((r) => r.userId === userId && KILLS[r.kind]);
+  if (rules.length === 0 && kills.length === 0) return null;
   return (
     <View style={[styles.rules, end && styles.end]}>
+      {kills.map((r) => (
+        <View key={r.kind} style={[styles.rule, end && styles.ruleEnd]} accessible accessibilityLabel={KILLS[r.kind]!.said}>
+          <View style={[styles.icon, styles.item]}>
+            <Skull size={22} strokeWidth={2} color={colors.text} />
+          </View>
+          <View style={end && styles.end}>
+            <Text variant="small" style={styles.over}>{KILLS[r.kind]!.over}</Text>
+            <Text fixed numberOfLines={1} style={styles.name}>{KILLS[r.kind]!.name}</Text>
+          </View>
+        </View>
+      ))}
       {rules.map((r) => (
         <View key={r.kind + r.what} style={[styles.rule, end && styles.ruleEnd]} accessible accessibilityLabel={WORDS[r.kind]!.said(r.what)}>
           {r.kind === 'must_buy' ? (

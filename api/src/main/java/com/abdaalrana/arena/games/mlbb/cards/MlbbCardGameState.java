@@ -64,7 +64,7 @@ public class MlbbCardGameState implements CardGameState {
     public List<Rule> rules(Long seriesId, int game) {
         List<Rule> rows = jdbc.sql("""
                 select e.user_id, e.kind, e.detail from card_effects e join card_plays p on p.id = e.play_id
-                where p.series_id = :s and p.game = :g and p.state = 'applied' and e.kind in ('must_take', 'cant_take', 'must_buy')
+                where p.series_id = :s and p.game = :g and p.state = 'applied' and e.kind in ('must_take', 'cant_take', 'must_buy', 'kill_up', 'first_kill')
                   and e.user_id is not null and e.detail is not null
                 order by e.id""")
                 .param("s", seriesId).param("g", game)
@@ -72,7 +72,13 @@ public class MlbbCardGameState implements CardGameState {
         Map<Long, String> must = new LinkedHashMap<>();
         Map<Long, List<String>> cant = new LinkedHashMap<>();
         Map<Long, String> buy = new LinkedHashMap<>();
+        List<Rule> kills = new ArrayList<>();
         for (Rule r : rows) {
+            // Rules counted in kills stand beside the spell and item rules, once each per player.
+            if ("kill_up".equals(r.kind()) || "first_kill".equals(r.kind())) {
+                if (kills.stream().noneMatch(k -> k.kind().equals(r.kind()) && k.userId().equals(r.userId()))) kills.add(r);
+                continue;
+            }
             if ("must_buy".equals(r.kind())) {
                 buy.put(r.userId(), r.what());
                 continue;
@@ -93,6 +99,7 @@ public class MlbbCardGameState implements CardGameState {
             if (!must.containsKey(u)) list.forEach(what -> out.add(new Rule(u, "cant_take", what)));
         });
         buy.forEach((u, what) -> out.add(new Rule(u, "must_buy", what)));
+        out.addAll(kills);
         return out;
     }
 }

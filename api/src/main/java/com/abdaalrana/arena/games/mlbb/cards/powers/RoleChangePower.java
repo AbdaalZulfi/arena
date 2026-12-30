@@ -33,7 +33,7 @@ public abstract class RoleChangePower extends MlbbGamePower {
 
     @Override
     public Target target() {
-        return Target.OPPONENT;
+        return Target.BOTH;
     }
 
     @Override

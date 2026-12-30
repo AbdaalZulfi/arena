@@ -158,6 +158,30 @@ public class TournamentService {
     }
 
     /**
+     * The admin doesn't wait out the break (owner 2026-12-30): the next tournament is announced now, as
+     * Arena would have announced it by itself. The last one's players are in again, and it starts by itself
+     * an hour later unless the admin starts it sooner. The job still set for the end of the break finds a
+     * newer tournament and does nothing.
+     */
+    @Transactional
+    public TournamentDto announceNow(Long leagueId, AuthUser admin) {
+        access.requireLeague(leagueId);
+        List<Long> again = jdbc.sql("""
+                select id from tournaments where league_id = :l and format <> 'challenge'
+                order by created_at desc, id desc limit 1""")
+                .param("l", leagueId).query(Long.class).optional().map(last -> playersOf(leagueId, last)).orElse(List.of());
+        return dto(announceAs(leagueId, admin.id(), again, clock.instant().plus(TournamentEngine.JOIN_WINDOW)));
+    }
+
+    /** A tournament's players who are still active members of the league, in the order they joined. */
+    private List<Long> playersOf(Long leagueId, Long tournamentId) {
+        return jdbc.sql("""
+                select e.user_id from tournament_entries e join league_members m on m.league_id = :l and m.user_id = e.user_id and m.active
+                where e.tournament_id = :t order by e.joined_at, e.user_id""")
+                .param("l", leagueId).param("t", tournamentId).query(Long.class).list();
+    }
+
+    /**
      * The next tournament, announced by Arena a day after one ended (the job TournamentEngine.scheduleNext
      * set up). Its players are in again (they can leave). Nothing happens if the league has an open
      * tournament, a newer one was announced since, or it has no current season.
@@ -170,10 +194,7 @@ public class TournamentService {
         boolean newer = jdbc.sql("select exists (select 1 from tournaments where league_id = :l and id > :t and format <> 'challenge')")
                 .param("l", leagueId).param("t", endedId).query(Boolean.class).single();
         if (newer) return;
-        List<Long> again = jdbc.sql("""
-                select e.user_id from tournament_entries e join league_members m on m.league_id = :l and m.user_id = e.user_id and m.active
-                where e.tournament_id = :t order by e.joined_at, e.user_id""")
-                .param("l", leagueId).param("t", endedId).query(Long.class).list();
+        List<Long> again = playersOf(leagueId, endedId);
         // It starts by itself an hour later with whoever is in (owner 2026-12-18: automatic).
         announceAs(leagueId, null, again, clock.instant().plus(TournamentEngine.JOIN_WINDOW));
     }
@@ -603,12 +624,12 @@ public class TournamentService {
         Map<Long, List<EntryDto>> out = new HashMap<>();
         if (tournamentIds.isEmpty()) return out;
         jdbc.sql("""
-                select tournament_id, user_id, joined_at from tournament_entries
+                select tournament_id, user_id, joined_at, lives from tournament_entries
                 where tournament_id in (:t) order by joined_at, user_id""")
                 .param("t", tournamentIds)
                 .query(rs -> {
                     out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
-                            .add(new EntryDto(rs.getLong(2), rs.getTimestamp(3).toInstant()));
+                            .add(new EntryDto(rs.getLong(2), rs.getTimestamp(3).toInstant(), (Integer) rs.getObject(4), null, null));
                 });
         return out;
     }
@@ -651,6 +672,18 @@ public class TournamentService {
                 .forEach(title -> titleNames.put(title.getId(), title.getName()));
         Map<Long, List<SeriesView>> views = engine.viewAll(ids);
         Map<Long, List<EntryDto>> entries = entries(ids);
+        // Lucky Lives: what each player has left, counted from the kills of the rounds played.
+        for (Tournament t : list) {
+            List<EntryDto> in = entries.get(t.getId());
+            if (!Bracket.LUCKY_LIVES.equals(t.getFormat()) || in == null || in.stream().anyMatch(e -> e.lives() == null)) continue;
+            Map<Long, Integer> dealt = new HashMap<>();
+            in.forEach(e -> dealt.put(e.userId(), e.lives()));
+            Map<Long, Bracket.Lives> now = new HashMap<>();
+            TournamentEngine.lives(in.stream().map(EntryDto::userId).toList(), dealt, views.getOrDefault(t.getId(), List.of()))
+                    .forEach(l -> now.put(l.player(), l));
+            entries.put(t.getId(), in.stream().map(e -> new EntryDto(e.userId(), e.joinedAt(), e.lives(), now.get(e.userId()).left(),
+                    now.get(e.userId()).outInRound())).toList());
+        }
         return list.stream().map(t -> {
             List<SeriesDto> series = views.getOrDefault(t.getId(), List.of()).stream().map(v -> {
                 TournamentSeries s = v.series();

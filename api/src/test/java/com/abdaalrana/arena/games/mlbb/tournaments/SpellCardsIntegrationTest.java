@@ -70,28 +70,26 @@ class SpellCardsIntegrationTest extends IntegrationTest {
         return out;
     }
 
-    /** p plays the card on the other player, who lets it go; it now asks p for its spell. */
-    private long through(Game g, Player p, String key) {
-        MvcTestResult r = postJson(me(g) + "/series/" + g.id() + "/cards/" + key + "/play", Map.of(), p.token());
+    /** p plays the card with what it declares (a battle spell), or with nothing. */
+    private MvcTestResult play(Game g, Player p, String key, String spell) {
+        return postJson(me(g) + "/series/" + g.id() + "/cards/" + key + "/play", spell == null ? Map.of() : Map.of("option", spell), p.token());
+    }
+
+    /** p declares the spell as the card is played; it waits for the other player, who sees the spell. Its play id. */
+    private long declared(Game g, Player p, String key, String spell) {
+        MvcTestResult r = play(g, p, key, spell);
         assertThat(r).hasStatusOk();
         JsonNode sent = read(r);
         assertThat(sent.get("state").asString()).isEqualTo("pending");
-        long playId = sent.get("playId").asLong();
-        MvcTestResult let = postJson(me(g) + "/card-plays/" + playId + "/let-go", Map.of(), g.other(p).token());
-        assertThat(let).hasStatusOk();
-        assertThat(read(let).get("state").asString()).isEqualTo("choosing");
-        return playId;
+        assertThat(cards(g, g.other(p)).get("incoming").get("declared").asString()).isEqualTo(spell);
+        return sent.get("playId").asLong();
     }
 
-    private MvcTestResult choose(Game g, long playId, Player p, String spell) {
-        return postJson(me(g) + "/card-plays/" + playId + "/choose", Map.of("option", spell), p.token());
-    }
-
-    /** Plays it, lets it through and names the spell: the line everyone reads. */
+    /** Declares it and the other player lets it through: the line everyone reads. */
     private String played(Game g, Player p, String key, String spell) {
-        MvcTestResult done = choose(g, through(g, p, key), p, spell);
-        assertThat(done).hasStatusOk();
-        JsonNode r = read(done);
+        MvcTestResult let = postJson(me(g) + "/card-plays/" + declared(g, p, key, spell) + "/let-go", Map.of(), g.other(p).token());
+        assertThat(let).hasStatusOk();
+        JsonNode r = read(let);
         assertThat(r.get("state").asString()).isEqualTo("applied");
         return r.get("summary").asString();
     }
@@ -107,11 +105,13 @@ class SpellCardsIntegrationTest extends IntegrationTest {
         }
         assertThat(rules(g, g.p1())).isEmpty();
 
-        long playId = through(g, g.p1(), "spellban");
-        // Nothing is banned until the spell is named; and only a battle spell can be.
+        // The spell is declared as the card is played (owner 2026-12-30), and only a battle spell can be.
+        assertError(play(g, g.p1(), "spellban", null), 400, "DECLARE_FIRST");
+        assertError(play(g, g.p1(), "spellban", "Fireball"), 400, "VALIDATION");
+        long playId = declared(g, g.p1(), "spellban", "Flicker");
+        // Nothing is banned while it waits for their answer.
         assertThat(rules(g, g.p2())).isEmpty();
-        assertError(choose(g, playId, g.p1(), "Fireball"), 400, "VALIDATION");
-        MvcTestResult done = choose(g, playId, g.p1(), "Flicker");
+        MvcTestResult done = postJson(me(g) + "/card-plays/" + playId + "/let-go", Map.of(), g.p2().token());
         assertThat(done).hasStatusOk();
         assertThat(read(done).get("summary").asString()).contains("banned Flicker for");
 
@@ -144,41 +144,62 @@ class SpellCardsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void whoeverMirrorsASpellCardNamesTheSpell() {
+    void aMirroredSpellCardComesBackAsItWasDeclared() {
         Game g = live();
         give(g, g.p1(), "edict");
         give(g, g.p2(), "mirror");
-        MvcTestResult r = postJson(me(g) + "/series/" + g.id() + "/cards/edict/play", Map.of(), g.p1().token());
-        assertThat(r).hasStatusOk();
-        JsonNode edict = read(r);
-        MvcTestResult bounced = postJson(me(g) + "/card-plays/" + edict.get("playId").asLong() + "/respond", Map.of("key", "mirror"), g.p2().token());
+        long edict = declared(g, g.p1(), "edict", "Sprint");
+        MvcTestResult bounced = postJson(me(g) + "/card-plays/" + edict + "/respond", Map.of("key", "mirror"), g.p2().token());
         assertThat(bounced).hasStatusOk();
 
-        // Bounced back, and nothing is ruled yet: whoever mirrored it is asked for the spell (owner 2026-12-19:
-        // "if somebody is mirroring it, Rauf has to select"), as if the Edict were their own.
+        // Bounced back as declared (owner 2026-12-30: you name a spell for them, they Mirror it, you take it):
+        // nobody is asked again, and whoever mirrored it can lock in their hero.
         JsonNode mirror = read(bounced);
-        long mirrorId = mirror.get("playId").asLong();
-        assertThat(mirror.get("state").asString()).isEqualTo("choosing");
-        assertThat(mirror.get("choiceCardId").asLong()).isEqualTo(edict.get("cardId").asLong());
-        assertThat(rules(g, g.p2())).isEmpty();
-        JsonNode mine = cards(g, g.p2()).get("myPlay");
-        assertThat(mine.get("state").asString()).isEqualTo("choosing");
-        assertThat(mine.get("choiceCardId").asLong()).isEqualTo(edict.get("cardId").asLong());
-        // They can't lock in a hero before they've named it.
-        JsonNode hand = read(get("/v1/mlbb/leagues/" + g.league().id() + "/series/" + g.id() + "/hand", g.p2().token()));
-        MvcTestResult early = postJson("/v1/mlbb/leagues/" + g.league().id() + "/series/" + g.id() + "/hand/pick",
-                Map.of("heroId", hand.get("heroIds").get(0).asLong()), g.p2().token());
-        assertThat(early).hasStatus(409).bodyJson().extractingPath("$.error.message").isEqualTo("Choose for your Edict first.");
-
-        // Not the player whose card it was, and not something that isn't a spell.
-        assertThat(choose(g, mirrorId, g.p1(), "Sprint")).hasStatus(409);
-        assertThat(choose(g, mirrorId, g.p2(), "Tea")).hasStatus(400);
-        MvcTestResult named = choose(g, mirrorId, g.p2(), "Sprint");
-        assertThat(named).hasStatusOk();
-        assertThat(read(named).get("state").asString()).isEqualTo("applied");
-        assertThat(read(named).get("summary").asString()).contains("Sprint");
+        assertThat(mirror.get("state").asString()).isEqualTo("applied");
+        assertThat(mirror.get("choiceCardId").isNull()).isTrue();
         assertThat(rules(g, g.p1())).containsExactly(g.p1().userId() + " must_take Sprint");
-        assertThat(cards(g, g.p2()).get("myPlay").get("choiceCardId").isNull()).isTrue();
+        assertThat(rules(g, g.p2())).containsExactly(g.p1().userId() + " must_take Sprint");
+        JsonNode hand = read(get("/v1/mlbb/leagues/" + g.league().id() + "/series/" + g.id() + "/hand", g.p2().token()));
+        assertThat(postJson("/v1/mlbb/leagues/" + g.league().id() + "/series/" + g.id() + "/hand/pick",
+                Map.of("heroId", hand.get("heroIds").get(0).asLong()), g.p2().token())).hasStatusOk();
+    }
+
+    @Test
+    void twinSpellIsForBothSoOnlyOverruleStopsIt() {
+        Game g = live();
+        give(g, g.p1(), "twinspell");
+        give(g, g.p2(), "freeze");
+        give(g, g.p2(), "mirror");
+        give(g, g.p2(), "overrule");
+        long twin = declared(g, g.p1(), "twinspell", "Flicker");
+        // Of their three defences only Overrule answers a card played on the game for both.
+        List<String> can = new ArrayList<>();
+        cards(g, g.p2()).get("incoming").get("answerable").forEach(n -> can.add(n.asString()));
+        assertThat(can).containsExactly("overrule");
+        assertError(postJson(me(g) + "/card-plays/" + twin + "/respond", Map.of("key", "freeze"), g.p2().token()), 409, "CANT_ANSWER");
+        MvcTestResult over = postJson(me(g) + "/card-plays/" + twin + "/respond", Map.of("key", "overrule"), g.p2().token());
+        assertThat(over).hasStatusOk();
+        assertThat(read(over).get("summary").asString()).contains("overruled");
+        assertThat(rules(g, g.p1())).isEmpty();
+    }
+
+    @Test
+    void aSpellCardLeftWaitingFromBeforeStillAsksForItsSpell() {
+        Game g = live();
+        give(g, g.p1(), "edict");
+        give(g, g.p2(), "mirror");
+        // A play left waiting from before the spell came with the card has nothing declared.
+        MvcTestResult r = postJson(me(g) + "/series/" + g.id() + "/cards/edict/play", Map.of("option", "Sprint"), g.p1().token());
+        assertThat(r).hasStatusOk();
+        JsonNode edict = read(r);
+        sql.sql("update card_plays set request = null where id = :p").param("p", edict.get("playId").asLong()).update();
+        MvcTestResult bounced = postJson(me(g) + "/card-plays/" + edict.get("playId").asLong() + "/respond", Map.of("key", "mirror"), g.p2().token());
+        assertThat(bounced).hasStatusOk();
+        // Whoever mirrored it names the spell, as they did then.
+        assertThat(read(bounced).get("state").asString()).isEqualTo("choosing");
+        MvcTestResult named = postJson(me(g) + "/card-plays/" + read(bounced).get("playId").asLong() + "/choose", Map.of("option", "Flicker"), g.p2().token());
+        assertThat(named).hasStatusOk();
+        assertThat(rules(g, g.p1())).containsExactly(g.p1().userId() + " must_take Flicker");
     }
 
     @Test

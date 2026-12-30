@@ -802,7 +802,8 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
           // Your power cards beside Lock in (owner 2026-12-18), as spin again sits beside Face-off.
           <View style={[styles.pickRow, wide && styles.footButton]}>
             {/* A Challenge is played without cards (owner 2026-12-18): no cards button in it. */}
-            {tournament?.format !== 'challenge' && <MatchCards beside leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} />}
+            {tournament?.format !== 'challenge' && <MatchCards beside leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} optionIcon={(spell) => <SpellIcon name={spell} size={26} />}
+              ownHeroes={handHeroes.map((h) => ({ id: h.id, name: h.name }))} />}
             <View style={styles.flex}>
             {choosing ? (
               <Button title="Choose" onPress={() => choiceSheet.current?.present()} />

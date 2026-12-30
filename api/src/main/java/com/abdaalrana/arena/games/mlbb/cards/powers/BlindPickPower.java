@@ -32,6 +32,11 @@ public abstract class BlindPickPower extends MlbbGamePower {
     /** It leaves their hand smaller, so it needs them to hold two heroes. */
     protected abstract boolean needsTwo();
 
+    /** It takes a hero out of their hand (Steal, Sabotage, Gauntlet): what Revive answers. */
+    public boolean removes() {
+        return needsTwo();
+    }
+
     @Override
     public Target target() {
         return Target.OPPONENT;

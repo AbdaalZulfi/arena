@@ -93,4 +93,28 @@ class BracketTest {
         assertThat(Bracket.topTwoTied(t)).isTrue();
         assertThat(t.stream().map(Standing::player)).containsExactly(3L, 2L, 1L); // the last to win first
     }
+
+    @Test
+    void inLuckyLivesTheSeatGoesRoundAndEveryKillOnYouCostsALife() {
+        // Three players: the last sits out first, then the one before, and round again.
+        List<Long> three = List.of(1L, 2L, 3L);
+        assertThat(Bracket.livesPairs(three, 1)).containsExactly(new long[] {1, 2});
+        assertThat(Bracket.livesPairs(three, 2)).containsExactly(new long[] {1, 3});
+        assertThat(Bracket.livesPairs(three, 3)).containsExactly(new long[] {2, 3});
+        assertThat(Bracket.livesPairs(three, 4)).containsExactly(new long[] {1, 2});
+        // Two or four: nobody sits out.
+        assertThat(Bracket.livesPairs(List.of(1L, 2L), 3)).containsExactly(new long[] {1, 2});
+        assertThat(Bracket.livesPairs(List.of(1L, 2L, 3L, 4L), 1)).containsExactly(new long[] {1, 2}, new long[] {3, 4});
+
+        java.util.Map<Long, Integer> dealt = java.util.Map.of(1L, 10, 2L, 9, 3L, 12);
+        List<Bracket.Lives> table = Bracket.lives(three, dealt, List.of(new Bracket.LivesGame(2, 1, 3, 2, 3), new Bracket.LivesGame(1, 1, 2, 3, 1)));
+        assertThat(table.stream().map(Bracket.Lives::left)).containsExactly(6, 6, 10);
+        assertThat(table.stream().map(Bracket.Lives::kills)).containsExactly(5, 1, 3);
+        assertThat(table).allMatch(Bracket.Lives::in);
+
+        // Run out and you're out in that round; the game is played to its end, so lives stop at zero.
+        List<Bracket.Lives> out = Bracket.lives(List.of(1L, 2L), java.util.Map.of(1L, 2, 2L, 1), List.of(new Bracket.LivesGame(1, 1, 2, 3, 2)));
+        assertThat(out.stream().map(Bracket.Lives::left)).containsExactly(0, 0);
+        assertThat(out.stream().map(Bracket.Lives::outInRound)).containsExactly(1, 1);
+    }
 }
