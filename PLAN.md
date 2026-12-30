@@ -1115,6 +1115,44 @@ Arena runs on the same Ubuntu VPS as Portfolio-Core-Api (its `CLAUDE.md` has SSH
 
 ---
 
+### 3.11 Lucky Lives (tournament format, draft for review)
+
+A last-player-standing format where each player's lives are drawn at random from a pool. Lives are a running total for the whole tournament, not per match.
+
+**Config** (one constants class, so the numbers are tuned with a single edit):
+- `LUCKY_LIVES_POOL_MIN = 9`
+- `LUCKY_LIVES_POOL_MAX = 12`
+- `LUCKY_LIVES_ROUNDS = 4`
+
+**Draw:** each player is dealt one number from the pool. A number leaves the pool once assigned, so no two players share a starting total. With three players, one number is left unused. The draw is revealed when the tournament starts.
+
+**Lives:** a running total for the whole tournament, public from the start, so every player sees everyone's total at all times.
+- Each death in a game costs that player one life.
+- A player is out when their total reaches zero.
+- A game ends the moment a player's total reaches zero, and the other player wins it.
+
+**Rounds:** each round is three one-on-one games, one for each pair, in a fixed order. Nobody sits out.
+- If a player is eliminated, their remaining games in that round are skipped. The other two still play each other.
+- The tournament runs `LUCKY_LIVES_ROUNDS` rounds.
+
+**End of tournament:**
+- If one player is still in, they take 1st.
+- If more than one player is still in after the last round, the one with the most lives takes 1st. A tie is settled by one decider game.
+
+**Placement:**
+- A player eliminated in a later round ranks above one eliminated earlier.
+- Players eliminated in the same round play a podium game, with 2 lives each. The first player to run out of lives loses, and the winner takes the higher place.
+
+**Power cards:** left out of Lucky Lives for now (user decision 2026-12-30). The other formats keep their cards. Cards can be added to Lucky Lives later, once their effect on lives is written out.
+
+**Pool range:** 9–12 for launch, to be tuned after a few real tournaments.
+
+**Storage:** a per-tournament lives table, one row per player with the drawn starting total and the current total. The format also needs a new value in `tournaments_format_check` and a new stage in `tournament_series_stage_check` (both last changed in V23 and V18), set in V41. Existing migrations stay unchanged.
+
+
+
+---
+
 ## 14. Milestones (do in order; ship only after all are done)
 
 **Human tasks to start in parallel, early:** capture the Moonton endpoints (section 11, step 1), add the DNS record, and identify the VPS reverse proxy.
