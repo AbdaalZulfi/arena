@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { usePortrait } from '@/src/games/mlbb/heroes/usePortrait';
-import { colors, fonts, radius, roleLine } from '@/src/theme/tokens';
+import { colors, fonts, radius, roleLine, onFill } from '@/src/theme/tokens';
 import { roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
@@ -42,7 +42,7 @@ export function HeroTile({ name, fill, icon, size, selected, portraitId, round, 
   const showPortrait = source !== null && !failed;
   return (
     <View style={[styles.tile, { width: size, height: size, backgroundColor: fill }, round && { borderRadius: size / 2 }, selected && styles.selected]}>
-      <Text fixed style={{ fontFamily: fonts.extraBold, fontSize: Math.round(size * 0.34), lineHeight: Math.round(size * 0.42) }} color={colors.onColor}>
+      <Text fixed style={{ fontFamily: fonts.extraBold, fontSize: Math.round(size * 0.34), lineHeight: Math.round(size * 0.42) }} color={onFill(fill)}>
         {initials(name)}
       </Text>
       {showPortrait && (
@@ -58,7 +58,7 @@ export function HeroTile({ name, fill, icon, size, selected, portraitId, round, 
       )}
       {!round && !bare && (
       <View style={[styles.corner, showPortrait && { backgroundColor: fill }]}>
-        <Icon size={Math.max(12, Math.round(size * 0.2))} strokeWidth={2} color={showPortrait ? colors.onColor : roleLine(fill)} />
+        <Icon size={Math.max(12, Math.round(size * 0.2))} strokeWidth={2} color={showPortrait ? onFill(fill) : roleLine(fill)} />
       </View>
       )}
     </View>

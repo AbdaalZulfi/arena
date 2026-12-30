@@ -10,7 +10,7 @@ import { useSession } from '@/src/core/session/SessionProvider';
 import type { MlbbBootstrap, MlbbMatch } from '@/src/games/mlbb/api';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
-import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, iconStroke, radius, space, onFill } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Sheet } from '@/src/ui/Sheet';
@@ -348,7 +348,7 @@ function RoundPicker({ roles, selected, onSelect, children }: { roles: Role[]; s
         accessibilityState={{ expanded: open }}
         onPress={() => toggle(!open)}
         style={({ pressed }) => [styles.roundCurrent, { backgroundColor: currentFill }, pressed && styles.pressed]}>
-        <CurrentIcon size={22} strokeWidth={2.25} color={colors.onColor} />
+        <CurrentIcon size={22} strokeWidth={2.25} color={onFill(currentFill)} />
       </Pressable>
     </View>
   );
@@ -370,7 +370,7 @@ function RoundOption({ role, index, progress, onPress }: { role: Role; index: nu
         accessibilityLabel={`${role.name} round`}
         onPress={onPress}
         style={({ pressed }) => [styles.roundOption, { backgroundColor: fill }, pressed && styles.pressed]}>
-        <Icon size={20} strokeWidth={2.25} color={colors.onColor} />
+        <Icon size={20} strokeWidth={2.25} color={onFill(fill)} />
       </Pressable>
     </Animated.View>
   );

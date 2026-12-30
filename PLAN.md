@@ -924,18 +924,19 @@ Light values for the same tokens are previewed on the canvas's Brand frame, for 
 - **Mark:** Clash, two crossed swords with an amber spark (section 9.3c), on `bg`. Wordmark "ARENA" in **Bebas Neue** (user pick 2026-12-12, open licence, `@expo-google-fonts/bebas-neue`), all capitals and evenly spaced; it appears on the launch and as the "VS" on Face-off and the History edit sheet.
 
 ### 9.2 Roles
-| Role | Fill (white text on it, ≥ 4.5:1) | Icon (lucide) |
+| Role | Fill (the game's own role colours, owner decision 2026-12-30 on Rauf's proposal; black text and icons on them) | Icon (lucide) |
 |---|---|---|
-| Fighter | `#D34247` | `swords` |
-| Tank | `#935F35` | `shield` |
-| Assassin | `#654FBE` | `slice` (lucide has no dagger; closest blade) |
-| Mage | `#2B71D7` | `wand-sparkles` |
-| Marksman | `#A97C0F` (deep gold, 2026-12-12; was pink #C53B92) | `crosshair` |
-| Support | `#278552` | `heart-plus` |
-| Extra roles | `#0F7C84`, `#A33E6E`, `#4B6B8A`, `#6B7F2A`, `#B5523B`, `#3E7CB1` (by name hash; check 4.5:1 with white before adding) | `circle-dot` |
+| Fighter | `#E8232E` | `swords` |
+| Tank | `#A87040` | `shield` |
+| Assassin | `#B07CFF` | `slice` (lucide has no dagger; closest blade) |
+| Mage | `#3DE0FF` | `wand-sparkles` |
+| Marksman | `#E8B73D` (was deep gold #A97C0F, 2026-12-12; pink #C53B92 before) | `crosshair` |
+| Support | `#00FFA5` | `heart-plus` |
+| Extra roles | `#0F7C84`, `#A33E6E`, `#4B6B8A`, `#6B7F2A`, `#B5523B`, `#3E7CB1` (by name hash; white text on these) | `circle-dot` |
 
-- No role is yellow or orange, so a role can never be mistaken for the winner.
-- **Role line colour** (role text and icons on dark surfaces) = the fill mixed 35% toward white (≥ 5.3:1 on `surface`).
+- Text and icons on a role fill are black on a light fill and white on a dark one, whichever contrasts more (`onFill` in `src/theme/tokens.ts`), so a league's own colours stay readable.
+- Marksman is a bright gold again (2026-12-30), close to the winner's amber on the dark theme; the winner is still the only thing with a ♛, and amber text, rings and edges stay the winner's alone.
+- **Role line colour** (role text and icons on dark surfaces) = the fill mixed 35% toward white.
 
 ### 9.3 Chart series (player identity in charts only)
 Six hues, validated on the dark card (`#1F2937`) for lightness band, contrast (3:1+) and colour-blind separation of neighbours; the first three also pass every pair (lines cross): `#338CED` blue, `#E76624` orange, `#00A888` aqua, `#9887EF` violet, `#0AAC23` green, `#E24D8B` magenta. No yellow, because amber means wins. Assigned by `league_members.sort_order`, never by rank (Seven Sins: Abdaal blue, Rauf orange, Arsalan aqua); a 7th+ player is drawn grey. Only on marks (lines, dots, bars), never on names or numbers. Replaced the Okabe–Ito set on 2026-12-11: its sky blue was too light and its dark blue under 3:1 on the dark card.
@@ -956,7 +957,7 @@ Same roles, lighter values (`palettes.light` in `src/theme/tokens.ts`); every sc
 | overlay / onOverlay | dark 72% / light text | white 84% / dark text | the kill-count strip on portraits |
 | knobOff | #F9FAFB | #FFFFFF | off toggles read as off |
 
-Role lines darken 25% toward black on light (lighten 35% toward white on dark). Chart series are unchanged (validated on white: all checks pass; violet is 2.98:1, relieved by its label). Role fills, hero tiles and the wheel keep white text on colour in both. Open question: the leader's ring and the podium's top face use `winner` (deep amber on light); they could use the brighter `winnerEdge` instead.
+Role lines darken 25% toward black on light, and further in 10% steps while still too pale for a white card (lighten 35% toward white on dark). Chart series are unchanged (validated on white: all checks pass; violet is 2.98:1, relieved by its label). Role fills, hero tiles and the wheel keep white text on colour in both. Open question: the leader's ring and the podium's top face use `winner` (deep amber on light); they could use the brighter `winnerEdge` instead.
 
 **Switching (built 2026-12-12).** The profile sheet's Appearance control: System, Light or Dark (System by default; the line under it says what System is right now). Styles are created once at start-up from `colors`, so the theme is fixed for a run: the choice is stored (MMKV, `appearance`; System = no value) and read synchronously in `tokens.ts` (`src/theme/appearance.ts`) before any style is created. Picking one that looks different restarts Arena (`Updates.reloadAsync()` in the app, a page reload on the web); one that looks the same is only stored. With Match my phone on, Arena follows the phone live: when the phone switches, it restarts into the new theme at once (`useFollowSystemTheme`), except on Face-off, where it waits until you leave so a match being entered is not lost. Web: an inline script in `index.html` (written by `build:web`) applies the choice before the app loads, so a light start never flashes dark: page colour, `theme-color`, and dark iPhone status bar text (`default` instead of `black-translucent`; not yet checked on an iPhone). **Android:** the APK has `userInterfaceStyle: "dark"`, so System means dark there; Light and Dark work over the air. Following the phone needs `"automatic"`, a native change: it changes the fingerprint, so it goes with the next APK build (phones on the old APK stop getting updates until they install it).
 

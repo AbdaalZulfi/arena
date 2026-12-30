@@ -14,7 +14,7 @@ import Animated, {
 import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { colors, fonts, iconStroke } from '@/src/theme/tokens';
+import { colors, fonts, iconStroke, onFill } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 import { roleIcon } from '@/src/ui/roleIcons';
 
@@ -139,7 +139,7 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
                   <SvgText
                     x={tx}
                     y={ty}
-                    fill={colors.onColor}
+                    fill={onFill(role.fill)}
                     fontFamily={fonts.bold}
                     fontSize={roleFs}
                     textAnchor="middle"
@@ -158,14 +158,14 @@ export function Wheel({ size, roles, pairs, hubIcon: HubIcon, hubIconColor, hubL
             roles.map((role, i) => {
               const mid = (360 / roleCount) * (i + 0.5);
               const [tx, ty] = point(c, (R + r) / 2, mid);
-              return <RoleGlyph key={role.name} icon={role.icon} x={tx} y={ty} size={iconPx} rotate={mid} />;
+              return <RoleGlyph key={role.name} icon={role.icon} x={tx} y={ty} size={iconPx} rotate={mid} ink={onFill(role.fill)} />;
             })}
           {roomy &&
             !compact &&
             roles.map((role, i) => {
               const mid = (360 / roleCount) * (i + 0.5);
               const [tx, ty] = point(c, (R + r) / 2 + size * 0.028, mid);
-              return <RoleGlyph key={role.name} icon={role.icon} x={tx} y={ty} size={roomyIcon} rotate={mid} />;
+              return <RoleGlyph key={role.name} icon={role.icon} x={tx} y={ty} size={roomyIcon} rotate={mid} ink={onFill(role.fill)} />;
             })}
         </Animated.View>
 
@@ -334,14 +334,14 @@ const styles = StyleSheet.create({
   pointer: { position: 'absolute', top: 0 },
 });
 
-/** A role's icon at a point on the ring, turned with its slice (white on the role colour). */
-function RoleGlyph({ icon, x, y, size, rotate }: { icon?: string | null; x: number; y: number; size: number; rotate: number }) {
+/** A role's icon at a point on the ring, turned with its slice, in the ink that reads on the role colour. */
+function RoleGlyph({ icon, x, y, size, rotate, ink }: { icon?: string | null; x: number; y: number; size: number; rotate: number; ink: string }) {
   const Icon = roleIcon(icon);
   return (
     <View
       pointerEvents="none"
       style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size, transform: [{ rotate: `${rotate}deg` }] }}>
-      <Icon size={size} strokeWidth={2} color={colors.onColor} />
+      <Icon size={size} strokeWidth={2} color={ink} />
     </View>
   );
 }

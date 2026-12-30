@@ -7,7 +7,7 @@ import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { NO_FILTER, filterCount, type HistoryFilter } from '@/src/games/mlbb/history/HistoryFilter';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
-import { colors, fonts, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
+import { colors, fonts, iconSize, iconStroke, radius, roleLine, space, onFill } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
@@ -145,8 +145,8 @@ export function FilterPanel({ boot, filter, onChange, seasonId, onSeason }: Prop
                     accessibilityLabel={`${r.name} round`}
                     onPress={() => onChange({ ...filter, role: on ? null : r.name })}
                     style={({ pressed }) => [styles.tile, styles.roleTile, on && { backgroundColor: fill, borderColor: 'transparent' }, pressed && styles.pressed]}>
-                    <Icon size={22} strokeWidth={on ? 2.25 : iconStroke} color={on ? colors.onColor : roleLine(fill)} />
-                    <Text variant="label" numberOfLines={1} color={on ? colors.onColor : colors.textMuted} style={styles.roleName}>
+                    <Icon size={22} strokeWidth={on ? 2.25 : iconStroke} color={on ? onFill(fill) : roleLine(fill)} />
+                    <Text variant="label" numberOfLines={1} color={on ? onFill(fill) : colors.textMuted} style={styles.roleName}>
                       {r.name}
                     </Text>
                   </Pressable>

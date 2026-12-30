@@ -7,12 +7,12 @@
     "many": "heroes"
   },
   "defaultRoles": [
-    { "name": "Fighter", "color": "#D34247", "icon": "swords" },
-    { "name": "Tank", "color": "#935F35", "icon": "shield" },
-    { "name": "Assassin", "color": "#654FBE", "icon": "slice" },
-    { "name": "Mage", "color": "#2B71D7", "icon": "wand-sparkles" },
-    { "name": "Marksman", "color": "#A97C0F", "icon": "crosshair" },
-    { "name": "Support", "color": "#278552", "icon": "heart-plus" }
+    { "name": "Fighter", "color": "#E8232E", "icon": "swords" },
+    { "name": "Tank", "color": "#A87040", "icon": "shield" },
+    { "name": "Assassin", "color": "#B07CFF", "icon": "slice" },
+    { "name": "Mage", "color": "#3DE0FF", "icon": "wand-sparkles" },
+    { "name": "Marksman", "color": "#E8B73D", "icon": "crosshair" },
+    { "name": "Support", "color": "#00FFA5", "icon": "heart-plus" }
   ],
   "score": {
     "label": "kills",
