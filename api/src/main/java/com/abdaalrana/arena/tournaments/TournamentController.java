@@ -94,6 +94,14 @@ public class TournamentController {
         return service.announce(leagueId, user);
     }
 
+    /** The next tournament now, without waiting out the break: what Arena would announce by itself. */
+    @PostMapping("/v1/leagues/{leagueId}/tournaments/next")
+    @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TournamentDto announceNow(@PathVariable Long leagueId, @AuthenticationPrincipal AuthUser user) {
+        return service.announceNow(leagueId, user);
+    }
+
     @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/start")
     @PreAuthorize("hasRole('ADMIN')")
     public TournamentDto start(@PathVariable Long leagueId, @PathVariable Long id, @AuthenticationPrincipal AuthUser user) {

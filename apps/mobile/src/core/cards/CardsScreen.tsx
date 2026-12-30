@@ -23,7 +23,7 @@ import { Text } from '@/src/ui/Text';
  * scratch, then the cards you hold, by kind; the top right icon opens every card on its own page (a sheet
  * of twenty cards was heavy: owner 2026-12-18). Otherwise:
  * Every power card there is, by kind (PLAN.md 3.9; user decision 2026-12-17: the library never shows who
- * holds what). Tap one to read it big. Two to a row on phones, more on wide screens.
+ * holds what; 2026-12-30: it shows that a card somebody else holds is taken, and a crown on yours). Tap one to read it big. Two to a row on phones, more on wide screens.
  */
 export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   const router = useRouter();
@@ -79,9 +79,12 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
     item.cards ? (
       <View style={[styles.cards, { width: content }]}>
         {item.cards.map((x) => (
-          <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`${x.name}. ${x.description}`} onPress={() => show(x)}
+          <Pressable key={x.id} accessibilityRole="button" onPress={() => show(x)}
+            accessibilityLabel={`${x.name}${mineOnly ? '' : myIds.has(x.id) ? ', yours' : x.taken ? ', taken' : ''}. ${x.description}`}
             style={({ pressed }) => [{ width: cardW }, pressed && styles.pressed]}>
-            <PowerCardLite card={x} width={cardW} />
+            {/* In the library every card exists once (owner 2026-12-30): somebody else's is stamped Taken, never whose.
+                Your own carry a faint crown watermark (he didn't want a "Yours" tag). */}
+            <PowerCardLite card={x} width={cardW} taken={!mineOnly && x.taken && !myIds.has(x.id)} mine={!mineOnly && myIds.has(x.id)} />
             {mineOnly && myIds.get(x.id) && <Text variant="small" muted style={styles.caption} numberOfLines={1}>Won in {myIds.get(x.id)}</Text>}
           </Pressable>
         ))}

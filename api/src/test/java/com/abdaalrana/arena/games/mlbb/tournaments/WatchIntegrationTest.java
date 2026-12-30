@@ -198,8 +198,8 @@ class WatchIntegrationTest extends IntegrationTest {
         assertThat(ids(choosing.get("choosing"))).containsExactly(g.p1().userId());
         assertThat(choosing.toString()).doesNotContain("spellban").doesNotContain("peek");
 
-        // The card shows the moment it's played, still waiting for the other player's answer.
-        MvcTestResult played = postJson(me(g) + "/series/" + g.id() + "/cards/spellban/play", Map.of(), g.p1().token());
+        // The card shows the moment it's played, with the spell declared, still waiting for the other player's answer.
+        MvcTestResult played = postJson(me(g) + "/series/" + g.id() + "/cards/spellban/play", Map.of("option", "Flicker"), g.p1().token());
         assertThat(played).hasStatusOk();
         long playId = read(played).get("playId").asLong();
         JsonNode waiting = read(get(feed, g.watcher().token()));
@@ -208,10 +208,9 @@ class WatchIntegrationTest extends IntegrationTest {
         assertThat(waiting.get(0).get("state").asString()).isEqualTo("pending");
         assertThat(waiting.get(0).get("userId").asLong()).isEqualTo(g.p1().userId());
 
-        // Let through and the spell named: the rule it put on the game is there for a watcher too.
-        assertThat(postJson(me(g) + "/card-plays/" + playId + "/let-go", Map.of(), g.p2().token())).hasStatusOk();
+        // No rule while it waits; let through, the rule it put on the game is there for a watcher too.
         assertThat(watch(g).get("rules")).isEmpty();
-        assertThat(postJson(me(g) + "/card-plays/" + playId + "/choose", Map.of("option", "Flicker"), g.p1().token())).hasStatusOk();
+        assertThat(postJson(me(g) + "/card-plays/" + playId + "/let-go", Map.of(), g.p2().token())).hasStatusOk();
         JsonNode ruled = watch(g);
         assertThat(ruled.get("rules")).hasSize(1);
         assertThat(ruled.get("rules").get(0).get("userId").asLong()).isEqualTo(g.p2().userId());

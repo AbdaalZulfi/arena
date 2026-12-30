@@ -2,12 +2,13 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
 import { Check, Layers, Lock } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { type Card, type SeriesCards, useBrowsing, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
 import { useToast } from '@/src/ui/Toast';
+import { DeclareSheet } from '@/src/core/cards/CardChoiceSheet';
 import { CardStage, StageButtons } from '@/src/core/cards/CardViewer';
 import { limitOf, withoutLimit } from '@/src/core/cards/limits';
 import { UseCardSheet } from '@/src/core/cards/UseCardSheet';
@@ -41,7 +42,17 @@ const tells = (card: Card): boolean =>
  * `beside`: the button drawn to sit left of the page's main button (owner 2026-12-18: beside Lock in, as
  * spin again sits beside Face-off).
  */
-export function MatchCards({ leagueId, seriesId, opponentName, button = true, beside }: { leagueId: number; seriesId: number; opponentName: string; button?: boolean; beside?: boolean }) {
+export function MatchCards({ leagueId, seriesId, opponentName, button = true, beside, optionIcon, ownHeroes }: {
+  leagueId: number;
+  seriesId: number;
+  opponentName: string;
+  button?: boolean;
+  beside?: boolean;
+  /** The picture beside one of a card's own options, where it's declared: the game module draws it (MLBB: a battle spell's icon). */
+  optionIcon?: (option: string) => ReactNode;
+  /** Your hand this round, for a card that keeps one hero of it (the game module names them). */
+  ownHeroes?: { id: number; name: string }[];
+}) {
   const deck = useCards(leagueId);
   const live = useSeriesCards(leagueId, seriesId, true);
   // The match page sits over the tournament's page, and both hold this: only the one in front shows a card.
@@ -57,6 +68,16 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
     const t = setTimeout(() => useSheet.current?.present(), 250);
     return () => clearTimeout(t);
   }, [using]);
+  // A card that declares a role or a battle spell: its own sheet, opened only once your cards have fully
+  // closed (a sheet presented over one that's still closing brings that one back when it goes).
+  const declareSheet = useRef<BottomSheetModal>(null);
+  const toDeclare = useRef<Card | null>(null);
+  const [declaring, setDeclaring] = useState<{ card: Card; at: number } | null>(null);
+  useEffect(() => {
+    if (!declaring) return;
+    const t = setTimeout(() => declareSheet.current?.present(), 60);
+    return () => clearTimeout(t);
+  }, [declaring]);
   // broken: a defence stopped that card, so it comes apart on its stage (owner 2026-12-18: every defence).
   const [landing, setLanding] = useState<{ card: Card; title: string; line?: string; broken?: boolean } | null>(null);
   const [, setTick] = useState<number>(0);
@@ -165,8 +186,9 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
       <Modal visible={!!incoming && !!incomingCard && !shown} transparent animationType="fade" statusBarTranslucent onRequestClose={() => undefined}>
         <GestureHandlerRootView style={styles.root}>
           {incoming && incomingCard && (
-            // No line under it and nothing to close it with (owner 2026-12-18): the card says what it does, and it waits for you.
-            <CardStage key={incoming.playId} card={incomingCard} title={`${opponentName} played`}
+            // Nothing to close it with (owner 2026-12-18): it waits for you. Under it, only what they declared
+            // with it (owner 2026-12-30: you see the spell or the role before you answer).
+            <CardStage key={incoming.playId} card={incomingCard} title={`${opponentName} played`} line={incoming.declared ?? undefined}
               footer={
                 <StageButtons actions={incoming.answerable.length > 0
                   ? [{ label: 'Respond', onPress: () => setAnswering(incoming) }, { label: 'Let it go', quiet: true, busy: letting, onPress: () => void letGo(incoming) }]
@@ -207,10 +229,18 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           setOpen(false);
           setUsing({ card, at: Date.now() });
         }}
+        onDeclare={(card) => {
+          toDeclare.current = card;
+          setOpen(false);
+        }}
         onClosed={() => {
           up.current = false;
           setOpen(false);
           setAnswering(null);
+          if (toDeclare.current) {
+            setDeclaring({ card: toDeclare.current, at: Date.now() });
+            toDeclare.current = null;
+          }
         }}
         onDone={(card, line, state) => {
           const stopped = answering ? (byId.get(answering.cardId) ?? null) : null;
@@ -228,6 +258,11 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
         }} />
 
       <UseCardSheet ref={useSheet} card={using?.card ?? null} />
+      <DeclareSheet ref={declareSheet} leagueId={leagueId} seriesId={seriesId} card={declaring?.card ?? null} roles={state.roles} ownHeroes={ownHeroes} optionIcon={optionIcon}
+        onPlayed={(card, line, played) => {
+          // It waits for their answer; done already (they have no login, or a Ward stopped it), it lands now.
+          if (played !== 'pending' && played !== 'choosing') setLanding({ card, title: 'You played', line, broken: played === 'blocked' });
+        }} />
 
       {/* What your card did. */}
       <Modal visible={!!landing && focused} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setLanding(null)}>
@@ -244,10 +279,11 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
 /**
  * Your cards in a bottom sheet (owner 2026-12-18: the dial you swiped was hard to use): one row a card,
  * the ones you can play first, the rest dimmed with why. Tap one and the button at the bottom plays it;
- * nothing else is chosen here (a card that asks for a choice asks once it's through, in its own sheet).
+ * nothing else is chosen here (a card that declares a role or a spell asks in its own sheet before it's
+ * played; one that points at a hero asks once it's through).
  * When answering a card played on you, only the cards that can answer it are lit.
  */
-function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onUse, onClosed, onDone }: {
+function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onUse, onDeclare, onClosed, onDone }: {
   ref: RefObject<BottomSheetModal | null>;
   open: boolean;
   leagueId: number;
@@ -257,6 +293,8 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onU
   answering: Incoming | null;
   /** A card that's used, not played on the game: the caller opens its own sheet. */
   onUse: (card: Card) => void;
+  /** A card that declares a role or a battle spell as it's played: the caller opens the sheet that asks. */
+  onDeclare: (card: Card) => void;
   onClosed: () => void;
   /** state: applied or blocked, it's done; pending or choosing, it waits (for their answer, or for your choice). */
   onDone: (card: Card, line: string, state: string) => void;
@@ -292,6 +330,11 @@ function CardsSheet({ ref, open, leagueId, seriesId, state, byId, answering, onU
       const card = current.card;
       clear();
       return onUse(card);
+    }
+    if (!answering && (current.card.play.choose === 'role' || current.card.play.choose === 'option' || current.card.play.choose === 'own_hero')) {
+      const card = current.card;
+      clear();
+      return onDeclare(card);
     }
     setBusy(true);
     setError(null);

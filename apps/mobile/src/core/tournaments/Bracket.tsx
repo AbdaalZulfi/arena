@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { separation, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { ClimbTower } from '@/src/core/tournaments/ClimbTower';
 import { DoubleElimTower } from '@/src/core/tournaments/DoubleElimTower';
+import { LivesTower } from '@/src/core/tournaments/LivesTower';
 import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { RobinTower } from '@/src/core/tournaments/RobinTower';
@@ -32,7 +33,7 @@ interface Props {
 /**
  * The Bracket tab (user decisions 2026-12-16): the tournament's shape, full height, one picture per format:
  * The Climb as a climb to the throne, a round robin as its table climbing to the same throne, double elimination
- * as its two brackets under the throne. The numbers behind it (the
+ * as its two brackets under the throne, Lucky Lives as everyone's lives under it. The numbers behind it (the
  * table, a match's details) open in bottom sheets. Everything follows the results.
  */
 export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, roles, myId, width }: Props) {
@@ -64,7 +65,10 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
   };
   return (
     <View style={[styles.root, width !== undefined && { width, alignSelf: 'center' }]}>
-      {t.format === 'double_elim' ? (
+      {t.format === 'lucky_lives' ? (
+        <LivesTower tournament={t} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
+          face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} width={width} />
+      ) : t.format === 'double_elim' ? (
         <DoubleElimTower tournament={t} rows={rows} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
           face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} width={width} />
       ) : rungs.length > 0 ? (

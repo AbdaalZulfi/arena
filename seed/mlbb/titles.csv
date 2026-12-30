@@ -1,7 +1,7 @@
 name,retired,frame
 Lord of the Land of Dawn,yes,sparks/steel
 The Turtle Crown,yes,turtle/steel
-Keeper of the Lord Pit,yes,
+Keeper of the Lord Pit,,turtle/amethyst/scope-keeper
 Savage Supreme,yes,mane/steel
 Maniac Monarch,,mane/amethyst/wild
 The Mythic Throne,yes,aegis/steel
@@ -18,15 +18,15 @@ Turtle Tamer,yes,
 The Tower Breaker,yes,
 The Base Raider,yes,
 Retribution Royal,,thorns/ruby/thorns
-First Blood Baron,yes,sparks/steel
+First Blood Baron,,sparks/ruby/bulwark-blood
 The Last Hit,yes,
-Shutdown Specialist,yes,sparks/steel
+Shutdown Specialist,,sparks/ruby/storm-shutdown
 The Comeback Crown,,aegis/sapphire/phoenix
-Late Game Legend,yes,sparks/steel
+Late Game Legend,,sparks/amethyst/thorns-legend
 Early Game Overlord,yes,sparks/steel
 Ace of Aces,yes,aegis/steel
 Glory of Dawn,yes,sparks/steel
-Grandmaster of Grudges,yes,thorns/steel
+Grandmaster of Grudges,,thorns/ruby/thorns-grudge
 The Elite Seal,yes,
 Banner of Moniyan,yes,turtle/steel
 Crown of the Abyss,yes,thorns/steel
@@ -41,7 +41,7 @@ Champion of the Arena,yes,
 The Clash Belt,,aegis/ruby/bulwark-belt
 The Iron Gauntlet,,aegis/ruby/bulwark-gauntlet
 The Golden Lane,yes,turtle/steel
-The Executioner,yes,
+The Executioner,,thorns/emerald/thorns-executioner
 The Unkillable,yes,
 King of Kill Steals,yes,
 The Clutch Crown,,wheel/amethyst/fortune-clutch
@@ -55,7 +55,7 @@ Blade of Dawn,yes,
 Fist of the Jungle,yes,
 The Battle Spell Belt,,crystals/ruby/crystal-spell
 Flicker Lord,,sparks/emerald/storm
-The Purify Prize,yes,
+The Purify Prize,,crystals/sapphire/crystal-purify
 Sprint Sovereign,yes,
 The Vengeance Vow,,aegis/sapphire/thorns-vow
 Aegis Bearer,,aegis/sapphire/bulwark
@@ -65,8 +65,8 @@ Arrival Ace,,aegis/emerald/storm-herald
 Revitalize Regent,,sparks/amethyst/phoenix-spirit
 Flameshot Royalty,,sparks/emerald/phoenix-flameshot
 Endless Battle Crown,yes,
-The Blade of Despair,yes,
-The Immortality Shard,yes,
+The Blade of Despair,,mane/emerald/storm-despair
+The Immortality Shard,,aegis/sapphire/phoenix-shard
 The Winter Crown,,crystals/sapphire/frost
 Holy Crystal Diadem,,crystals/sapphire/crystal
 The Blood Wings Badge,,thorns/sapphire/phoenix-wings
@@ -81,14 +81,14 @@ Duelist of Dawn,yes,sparks/steel
 Showdown Sovereign,yes,mane/steel
 The Face-off Crown,yes,mane/steel
 The Wheel's Chosen,,wheel/amethyst/fortune
-The Spin Doctor,yes,wheel/steel
+The Spin Doctor,,wheel/ruby/fortune-spin
 Crown of Pride,,thorns/ruby/sin-pride
 Crown of Greed,,wheel/amethyst/sin-greed
-Crown of Wrath,yes,thorns/steel
+Crown of Wrath,,thorns/ruby/sin-wrath
 Crown of Envy,,thorns/ruby/sin-envy
 Crown of Sloth,yes,thorns/steel
 Crown of Gluttony,,wheel/amethyst/sin-gluttony
-Crown of Lust,yes,thorns/steel
+Crown of Lust,,thorns/ruby/sin-lust
 Seven Sins Supreme,,thorns/sapphire/sin-supreme
 Godlike,yes,mane/steel
 The Legendary Streak,yes,mane/steel
@@ -110,7 +110,7 @@ The Thunder Belt,yes,
 The Iron Lotus,yes,
 The Jade Dragon,yes,
 The Crimson Banner,yes,
-The Obsidian Throne,yes,
+The Obsidian Throne,,aegis/sapphire/bulwark-throne
 The Golden Turtle,yes,
 The Wolf King,yes,
 The Phoenix Feather,yes,

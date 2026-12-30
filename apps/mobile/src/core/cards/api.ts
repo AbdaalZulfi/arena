@@ -15,8 +15,9 @@ export function useCards(leagueId: number | null) {
   const api = useApi();
   return useQuery({
     // The deck's shape: a deck cached in an older shape is never read. v2: each card says how it's played
-    // (play); v3: an answer says whether it stops the card (stops), a card with options lists them (options).
-    queryKey: ['cards', 'v3', leagueId],
+    // (play); v3: an answer says whether it stops the card (stops), a card with options lists them (options);
+    // v4: whether somebody holds it (taken).
+    queryKey: ['cards', 'v4', leagueId],
     enabled: leagueId !== null,
     staleTime: 60 * 60 * 1000,
     queryFn: async () => {
@@ -150,11 +151,12 @@ export function useCardActions(leagueId: number | null) {
     void client.invalidateQueries({ queryKey: ['mlbb', 'picks', leagueId] });
   };
   const play = useMutation({
-    mutationFn: async (v: { seriesId: number; key: string }) => {
-      // Nothing is chosen with the play: a card that asks for a choice asks once it's through.
+    mutationFn: async (v: { seriesId: number; key: string; role?: string | null; option?: string | null; heroId?: number | null }) => {
+      // What a card declares (a role, a battle spell) goes with the play (owner 2026-12-30); a face-down
+      // hero is pointed at once the card is through.
       const { data, error } = await api.POST('/v1/me/leagues/{leagueId}/series/{seriesId}/cards/{key}/play', {
         params: { path: { leagueId: leagueId!, seriesId: v.seriesId, key: v.key } },
-        body: { position: null, role: null, heroId: null, option: null },
+        body: { position: null, role: v.role ?? null, heroId: v.heroId ?? null, option: v.option ?? null },
       });
       if (error || !data) throw new Error(apiMessage(error, "Couldn't play the card."));
       return data;

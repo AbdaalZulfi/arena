@@ -348,7 +348,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: shownTab === k }} onPress={() => switchTab(k)}
                 style={[styles.tab, shownTab === k && styles.tabOn]}>
                 <Text variant="label" color={shownTab === k ? colors.text : colors.textMuted}>
-                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : 'Bracket'}
+                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : t.format === 'lucky_lives' ? 'Lives' : 'Bracket'}
                 </Text>
               </Pressable>
             ))}
@@ -414,6 +414,13 @@ const STEPS: Record<string, string[]> = {
     'Grand final: upper winner vs lower winner, best of 5, from 0–0.',
     'Every game has its own role and new hands.',
   ],
+  lucky_lives: [
+    'Everyone is dealt 9 to 12 lives.',
+    'Each round two play one game. The others sit out, in turn.',
+    'Every kill on you costs a life. The game is played to its end.',
+    'No lives left and you\'re out. The last one in takes the title.',
+    'Nobody out after 4 rounds? The most lives left wins. Level: one game decides it.',
+  ],
   round_robin: [
     'Everyone plays everyone, one game each.',
     'Every round has its own role.',
@@ -426,6 +433,7 @@ const STEPS: Record<string, string[]> = {
 const GIST: Record<string, string> = {
   climb: 'Qualifier, then climb the ladder to the title.',
   round_robin: 'Everyone plays everyone. Most wins takes it.',
+  lucky_lives: 'Every kill on you costs a life. Last one in takes it.',
   double_elim: 'Lose twice and you\'re out. Grand final best of 5.',
   challenge: 'Best of 5, title against title, no cards.',
 };

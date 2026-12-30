@@ -54,21 +54,29 @@ class CardPowersTest extends IntegrationTest {
      * Leech for one your opponent played on themselves, and then only a card that says it can be answered.
      */
     @Test
-    void anAnswerIsForACardPlayedOnYouOrForOneTheyPlayedOnThemselves() {
+    void anAnswerIsForOneGroupOfCardsOnly() {
+        // Three groups, each with its own defences (owner 2026-12-30): a card played on you, one they played
+        // on their own hand, one played on the game for both.
         for (CardPower a : powers.all()) {
             if (!(a instanceof AnswerPower answer)) continue;
-            boolean onYou = false;
-            boolean theirOwn = false;
+            java.util.Set<String> groups = new java.util.HashSet<>();
             for (CardPower p : powers.all()) {
                 if (!(p instanceof GamePower g) || !answer.answers(g)) continue;
-                if (g.target() == GamePower.Target.OPPONENT) onYou = true;
-                else {
-                    theirOwn = true;
-                    assertThat(g.answerable()).as(a.key() + " answers " + g.key()).isTrue();
-                }
+                groups.add(g.target().name());
+                if (g.target() == GamePower.Target.SELF) assertThat(g.answerable()).as(a.key() + " answers " + g.key()).isTrue();
             }
-            assertThat(onYou && theirOwn).as(a.key() + " answers both kinds").isFalse();
-            assertThat(onYou || theirOwn).as(a.key() + " answers something").isTrue();
+            assertThat(groups).as(a.key() + " answers one group").hasSize(1);
+        }
+    }
+
+    @Test
+    void aCardPlayedOnTheGameForBothIsStoppedOnlyByOverrule() {
+        for (CardPower p : powers.all()) {
+            if (!(p instanceof GamePower g) || g.target() != GamePower.Target.BOTH) continue;
+            assertThat(g.mirrorable()).as(g.key() + " can't be bounced").isFalse();
+            for (CardPower a : powers.all()) {
+                if (a instanceof AnswerPower answer) assertThat(answer.answers(g)).as(a.key() + " answers " + g.key()).isEqualTo(a.key().equals("overrule"));
+            }
         }
     }
 

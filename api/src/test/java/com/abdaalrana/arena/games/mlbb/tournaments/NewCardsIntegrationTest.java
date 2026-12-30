@@ -346,4 +346,214 @@ class NewCardsIntegrationTest extends IntegrationTest {
         assertThat(headStart(g, g.p1())).isEqualTo(0);
         assertThat(headStart(g, g.p2())).isEqualTo(0);
     }
+
+    // ------------------------------------------------------------------ the cards of 2026-12-30
+
+    private MvcTestResult playWith(Game g, Player p, String key, Map<String, Object> body) {
+        return postJson(me(g) + "/series/" + g.id() + "/cards/" + key + "/play", body, p.token());
+    }
+
+    private MvcTestResult letGo(Game g, long playId, Player p) {
+        return postJson(me(g) + "/card-plays/" + playId + "/let-go", Map.of(), p.token());
+    }
+
+    /** The rules on this round as p sees them: "user kind what". */
+    private List<String> rules(Game g, Player p) {
+        List<String> out = new ArrayList<>();
+        cards(g, p).get("rules").forEach(r -> out.add(r.get("userId").asLong() + " " + r.get("kind").asString() + " " + r.get("what").asString()));
+        return out;
+    }
+
+    @Test
+    void shuffleDealsTheirHandAgain() {
+        Game g = live(1);
+        give(g, g.p1(), "shuffle");
+        List<Long> before = hand(g, g.p2());
+        List<Long> mine = hand(g, g.p1());
+        played(g, g.p1(), "shuffle");
+        assertThat(hand(g, g.p2())).hasSize(before.size()).doesNotContainAnyElementsOf(before);
+        assertThat(hand(g, g.p1())).isEqualTo(mine);
+    }
+
+    @Test
+    void shutdownDealsTheirHandFromTheRoleYouDeclare() {
+        Game g = live(1);
+        give(g, g.p1(), "shutdown");
+        String role = handOf(g, g.p1()).get("role").asString();
+        String other = null;
+        for (JsonNode r : cards(g, g.p1()).get("roles")) if (!r.asString().equals(role)) other = r.asString();
+        assertThat(other).isNotNull();
+        // Declared as it's played, and never the round's own role.
+        assertError(playWith(g, g.p1(), "shutdown", Map.of()), 400, "DECLARE_FIRST");
+        assertError(playWith(g, g.p1(), "shutdown", Map.of("role", role)), 400, "VALIDATION");
+        List<Long> mine = hand(g, g.p1());
+        MvcTestResult sent = playWith(g, g.p1(), "shutdown", Map.of("role", other));
+        assertThat(sent).hasStatusOk();
+        assertThat(cards(g, g.p2()).get("incoming").get("declared").asString()).isEqualTo(other);
+        assertThat(letGo(g, read(sent).get("playId").asLong(), g.p2())).hasStatusOk();
+        // Their hand is of the declared role; yours and the round's role stay.
+        Integer out = sql.sql("""
+                select count(*) from characters c where c.id in (:ids)
+                and not (lower(c.primary_role) = lower(:r) or lower(coalesce(c.secondary_role, '')) = lower(:r))""")
+                .param("ids", hand(g, g.p2())).param("r", other).query(Integer.class).single();
+        assertThat(out).isZero();
+        assertThat(hand(g, g.p1())).isEqualTo(mine);
+        assertThat(handOf(g, g.p1()).get("role").asString()).isEqualTo(role);
+    }
+
+    @Test
+    void temptTradesAHeroEachWayBlind() {
+        Game g = live(1);
+        give(g, g.p1(), "tempt");
+        List<Long> mine = hand(g, g.p1());
+        List<Long> theirs = hand(g, g.p2());
+        long playId = waiting(g, g.p1(), "tempt");
+        assertThat(letGo(g, playId, g.p2())).hasStatusOk();
+        // Through, it asks which of theirs: pointed at after it has landed, as every blind pick.
+        assertThat(stateOf(playId)).isEqualTo("choosing");
+        assertThat(postJson(me(g) + "/card-plays/" + playId + "/choose", Map.of("position", 1), g.p1().token())).hasStatusOk();
+        List<Long> now = hand(g, g.p1());
+        List<Long> theirsNow = hand(g, g.p2());
+        assertThat(now).hasSize(3);
+        assertThat(theirsNow).hasSize(3);
+        // One of yours went to them and one of theirs left their hand (hands can share a hero, so count what stayed).
+        assertThat(now.stream().filter(mine::contains)).hasSize(2);
+        assertThat(theirsNow.stream().filter(theirs::contains)).hasSize(2);
+        assertThat(theirsNow.stream().filter(h -> mine.contains(h) && !theirs.contains(h))).hasSize(1);
+    }
+
+    @Test
+    void paybackPlaysTheirLastCardOnThemAsTheyDeclaredIt() {
+        Game g = live(1);
+        give(g, g.p1(), "payback");
+        give(g, g.p2(), "edict");
+        assertThat(card(g, g.p1(), "payback").get("reason").asString()).isEqualTo("They haven't played a card on you in this match.");
+        MvcTestResult edict = playWith(g, g.p2(), "edict", Map.of("option", "Sprint"));
+        assertThat(edict).hasStatusOk();
+        assertThat(letGo(g, read(edict).get("playId").asLong(), g.p1())).hasStatusOk();
+        assertThat(rules(g, g.p1())).containsExactly(g.p1().userId() + " must_take Sprint");
+
+        // Their Edict, on them, with the spell they named.
+        played(g, g.p1(), "payback");
+        assertThat(rules(g, g.p1())).containsExactlyInAnyOrder(g.p1().userId() + " must_take Sprint", g.p2().userId() + " must_take Sprint");
+    }
+
+    @Test
+    void purifyAndReviveEachAnswerTheirOwnKindOfCard() {
+        Game g = live(1);
+        give(g, g.p1(), "edict");
+        give(g, g.p2(), "purify");
+        give(g, g.p2(), "revive");
+        MvcTestResult edict = playWith(g, g.p1(), "edict", Map.of("option", "Sprint"));
+        assertThat(edict).hasStatusOk();
+        long spell = read(edict).get("playId").asLong();
+        // A battle spell card: Purify answers it, Revive doesn't.
+        assertThat(answerable(g, g.p2())).containsExactly("purify");
+        assertError(respond(g, spell, g.p2(), "revive"), 409, "CANT_ANSWER");
+        assertThat(respond(g, spell, g.p2(), "purify")).hasStatusOk();
+        assertThat(stateOf(spell)).isEqualTo("cancelled");
+        assertThat(rules(g, g.p2())).isEmpty();
+
+        // A card that takes a hero: Revive answers it, Purify doesn't.
+        Game other = live(1);
+        give(other, other.p1(), "steal");
+        give(other, other.p2(), "purify");
+        give(other, other.p2(), "revive");
+        long steal = waiting(other, other.p1(), "steal");
+        assertThat(answerable(other, other.p2())).containsExactly("revive");
+        assertThat(respond(other, steal, other.p2(), "revive")).hasStatusOk();
+        assertThat(stateOf(steal)).isEqualTo("cancelled");
+        assertThat(hand(other, other.p2())).hasSize(3);
+    }
+
+    @Test
+    void keepKeepsTheHeroYouChooseAndDrawsTheRest() {
+        Game g = live(1);
+        give(g, g.p1(), "keep");
+        List<Long> before = hand(g, g.p1());
+        // The hero comes with the play, and it's one of your hand.
+        assertError(playWith(g, g.p1(), "keep", Map.of()), 400, "DECLARE_FIRST");
+        assertError(playWith(g, g.p1(), "keep", Map.of("heroId", -1)), 400, "VALIDATION");
+        MvcTestResult sent = playWith(g, g.p1(), "keep", Map.of("heroId", before.get(1)));
+        assertThat(sent).hasStatusOk();
+        // It changes your own hand, so it waits for their answer; and what you chose isn't shown to them.
+        assertThat(read(sent).get("state").asString()).isEqualTo("pending");
+        assertThat(cards(g, g.p2()).get("incoming").get("declared").isNull()).isTrue();
+        assertThat(letGo(g, read(sent).get("playId").asLong(), g.p2())).hasStatusOk();
+        List<Long> now = hand(g, g.p1());
+        assertThat(now).hasSize(3).contains(before.get(1)).doesNotContain(before.get(0), before.get(2));
+    }
+
+    @Test
+    void deciderGivesFiveHeroesOnlyInTheDecidingRound() {
+        Game g = live(2);
+        give(g, g.p1(), "decider");
+        assertThat(card(g, g.p1(), "decider").get("reason").asString()).isEqualTo("Only in a match's deciding round.");
+        playGame(g, g.p1());
+        assertThat(card(g, g.p1(), "decider").get("ready").asBoolean()).isFalse();
+        playGame(g, g.p2());
+        assertThat(card(g, g.p1(), "decider").get("ready").asBoolean()).isTrue();
+        played(g, g.p1(), "decider");
+        assertThat(hand(g, g.p1())).hasSize(5);
+    }
+
+    @Test
+    void allInCountsDoubleForWhoeverWinsTheRound() {
+        Game g = live(3);
+        give(g, g.p1(), "allin");
+        give(g, g.p2(), "freeze");
+        // Played on the match for both: it waits, and a Freeze doesn't answer it.
+        long playId = waiting(g, g.p1(), "allin");
+        assertThat(answerable(g, g.p2())).isEmpty();
+        assertThat(letGo(g, playId, g.p2())).hasStatusOk();
+
+        // The other player wins the round: the second win is theirs.
+        long won = playGame(g, g.p2());
+        assertThat(headStart(g, g.p2())).isEqualTo(1);
+        assertThat(headStart(g, g.p1())).isEqualTo(0);
+        // The round is removed: so is its second win.
+        assertThat(delete("/v1/mlbb/leagues/" + g.league().id() + "/matches/" + won, g.league().adminToken())).hasStatus2xxSuccessful();
+        assertThat(headStart(g, g.p2())).isEqualTo(0);
+
+        // Only in a match of more than one round.
+        Game single = live(1);
+        give(single, single.p1(), "allin");
+        assertThat(card(single, single.p1(), "allin").get("reason").asString()).isEqualTo("Only in a match of more than one round.");
+    }
+
+    @Test
+    void overruleStopsALastStand() {
+        Game g = live(3);
+        give(g, g.p1(), "laststand");
+        give(g, g.p2(), "overrule");
+        give(g, g.p2(), "deny");
+        playGame(g, g.p2());
+        playGame(g, g.p2());
+        // Last Stand is played on the match for both (owner 2026-12-30): it waits, Deny doesn't answer it, Overrule does.
+        long stand = waiting(g, g.p1(), "laststand");
+        assertThat(answerable(g, g.p2())).containsExactly("overrule");
+        assertError(respond(g, stand, g.p2(), "deny"), 409, "CANT_ANSWER");
+        assertThat(respond(g, stand, g.p2(), "overrule")).hasStatusOk();
+        assertThat(stateOf(stand)).isEqualTo("cancelled");
+        playGame(g, g.p1());
+        assertThat(headStart(g, g.p1())).isEqualTo(0);
+    }
+
+    @Test
+    void discardAndSuddenDeathPutARuleInKillsOnTheRound() {
+        Game g = live(1);
+        give(g, g.p1(), "discard");
+        played(g, g.p1(), "discard");
+        // Whoever played it starts the round with one kill; both players see it.
+        assertThat(rules(g, g.p1())).containsExactly(g.p1().userId() + " kill_up 1");
+        assertThat(rules(g, g.p2())).containsExactly(g.p1().userId() + " kill_up 1");
+
+        Game other = live(1);
+        give(other, other.p1(), "suddendeath");
+        give(other, other.p2(), "ward");
+        // A Ward doesn't stop a card played on the round for both.
+        played(other, other.p2(), "ward");
+        played(other, other.p1(), "suddendeath");
+        assertThat(rules(other, other.p1())).containsExactlyInAnyOrder(other.p1().userId() + " first_kill 1", other.p2().userId() + " first_kill 1");
+    }
 }

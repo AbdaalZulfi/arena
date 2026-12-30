@@ -20,6 +20,12 @@ public class LastStandPower extends MlbbGamePower {
         return KEY;
     }
 
+    /** Played on the match for both: it waits for the other player's answer, and Overrule stops it. */
+    @Override
+    public Target target() {
+        return Target.BOTH;
+    }
+
     @Override
     public String whyNot(GameContext g) {
         return g.bestOf() && g.theirWins() == g.series().getWinsNeeded() - 1 ? null : "Only when one more loss loses you the match.";

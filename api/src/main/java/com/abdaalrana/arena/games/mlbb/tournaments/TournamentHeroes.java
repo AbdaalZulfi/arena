@@ -444,6 +444,11 @@ public class TournamentHeroes {
 
     /** count heroes for a hand, as deal does, never one in exclude. */
     public List<Long> deal(TournamentSeries s, Long userId, int game, String role, int count, Collection<Long> exclude) {
+        return deal(s, userId, game, role, count, exclude, Set.of());
+    }
+
+    /** As deal, taking first from prefer where those are heroes the hand could hold (of the role, not banned); the rest as usual. */
+    public List<Long> deal(TournamentSeries s, Long userId, int game, String role, int count, Collection<Long> exclude, Collection<Long> prefer) {
         Set<Long> banned = new HashSet<>(banned(s.getTournamentId()));
         Set<Long> used = new HashSet<>(jdbc.sql("""
                 select case when m.player1_id = :u then m.character1_id else m.character2_id end
@@ -462,6 +467,7 @@ public class TournamentHeroes {
         List<Long> inRole = all.stream().filter(c -> role == null || role.equalsIgnoreCase(c.getPrimaryRole())
                 || role.equalsIgnoreCase(c.getSecondaryRole())).map(CharacterEntity::getId).toList();
         List<Long> out = new ArrayList<>();
+        take(out, inRole.stream().filter(id -> prefer.contains(id) && !used.contains(id) && !exclude.contains(id)).toList(), count);
         take(out, inRole.stream().filter(id -> !used.contains(id) && !exclude.contains(id)).toList(), count);
         take(out, inRole.stream().filter(id -> !exclude.contains(id)).toList(), count);
         take(out, all.stream().map(CharacterEntity::getId).filter(id -> !exclude.contains(id)).toList(), count);

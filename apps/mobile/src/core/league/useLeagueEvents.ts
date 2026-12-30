@@ -34,8 +34,10 @@ function coreKeys(kind: string, leagueId: number): QueryKey[] {
     // A card used outside a game (Recharge, Challenge), or a pack scratched open (a card may have changed
     // hands): your cards, your packs and the tournaments.
     case 'card.used':
-    case 'card.pack':
       return tournaments;
+    // A pack scratched open: the deck too, since it says which cards are taken.
+    case 'card.pack':
+      return [...tournaments, ['cards']];
     default:
       return kind.startsWith('tournament.') ? tournaments : [];
   }

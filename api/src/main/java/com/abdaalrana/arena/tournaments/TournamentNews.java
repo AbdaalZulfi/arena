@@ -59,7 +59,10 @@ public class TournamentNews {
         } else {
             List<SeriesView> table = all.stream().filter(v -> v.series().getStage().equals(played.series().getStage())).toList();
             String stageName = played.series().getStage();
-            stage = (TournamentSeries.QUALIFIER.equals(stageName) ? "Qualifier: " : TournamentSeries.GROUP.equals(stageName) ? "Group stage: " : "")
+            // Lucky Lives has no table of games to count: its rounds are made one at a time.
+            stage = TournamentSeries.LIVES.equals(stageName) || TournamentSeries.PODIUM.equals(stageName)
+                    ? capital(TournamentEngine.stageName(played.series(), series)) + "."
+                    : (TournamentSeries.QUALIFIER.equals(stageName) ? "Qualifier: " : TournamentSeries.GROUP.equals(stageName) ? "Group stage: " : "")
                     + table.stream().filter(SeriesView::decided).count() + " of " + table.size() + " played.";
         }
         // Who plays next, once the result has settled it (a rung, the final, a decider).

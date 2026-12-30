@@ -67,7 +67,7 @@ export function EventsWide(p: Props) {
   const shown = p.open ?? p.champion;
 
   const nextUp = !p.open && p.next ? (
-    <View style={styles.countdown}><NextCountdown kind={p.next.kind} at={p.next.at} large /></View>
+    <View style={styles.countdown}><NextCountdown kind={p.next.kind} at={p.next.at} large adminOf={p.isAdmin ? p.leagueId : null} /></View>
   ) : p.nextUp && <Text variant="small" muted style={styles.nextUp}>{p.nextUp}</Text>;
   const card = shown ? (
     <View>

@@ -57,7 +57,8 @@ import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
 /**
  * Playing power cards (PLAN.md 3.9; user decisions 2026-12-17). The rules every card shares: you hold
  * it; its cooldown; one card a game, before you pick your hero; a card played on your opponent lands on
- * them, a Ward of theirs stops it, and they can answer it; what it did is recorded, everyone's screens
+ * them, a Ward of theirs stops it, and they can answer it; a card played on the game for both waits for
+ * their answer too, and no Ward stops it; an answer is never answered; what it did is recorded, everyone's screens
  * refresh and the player it hit hears about it. What a card does is its power's (cards.power): this
  * class never names a card.
  */
@@ -114,15 +115,20 @@ public class CardPlays {
         GameContext ctx = context(g, req);
         String why = whyNot(g, card, ctx);
         if (why != null) throw ApiException.conflict("CANT_PLAY", why);
-        // A choice sent along is checked now; one still to come (the app asks after the card is through) is
-        // checked when it's made.
+        // What a card declares (a role, a battle spell) comes with it and is shown while it waits (owner
+        // 2026-12-30); a face-down hero is pointed at after the card has landed, and checked then.
+        if (power.chosenAsPlayed() && !chosen(power, req)) {
+            throw ApiException.badRequest("DECLARE_FIRST", power.declares() ? "Declare it as you play the card." : "Choose it as you play the card.");
+        }
         if (chosen(power, req)) power.check(ctx);
         // Played after locking in: your pick comes back, and you pick again once the card is done (owner
         // 2026-12-18: locking in doesn't close your cards). So a card of yours never hangs over set heroes.
         CardGameState picks = state(leagueId);
         if (picks.lockedIn(seriesId, userId, g.number())) picks.unlock(seriesId, userId, g.number());
         boolean onThem = power.target() == GamePower.Target.OPPONENT;
+        boolean onBoth = power.target() == GamePower.Target.BOTH;
         Long target = onThem ? g.opponent() : null;
+        String declared = declared(power, req);
         if (onThem && guardUp(g)) {
             String summary = ctx.them() + "'s Ward stopped " + ctx.me() + "'s " + card.name() + ".";
             Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, g.number(), key, "blocked", null, null, summary, null);
@@ -135,10 +141,12 @@ public class CardPlays {
         // yourself that Deny, Switcheroo or Leech can answer (owner 2026-12-19: it waits too, it doesn't act
         // first). Always, whether or not they hold a card that can answer, so nobody learns what the other
         // holds, and also when they've locked in (they can still answer). Not when they can't answer anyway:
-        // no login.
-        if ((onThem || power.answerable()) && canAnswer(g)) {
-            String waiting = ctx.me() + " played " + card.name() + (onThem ? " on " + ctx.them() : "") + ".";
-            Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, countsFor, key, "pending", null, null, waiting, null);
+        // no login. So does a card played on the game for both (owner 2026-12-30), which Overrule answers.
+        // While it waits it's this game's card; the game it counts for (a Redo's is the one it wipes) is
+        // written when it acts.
+        if ((onThem || onBoth || power.answerable()) && canAnswer(g)) {
+            String waiting = ctx.me() + " played " + card.name() + (onThem ? " on " + ctx.them() : "") + (declared == null ? "" : ": " + declared) + ".";
+            Long id = insert(leagueId, card.id(), userId, target, g.t().getId(), seriesId, g.number(), key, "pending", null, null, waiting, null);
             jdbc.sql("update card_plays set request = :r where id = :id").param("r", write(req)).param("id", id).update();
             after(g, userId, g.opponent(), ctx.me() + " played " + card.name(), "Answer it or let it go.");
             return new PlayResultDto(id, card.id(), "pending", waiting);
@@ -180,7 +188,10 @@ public class CardPlays {
         }
         if (answered(playId)) throw ApiException.conflict("CANT_ANSWER", "It's been answered already.");
         requireHolds(leagueId, card.id(), userId);
-        GameContext ctx = context(g, null);
+        // What the card declared goes to whoever answers it: bounced back, it acts as declared. Never a
+        // face-down hero: that isn't pointed at until the card has landed.
+        PlayRequest said = read(jdbc.sql("select coalesce(request, '|||') from card_plays where id = :id").param("id", playId).query((rs, n) -> rs.getString(1)).single());
+        GameContext ctx = context(g, said == null || !incoming.declares() ? null : new PlayRequest(null, said.role(), null, said.option()));
         String why = whyNot(g, card, ctx);
         if (why == null) why = power.whyNotThis(ctx, incoming);
         if (why != null) throw ApiException.conflict("CANT_PLAY", why);
@@ -253,8 +264,10 @@ public class CardPlays {
             after(g, g.opponent(), p.userId(), ctx.them() + " let your " + card.name() + " through", "Choose now.");
             return new PlayResultDto(p.id(), card.id(), "choosing", p.summary());
         }
+        int countsFor = power.countsFor(ctx);
         String summary = power.apply(ctx);
-        jdbc.sql("update card_plays set state = 'applied', summary = :sum where id = :id").param("sum", summary).param("id", p.id()).update();
+        jdbc.sql("update card_plays set state = 'applied', summary = :sum, game = :g where id = :id")
+                .param("sum", summary).param("g", countsFor).param("id", p.id()).update();
         saveEffects(p.id(), ctx.effects());
         after(g, g.opponent(), p.userId(), ctx.them() + " let your " + card.name() + " through", summary);
         return new PlayResultDto(p.id(), card.id(), "applied", summary);
@@ -307,7 +320,14 @@ public class CardPlays {
             case THEIR_HERO -> req != null && req.position() != null;
             case ROLE -> req != null && req.role() != null;
             case OPTION -> req != null && req.option() != null;
+            case OWN_HERO -> req != null && req.heroId() != null;
         };
+    }
+
+    /** What a card declares, in words for the other player: the role or the option sent with it; null when it declares nothing. */
+    private static String declared(GamePower power, PlayRequest req) {
+        if (!power.declares() || req == null) return null;
+        return power.choose() == GamePower.Choose.ROLE ? req.role() : req.option();
     }
 
     /** The other player can answer a card: they have a login. Locked in or not (owner 2026-12-18). */
@@ -487,7 +507,8 @@ public class CardPlays {
                 answerable.add(c.key());
             }
         }
-        return new IncomingDto(p.id(), pc.id(), pc.key(), pc.name(), p.userId(), p.summary(), answerable);
+        PlayRequest said = read(jdbc.sql("select coalesce(request, '|||') from card_plays where id = :id").param("id", p.id()).query((rs, n) -> rs.getString(1)).single());
+        return new IncomingDto(p.id(), pc.id(), pc.key(), pc.name(), p.userId(), p.summary(), answerable, declared(incoming, said));
     }
 
     /**
