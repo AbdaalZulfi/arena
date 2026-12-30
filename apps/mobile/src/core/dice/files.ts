@@ -1,16 +1,19 @@
-import type { Mark, Surface } from '@/src/core/dice/engine';
+import type { DicePictures } from '@/src/core/dice/engine';
 
-/** The dice's baked pictures and sounds (made by tools/dice; `node bake.mjs` there writes assets/dice). */
-export const MARK_FILES: Record<Mark, Record<Surface, number>> = {
-  skull: { glow: require('@/assets/dice/skull-glow.jpg'), halo: require('@/assets/dice/skull-halo.jpg'), face: require('@/assets/dice/skull-face.jpg'), depth: require('@/assets/dice/skull-depth.jpg'), rough: require('@/assets/dice/skull-rough.jpg') },
-  three: { glow: require('@/assets/dice/three-glow.jpg'), halo: require('@/assets/dice/three-halo.jpg'), face: require('@/assets/dice/three-face.jpg'), depth: require('@/assets/dice/three-depth.jpg'), rough: require('@/assets/dice/three-rough.jpg') },
-  four: { glow: require('@/assets/dice/four-glow.jpg'), halo: require('@/assets/dice/four-halo.jpg'), face: require('@/assets/dice/four-face.jpg'), depth: require('@/assets/dice/four-depth.jpg'), rough: require('@/assets/dice/four-rough.jpg') },
-  swords: { glow: require('@/assets/dice/swords-glow.jpg'), halo: require('@/assets/dice/swords-halo.jpg'), face: require('@/assets/dice/swords-face.jpg'), depth: require('@/assets/dice/swords-depth.jpg'), rough: require('@/assets/dice/swords-rough.jpg') },
+/**
+ * The dice's baked pictures and sounds (made by tools/dice; `node bake.mjs` there writes assets/dice). Each
+ * picture but the table is a sheet of tiles: the four marks and the edge wear.
+ */
+export const PICTURE_FILES: Record<keyof DicePictures, number> = {
+  faces: require('@/assets/dice/faces.jpg'),
+  glow: require('@/assets/dice/glow.jpg'),
+  halo: require('@/assets/dice/halo.jpg'),
+  depth: require('@/assets/dice/depth.jpg'),
+  rough: require('@/assets/dice/rough.jpg'),
+  table: require('@/assets/dice/table.jpg'),
 };
-export const EDGE_FILE: number = require('@/assets/dice/edge.jpg');
-export const TABLE_FILE: number = require('@/assets/dice/table.jpg');
 /** Which pictures are colour (the rest are measurements: how deep, how rough). */
-export const COLOUR: Record<Surface, boolean> = { glow: true, halo: true, face: true, depth: false, rough: false };
+export const COLOUR: Record<keyof DicePictures, boolean> = { faces: true, glow: true, halo: true, depth: false, rough: false, table: true };
 
 export const SOUND_FILES = {
   toss: require('@/assets/dice/toss.wav') as number,
