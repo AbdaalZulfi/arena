@@ -86,9 +86,13 @@ export function EventsScreen() {
 
   if (wide) {
     return (
+      <>
+      {/* Lucky Lives: your lives, rolled for you once when it starts. Wide screens roll too. */}
+      <LivesRoll tournament={open} myId={me?.id ?? null} />
       <EventsWide leagueId={leagueId} gameId={current?.gameId} tournaments={list.data} holds={holds.data ?? []} members={core.data?.members ?? []}
         roles={core.data?.game.definition.defaultRoles ?? []} open={open} champion={champion} nextUp={nextUp} next={!open && next.data?.at ? { kind: next.data.kind, at: next.data.at } : null} myId={me?.id ?? null} isAdmin={admin}
         canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} closesIn={closesIn} refresh={refresh} />
+      </>
     );
   }
 
