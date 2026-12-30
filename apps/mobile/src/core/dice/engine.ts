@@ -81,6 +81,11 @@ const TOPS = ([[0, 1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [0, 1, 0], [0, 1, 0]
 const SLOW = 0.42, STRETCH = 3.2, DARK = 560, GAP = 400, SUM = 330; // slow last turn; a dark beat; the dice light one by one; then the total
 const HOME = new THREE.Vector3(0, 11, 9.4), HOME_LOOK = new THREE.Vector3(0, 0, 0.9), HELD_CAM = new THREE.Vector3(0, 6, 8.4), HELD_LOOK = new THREE.Vector3(0, 0.9, 0.2);
 const HELD = [new THREE.Vector3(-0.78, 1.75, 0.1), new THREE.Vector3(0.78, 1.75, 0.1), new THREE.Vector3(0, 1.55, 1.05)];
+// In the hand each die stands on a corner and spins about its own axis, like a top (owner 2026-12-30): each with
+// its own lean, its own speed (radians a second) and its own way round.
+const ON_CORNER = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(0, 1, 0));
+const LEAN = [new THREE.Euler(0.34, 0, 0.26), new THREE.Euler(0.3, 0, -0.3), new THREE.Euler(0.44, 0, 0.05)].map((e) => new THREE.Quaternion().setFromEuler(e));
+const TURN = [1.35, -1.6, 1.15], AXIS = new THREE.Vector3(0, 1, 0);
 
 type Pose = [number, number, number, number, number, number, number];
 interface Hit { at: number; hard: number; die: number }
@@ -322,7 +327,7 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
     for (let p = 0; p < PUFF; p++) { const a = Math.random() * Math.PI * 2, v = (0.3 + Math.random() * 1.3) * (0.5 + hard); puff.at.set([at.x + Math.cos(a) * 0.3, 0.03, at.z + Math.sin(a) * 0.3], p * 3); puff.go.set([Math.cos(a) * v, 0.15 + Math.random() * 0.7, Math.sin(a) * v], p * 3); }
   };
 
-  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), cam = new THREE.Vector3(), look = new THREE.Vector3().copy(HELD_LOOK), closeCam = new THREE.Vector3(), closeLook = new THREE.Vector3(), tmp = new THREE.Vector3(), mid = new THREE.Vector3(), spin = new THREE.Euler();
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), cam = new THREE.Vector3(), look = new THREE.Vector3().copy(HELD_LOOK), closeCam = new THREE.Vector3(), closeLook = new THREE.Vector3(), tmp = new THREE.Vector3(), mid = new THREE.Vector3();
   // A narrow, tall screen: stand the camera further back so the table still fits across it.
   const back = (camAt: THREE.Vector3, lookAt: THREE.Vector3, need: number): THREE.Vector3 => tmp.copy(camAt).sub(lookAt).multiplyScalar(Math.max(1, need / camera.aspect)).add(lookAt);
   // Everything that glows with the total takes one colour.
@@ -400,12 +405,12 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
     puff.points.material.opacity = puffAge < 0.9 ? puffGain * (1 - puffAge / 0.9) : 0;
     let shake = 0;
     if (!live) {
-      // In the hand: the three hang over the table, each turning its own way, lit. Meanwhile the next throw is worked out.
+      // In the hand: the three hang over the table, each spinning on its own axis, lit. Meanwhile the next throw is worked out.
       think(5);
       const settle = outQuad(clamp((now - heldSince) / 500));
       dice.forEach((d, i) => {
         d.mesh.position.lerp(tmp.set(HELD[i]!.x, HELD[i]!.y + Math.sin(sec * 1.6 + i * 2.1) * 0.07, HELD[i]!.z), 0.02 + settle * 0.14);
-        d.mesh.quaternion.slerp(qa.setFromEuler(spin.set(sec * (0.45 + i * 0.12) + i, sec * (0.7 - i * 0.15) + i * 2, 0.3 + i)), 0.05 + settle * 0.1);
+        d.mesh.quaternion.slerp(qa.copy(LEAN[i]!).multiply(qb.setFromAxisAngle(AXIS, sec * TURN[i]! * (still ? 0.3 : 1) + i * 2)).multiply(ON_CORNER), 0.05 + settle * 0.1);
         glow(d, 0.95, 0.95); d.lamp.intensity = 2.2;
       });
       camera.position.lerp(back(HELD_CAM, HELD_LOOK, 0.72), 0.07);
