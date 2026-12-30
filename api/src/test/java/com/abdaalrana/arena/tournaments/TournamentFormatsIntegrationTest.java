@@ -520,7 +520,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         long c = league.c().userId();
         // Everyone is dealt 9 to 12, and has them all; one game in round 1, the last to join sits out.
         for (JsonNode e : t.get("entries")) {
-            assertThat(e.get("lives").asInt()).isBetween(9, 12);
+            assertThat(e.get("lives").asInt()).isIn(7, 9, 10, 11, 12, 14);
             assertThat(e.get("livesLeft").asInt()).isEqualTo(e.get("lives").asInt());
             assertThat(e.get("outInRound").isNull()).isTrue();
         }

@@ -1,0 +1,9 @@
+{
+  "name": "arena-dice",
+  "private": true,
+  "description": "Bakes Arena's Lucky Lives dice: every surface and sound, drawn once and written into the app's files.",
+  "type": "module",
+  "scripts": {
+    "bake": "node bake.mjs"
+  }
+}

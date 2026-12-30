@@ -16,6 +16,7 @@ import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, type Tournament } from '@/src/core/tournaments/api';
 import { Bracket } from '@/src/core/tournaments/Bracket';
+import { LivesRoll } from '@/src/core/tournaments/LivesRoll';
 import { MatchCards } from '@/src/core/cards/MatchCards';
 import { RoundsView, type Part } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
@@ -158,6 +159,9 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const isAdmin = me?.role === 'ADMIN';
   const roles = core.data?.game.definition.defaultRoles ?? [];
 
+  // Lucky Lives: your lives, rolled for you once when it starts.
+  const roll = <LivesRoll tournament={t} myId={me?.id ?? null} />;
+
   // Overview's parts, shared by the phone's tabs and the wide layouts.
   const bracket = (width?: number) => (
     <Bracket tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} scoreLabel={core.data?.game.definition.score.label ?? 'points'}
@@ -291,6 +295,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   if (wide) {
     return (
       <View style={styles.root}>
+        {roll}
         <ScrollView contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: insets.bottom + 48 }}>
           <View style={[styles.page, { width: pageW }]}>
             <View style={styles.topWide}>
@@ -323,6 +328,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
 
   return (
     <View style={styles.root}>
+      {roll}
       {top}
       <Animated.ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={16} stickyHeaderIndices={hasRounds ? [1] : undefined}
         contentContainerStyle={{ paddingBottom: insets.bottom + space.section }}>
@@ -415,7 +421,8 @@ const STEPS: Record<string, string[]> = {
     'Every game has its own role and new hands.',
   ],
   lucky_lives: [
-    'Everyone is dealt 9 to 12 lives.',
+    'Everyone rolls three dice for their lives: 9 to 12.',
+    'Three skulls: 7. Three swords: 14.',
     'Each round two play one game. The others sit out, in turn.',
     'Every kill on you costs a life. The game is played to its end.',
     'No lives left and you\'re out. The last one in takes the title.',

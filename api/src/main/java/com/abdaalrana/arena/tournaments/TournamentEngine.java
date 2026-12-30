@@ -107,10 +107,10 @@ public class TournamentEngine {
             return;
         }
         if (Bracket.LUCKY_LIVES.equals(t.getFormat())) {
-            // Everyone is dealt their lives; the first round's games. Later rounds are made as each one ends.
+            // Everyone rolls three dice for their lives; the first round's games. Later rounds are made as each one ends.
             for (Long player : entrants) {
                 jdbc.sql("update tournament_entries set lives = :n where tournament_id = :t and user_id = :u")
-                        .param("n", Bracket.LIVES_MIN + random.nextInt(Bracket.LIVES_MAX - Bracket.LIVES_MIN + 1))
+                        .param("n", Bracket.livesOf(random.nextInt(Bracket.DIE_FACES), random.nextInt(Bracket.DIE_FACES), random.nextInt(Bracket.DIE_FACES)))
                         .param("t", t.getId()).param("u", player).update();
             }
             addLivesRound(t, entrants, 1, Set.of());
