@@ -149,11 +149,21 @@
   };
 
   // Everything, as files: name → base64.
+  const ORDER = ['skull', 'three', 'four', 'swords'];
   window.bakeDice = async () => {
     await document.fonts.load('400 300px "Bebas Neue"');
     const files = {}, jpeg = (canvas, q) => canvas.toDataURL('image/jpeg', q).split(',')[1];
-    for (const k of Object.keys(MARKS)) { const maps = face(k); for (const [name, canvas] of Object.entries(maps)) files[k + '-' + name + '.jpg'] = jpeg(canvas, name === 'halo' ? 0.86 : 0.9); }
-    files['edge.jpg'] = jpeg(edge(), 0.9);
+    // One sheet for each kind of surface, three tiles by two: the four marks and the edge wear (the sixth is
+    // spare). A phone then opens six pictures, not twenty-two, and a die is drawn in one go. The order is
+    // TILE in the app's engine.ts.
+    const maps = Object.fromEntries(ORDER.map((k) => [k, face(k)])), worn = edge();
+    const sheetOf = (tile, fill, parts) => { const c = document.createElement('canvas'); c.width = tile * 3; c.height = tile * 2; const g = c.getContext('2d'); g.fillStyle = fill; g.fillRect(0, 0, c.width, c.height); parts.forEach((p, n) => { if (p) g.drawImage(p, (n % 3) * tile, Math.floor(n / 3) * tile, tile, tile); }); return c; };
+    files['faces.jpg'] = jpeg(sheetOf(512, '#b9b9b9', [...ORDER.map((k) => maps[k].face), worn]), 0.9);
+    files['glow.jpg'] = jpeg(sheetOf(512, '#000', ORDER.map((k) => maps[k].glow)), 0.9);
+    files['halo.jpg'] = jpeg(sheetOf(256, '#000', ORDER.map((k) => maps[k].halo)), 0.86);
+    // Off the faces the edges are flat (no cut to shade) and a little smoother than dust.
+    files['depth.jpg'] = jpeg(sheetOf(256, '#9a9a9a', ORDER.map((k) => maps[k].depth)), 0.9);
+    files['rough.jpg'] = jpeg(sheetOf(256, 'rgb(0,204,0)', ORDER.map((k) => maps[k].rough)), 0.9);
     files['table.jpg'] = jpeg(table(), 0.86);
     for (const [name, [seconds, score]] of Object.entries(SOUNDS)) files[name + '.wav'] = wav(await sound(seconds, score));
     return files;

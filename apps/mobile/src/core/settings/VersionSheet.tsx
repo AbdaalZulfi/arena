@@ -1,14 +1,14 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Updates from 'expo-updates';
 import { Dices, Download } from 'lucide-react-native';
-import { useState, type RefObject } from 'react';
-import { Linking, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type RefObject } from 'react';
+import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { useQueryClient } from '@tanstack/react-query';
 
 import { apiMessage } from '@/src/core/apiError';
 import { WEB_URL } from '@/src/core/config';
-import { DiceStage } from '@/src/core/dice/DiceStage';
+import { showDice, warmDice } from '@/src/core/dice/host';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useAndroidRelease } from '@/src/core/shell/appRelease';
 import type { AppVersionInfo } from '@/src/core/shell/useAppUpdates';
@@ -55,7 +55,7 @@ export function MoontonCredit() {
  * updates, which downloads a newer one and offers Restart. On the web it also offers the Android app.
  * A sheet's content is dropped when it closes, so a check starts over the next time.
  */
-export function VersionDetails({ info }: { info: AppVersionInfo }) {
+export function VersionDetails({ info, onLeave }: { info: AppVersionInfo; onLeave?: () => void }) {
   const [check, setCheck] = useState<Check>('idle');
   const api = useApi();
   const queryClient = useQueryClient();
@@ -67,7 +67,11 @@ export function VersionDetails({ info }: { info: AppVersionInfo }) {
   // TEMPORARY (owner 2026-12-30): the admin can throw the Lucky Lives dice from here, to check the 3D roll
   // on a newly installed app before announcing it. Three fair dice; nothing is saved. Take it out once
   // the roll has been seen working on the phones.
-  const [dice, setDice] = useState<boolean>(false);
+  const isAdmin = me?.role === 'ADMIN';
+  useEffect(() => {
+    // Got ready while the sheet is open, so the dice open at once.
+    if (isAdmin) warmDice();
+  }, [isAdmin]);
   const announceIt = async () => {
     if (!release.data) return;
     setAnnounce('busy');
@@ -131,18 +135,17 @@ export function VersionDetails({ info }: { info: AppVersionInfo }) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Try the dice roll"
-            onPress={() => setDice(true)}
+            onPress={() => {
+              // The dice are drawn over the app; a wide screen's pane is a window of its own above it, so it steps aside.
+              onLeave?.();
+              showDice({ title: 'Lucky Lives', lives: null, onDone: () => undefined });
+            }}
             style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
             <Text style={styles.flex}>Try the dice roll</Text>
             <Dices size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
           </Pressable>
         )}
       </View>
-      {dice && (
-        <Modal visible animationType="fade" statusBarTranslucent onRequestClose={() => setDice(false)}>
-          <DiceStage title="Lucky Lives" lives={null} onDone={() => setDice(false)} />
-        </Modal>
-      )}
 
       {(canAnnounce || announce === 'done') && (
         <View style={styles.announce}>

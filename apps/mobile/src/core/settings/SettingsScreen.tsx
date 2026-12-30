@@ -192,7 +192,7 @@ function SettingsWide() {
       )}
       <SidePanel open={panel === 'version'} title={`Arena ${version.version}`} onClose={() => setPanel(null)} width={480}>
         <View style={styles.versionPanel}>
-          <VersionDetails info={version} />
+          <VersionDetails info={version} onLeave={() => setPanel(null)} />
           <MoontonCredit />
         </View>
       </SidePanel>

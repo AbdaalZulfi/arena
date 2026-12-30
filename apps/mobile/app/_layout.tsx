@@ -13,6 +13,7 @@ import { LeagueProvider } from '@/src/core/league/LeagueProvider';
 import { usePush } from '@/src/core/push/usePush';
 import { persistOptions, queryClient } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
+import { DiceHost } from '@/src/core/dice/DiceStage';
 import { LaunchSplash } from '@/src/core/shell/LaunchSplash';
 import { StageProvider } from '@/src/core/shell/Stage';
 import { useAppUpdates } from '@/src/core/shell/useAppUpdates';
@@ -87,6 +88,7 @@ export default function RootLayout() {
                   </StageProvider>
                   <Launch />
                 </BottomSheetModalProvider>
+                <DiceHost />
               </ToastProvider>
             </ThemeProvider>
           </LeagueProvider>

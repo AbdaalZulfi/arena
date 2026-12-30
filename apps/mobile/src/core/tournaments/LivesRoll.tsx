@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Modal } from 'react-native';
+import { useEffect } from 'react';
 
-import { DiceStage } from '@/src/core/dice/DiceStage';
+import { showDice, warmDice } from '@/src/core/dice/host';
 import { kv } from '@/src/core/storage/kv';
 import type { Tournament } from '@/src/core/tournaments/api';
 
@@ -11,26 +10,25 @@ const rolling = new Set<string>();
 /**
  * Your lives in a Lucky Lives tournament, rolled for you once when it starts (owner 2026-12-30). The server
  * has already rolled its three dice and stored the lives; this is how you learn the number: three dice you
- * throw yourself (DiceStage), which land on a throw that adds up to it. Once per tournament on a device,
- * and only while it's live.
+ * throw yourself (the dice stage, over the whole app), which land on a throw that adds up to it. Once per
+ * tournament on a device, and only while it's live. It draws nothing itself.
  */
 export function LivesRoll({ tournament: t, myId }: { tournament: Tournament | null | undefined; myId: number | null }) {
   const lives = t && myId !== null ? (t.entries.find((e) => e.userId === myId)?.lives ?? null) : null;
   const key = t && myId !== null && t.format === 'lucky_lives' && t.status === 'live' && lives !== null ? `lives-roll:${t.id}:${myId}` : null;
-  const [open, setOpen] = useState<string | null>(null);
+  const title = t?.title ?? '';
   useEffect(() => {
-    if (key === null || rolling.has(key) || kv.getString(key) !== null) return;
+    if (key === null || lives === null || rolling.has(key) || kv.getString(key) !== null) return;
     rolling.add(key);
-    setOpen(key);
-  }, [key]);
-  const close = () => {
-    if (open !== null) kv.set(open, '1');
-    setOpen(null);
-  };
-  if (open === null || lives === null || !t) return null;
-  return (
-    <Modal visible animationType="fade" statusBarTranslucent onRequestClose={close}>
-      <DiceStage title={t.title} lives={lives} onDone={close} />
-    </Modal>
-  );
+    // The dice are got ready first (the scene built out of sight, the sounds made), so that showing them
+    // has nothing left to do; the roll follows a moment later.
+    warmDice();
+    let waiting = true;
+    const soon = setTimeout(() => {
+      waiting = false;
+      showDice({ title, lives, onDone: () => kv.set(key, '1') });
+    }, 450);
+    return () => { if (waiting) { clearTimeout(soon); rolling.delete(key); } };
+  }, [key, lives, title]);
+  return null;
 }

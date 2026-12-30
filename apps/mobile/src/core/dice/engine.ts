@@ -1,33 +1,41 @@
-import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
+import { THROWS } from '@/src/core/dice/throws';
+
 /**
  * The Lucky Lives dice (PLAN.md 3.9): three dice thrown with real physics, which light up one by one and
- * add up to your lives. This file is the scene and nothing else: three.js draws it and cannon-es throws
- * it, on whatever graphics context it is handed (expo-gl in the Android app, a canvas on the web). The
- * screen around it (the words, the button, sound and haptics) is DiceStage, which listens to `events`.
+ * add up to your lives. This file is the scene and nothing else: three.js draws it on whatever graphics
+ * context it is handed (expo-gl in the Android app, a canvas on the web). The screen around it (the words,
+ * the button, sound and haptics) is DiceStage, which listens to `events`.
  *
  * The dice are fair: each has two skulls and a 3 (all worth 3), a 4 and two faces of swords (all worth 4).
  * Added up that is 9 to 12; three skulls is the dud (7) and three swords the lucky roll (14). The server
  * has already rolled (Bracket.livesOf); here the dice are told to show a throw that adds up to its number.
+ *
+ * It is built the way a game builds dice, to open at once and run smoothly on a phone (owner 2026-12-30):
+ * the throws were worked out ahead and are played back (throws.ts, recorded by tools/dice), with the faces
+ * painted to suit the result; every surface comes from six sheets of pictures, so a die is one draw; the
+ * table is a plain lit surface whose shadows come from one small picture of where the dice block the light.
  */
 
 export type Mark = 'skull' | 'three' | 'four' | 'swords';
-export type Surface = 'glow' | 'halo' | 'face' | 'depth' | 'rough';
 export type Kind = 'sum' | 'dud' | 'lucky';
 
-/** The baked pictures (tools/dice), on the graphics chip. `fork` gives another handle on the same picture, so each face can turn its own. */
+/** The baked sheets (tools/dice), on the graphics chip: each holds the four marks and the edge wear, three tiles by two. */
 export interface DicePictures {
-  marks: Record<Mark, Record<Surface, THREE.Texture>>;
-  edge: THREE.Texture;
+  faces: THREE.Texture;
+  glow: THREE.Texture;
+  halo: THREE.Texture;
+  depth: THREE.Texture;
+  rough: THREE.Texture;
   table: THREE.Texture;
-  fork: (picture: THREE.Texture) => THREE.Texture;
 }
 
 /** What happens during a roll, as it happens, for the screen around the dice to sound, buzz and write. */
 export interface DiceEvents {
-  toss: () => void;
+  /** They are thrown; how this roll will end comes with it. */
+  toss: (kind: Kind) => void;
   /** A die knocked the table or another die; 0 to 1. */
   knock: (strength: number) => void;
   /** They have settled and all the neon cuts out. */
@@ -47,8 +55,16 @@ export interface Dice {
   roll: (now: number) => void;
   /** Back in the hand, waiting for a tap. */
   hold: (now: number) => void;
-  /** For a phone that can't keep up: no shadows and no reflections in the table. */
+  /** For a phone that can't keep up: no reflections in the table. */
   lighten: () => void;
+  /** What the next roll is to add up to (null: three fair dice). The scene outlives one roll. */
+  ask: (lives: number | null) => void;
+  /**
+   * Getting ready, a piece at a time: each step draws one kind of thing for the first time, which is when
+   * the graphics chip builds what it needs to draw it. Run one a frame, ahead of showing the dice, and the
+   * wait is spread thin and over before anyone looks.
+   */
+  warm: (() => void)[];
 }
 
 // A die's six faces in three.js order (right, left, top, bottom, front, back). Like a real die's, they pair
@@ -87,13 +103,11 @@ const ON_CORNER = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,
 const LEAN = [new THREE.Euler(0.34, 0, 0.26), new THREE.Euler(0.3, 0, -0.3), new THREE.Euler(0.44, 0, 0.05)].map((e) => new THREE.Quaternion().setFromEuler(e));
 const TURN = [1.35, -1.6, 1.15], AXIS = new THREE.Vector3(0, 1, 0);
 
-type Pose = [number, number, number, number, number, number, number];
 interface Hit { at: number; hard: number; die: number }
 interface End { q: THREE.Quaternion; up: number; at: THREE.Vector3 }
-interface Throw { frames: Pose[][]; hits: Hit[]; ends: End[]; from: THREE.Quaternion[] }
+/** A recorded throw: `count` frames at 60 a second, seven numbers for each die in each (where it is, how it is turned). */
+interface Throw { count: number; poses: Float32Array; hits: Hit[]; ends: End[] }
 
-const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
-const flip = (): number => (Math.random() < 0.5 ? -1 : 1);
 const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]!;
 const clamp = (t: number): number => Math.max(0, Math.min(1, t));
 const outQuad = (t: number): number => 1 - (1 - t) * (1 - t);
@@ -111,102 +125,123 @@ function showing(lives: number | null): Mark[] {
   return set.sort(() => Math.random() - 0.5);
 }
 
-/** The shape: one solid block, flat faces, a crisp bevel on every edge and the eight corners cut off. */
-function dieShape(): THREE.BufferGeometry {
-  const pts: THREE.Vector3[] = [], e = [HALF, HALF - BEVEL, HALF - CUT];
-  for (const [a, b, c] of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] as const) for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) pts.push(new THREE.Vector3(sx * e[a]!, sy * e[b]!, sz * e[c]!));
-  const hull = new ConvexGeometry(pts), pos = hull.getAttribute('position'), nor = hull.getAttribute('normal');
-  // Sort its triangles: the six flat faces each take their own mark (lots 0 to 5); the bevels (6) and the
-  // cut corners (7) get the lay of their own flat, shifted so no two wear alike.
-  const lots = Array.from({ length: 8 }, () => ({ p: [] as number[], n: [] as number[], uv: [] as number[] }));
-  const v = new THREE.Vector3(), n = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), frac = (x: number): number => x - Math.floor(x);
-  for (let tri = 0; tri < pos.count; tri += 3) {
-    n.fromBufferAttribute(nor, tri);
-    const f = NORMALS.findIndex((axis) => axis.dot(n) > 0.999), slanted = [n.x, n.y, n.z].filter((c) => Math.abs(c) > 0.1).length;
-    const lot = lots[f >= 0 ? f : slanted === 2 ? 6 : 7]!;
-    if (f >= 0) { u.crossVectors(TOPS[f]!, NORMALS[f]!); w.copy(TOPS[f]!); } else { u.crossVectors(Math.abs(n.y) < 0.9 ? TOPS[0]! : NORMALS[0]!, n).normalize(); w.crossVectors(n, u); }
-    const du = f >= 0 ? 0.5 : frac(Math.sin(n.x * 12.9 + n.y * 78.2 + n.z * 37.7) * 43758.5), dv = f >= 0 ? 0.5 : frac(Math.sin(n.x * 93.9 + n.y * 67.3 + n.z * 11.1) * 24634.6);
-    for (let k = 0; k < 3; k++) {
-      v.fromBufferAttribute(pos, tri + k);
-      lot.p.push(v.x, v.y, v.z); lot.n.push(n.x, n.y, n.z);
-      lot.uv.push(v.dot(u) / SIZE + du, v.dot(w) / SIZE + dv);
-    }
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function bytesOf(text: string): Uint8Array {
+  const pad = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0, out = new Uint8Array((text.length / 4) * 3 - pad);
+  for (let n = 0, at = 0; n < text.length; n += 4) {
+    const word = (B64.indexOf(text[n]!) << 18) | (B64.indexOf(text[n + 1]!) << 12) | ((B64.indexOf(text[n + 2]!) & 63) << 6) | (B64.indexOf(text[n + 3]!) & 63);
+    if (at < out.length) out[at++] = word >> 16;
+    if (at < out.length) out[at++] = (word >> 8) & 255;
+    if (at < out.length) out[at++] = word & 255;
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(lots.flatMap((l) => l.p), 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(lots.flatMap((l) => l.n), 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(lots.flatMap((l) => l.uv), 2));
-  let from = 0;
-  lots.forEach((l, i) => { g.addGroup(from, l.p.length / 3, i); from += l.p.length / 3; });
-  hull.dispose();
-  return g;
+  return out;
 }
 
+let lastThrow = -1;
 /**
- * One throw, worked out ahead of the picture: three rigid dice, gravity, a table and unseen walls. It
- * yields as it goes, so a phone can work it out a little each frame while the dice hang in the hand.
- * Returns nothing when the throw is no good (a die leaning on another, or off the table).
+ * One of the recorded throws (tools/dice/throws.mjs), not the one before. Half the time it is played in a
+ * mirror, left for right, which is as real a throw and doubles how many there are to see.
  */
-function* cast(): Generator<void, Throw | null, void> {
-  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -30, 0) });
-  world.allowSleep = true;
-  world.defaultContactMaterial.restitution = 0.42;
-  world.defaultContactMaterial.friction = 0.3;
-  const wall = (x: number, z: number, rx: number, ry: number): void => { const b = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() }); b.position.set(x, 0, z); b.quaternion.setFromEuler(rx, ry, 0); world.addBody(b); };
-  wall(0, 0, -Math.PI / 2, 0); wall(-2.4, 0, 0, Math.PI / 2); wall(2.4, 0, 0, -Math.PI / 2); wall(0, -3.2, 0, 0); wall(0, 3.4, 0, Math.PI);
-  const from: THREE.Quaternion[] = [];
-  const bodies = HELD.map((at) => {
-    // Tossed up from the hand toward the middle of the table, so they meet there.
-    const b = new CANNON.Body({ mass: 1, shape: new CANNON.Box(new CANNON.Vec3(HALF, HALF, HALF)), sleepSpeedLimit: 0.12, sleepTimeLimit: 0.2, angularDamping: 0.12 });
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0, 6.28), rnd(0, 6.28), rnd(0, 6.28)));
-    from.push(q);
-    b.position.set(at.x, at.y, at.z);
-    b.velocity.set((rnd(-0.7, 0.7) - at.x) / 0.9 + rnd(-1, 1), rnd(7.5, 9.5), (rnd(-1.3, 0.2) - at.z) / 0.9 + rnd(-1, 1));
-    b.angularVelocity.set(rnd(9, 16) * flip(), rnd(6, 12) * flip(), rnd(9, 16) * flip());
-    b.quaternion.set(q.x, q.y, q.z, q.w);
-    world.addBody(b);
-    return b;
-  });
-  const frames: Pose[][] = [], hits: Hit[] = [], lastHit = [-1, -1, -1], was = new CANNON.Vec3();
-  let asleep = false;
-  for (let n = 0; n < 60 * 7 && !asleep; n++) {
-    const before = bodies.map((b) => b.velocity.clone());
-    world.step(1 / 120); world.step(1 / 120);
-    bodies.forEach((b, i) => {
-      // Any sudden change of speed is a knock, on the table or on another die.
-      b.velocity.vsub(before[i]!, was); was.y += 0.5;
-      const jolt = was.length();
-      if (jolt > 2.2 && n / 60 - lastHit[i]! > 0.07) { lastHit[i] = n / 60; hits.push({ at: n / 60, hard: Math.min(1, jolt / 13), die: i }); }
-    });
-    frames.push(bodies.map((b): Pose => [b.position.x, b.position.y, b.position.z, b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w]));
-    asleep = bodies.every((b) => b.sleepState === CANNON.Body.SLEEPING);
-    if (n % 12 === 11) yield;
+function recorded(): Throw {
+  let n = Math.floor(Math.random() * THROWS.length);
+  if (n === lastThrow) n = (n + 1) % THROWS.length;
+  lastThrow = n;
+  const bytes = bytesOf(THROWS[n]!), v = new DataView(bytes.buffer), count = v.getUint16(0, true), knocks = v.getUint16(2, true), mirror = Math.random() < 0.5;
+  // In the mirror the left and right dice change places, so each still leaves from its own side of the hand.
+  const other = (die: number): number => (mirror && die < 2 ? 1 - die : die);
+  const hits: Hit[] = [];
+  for (let k = 0; k < knocks; k++) hits.push({ at: v.getUint16(4 + k * 4, true) / 1000, hard: v.getUint8(6 + k * 4) / 255, die: other(v.getUint8(7 + k * 4)) });
+  const poses = new Float32Array(count * 21), from = 4 + knocks * 4;
+  for (let f = 0; f < count; f++) for (let die = 0; die < 3; die++) {
+    const at = from + (f * 3 + other(die)) * 14, o = (f * 3 + die) * 7;
+    for (let k = 0; k < 3; k++) poses[o + k] = v.getInt16(at + k * 2, true) / 2000;
+    for (let k = 3; k < 7; k++) poses[o + k] = v.getInt16(at + k * 2, true) / 32767;
+    if (mirror) { poses[o] = -poses[o]!; poses[o + 4] = -poses[o + 4]!; poses[o + 5] = -poses[o + 5]!; }
   }
-  if (!asleep) return null;
-  const last = frames[frames.length - 1]!;
-  const ends = last.map((f): End & { flat: boolean } => {
-    const q = new THREE.Quaternion(f[3], f[4], f[5], f[6]), ups = NORMALS.map((axis) => axis.clone().applyQuaternion(q).y), up = ups.indexOf(Math.max(...ups));
-    return { q, up, flat: ups[up]! > 0.999 && f[1] < HALF + 0.02, at: new THREE.Vector3(f[0], f[1], f[2]) };
+  const ends = [0, 1, 2].map((die): End => {
+    const o = ((count - 1) * 3 + die) * 7, q = new THREE.Quaternion(poses[o + 3], poses[o + 4], poses[o + 5], poses[o + 6]).normalize();
+    const ups = NORMALS.map((axis) => axis.clone().applyQuaternion(q).y);
+    return { q, up: ups.indexOf(Math.max(...ups)), at: new THREE.Vector3(poses[o], poses[o + 1], poses[o + 2]) };
   });
-  // Each must lie flat on the table, in view, not leaning on or sitting on another.
-  if (ends.some((e) => !e.flat || Math.abs(e.at.x) > 1.5 || e.at.z > 1.3 || e.at.z < -2.5)) return null;
-  // Drop the moments they all lay still before the table called them settled.
-  const same = (a: Pose, b: Pose): boolean => Math.abs(a[3] * b[3] + a[4] * b[4] + a[5] * b[5] + a[6] * b[6]) > 0.99995 && Math.abs(a[0] - b[0]) + Math.abs(a[2] - b[2]) < 0.004;
-  let end = frames.length - 1;
-  while (end > 0 && frames[end - 1]!.every((f, i) => same(f, last[i]!))) end--;
-  frames.length = Math.min(frames.length, end + 3);
-  if (frames.length < 80 || frames.length > 260) return null;
-  return { frames, hits, ends, from };
+  return { count, poses, hits, ends };
+}
+
+// Where each mark sits on a sheet (three tiles by two, the top row first); the edge wear is the fifth tile.
+const TILE: Record<Mark, number> = { skull: 0, three: 1, four: 2, swords: 3 }, EDGE = 4;
+/** A place on a tile (0 to 1 each way, v up) as a place on the sheet. */
+const onSheet = (tile: number, u: number, v: number, into: Float32Array, at: number): void => { into[at] = ((tile % 3) + u) / 3; into[at + 1] = (1 - Math.floor(tile / 3) + v) / 2; };
+/** A place on a face's picture after the picture is turned by quarter turns about its middle (as three.js turns a texture). */
+const turned = (u: number, v: number, quarters: number): [number, number] => {
+  const c = [1, 0, -1, 0][quarters & 3]!, s = [0, 1, 0, -1][quarters & 3]!;
+  return [c * (u - 0.5) + s * (v - 0.5) + 0.5, -s * (u - 0.5) + c * (v - 0.5) + 0.5];
+};
+
+/** The die's shape, and for each of its points which face it belongs to and where on that face's picture it lies. */
+interface Shape { position: THREE.BufferAttribute; normal: THREE.BufferAttribute; colour: THREE.BufferAttribute; face: Int8Array; place: Float32Array; count: number }
+
+/** The shape: one solid block, flat faces, a crisp bevel on every edge and the eight corners cut off. */
+function dieShape(): Shape {
+  const pts: THREE.Vector3[] = [], e = [HALF, HALF - BEVEL, HALF - CUT];
+  for (const [a, b, c] of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] as const) for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) pts.push(new THREE.Vector3(sx * e[a]!, sy * e[b]!, sz * e[c]!));
+  const hull = new ConvexGeometry(pts), pos = hull.getAttribute('position'), nor = hull.getAttribute('normal'), count = pos.count;
+  const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), colour = new Float32Array(count * 3), face = new Int8Array(count), place = new Float32Array(count * 2);
+  // The cut corners take the knocks most of all, so they are rubbed a shade paler than the body.
+  const body = new THREE.Color(BODY), pale = new THREE.Color(0x3d4553), rubbed = [pale.r / body.r, pale.g / body.g, pale.b / body.b];
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), frac = (x: number): number => x - Math.floor(x);
+  for (let tri = 0; tri < count; tri += 3) {
+    n.fromBufferAttribute(nor, tri);
+    const f = NORMALS.findIndex((axis) => axis.dot(n) > 0.999), corner = f < 0 && [n.x, n.y, n.z].filter((c) => Math.abs(c) > 0.1).length === 3;
+    if (f >= 0) { u.crossVectors(TOPS[f]!, NORMALS[f]!); w.copy(TOPS[f]!); } else { u.crossVectors(Math.abs(n.y) < 0.9 ? TOPS[0]! : NORMALS[0]!, n).normalize(); w.crossVectors(n, u); }
+    // A bevel or a corner wears a patch of the edge sheet, each its own so that no two wear alike.
+    const du = frac(Math.sin(n.x * 12.9 + n.y * 78.2 + n.z * 37.7) * 43758.5), dv = frac(Math.sin(n.x * 93.9 + n.y * 67.3 + n.z * 11.1) * 24634.6);
+    for (let k = 0; k < 3; k++) {
+      const at = tri + k;
+      v.fromBufferAttribute(pos, at);
+      position.set([v.x, v.y, v.z], at * 3); normal.set([n.x, n.y, n.z], at * 3); colour.set(corner ? rubbed : [1, 1, 1], at * 3);
+      face[at] = f;
+      if (f >= 0) place.set([v.dot(u) / SIZE + 0.5, v.dot(w) / SIZE + 0.5], at * 2);
+      else place.set([0.5 + (v.dot(u) / SIZE) * 0.5 + (du - 0.5) * 0.4, 0.5 + (v.dot(w) / SIZE) * 0.5 + (dv - 0.5) * 0.4], at * 2);
+    }
+  }
+  hull.dispose();
+  return { position: new THREE.BufferAttribute(position, 3), normal: new THREE.BufferAttribute(normal, 3), colour: new THREE.BufferAttribute(colour, 3), face, place, count };
+}
+
+/** The light each mark throws around itself: a soft sheet lying just over each face, wider than the die. Four points a face. */
+function haloShape(): { position: THREE.BufferAttribute; index: number[] } {
+  const position = new Float32Array(6 * 4 * 3), index: number[] = [], h = SIZE * 0.95, p = new THREE.Vector3(), u = new THREE.Vector3();
+  NORMALS.forEach((n, f) => {
+    u.crossVectors(TOPS[f]!, n);
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], k) => { p.copy(n).multiplyScalar(HALF + 0.012).addScaledVector(u, a! * h).addScaledVector(TOPS[f]!, b! * h); position.set([p.x, p.y, p.z], (f * 4 + k) * 3); });
+    index.push(f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3);
+  });
+  return { position: new THREE.BufferAttribute(position, 3), index };
+}
+const HALO_PLACE = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
+
+/** How brightly a die's top face and its other faces glow; the die's own materials read these. */
+interface Levels { top: { value: number }; rest: { value: number } }
+/** Lets one material light a die's top face apart from the rest: each point says whether it is on the top (`lit`). */
+function litBy<M extends THREE.Material>(material: M, levels: Levels, after: string, line: string): M {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTop = levels.top; shader.uniforms.uRest = levels.rest;
+    shader.vertexShader = 'attribute float lit;\nvarying float vLit;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit;');
+    shader.fragmentShader = 'uniform float uTop;\nuniform float uRest;\nvarying float vLit;\n' + shader.fragmentShader.replace(after, after + '\n' + line);
+  };
+  material.customProgramCacheKey = () => after;
+  return material;
 }
 
 interface Die {
   mesh: THREE.Mesh;
   twin: THREE.Mesh;
+  /** The halos over the die and over its twin. */
+  shine: THREE.Mesh[];
   lamp: THREE.PointLight;
-  faces: THREE.MeshStandardMaterial[];
-  halos: THREE.MeshBasicMaterial[];
-  /** Each face's own handles on each mark's pictures, made when first shown. */
-  worn: Partial<Record<Mark, Record<Surface, THREE.Texture>>>[];
+  /** Where each point of the die and of its halos looks on the sheets, and whether it is on the top face. */
+  uv: THREE.BufferAttribute; lit: THREE.BufferAttribute; haloUv: THREE.BufferAttribute; haloLit: THREE.BufferAttribute; haloGain: THREE.BufferAttribute;
+  glow: Levels;
+  halo: Levels;
   shows: Mark[];
   up: number;
   turn: number;
@@ -240,71 +275,113 @@ interface Roll {
 }
 
 export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures, opts: { width: number; height: number; lives: number | null; still: boolean; events: DiceEvents }): Dice {
-  const { events, lives: asked, still } = opts;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const { events, still } = opts;
+  let asked = opts.lives;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(BG);
   scene.fog = new THREE.Fog(BG, 24, 44);
-  const camera = new THREE.PerspectiveCamera(32, opts.width / opts.height, 0.1, 60);
+  const camera = new THREE.PerspectiveCamera(32, opts.width / opts.height, 0.1, 80);
 
   const key = new THREE.DirectionalLight(0xffffff, 2.6);
   key.position.set(-3, 8, 3.5);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 26 });
-  key.shadow.radius = 4; key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02;
   const rim = new THREE.DirectionalLight(0x9db8ff, 1.5);
   rim.position.set(4, 3, -5);
-  // The sky and the table's own light, in place of a room to reflect.
-  scene.add(key, rim, new THREE.HemisphereLight(0xb9c8e6, 0x0b0f18, 0.7));
+  const sky = new THREE.HemisphereLight(0xb9c8e6, 0x0b0f18, 0.7);
+  scene.add(key, rim, sky);
 
-  // The table: dark polished stone under one pool of light. It is a little see-through, and the dice hang
-  // a second time upside down beneath it, which is all a reflection is.
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(22, 22), new THREE.MeshStandardMaterial({ map: pictures.table, metalness: 0, roughness: 0.92, transparent: true, opacity: 0.84 }));
+  const shape = dieShape(), halos = haloShape();
+
+  // Where the dice block the key light: each frame they are drawn, plain white, as the light sees them,
+  // into a small picture. The table looks itself up in it. One cheap pass in place of a shadow map that
+  // every pixel of the table would have to read dozens of times.
+  const shade = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, generateMipmaps: false });
+  const shadeScene = new THREE.Scene(), shadeCam = new THREE.OrthographicCamera(-5.5, 5.5, 5.5, -5.5, 1, 40);
+  shadeCam.position.copy(key.position).normalize().multiplyScalar(16);
+  shadeCam.lookAt(0, 0, 0);
+  shadeCam.updateMatrixWorld();
+  const solid = new THREE.BufferGeometry();
+  solid.setAttribute('position', shape.position);
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false });
+  const blockers = [0, 1, 2].map(() => { const m = new THREE.Mesh(solid, white); m.frustumCulled = false; shadeScene.add(m); return m; });
+  const toShade = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(shadeCam.projectionMatrix).multiply(shadeCam.matrixWorldInverse);
+
+  // The table: dark polished stone under one pool of light. It is the same matt surface three.js always
+  // drew, with two changes. Its shadows are read from the small picture above (four looks, a little apart,
+  // for a soft edge) and take the key light away where a die blocks it. And it runs on far past the pool
+  // and fades into the dark, so no screen, however tall, sees its far edge. It is a little see-through,
+  // and the dice hang a second time upside down beneath it, which is all a reflection is.
+  const REACH = 120;
+  pictures.table.repeat.setScalar(REACH / 22);
+  pictures.table.offset.setScalar(0.5 - (0.5 * REACH) / 22);
+  const shadeLook = { tShade: { value: shade.texture }, uShade: { value: toShade }, uEdge: { value: new THREE.Color(BG) } };
+  const stone = new THREE.MeshStandardMaterial({ map: pictures.table, metalness: 0, roughness: 0.92, transparent: true, opacity: 0.84 });
+  stone.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shadeLook);
+    shader.vertexShader = 'varying vec3 vAt;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    shader.fragmentShader = 'uniform sampler2D tShade;\nuniform mat4 uShade;\nuniform vec3 uEdge;\nvarying vec3 vAt;\n' + shader.fragmentShader
+      // Past the picture of the pool the stone is plain dark.
+      .replace('#include <map_fragment>', '#include <map_fragment>\nvec2 past = abs( vMapUv - 0.5 );\ndiffuseColor.rgb = mix( diffuseColor.rgb, uEdge, smoothstep( 0.4, 0.5, max( past.x, past.y ) ) );')
+      .replace('#include <lights_fragment_begin>', [
+        'vec2 shadeAt = ( uShade * vec4( vAt, 1.0 ) ).xy;',
+        'float apart = 0.75 / 512.0;',
+        'float dieLit = 1.0 - 0.25 * ( texture2D( tShade, shadeAt + vec2( apart, apart * 0.4 ) ).r + texture2D( tShade, shadeAt + vec2( - apart * 0.4, apart ) ).r + texture2D( tShade, shadeAt + vec2( - apart, - apart * 0.4 ) ).r + texture2D( tShade, shadeAt + vec2( apart * 0.4, - apart ) ).r );',
+        // The key light is the first of the two that shine from afar.
+        THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tif ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= dieLit;'),
+      ].join('\n'))
+      .replace('#include <fog_fragment>', '#include <fog_fragment>\ngl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, smoothstep( 14.0, 30.0, length( vAt.xz ) ) );');
+  };
+  stone.customProgramCacheKey = () => 'table';
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(REACH, REACH), stone);
   floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 96), new THREE.MeshBasicMaterial({ color: NEON, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   ring.rotation.x = -Math.PI / 2;
   const under = new THREE.Group();
   under.scale.y = -1;
   scene.add(floor, ring, under);
+  ring.renderOrder = 2;
 
-  const shape = dieShape(), haloShape = new THREE.PlaneGeometry(SIZE * 1.9, SIZE * 1.9);
-  // The bevels and the cut corners take the knocks, the corners most of all.
-  const bevels = new THREE.MeshStandardMaterial({ color: BODY, map: pictures.edge, roughness: 0.8, metalness: 0.08 });
-  const corners = new THREE.MeshStandardMaterial({ color: 0x3d4553, map: pictures.edge, roughness: 0.8, metalness: 0.08 });
+  // A die is one shape drawn once: its faces, bevels and corners all look into the same sheets. Each die
+  // has its own say on where its faces look (which mark, turned which way) and how brightly they glow.
   const dice: Die[] = [0, 1, 2].map(() => {
-    const faces = FACES.map(() => new THREE.MeshStandardMaterial({ color: BODY, roughness: 1, metalness: 0.08, emissive: 0xffffff, emissiveIntensity: 0.95, bumpScale: 5 }));
-    const halos = FACES.map(() => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    const mesh = new THREE.Mesh(shape, [...faces, bevels, corners]), twin = new THREE.Mesh(shape, mesh.material), lamp = new THREE.PointLight(NEON, 0, 5, 1.6);
-    mesh.castShadow = mesh.receiveShadow = true;
-    NORMALS.forEach((n, i) => {
-      // The light each mark throws around itself: a soft sheet lying just over its face, wider than the die.
-      const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(TOPS[i]!, n), TOPS[i]!, n));
-      for (const body of [mesh, twin]) { const halo = new THREE.Mesh(haloShape, halos[i]!); halo.quaternion.copy(turn); halo.position.copy(n).multiplyScalar(HALF + 0.012); body.add(halo); }
-    });
+    const glow: Levels = { top: { value: 0.95 }, rest: { value: 0.95 } }, halo: Levels = { top: { value: 0.95 }, rest: { value: 0.95 } };
+    const uv = new THREE.BufferAttribute(new Float32Array(shape.count * 2), 2), lit = new THREE.BufferAttribute(new Float32Array(shape.count), 1);
+    const body = new THREE.BufferGeometry();
+    body.setAttribute('position', shape.position); body.setAttribute('normal', shape.normal); body.setAttribute('color', shape.colour); body.setAttribute('uv', uv); body.setAttribute('lit', lit);
+    body.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SIZE);
+    const skin = litBy(new THREE.MeshStandardMaterial({ color: BODY, vertexColors: true, map: pictures.faces, roughness: 1, roughnessMap: pictures.rough, metalness: 0.08, bumpMap: pictures.depth, bumpScale: 5, emissive: 0xffffff, emissiveMap: pictures.glow }), glow, '#include <emissivemap_fragment>', 'totalEmissiveRadiance *= mix(uRest, uTop, vLit);');
+    const haloUv = new THREE.BufferAttribute(new Float32Array(48), 2), haloLit = new THREE.BufferAttribute(new Float32Array(24), 1), haloGain = new THREE.BufferAttribute(new Float32Array(72), 3);
+    const around = new THREE.BufferGeometry();
+    around.setAttribute('position', halos.position); around.setAttribute('uv', haloUv); around.setAttribute('lit', haloLit); around.setAttribute('color', haloGain); around.setIndex(halos.index);
+    around.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SIZE * 1.7);
+    const shine = litBy(new THREE.MeshBasicMaterial({ map: pictures.halo, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), halo, '#include <color_fragment>', 'diffuseColor.rgb *= mix(uRest, uTop, vLit);');
+    const mesh = new THREE.Mesh(body, skin), twin = new THREE.Mesh(body, skin), lamp = new THREE.PointLight(NEON, 0, 5, 1.6);
+    const over = new THREE.Mesh(around, shine), below = new THREE.Mesh(around, shine);
+    over.renderOrder = 1; below.renderOrder = -1;
+    mesh.add(over); twin.add(below);
     scene.add(mesh, lamp); under.add(twin);
-    return { mesh, twin, lamp, faces, halos, worn: FACES.map(() => ({})), shows: FACES.slice(), up: 2, turn: 0 };
+    return { mesh, twin, shine: [over, below], lamp, uv, lit, haloUv, haloLit, haloGain, glow, halo, shows: FACES.slice(), up: 2, turn: 0 };
   });
-  // A face takes its own handles on a mark's pictures, so two dice showing a 3 can each turn it their own way.
-  const dress = (d: Die): void => d.shows.forEach((mark, i) => {
-    const worn = d.worn[i]!;
-    let mine = worn[mark];
-    if (!mine) {
-      const source = pictures.marks[mark];
-      mine = { glow: pictures.fork(source.glow), halo: pictures.fork(source.halo), face: pictures.fork(source.face), depth: pictures.fork(source.depth), rough: pictures.fork(source.rough) };
-      for (const t of Object.values(mine)) t.center.set(0.5, 0.5);
-      worn[mark] = mine;
+  // Paint a die's faces: each looks at its mark's tile, the top one turned to read upright.
+  const dress = (d: Die): void => {
+    const uv = d.uv.array as Float32Array, lit = d.lit.array as Float32Array;
+    for (let n = 0; n < shape.count; n++) {
+      const f = shape.face[n]!;
+      if (f < 0) { onSheet(EDGE, shape.place[n * 2]!, shape.place[n * 2 + 1]!, uv, n * 2); lit[n] = 0; continue; }
+      const [u, v] = turned(shape.place[n * 2]!, shape.place[n * 2 + 1]!, f === d.up ? d.turn : 0);
+      onSheet(TILE[d.shows[f]!], u, v, uv, n * 2); lit[n] = f === d.up ? 1 : 0;
     }
-    for (const t of Object.values(mine)) t.rotation = ((i === d.up ? d.turn : 0) * Math.PI) / 2;
-    const face = d.faces[i]!, halo = d.halos[i]!;
-    if (face.emissiveMap !== mine.glow) { face.emissiveMap = mine.glow; face.map = mine.face; face.bumpMap = mine.depth; face.roughnessMap = mine.rough; face.needsUpdate = true; halo.map = mine.halo; halo.needsUpdate = true; }
-  });
-  const glow = (d: Die, top: number, rest: number): void => d.faces.forEach((m, i) => { const level = i === d.up ? top : rest; m.emissiveIntensity = level; d.halos[i]!.color.setScalar(Math.min(2.2, level) * (d.shows[i] === 'swords' ? 0.2 : 0.36)); });
+    const haloUv = d.haloUv.array as Float32Array, haloLit = d.haloLit.array as Float32Array, gain = d.haloGain.array as Float32Array;
+    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
+      const n = f * 4 + k, [u, v] = turned(HALO_PLACE[k]![0], HALO_PLACE[k]![1], f === d.up ? d.turn : 0);
+      onSheet(TILE[d.shows[f]!], u, v, haloUv, n * 2); haloLit[n] = f === d.up ? 1 : 0;
+      gain.fill(d.shows[f] === 'swords' ? 0.2 : 0.36, n * 3, n * 3 + 3);
+    }
+    d.uv.needsUpdate = d.lit.needsUpdate = d.haloUv.needsUpdate = d.haloLit.needsUpdate = d.haloGain.needsUpdate = true;
+  };
+  const glow = (d: Die, top: number, rest: number): void => { d.glow.top.value = top; d.glow.rest.value = rest; d.halo.top.value = Math.min(2.2, top); d.halo.rest.value = Math.min(2.2, rest); };
 
   // Sparks at the total, dust kicked up at each knock, and dust hanging in the light.
   const cloud = (count: number, material: THREE.PointsMaterial): { at: Float32Array; go: Float32Array; shape: THREE.BufferGeometry; points: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> } => {
@@ -334,29 +411,20 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
   const paint = (colour: number): void => { ring.material.color.set(colour); sparks.points.material.color.set(colour); };
 
   let last = 0, heldSince = 0, live: Roll | null = null;
-  // The next throw, worked out a little each frame while the dice hang in the hand.
-  let ready: Throw | null = null, working: Generator<void, Throw | null, void> | null = null;
-  const think = (budgetMs: number): void => {
-    const began = Date.now();
-    while (!ready && Date.now() - began < budgetMs) {
-      working ??= cast();
-      const step = working.next();
-      if (step.done) { working = null; ready = step.value; }
-    }
-  };
+  // The next throw to play, picked from the recordings while the dice hang in the hand.
+  let ready: Throw | null = null;
 
   const hold = (now: number): void => {
     live = null; heldSince = now;
     for (const d of dice) { d.shows = FACES.slice(); d.turn = 0; dress(d); d.lamp.color.set(NEON); }
     paint(NEON);
     ring.material.opacity = 0; sparks.points.material.opacity = 0;
+    ready ??= recorded();
   };
 
   const roll = (now: number): void => {
     if (live) return;
-    think(60000); // whatever is left of the working-out, at once
-    const t = ready;
-    if (!t) return;
+    const t = ready ?? recorded();
     ready = null;
     const shows = showing(asked);
     dice.forEach((d, i) => {
@@ -379,7 +447,7 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
     closeCam.set(mid.x, far * 0.84, mid.z + far * 0.54);
     closeLook.set(mid.x, 0.1, mid.z + far * 0.06);
     const order = [0, 1, 2].sort((a, b) => t.ends[a]!.at.x - t.ends[b]!.at.x); // they light left to right
-    const simS = t.frames.length / 60, slowFrom = Math.max(0, simS - SLOW), restMs = (slowFrom + (simS - slowFrom) * STRETCH) * 1000;
+    const simS = t.count / 60, slowFrom = Math.max(0, simS - SLOW), restMs = (slowFrom + (simS - slowFrom) * STRETCH) * 1000;
     const played = (s: number): number => (s < slowFrom ? s : slowFrom + (s - slowFrom) * STRETCH);
     const strikes = order.map((_, n) => restMs + DARK + n * GAP), total = strikes[2]! + SUM;
     paint(NEON);
@@ -389,7 +457,13 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
       t0: now - (still ? total + 3000 : 0), camFrom: camera.position.clone(), lookFrom: look.clone(), startP: dice.map((d) => d.mesh.position.clone()), startQ: dice.map((d) => d.mesh.quaternion.clone()),
       knocked: 0, dark: false, lit: 0, summed: false, over: false, fired: false,
     };
-    events.toss();
+    events.toss(kind);
+  };
+
+  const blocked = (): void => {
+    renderer.setRenderTarget(shade); renderer.setClearColor(0x000000, 1);
+    renderer.render(shadeScene, shadeCam);
+    renderer.setRenderTarget(null);
   };
 
   const frame = (now: number): void => {
@@ -405,8 +479,7 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
     puff.points.material.opacity = puffAge < 0.9 ? puffGain * (1 - puffAge / 0.9) : 0;
     let shake = 0;
     if (!live) {
-      // In the hand: the three hang over the table, each spinning on its own axis, lit. Meanwhile the next throw is worked out.
-      think(5);
+      // In the hand: the three hang over the table, each spinning on its own axis, lit.
       const settle = outQuad(clamp((now - heldSince) / 500));
       dice.forEach((d, i) => {
         d.mesh.position.lerp(tmp.set(HELD[i]!.x, HELD[i]!.y + Math.sin(sec * 1.6 + i * 2.1) * 0.07, HELD[i]!.z), 0.02 + settle * 0.14);
@@ -419,14 +492,14 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
       const L = live, t = L.cast, lucky = L.kind === 'lucky', dud = L.kind === 'dud';
       const ms = Math.max(0, now - L.t0), s = ms / 1000;
       const simAt = Math.min(L.simS, s < L.slowFrom ? s : L.slowFrom + (s - L.slowFrom) / STRETCH);
-      const f = Math.min(t.frames.length - 1, simAt * 60), i0 = Math.floor(f), i1 = Math.min(t.frames.length - 1, i0 + 1), mix = f - i0;
+      const f = Math.min(t.count - 1, simAt * 60), i0 = Math.floor(f), i1 = Math.min(t.count - 1, i0 + 1), mix = f - i0, p = t.poses;
       // The throw starts from set places; for a moment the dice ease into it from wherever they hung.
       const ease = clamp(ms / 160);
       mid.set(0, 0, 0);
       dice.forEach((d, i) => {
-        const a = t.frames[i0]![i]!, b = t.frames[i1]![i]!;
-        d.mesh.position.set(a[0] + (b[0] - a[0]) * mix, a[1] + (b[1] - a[1]) * mix, a[2] + (b[2] - a[2]) * mix);
-        d.mesh.quaternion.copy(qa.set(a[3], a[4], a[5], a[6])).slerp(qb.set(b[3], b[4], b[5], b[6]), mix);
+        const a = (i0 * 3 + i) * 7, b = (i1 * 3 + i) * 7;
+        d.mesh.position.set(p[a]! + (p[b]! - p[a]!) * mix, p[a + 1]! + (p[b + 1]! - p[a + 1]!) * mix, p[a + 2]! + (p[b + 2]! - p[a + 2]!) * mix);
+        d.mesh.quaternion.copy(qa.set(p[a + 3]!, p[a + 4]!, p[a + 5]!, p[a + 6]!)).slerp(qb.set(p[b + 3]!, p[b + 4]!, p[b + 5]!, p[b + 6]!), mix).normalize();
         if (ease < 1) { d.mesh.position.lerpVectors(L.startP[i]!, d.mesh.position, ease); d.mesh.quaternion.copy(qa.copy(L.startQ[i]!).slerp(d.mesh.quaternion, ease)); }
         mid.add(d.mesh.position);
       });
@@ -491,8 +564,12 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
       look.set(look.x + (closeLook.x - look.x) * lean, look.y + (closeLook.y - look.y) * lean, look.z + (closeLook.z - look.z) * lean);
       camera.position.set(cam.x + Math.sin(ms * 0.085) * shake, cam.y + Math.cos(ms * 0.11) * shake, cam.z);
     }
-    for (const d of dice) { d.lamp.position.set(d.mesh.position.x, d.mesh.position.y + 0.2, d.mesh.position.z); d.twin.position.copy(d.mesh.position); d.twin.quaternion.copy(d.mesh.quaternion); }
+    dice.forEach((d, i) => {
+      d.lamp.position.set(d.mesh.position.x, d.mesh.position.y + 0.2, d.mesh.position.z); d.twin.position.copy(d.mesh.position); d.twin.quaternion.copy(d.mesh.quaternion);
+      blockers[i]!.position.copy(d.mesh.position); blockers[i]!.quaternion.copy(d.mesh.quaternion);
+    });
     camera.lookAt(look);
+    blocked();
     renderer.render(scene, camera);
   };
 
@@ -506,12 +583,15 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
   resize(opts.width, opts.height);
   camera.position.copy(back(HELD_CAM, HELD_LOOK, 0.72));
   hold(0);
-  const lighten = (): void => {
-    renderer.shadowMap.enabled = false;
-    key.castShadow = false;
-    under.visible = false;
-    floor.material.opacity = 1;
-    scene.traverse((o) => { const m = (o as THREE.Mesh).material; for (const one of Array.isArray(m) ? m : m ? [m] : []) one.needsUpdate = true; });
+  const lighten = (): void => { under.visible = false; stone.opacity = 1; };
+  // One kind of thing at a time: everything else is put out of sight for the one drawing.
+  const things: THREE.Object3D[] = [floor, ring, sparks.points, puff.points, dust.points, ...dice.flatMap((d) => [d.mesh, d.twin, ...d.shine])];
+  const only = (seen: THREE.Object3D[]) => (): void => {
+    for (const t of things) t.visible = seen.includes(t);
+    camera.lookAt(look);
+    renderer.render(scene, camera);
+    for (const t of things) t.visible = true;
   };
-  return { frame, resize, roll, hold, lighten };
+  const warm = [blocked, only([floor]), only(dice.flatMap((d) => [d.mesh, d.twin])), only(dice.flatMap((d) => [d.mesh, d.twin, ...d.shine])), only([ring, sparks.points, puff.points, dust.points])];
+  return { frame, resize, roll, hold, lighten, ask: (lives) => { asked = lives; }, warm };
 }

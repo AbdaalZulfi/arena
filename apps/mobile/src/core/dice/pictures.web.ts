@@ -2,29 +2,40 @@ import { Asset } from 'expo-asset';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import * as THREE from 'three';
 
-import type { DicePictures, Mark, Surface } from '@/src/core/dice/engine';
-import { COLOUR, EDGE_FILE, MARK_FILES, TABLE_FILE } from '@/src/core/dice/files';
+import type { DicePictures } from '@/src/core/dice/engine';
+import { COLOUR, PICTURE_FILES } from '@/src/core/dice/files';
 
-/** The dice's pictures on the web, loaded the way three.js loads any picture (the Android app has pictures.ts). */
+const NAMES = Object.keys(PICTURE_FILES) as (keyof DicePictures)[];
+const waiting = new Map<number, Promise<HTMLImageElement>>();
+/** A picture, fetched and unpacked off the page's own thread, once. */
+const image = (file: number): Promise<HTMLImageElement> => {
+  let one = waiting.get(file);
+  if (!one) {
+    one = new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => { (img.decode ? img.decode() : Promise.resolve()).then(() => resolve(img), () => resolve(img)); };
+      img.onerror = () => { waiting.delete(file); reject(new Error('A dice picture did not load')); };
+      img.src = Asset.fromModule(file).uri;
+    });
+    waiting.set(file, one);
+  }
+  return one;
+};
+
+/** Has the pictures fetched and unpacked ahead of time, so opening the dice has nothing to wait for. */
+export async function fetchPictures(): Promise<void> {
+  await Promise.all(NAMES.map((name) => image(PICTURE_FILES[name])));
+}
+
+/** The dice's pictures on the web, as three.js textures (the Android app has pictures.ts). */
 export async function loadPictures(_gl: ExpoWebGLRenderingContext, renderer: THREE.WebGLRenderer): Promise<DicePictures> {
-  const loader = new THREE.TextureLoader(), sharp = renderer.capabilities.getMaxAnisotropy();
-  const load = async (file: number, colour: boolean, repeat: boolean): Promise<THREE.Texture> => {
-    const t = await loader.loadAsync(Asset.fromModule(file).uri);
-    t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  const sharp = renderer.capabilities.getMaxAnisotropy(), pictures = {} as DicePictures;
+  await Promise.all(NAMES.map(async (name) => {
+    const t = new THREE.Texture(await image(PICTURE_FILES[name]));
+    t.colorSpace = COLOUR[name] ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = sharp;
-    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    return t;
-  };
-  const marks = {} as Record<Mark, Record<Surface, THREE.Texture>>;
-  await Promise.all((Object.keys(MARK_FILES) as Mark[]).map(async (mark) => {
-    const set = {} as Record<Surface, THREE.Texture>;
-    await Promise.all((Object.keys(MARK_FILES[mark]) as Surface[]).map(async (surface) => { set[surface] = await load(MARK_FILES[mark][surface], COLOUR[surface], false); }));
-    marks[mark] = set;
+    t.needsUpdate = true;
+    pictures[name] = t;
   }));
-  return {
-    marks,
-    edge: await load(EDGE_FILE, true, true),
-    table: await load(TABLE_FILE, true, false),
-    fork: (picture) => { const copy = picture.clone(); copy.needsUpdate = true; return copy; },
-  };
+  return pictures;
 }
