@@ -1,5 +1,8 @@
 // Bakes the Lucky Lives dice into app files: draws every surface and renders every sound in a headless
-// Chrome (draw.js), and writes them to apps/mobile/assets/dice/. Run it after changing draw.js: node bake.mjs
+// Chrome (draw.js, atlas.js), and writes them to apps/mobile/assets/dice/. Run it after changing those:
+//   node bake.mjs                    every file
+//   node bake.mjs faces.jpg ring.jpg only these (the sounds come out a sample or two different each time, so
+//                                    name the pictures you changed and leave the sounds be)
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,8 +47,10 @@ try {
   const files = JSON.parse(answer.result.result.value);
   mkdirSync(out, { recursive: true });
   let total = 0;
-  for (const [name, base64] of Object.entries(files)) { const bytes = Buffer.from(base64, 'base64'); writeFileSync(join(out, name), bytes); total += bytes.length; }
-  console.log('Baked', Object.keys(files).length, 'files,', Math.round(total / 1024), 'KB, into', out);
+  const only = process.argv.slice(2);
+  for (const name of only) if (!(name in files)) throw new Error('Nothing is baked by the name ' + name);
+  for (const [name, base64] of Object.entries(files).filter(([name]) => !only.length || only.includes(name))) { const bytes = Buffer.from(base64, 'base64'); writeFileSync(join(out, name), bytes); total += bytes.length; }
+  console.log('Baked', only.length || Object.keys(files).length, 'files,', Math.round(total / 1024), 'KB, into', out);
   socket.close();
 } finally {
   browser.kill();

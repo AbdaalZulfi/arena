@@ -92,7 +92,7 @@ export function SparkSvg({ size, glow = true }: { size: number; glow?: boolean }
 }
 
 /** The whole mark, still (header, sign-in, welcome). `ink`: on a light page, which is the light theme's. */
-export function ClashMark({ size = 24, glow = true, ink = themeName === 'light' }: { size?: number; glow?: boolean; ink?: boolean }) {
+export function ClashMark({ size = 24, glow = true, onDark, ink = themeName === 'light' && !onDark }: { size?: number; glow?: boolean; /** On something dark whatever the theme. */ onDark?: boolean; ink?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="Arena">
       <Defs>

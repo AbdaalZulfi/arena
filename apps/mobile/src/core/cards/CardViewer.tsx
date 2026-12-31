@@ -24,9 +24,13 @@ import { type Card } from '@/src/core/cards/api';
 import { BrokenCard } from '@/src/core/cards/BrokenCard';
 import { CARD_RATIO, CardBack, finishOf, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
 import { useLayout } from '@/src/theme/layout';
-import { colors, fonts, space } from '@/src/theme/tokens';
+import { fonts, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
+
+// The stage is always dark, whatever the app's theme, so what stands on it has its own pale and ink: the
+// app's accent is near black in the light theme, and a main button in it could not be seen (2026-12-30).
+const PALE = '#F9FAFB', INK = '#111827';
 
 /**
  * How to get a card, in two plain lines. No odds (owner 2026-12-18: "if you win a title, you get the power
@@ -41,7 +45,9 @@ export function howToGetIt(card: Card): [string, string] {
 
 /**
  * A card opened full screen, like holding it (user decision 2026-12-17): it flies in and a shine sweeps
- * over it; drag it or tilt the phone and the foil and the gleam follow; tap it to flip it over. The info
+ * over it; it stands straight, and tilting the phone tilts it a little and moves the foil and the gleam; tap
+ * it to flip it over. A finger doesn't swivel it (owner 2026-12-31: "this effect that we do on grab" should
+ * come from moving the phone, not from dragging the card). The info
  * button says how to get it. mine: where you won it (My power cards).
  */
 export function CardViewer({ card, mine, onClose, action }: { card: Card | null; mine?: string | null; onClose: () => void; action?: StageAction }) {
@@ -105,7 +111,6 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
   const flip = useSharedValue<number>(0);
   const tiltX = useSharedValue<number>(0);
   const tiltY = useSharedValue<number>(0);
-  const dragging = useSharedValue<number>(0);
   const sweep = useSharedValue<number>(-1.8);
   const twinkle = useSharedValue<number>(0);
   const spin = useSharedValue<number>(0);
@@ -124,24 +129,9 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
     spin.value = withRepeat(withTiming(360, { duration: 30000, easing: Easing.linear }), -1);
   }, [enter, sweep, twinkle, spin]);
 
-  const pan = Gesture.Pan()
-    .minDistance(4)
-    .onBegin(() => {
-      dragging.value = 1;
-    })
-    .onUpdate((e) => {
-      tiltX.value = Math.max(-1, Math.min(1, e.translationX / 140));
-      tiltY.value = Math.max(-1, Math.min(1, e.translationY / 180));
-    })
-    .onFinalize(() => {
-      dragging.value = 0;
-      tiltX.value = withSpring(0, { damping: 12 });
-      tiltY.value = withSpring(0, { damping: 12 });
-    });
   const tap = Gesture.Tap().enabled(!broken).onEnd(() => {
     flip.value = withSpring(flip.value > 0.5 ? 0 : 1, { damping: 15, stiffness: 80 });
   });
-  const gesture = Gesture.Race(pan, tap);
 
   const cardStyle = useAnimatedStyle(() => {
     const e = enter.value;
@@ -172,14 +162,14 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
   return (
     <View style={styles.root}>
       {onClose && <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />}
-      {Platform.OS !== 'web' && <PhoneTilt x={tiltX} y={tiltY} dragging={dragging} />}
+      {Platform.OS !== 'web' && <PhoneTilt x={tiltX} y={tiltY} />}
       <View pointerEvents="box-none" style={styles.centre}>
         {title && <Animated.Text style={[styles.title, chromeStyle]}>{title}</Animated.Text>}
         <View pointerEvents="box-none" style={styles.stage}>
         <Animated.View pointerEvents="none" style={[styles.halo, { width: haloSize, height: haloSize }, haloStyle]}>
           <SvgXml xml={halo} width={haloSize} height={haloSize} />
         </Animated.View>
-        <GestureDetector gesture={gesture}>
+        <GestureDetector gesture={tap}>
           <Animated.View accessible accessibilityRole="button" accessibilityLabel={broken ? `${card.name}, stopped.` : `${card.name}. ${card.description} Tap to flip it over.`}
             style={[{ width: cardW, height: cardW * CARD_RATIO }, cardStyle]}>
             <Animated.View style={[StyleSheet.absoluteFill, frontStyle]}>
@@ -217,7 +207,7 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
         {footer ?? (broken ? null : (
           <View style={styles.bottomRow}>
             <Text fixed style={styles.hint}>Tap to flip it</Text>
-            <IconButton icon={Info} label={info ? 'Hide how to get it' : 'How to get it'} onPress={() => setInfo((v) => !v)} color={info ? colors.accent : '#E5E7EB'} />
+            <IconButton icon={Info} label={info ? 'Hide how to get it' : 'How to get it'} onPress={() => setInfo((v) => !v)} color={info ? PALE : '#E5E7EB'} />
           </View>
         ))}
       </Animated.View>
@@ -225,14 +215,13 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
   );
 }
 
-/** On a phone, tilting it moves the light (gravity, relative to how it was held when the card opened). */
-function PhoneTilt({ x, y, dragging }: { x: SharedValue<number>; y: SharedValue<number>; dragging: SharedValue<number> }) {
+/** On a phone, tilting it tilts the card and moves the light (gravity, relative to how it was held when the card opened). */
+function PhoneTilt({ x, y }: { x: SharedValue<number>; y: SharedValue<number> }) {
   const gravity = useAnimatedSensor(SensorType.GRAVITY, { interval: 'auto' });
   const base = useSharedValue<{ x: number; y: number } | null>(null);
   useAnimatedReaction(
     () => gravity.sensor.value,
     (v) => {
-      if (dragging.value === 1) return;
       if (!base.value) {
         base.value = { x: v.x, y: v.y };
         return;
@@ -295,20 +284,21 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, fontSize: 34, lineHeight: 38, letterSpacing: 0.6, color: '#F9FAFB', textAlign: 'center', marginBottom: space.lg, paddingHorizontal: space.lg },
   line: { fontSize: 15, lineHeight: 21, color: '#D1D5DB', textAlign: 'center', marginTop: space.lg, paddingHorizontal: space.section, maxWidth: 440 },
   buttons: { flexDirection: 'row', gap: space.sm, alignSelf: 'stretch', maxWidth: 440, width: '100%', marginLeft: 'auto', marginRight: 'auto' },
-  button: { flex: 1, height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
-  buttonMain: { backgroundColor: colors.accent },
+  // The app's own corners (owner 2026-12-30: these were rounder than every other button).
+  button: { flex: 1, height: 48, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
+  buttonMain: { backgroundColor: PALE },
   buttonQuiet: { borderWidth: 1, borderColor: '#374151' },
   buttonText: { fontFamily: fonts.bold, fontSize: 16, color: '#E5E7EB' },
-  buttonTextMain: { color: colors.onAccent },
+  buttonTextMain: { color: INK },
   pressed: { opacity: 0.8 },
   mirrored: { transform: [{ rotateY: '180deg' }] },
   top: { position: 'absolute', right: space.md },
   bottom: { position: 'absolute', left: space.lg, right: space.md, gap: space.sm, alignItems: 'flex-end' },
   bottomRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', justifyContent: 'space-between' },
   hint: { fontSize: 13, color: '#6B7280' },
-  info: { alignSelf: 'stretch', maxWidth: 420, marginLeft: 'auto', padding: space.lg, gap: space.xs, borderRadius: 12, backgroundColor: '#111827', borderWidth: 1, borderColor: '#1F2937' },
+  info: { alignSelf: 'stretch', maxWidth: 420, marginLeft: 'auto', padding: space.lg, gap: space.xs, borderRadius: radius.surface, backgroundColor: '#111827', borderWidth: 1, borderColor: '#1F2937' },
   infoHead: { fontFamily: fonts.bold, fontSize: 15, color: '#F9FAFB' },
-  infoStrong: { fontFamily: fonts.bold, fontSize: 15, color: colors.accent, marginBottom: space.xs },
+  infoStrong: { fontFamily: fonts.bold, fontSize: 15, color: PALE, marginBottom: space.xs },
   infoText: { fontSize: 15, lineHeight: 21, color: '#E5E7EB' },
   infoMuted: { fontSize: 13, lineHeight: 19, color: '#9CA3AF' },
 });

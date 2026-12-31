@@ -4,11 +4,18 @@ The dice roll itself is app code (`apps/mobile/src/core/dice`): three.js on the 
 through expo-gl. This folder makes what that scene is built from, ahead of time, so the phone only has to
 draw.
 
-- `draw.js` draws every surface on a canvas (each face's mark, its glow, its wear, the edges, the table)
+- `draw.js` draws every surface on a canvas (each face's mark, its glow, its wear, the edges, the table's
+  stone and the ring engraved in it)
   and renders every sound from noise and tones. The surfaces come out as sheets of tiles, three by two:
-  the four marks and the edge wear on each (the order is `TILE` in the app's `engine.ts`).
+  the four marks, the edge wear and a worn face with no mark on each (the order is `TILE` in the app's
+  `engine.ts`).
+- `atlas.js` draws what the Play table's dice carry, which is only known in the app and so is laid on
+  blank faces there as patches: `icons.png` (the role icons) and `letters.png` (the letters of a name). Each
+  is one picture whose red, green and blue are three measurements (the neon tube, its hot core, the depth
+  of the cut), so it is saved without loss. Their layout is repeated in the app's `marks.ts`.
 - `node bake.mjs` runs it in a headless Chrome and writes the results to `apps/mobile/assets/dice/`
-  (pictures as .jpg, sounds as .wav). Commit them. It needs no packages, only a Chrome: the one Playwright
+  (pictures as .jpg or .png, sounds as .wav). Commit them. Name the files you changed (`node bake.mjs
+  faces.jpg icons.png`) to write only those: the sounds come out a sample or two different every time. It needs no packages, only a Chrome: the one Playwright
   keeps for the border studio is found by itself, or set `CHROME_PATH`.
 - `node throws.mjs` throws three dice with real physics (cannon-es; `npm install` first), keeps the good
   throws and writes them to `apps/mobile/src/core/dice/throws.ts`. Commit it. The app plays one back and

@@ -148,7 +148,7 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
           <StateView loading />
         ) : stats.matches.length === 0 ? (
           <>
-            <EmptyState actionLargeOnly icon={Trophy} title={`No matches in ${seasonName} yet`} body="Play a match to start the standings." action={{ label: 'Go to the wheel', onPress: () => router.navigate('/') }} />
+            <EmptyState actionLargeOnly icon={Trophy} title={`No matches in ${seasonName} yet`} body="Play a match to start the standings." action={{ label: 'Go to the dice', onPress: () => router.navigate('/') }} />
             {book}
           </>
         ) : (

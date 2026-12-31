@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
+import { closeTop, useBackCloses } from '@/src/ui/back';
 import { Text } from '@/src/ui/Text';
 import { useKeyboardHeight } from '@/src/ui/useKeyboardHeight';
 
@@ -22,8 +23,11 @@ const WIDTH = 380;
 export function SidePanel({ open, title, onClose, children, width = WIDTH }: { open: boolean; title: string; onClose: () => void; children: ReactNode; /** For a panel that holds a page of its own (a player's season). */ width?: number }) {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
+  // Back closes it, in a browser too. The panel is a window of its own, so Android tells it of Back and not
+  // the app: it passes that on, and a sheet opened from inside the panel closes before the panel does.
+  useBackCloses(open, onClose);
   return (
-    <Modal visible={open} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={open} transparent animationType="none" onRequestClose={() => void (closeTop() || onClose())} statusBarTranslucent>
       {/* The panel is a window of its own on a phone or tablet: a sheet opened from inside it (a new player's
           login, a new league) has to be hosted in here, or it opens behind the panel. */}
       <GestureHandlerRootView style={styles.host}>

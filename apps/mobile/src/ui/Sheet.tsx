@@ -16,6 +16,7 @@ import { useLayout } from '@/src/theme/layout';
 import { useUiScale } from '@/src/theme/scale';
 import { colors, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
+import { useSheetBack } from '@/src/ui/back';
 import { Text } from '@/src/ui/Text';
 
 interface Props {
@@ -55,6 +56,8 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
   const points = snapPoints ?? (tallWhenSmall && small ? ['92%'] : undefined);
   const insets = useSafeAreaInsets();
   const side = useSheetSide();
+  // Back closes it (Android's back key and gesture, a browser's Back) and the page stays.
+  const back = useSheetBack(() => ref.current?.dismiss(), { onDismiss });
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.6} />
@@ -93,7 +96,7 @@ export function Sheet({ ref, title, heading, snapPoints, tallWhenSmall, onDismis
       ref={ref}
       snapPoints={points}
       enableDynamicSizing={!points}
-      onDismiss={onDismiss}
+      {...back}
       stackBehavior={stack ?? "switch"}
       backdropComponent={backdrop}
       footerComponent={footer ? pinned : undefined}

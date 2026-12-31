@@ -31,6 +31,7 @@ import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { roleFill } from '@/src/ui/roleIcons';
 import { useSheetSide } from '@/src/ui/Sheet';
+import { useSheetBack } from '@/src/ui/back';
 import { Text } from '@/src/ui/Text';
 
 export interface SeasonStats {
@@ -60,6 +61,7 @@ export function StatsSheet({ ref, userId, boot, stats, seasonName }: Props) {
   const insets = useSafeAreaInsets();
   const nameOf = (id: number) => boot.core.members.find((m) => m.userId === id)?.name ?? '?';
   const close = () => (ref && 'current' in ref ? ref.current?.dismiss() : undefined);
+  const back = useSheetBack(close);
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.6} />
@@ -72,6 +74,7 @@ export function StatsSheet({ ref, userId, boot, stats, seasonName }: Props) {
     <BottomSheetModal
       style={side}
       ref={ref}
+      {...back}
       snapPoints={['92%']}
       enableDynamicSizing={false}
       backdropComponent={backdrop}

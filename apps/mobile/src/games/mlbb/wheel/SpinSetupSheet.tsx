@@ -16,6 +16,7 @@ import { IconButton } from '@/src/ui/IconButton';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 import { useSheetSide } from '@/src/ui/Sheet';
+import { useSheetBack } from '@/src/ui/back';
 import { Toggle } from '@/src/ui/Toggle';
 
 /** React Native Web ignores trackColor.true and needs its own props for the on state. */
@@ -57,6 +58,7 @@ export function SpinSetupSheet({ ref, players, roles, tonight, onDone }: Props) 
   const valid = playersOn >= 2 && rolesOn >= 1;
 
   const close = () => (ref && 'current' in ref ? ref.current?.dismiss() : undefined);
+  const back = useSheetBack(close, { onDismiss: () => setDraft(tonight) });
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.6} />
@@ -72,12 +74,12 @@ export function SpinSetupSheet({ ref, players, roles, tonight, onDone }: Props) 
       snapPoints={['80%']}
       enableDynamicSizing={false}
       backdropComponent={backdrop}
-      onDismiss={() => setDraft(tonight)}
+      {...back}
       backgroundStyle={styles.sheet}
       handleIndicatorStyle={styles.handle}>
       <View style={styles.header}>
         <Text variant="heading" style={styles.flex}>
-          Spin setup
+          Roll setup
         </Text>
         <IconButton icon={X} label="Close" onPress={close} />
       </View>
@@ -112,7 +114,7 @@ export function SpinSetupSheet({ ref, players, roles, tonight, onDone }: Props) 
         </View>
 
         <Text variant="label" muted>
-          On the wheel tonight
+          Roles tonight
         </Text>
         <View style={styles.group}>
           {roles.map((r, i) => {
@@ -123,7 +125,7 @@ export function SpinSetupSheet({ ref, players, roles, tonight, onDone }: Props) 
                 <Icon size={iconSize.md} strokeWidth={iconStroke} color={line} />
                 <Text style={styles.flex}>{r.name}</Text>
                 <Toggle
-                  accessibilityLabel={`${r.name} on the wheel tonight`}
+                  accessibilityLabel={`${r.name} on the dice tonight`}
                   value={!draft.offRoles.includes(r.id)}
                   onValueChange={(on) => toggle('offRoles', r.id, on)}
                 />

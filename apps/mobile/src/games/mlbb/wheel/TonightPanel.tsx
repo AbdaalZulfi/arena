@@ -83,7 +83,7 @@ export function TonightPanel({ players, roles, tonight, onChange, disabled }: Pr
 
         <View>
           <Text variant="heading" style={styles.title}>
-            On the wheel
+            Roles
           </Text>
           <View style={styles.tiles}>
             {rows.map((row, ri) => (
@@ -99,7 +99,7 @@ export function TonightPanel({ players, roles, tonight, onChange, disabled }: Pr
                     <Pressable
                       key={r.id}
                       accessibilityRole="switch"
-                      accessibilityLabel={`${r.name} on the wheel tonight`}
+                      accessibilityLabel={`${r.name} on the dice tonight`}
                       accessibilityState={{ checked: on, disabled }}
                       disabled={disabled}
                       onPress={() => flip('offRoles', r.id)}

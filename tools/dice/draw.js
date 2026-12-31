@@ -3,7 +3,7 @@
 (() => {
   const NEON = { tube: '#1e9bff', core: '#e3f4ff' }, EMBER = { tube: '#ff4a3d', core: '#ffd9d2' }, WHITE = { tube: '#cfe0ff', core: '#ffffff' };
   // The four marks a face can carry: a skull and a 3 (both worth 3), a 4 and the Arena swords (both worth 4).
-  const MARKS = { skull: { digit: null, tier: EMBER }, three: { digit: '3', tier: NEON }, four: { digit: '4', tier: NEON }, swords: { digit: null, tier: WHITE } };
+  const MARKS = { skull: { digit: null, tier: EMBER }, three: { digit: '3', tier: NEON }, four: { digit: '4', tier: NEON }, swords: { digit: null, tier: WHITE }, blank: { digit: null, tier: WHITE } };
   const SWORD = new Path2D('M0 -46 L3.4 -37 L3.4 18 L-3.4 18 L-3.4 -37 Z M-11 20.5 L11 20.5 M0 23 L0 33 M3 36.5 A3 3 0 1 1 -3 36.5 A3 3 0 1 1 3 36.5');
   const SKULL = new Path2D('M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z M10.6 12 A1.6 1.6 0 1 1 7.4 12 A1.6 1.6 0 1 1 10.6 12 M16.6 12 A1.6 1.6 0 1 1 13.4 12 A1.6 1.6 0 1 1 16.6 12 M12 15 L12.9 17 L11.1 17 Z');
   const SPARK = new Path2D('M50 35 L53.5 46.5 L65 50 L53.5 53.5 L50 65 L46.5 53.5 L35 50 L46.5 46.5 Z');
@@ -11,6 +11,7 @@
   // One stroke of a face's mark, at whatever width and colour the pen is set to, in a 1024 box.
   const trace = (g, k) => {
     g.lineJoin = g.lineCap = 'round'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    if (k === 'blank') return; // a worn face with no mark cut in it: the Play table's dice carry theirs as patches (atlas.js)
     if (k === 'skull') inScale(g, 512 - 12 * 31, 522 - 12.5 * 31, 31, 0, SKULL);
     else if (k === 'swords') { inScale(g, 512 + 33, 512 + 33, 7.8, -Math.PI / 4, SWORD); inScale(g, 512 - 33, 512 + 33, 7.8, Math.PI / 4, SWORD); }
     else { g.font = '400 640px "Bebas Neue"'; g.strokeText(MARKS[k].digit, 512, 737); }
@@ -95,13 +96,42 @@
     for (let n = 0; n < 380; n++) { const x = r() * 1024, y = r() * 1024, d = 1.5 + r() * 5.5; g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(x + 1.2, y + 1.2, d, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,.62)'; g.beginPath(); g.arc(x, y, d, 0, 7); g.fill(); }
   });
 
-  // The table: dark polished stone under one pool of light, with a fine grain so the dice read as small.
-  const table = () => sheet(512, (g) => {
-    const r = rng(99), pool = g.createRadialGradient(512, 520, 0, 512, 520, 330);
-    pool.addColorStop(0, '#222c3f'); pool.addColorStop(0.45, '#101724'); pool.addColorStop(1, '#05070d');
+  // The table: matte dark stone under one pool of light, with a fine grain and faint veins so the dice read
+  // as small. The picture covers the middle 18 units of the table (TABLE_SPAN in the app's table.ts); it
+  // is drawn as on a sheet of 30, of which that is the middle.
+  const table = () => sheet(1024, (g) => {
+    const q = rng(99), k = 30 / 18;
+    g.fillStyle = '#05070d'; g.fillRect(0, 0, 1024, 1024);
+    g.translate(512, 512); g.scale(k, k); g.translate(-512, -512);
+    const pool = g.createRadialGradient(512, 530, 0, 512, 530, 250);
+    pool.addColorStop(0, '#2b3854'); pool.addColorStop(0.5, '#141c2d'); pool.addColorStop(1, '#05070d');
     g.fillStyle = pool; g.fillRect(0, 0, 1024, 1024);
-    for (let n = 0; n < 26000; n++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.12)'; g.fillRect(r() * 1024, r() * 1024, 2.2, 2.2); }
+    for (let n = 0; n < 26000; n++) { g.fillStyle = q() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.12)'; g.fillRect(200 + q() * 624, 200 + q() * 624, 0.8, 0.8); }
+    // veins in the stone: fine pale and dark lines that wander
+    g.lineCap = g.lineJoin = 'round';
+    for (let n = 0; n < 60; n++) { let x = 260 + q() * 500, y = 260 + q() * 500, a = q() * 6.28; g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 9; s++) { a += (q() - 0.5) * 1.2; x += Math.cos(a) * (8 + q() * 22); y += Math.sin(a) * (8 + q() * 22); g.lineTo(x, y); } g.strokeStyle = n % 3 ? 'rgba(160,185,240,' + (0.03 + q() * 0.05) + ')' : 'rgba(0,0,0,' + (0.08 + q() * 0.1) + ')'; g.lineWidth = 0.35 + q() * 0.7; g.stroke(); }
   });
+
+  // The arena ring cut into the table, with the Arena mark at its middle: white on black, for the table to
+  // draw as a pale line with its shadow beside it. The picture covers RING_SPAN units (table.ts); the ring
+  // itself is 2.05 units across its radius.
+  const ring = () => {
+    const c = document.createElement('canvas'); c.width = c.height = 1024;
+    const g = c.getContext('2d'), R = 512 / 1.15;
+    g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024);
+    g.translate(512, 512); g.strokeStyle = g.fillStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, d = 0.055; g.globalAlpha = i % 2 ? 0.1 : 0.22; g.beginPath(); g.moveTo(Math.cos(a - d) * R * 0.5, Math.sin(a - d) * R * 0.5); g.lineTo(Math.cos(a - d) * R * 0.93, Math.sin(a - d) * R * 0.93); g.lineTo(Math.cos(a + d) * R * 0.93, Math.sin(a + d) * R * 0.93); g.lineTo(Math.cos(a + d) * R * 0.5, Math.sin(a + d) * R * 0.5); g.closePath(); g.fill(); }
+    g.globalAlpha = 1; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, R, 0, 7); g.stroke();
+    g.lineWidth = 2; g.globalAlpha = 0.7; g.beginPath(); g.arc(0, 0, R * 0.93, 0, 7); g.stroke(); g.beginPath(); g.arc(0, 0, R * 0.5, 0, 7); g.stroke();
+    g.setLineDash([3, 14]); g.lineWidth = 3; g.globalAlpha = 0.8; g.beginPath(); g.arc(0, 0, R * 0.44, 0, 7); g.stroke(); g.setLineDash([]);
+    for (let i = 0; i < 72; i++) { const a = (i / 72) * Math.PI * 2, long = i % 6 === 0; g.globalAlpha = long ? 0.9 : 0.5; g.lineWidth = long ? 3 : 1.6; g.beginPath(); g.moveTo(Math.cos(a) * R * (long ? 0.955 : 0.97), Math.sin(a) * R * (long ? 0.955 : 0.97)); g.lineTo(Math.cos(a) * R * 0.992, Math.sin(a) * R * 0.992); g.stroke(); }
+    // the Arena mark: two swords crossed, and the spark where they meet
+    const s = 2.5;
+    g.globalAlpha = 0.85;
+    for (const side of [1, -1]) { g.save(); g.translate(side * 4.23 * s, 4.23 * s); g.rotate((-side * Math.PI) / 4); g.scale(s, s); g.lineWidth = 3.2 / s; g.stroke(SWORD); g.restore(); }
+    g.save(); g.translate(-50 * s, -50 * s); g.scale(s, s); g.fill(SPARK); g.restore();
+    return c;
+  };
 
   // ---- sound, made from noise and tones: the toss, a knock, the neon cutting out, a tick as each die
   // lights, and a few notes for the total.
@@ -153,18 +183,19 @@
   window.bakeDice = async () => {
     await document.fonts.load('400 300px "Bebas Neue"');
     const files = {}, jpeg = (canvas, q) => canvas.toDataURL('image/jpeg', q).split(',')[1];
-    // One sheet for each kind of surface, three tiles by two: the four marks and the edge wear (the sixth is
-    // spare). A phone then opens six pictures, not twenty-two, and a die is drawn in one go. The order is
+    // One sheet for each kind of surface, three tiles by two: the four marks, the edge wear, and a worn face
+    // with no mark (for dice whose marks are laid on in the app). A phone then opens six pictures, not twenty-two, and a die is drawn in one go. The order is
     // TILE in the app's engine.ts.
-    const maps = Object.fromEntries(ORDER.map((k) => [k, face(k)])), worn = edge();
+    const maps = Object.fromEntries(ORDER.map((k) => [k, face(k)])), worn = edge(), blank = face('blank');
     const sheetOf = (tile, fill, parts) => { const c = document.createElement('canvas'); c.width = tile * 3; c.height = tile * 2; const g = c.getContext('2d'); g.fillStyle = fill; g.fillRect(0, 0, c.width, c.height); parts.forEach((p, n) => { if (p) g.drawImage(p, (n % 3) * tile, Math.floor(n / 3) * tile, tile, tile); }); return c; };
-    files['faces.jpg'] = jpeg(sheetOf(512, '#b9b9b9', [...ORDER.map((k) => maps[k].face), worn]), 0.9);
+    files['faces.jpg'] = jpeg(sheetOf(512, '#b9b9b9', [...ORDER.map((k) => maps[k].face), worn, blank.face]), 0.9);
     files['glow.jpg'] = jpeg(sheetOf(512, '#000', ORDER.map((k) => maps[k].glow)), 0.9);
     files['halo.jpg'] = jpeg(sheetOf(256, '#000', ORDER.map((k) => maps[k].halo)), 0.86);
     // Off the faces the edges are flat (no cut to shade) and a little smoother than dust.
-    files['depth.jpg'] = jpeg(sheetOf(256, '#9a9a9a', ORDER.map((k) => maps[k].depth)), 0.9);
-    files['rough.jpg'] = jpeg(sheetOf(256, 'rgb(0,204,0)', ORDER.map((k) => maps[k].rough)), 0.9);
-    files['table.jpg'] = jpeg(table(), 0.86);
+    files['depth.jpg'] = jpeg(sheetOf(256, '#9a9a9a', [...ORDER.map((k) => maps[k].depth), null, blank.depth]), 0.9);
+    files['rough.jpg'] = jpeg(sheetOf(256, 'rgb(0,204,0)', [...ORDER.map((k) => maps[k].rough), null, blank.rough]), 0.9);
+    files['table.jpg'] = jpeg(table(), 0.84);
+    files['ring.jpg'] = jpeg(ring(), 0.88);
     for (const [name, [seconds, score]] of Object.entries(SOUNDS)) files[name + '.wav'] = wav(await sound(seconds, score));
     return files;
   };

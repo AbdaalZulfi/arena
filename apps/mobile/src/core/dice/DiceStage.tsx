@@ -1,7 +1,7 @@
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import * as Haptics from 'expo-haptics';
-import { Skull, Swords } from 'lucide-react-native';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Info, Skull, Swords } from 'lucide-react-native';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { BackHandler, PixelRatio, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,26 +9,43 @@ import * as THREE from 'three';
 
 import { StageButtons } from '@/src/core/cards/CardViewer';
 import { createDice, type Dice, type Kind } from '@/src/core/dice/engine';
-import { diceHost, doneDice, type DiceAsk } from '@/src/core/dice/host';
+import { diceHost, doneDice, failDice, readyDice, type DiceAsk, type DiceTable, type TableRoll } from '@/src/core/dice/host';
 import { loadPictures } from '@/src/core/dice/pictures';
 import { diceSounds, readySounds, restSounds } from '@/src/core/dice/sounds';
-import { fonts, space } from '@/src/theme/tokens';
+import { fonts, radius, space } from '@/src/theme/tokens';
+import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
 
 // The stage is always dark, whatever the app's theme: the same night the cards are shown on.
-const NIGHT = '#05070D', PALE = '#F9FAFB', GREY = '#9CA3AF', FAINT = '#6B7280';
+const NIGHT = '#05070D', PALE = '#F9FAFB', GREY = '#9CA3AF';
 const GLOW: Record<Kind, string> = { sum: '#1e9bff', dud: '#ff4a3d', lucky: '#cfe0ff' };
 // While the stage waits out of sight it must not take a tap meant for the app under it. A phone is told so
 // with pointerEvents; a browser's canvas takes clicks regardless, so there the stage is also made hidden.
+// Says how long the dice took to get ready, in the device's log. For measuring a build; off in what ships.
+const DICE_TIMES = false;
 const OUT_OF_REACH = Platform.OS === 'web' ? ({ visibility: 'hidden' } as object) : null;
+
+/**
+ * The app itself, around everything but the dice. While a Lucky Lives roll is up over it, it takes no taps:
+ * on Android the roll is lifted over the app by elevation alone (see `over` below), which is how it is drawn
+ * but not how taps are handed out, so the app under it has to step aside for them to reach the roll.
+ */
+export function UnderDice({ children }: { children: ReactNode }) {
+  const { ask } = useSyncExternalStore(diceHost.subscribe, diceHost.get, diceHost.get);
+  return <View style={styles.app} pointerEvents={ask ? 'none' : 'auto'} collapsable={false}>{children}</View>;
+}
 
 /**
  * Where the dice live: once, over the whole app (the root layout holds this). Nothing is here until the
  * dice are wanted or being got ready (host.ts); then the stage is mounted, out of sight until it is shown.
+ *
+ * It is shown in one of two ways. For a Lucky Lives roll (`ask`) it comes up over everything, with its own
+ * words and button. For a page's table (`table`, the Play tab) it lies under the whole app instead, drawn
+ * through the page, which is see-through and says its own words: the same dice, the same scene, one set.
  */
 export function DiceHost() {
-  const { ask, warm } = useSyncExternalStore(diceHost.subscribe, diceHost.get, diceHost.get);
-  return ask || warm ? <DiceStage ask={ask} /> : null;
+  const { ask, warm, table, roll } = useSyncExternalStore(diceHost.subscribe, diceHost.get, diceHost.get);
+  return ask || warm || table ? <DiceStage ask={ask} table={table} roll={roll} /> : null;
 }
 
 /**
@@ -42,21 +59,35 @@ export function DiceHost() {
  * (`ask` set) only starts the dice turning and fades the stage in. If it is asked for before it is ready,
  * the dark stage and its title show at once and the dice fade in the moment they can be drawn.
  */
-function DiceStage({ ask }: { ask: DiceAsk | null }) {
+function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable | null; roll: TableRoll | null }) {
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
   const [phase, setPhase] = useState<'loading' | 'held' | 'rolling' | 'summed' | 'over' | 'failed'>('loading');
   const [tally, setTally] = useState<number[]>([]);
   const [result, setResult] = useState<{ kind: Kind; lives: number } | null>(null);
+  // What the skull and the swords are worth, behind a button at the top (owner 2026-12-30: nothing but the
+  // dice and their words on the stage itself).
+  const [info, setInfo] = useState<boolean>(false);
   // The stage's own size, once it has stopped changing: expo-gl never tells a scene that its view has grown.
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const settling = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dice = useRef<Dice | null>(null);
   const draw = useRef<((now: number) => void) | null>(null);
   const asked = useRef<DiceAsk | null>(ask);
+  // The page's table and its roll, as they are now (a Lucky Lives showing goes over them).
+  const tabled = useRef<DiceTable | null>(table);
+  tabled.current = table;
+  const rolled = useRef<TableRoll | null>(roll);
+  rolled.current = roll;
+  const thrown = useRef<number | null>(null);
+  const under = !ask && !!table;
+  const points = useRef<number>(0);
   const running = useRef<boolean>(false);
   const gone = useRef<boolean>(false);
   const failed = useRef<boolean>(false);
+  // Which graphics view is the one in use: a view replaced while it was still being set up (the screen's size
+  // settling as the app opens) must not go on working, nor have its dying taken for a phone that can't draw.
+  const views = useRef<number>(0);
   const lastBuzz = useRef<number>(0);
   const phaseNow = useRef<typeof phase>(phase);
   phaseNow.current = phase;
@@ -79,7 +110,7 @@ function DiceStage({ ask }: { ask: DiceAsk | null }) {
     if (running.current || !draw.current) return;
     running.current = true;
     const next = (now: number): void => {
-      if (gone.current || !asked.current || !draw.current) { running.current = false; return; }
+      if (gone.current || (!asked.current && !tabled.current) || !draw.current) { running.current = false; return; }
       draw.current(now);
       requestAnimationFrame(next);
     };
@@ -89,12 +120,31 @@ function DiceStage({ ask }: { ask: DiceAsk | null }) {
   const begin = (): void => {
     const now = asked.current, made = dice.current;
     if (!now || !made) return;
+    made.table(null);
     made.ask(now.lives);
     made.hold(performance.now());
     setPhase('held');
     shown3d.value = withTiming(1, { duration: 220 });
     loop();
     void readySounds();
+  };
+  // The page's table: the dice dressed for it, in the hand, in sight; and thrown, if the page has already asked.
+  const lay = (): void => {
+    const now = tabled.current, made = dice.current;
+    if (!now || !made || asked.current) return;
+    made.table(now.dice);
+    made.hold(performance.now());
+    thrown.current = null;
+    shown3d.value = withTiming(1, { duration: 220 });
+    loop();
+    void readySounds();
+    cast();
+  };
+  const cast = (): void => {
+    const now = rolled.current, made = dice.current;
+    if (!made || asked.current || !tabled.current) return;
+    if (now && thrown.current !== now.id) { thrown.current = now.id; made.rollTable(now.shows, performance.now()); }
+    else if (!now && thrown.current !== null) { thrown.current = null; made.hold(performance.now(), true); }
   };
 
   useEffect(() => {
@@ -108,8 +158,13 @@ function DiceStage({ ask }: { ask: DiceAsk | null }) {
   const showing = ask?.id ?? null;
   useEffect(() => {
     asked.current = ask;
-    if (!ask) { seen.value = withTiming(0, { duration: 160 }); return; }
-    setTally([]); setResult(null); landed.value = 0; wash.value = 0;
+    if (!ask) {
+      // The showing is over: out of sight, or back to the page's table if it has one.
+      seen.value = withTiming(tabled.current ? 1 : 0, { duration: 160 });
+      lay();
+      return;
+    }
+    setTally([]); setResult(null); setInfo(false); landed.value = 0; wash.value = 0;
     seen.value = withTiming(1, { duration: 180 });
     if (failed.current) setPhase('failed');
     else if (dice.current) begin();
@@ -122,17 +177,37 @@ function DiceStage({ ask }: { ask: DiceAsk | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showing]);
 
+  // The page's table comes, changes or goes.
+  useEffect(() => {
+    if (asked.current) return;
+    seen.value = withTiming(table ? 1 : 0, { duration: 180 });
+    if (failed.current) { if (table) failDice(); return; }
+    lay();
+    // seen and lay are the same from one drawing to the next.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [table]);
+  // The page throws the dice, or gathers them.
+  const rolling = roll?.id ?? null;
+  useEffect(() => {
+    cast();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rolling]);
+
   const onLayout = (e: LayoutChangeEvent): void => {
     const { width, height } = e.nativeEvent.layout;
     if (settling.current) clearTimeout(settling.current);
-    settling.current = setTimeout(() => { if (!gone.current && width > 0 && height > 0) setSize((was) => (was && was.width === width && was.height === height ? was : { width, height })); }, size ? 150 : 30);
+    // The first size waits a little longer: as the app opens the screen's size is given twice in a row, and a
+    // view made for the first would be thrown away half built.
+    settling.current = setTimeout(() => { if (!gone.current && width > 0 && height > 0) setSize((was) => (was && was.width === width && was.height === height ? was : { width, height })); }, size ? 150 : 300);
   };
   // A phone's screen packs three pixels or more to a point. The dice are drawn at two and stretched: far
   // fewer pixels for the graphics chip to fill, and no softer to the eye.
   const shrink = Math.max(1, PixelRatio.get() / 2);
 
   const onContextCreate = async (gl: ExpoWebGLRenderingContext) => {
+    const mine = ++views.current, stale = (): boolean => gone.current || mine !== views.current;
     try {
+      const t0 = performance.now(), took: string[] = [], lap = (what: string): void => { took.push(what + ' ' + Math.round(performance.now() - t0)); };
       const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
       // three.js asks its canvas only for a size and a place to hang listeners; a phone has no canvas, so it gets a stand-in.
       const canvas = (gl as unknown as { canvas?: HTMLCanvasElement }).canvas ?? ({ width, height, style: {}, addEventListener() {}, removeEventListener() {}, clientWidth: width, clientHeight: height } as unknown as HTMLCanvasElement);
@@ -141,73 +216,95 @@ function DiceStage({ ask }: { ask: DiceAsk | null }) {
       // Asking the chip whether each program built stops everything until it has; nobody reads the answer in a released app.
       renderer.debug.checkShaderErrors = __DEV__;
       const pictures = await loadPictures(gl, renderer);
-      if (gone.current) return;
+      lap('pictures');
+      if (stale()) return;
       const made = createDice(renderer, pictures, {
         width, height, lives: asked.current?.lives ?? null, still,
         events: {
-          toss: (kind) => { diceSounds.toss(kind); setPhase('rolling'); },
+          thrown: (order) => rolled.current?.onThrown?.(order),
+          toss: (kind) => { diceSounds.toss(kind); if (asked.current) setPhase('rolling'); },
           knock: (strength) => {
             diceSounds.knock(strength);
             const now = Date.now();
             if (strength > 0.3 && now - lastBuzz.current > 90) { lastBuzz.current = now; void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); }
           },
           dark: () => diceSounds.down(),
-          lit: (n, worths) => { diceSounds.tick(n); setTally(worths); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined); },
+          lit: (n, worths) => { diceSounds.tick(n); if (asked.current) setTally(worths); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined); },
           total: (kind, total) => {
             diceSounds.total(kind);
+            // A table's roll: the page says what landed.
+            if (!asked.current) { rolled.current?.onLanded(); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined); return; }
             setResult({ kind, lives: total }); setPhase('summed');
             landed.value = withTiming(1, { duration: kind === 'dud' || still ? 500 : 420, easing: kind === 'dud' || still ? Easing.out(Easing.quad) : Easing.out(Easing.back(2.4)) });
             if (kind !== 'dud' && !still) wash.value = withSequence(withTiming(kind === 'lucky' ? 0.85 : 0.2, { duration: 30 }), withTiming(0, { duration: kind === 'lucky' ? 800 : 380, easing: Easing.out(Easing.quad) }));
             void Haptics.notificationAsync(kind === 'dud' ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success).catch(() => undefined);
           },
-          over: () => setPhase('over'),
+          over: () => { if (asked.current) setPhase('over'); else rolled.current?.onOver?.(); },
         },
       });
+      lap('built');
       // Got ready a piece each frame, so nothing else in the app waits on it for long.
       for (const piece of made.warm) {
         piece();
         await new Promise<void>((done) => requestAnimationFrame(() => done()));
-        if (gone.current) return;
+        if (stale()) return;
       }
-      let drawn = 0, began = 0;
       draw.current = (now: number): void => {
         // On the web the canvas follows the window; on a phone the view is made again when its size changes.
         if (gl.drawingBufferWidth !== renderer.domElement.width || gl.drawingBufferHeight !== renderer.domElement.height) made.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
+        // A page's table sits in the page's middle, which a side panel moves off the screen's; a Lucky Lives roll has the whole screen.
+        made.shift(asked.current || !tabled.current || !points.current ? 0 : Math.round(((tabled.current.shiftX ?? 0) * gl.drawingBufferWidth) / points.current));
         made.frame(now);
         gl.endFrameEXP();
-        // A phone that can't keep up gets a lighter scene: after the first second, under 24 frames a second is too slow.
-        if (++drawn === 30) began = now;
-        if (drawn === 90 && now - began > 2500) made.lighten();
       };
       dice.current = made;
+      lap('warm');
+      if (__DEV__ || DICE_TIMES) console.log('[dice] ready at ' + Math.round(performance.now()) + ' ms of the app; from the context: ' + took.join(', ') + '; ' + width + 'x' + height);
+      readyDice();
       // Asked for while it was being made: show it now. Otherwise it waits, drawn and ready, out of sight.
-      if (asked.current) begin();
-    } catch {
+      if (asked.current) begin(); else lay();
+    } catch (e) {
+      if (stale()) return;
+      if (__DEV__) console.warn('[dice] could not be drawn: ' + String(e));
       // No 3D on this phone: the number is said plainly, so nobody is left without their lives.
       failed.current = true;
       if (!gone.current && asked.current) setPhase('failed');
+      if (!gone.current && tabled.current) failDice();
     }
   };
 
   const tap = () => {
+    setInfo(false);
     if (phase === 'held') dice.current?.roll(performance.now());
   };
+  points.current = size?.width ?? 0;
   const lives = ask?.lives ?? null;
   const shown = phase === 'failed' ? (lives === null ? null : { kind: 'sum' as Kind, lives }) : result;
 
   return (
-    <Animated.View style={[styles.root, stageStyle, ask ? null : OUT_OF_REACH]} onLayout={onLayout} pointerEvents={ask ? 'auto' : 'none'} accessibilityViewIsModal={!!ask} accessibilityElementsHidden={!ask} importantForAccessibility={ask ? 'yes' : 'no-hide-descendants'}>
+    <Animated.View style={[styles.root, ask ? styles.over : null, stageStyle, ask || table ? null : OUT_OF_REACH]} onLayout={onLayout} pointerEvents={ask ? 'auto' : 'none'} accessibilityViewIsModal={!!ask} accessibilityElementsHidden={!ask} importantForAccessibility={ask ? 'yes' : 'no-hide-descendants'}>
       {phase !== 'failed' && size && (
         <Animated.View pointerEvents="none" style={[styles.scene, { width: size.width / shrink, height: size.height / shrink, transform: [{ translateX: (size.width - size.width / shrink) / 2 }, { translateY: (size.height - size.height / shrink) / 2 }, { scale: shrink }] }, sceneStyle]}>
           <GLView key={size.width + 'x' + size.height} style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
         </Animated.View>
       )}
+      {!under && (
+      <>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: GLOW[result?.kind ?? 'sum'] }, washStyle]} />
       <Pressable style={StyleSheet.absoluteFill} onPress={tap} disabled={phase !== 'held'} accessibilityRole="button" accessibilityLabel="The dice. Tap to roll." />
 
       <Text fixed style={[styles.kicker, { top: insets.top + 22 }]} numberOfLines={1}>{ask?.title ?? ''}</Text>
+      <View style={[styles.top, { top: insets.top + 12 }]}>
+        <IconButton icon={Info} label={info ? 'Hide what the marks are worth' : 'What the marks are worth'} onPress={() => setInfo((v) => !v)} color={info ? PALE : GREY} />
+        {info && (
+          <Pressable onPress={() => setInfo(false)} accessibilityRole="text" style={styles.info}>
+            <View style={styles.infoRow}><Skull size={18} color={GREY} /><Text fixed style={styles.infoText}>Counts as 3. Three skulls: 7 lives</Text></View>
+            <View style={styles.infoRow}><Swords size={18} color={GREY} /><Text fixed style={styles.infoText}>Count as 4. Three swords: 14 lives</Text></View>
+          </Pressable>
+        )}
+      </View>
 
-      <View pointerEvents="none" style={[styles.words, { bottom: insets.bottom + 110 }]}>
+      <View pointerEvents="none" style={[styles.words, { bottom: insets.bottom + 92 }]}>
         {phase === 'held' && <Animated.View style={promptStyle}><Text fixed style={styles.prompt}>Tap to roll</Text></Animated.View>}
         {(phase === 'rolling' || phase === 'summed' || phase === 'over') && <Text fixed style={styles.tally}>{tally.join('  +  ')}</Text>}
         {phase === 'failed' && shown && <Text fixed style={[styles.result, { textShadowColor: GLOW.sum }]}>{shown.lives} Lives</Text>}
@@ -220,24 +317,27 @@ function DiceStage({ ask }: { ask: DiceAsk | null }) {
       </View>
 
       {(phase === 'over' || phase === 'failed') && (
-        <View style={[styles.foot, { bottom: insets.bottom + 44 }]}>
+        <View style={[styles.foot, { bottom: insets.bottom + 24 }]}>
           <StageButtons actions={[{ label: 'OK', onPress: doneDice }]} />
         </View>
       )}
-
-      <View pointerEvents="none" style={[styles.key, { bottom: insets.bottom + 14 }]}>
-        <View style={styles.keyPart}><Skull size={14} color={FAINT} /><Text fixed style={styles.keyText}>Skull counts as 3</Text></View>
-        <View style={styles.keyPart}><Swords size={14} color={FAINT} /><Text fixed style={styles.keyText}>Swords count as 4</Text></View>
-      </View>
+      </>
+      )}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  // Over everything in the app, sheets included.
-  root: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: NIGHT, zIndex: 100, elevation: 100 },
+  app: { flex: 1 },
+  // The app's first view, so by itself it lies under everything: a page's table, seen through the page.
+  root: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: NIGHT },
+  // For a Lucky Lives roll: over everything in the app, sheets included. On Android that is by elevation alone:
+  // a change of zIndex has the view taken out and put back, which throws its drawing surface away, and the
+  // whole scene would be built again every time the dice changed places.
+  over: Platform.OS === 'android' ? { elevation: 100 } : { zIndex: 100 },
   scene: { position: 'absolute', left: 0, top: 0 },
-  kicker: { position: 'absolute', left: space.edge, right: space.edge, fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 1.5, color: GREY, textAlign: 'center' },
+  // Clear of the info button on the right, and as far in on the left so it stays centred.
+  kicker: { position: 'absolute', left: 60, right: 60, fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 1.5, color: GREY, textAlign: 'center' },
   words: { position: 'absolute', left: space.edge, right: space.edge, alignItems: 'center', gap: 10 },
   prompt: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 4, color: PALE, textAlign: 'center', marginBottom: 50 },
   tally: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 2, color: '#D1D5DB', textAlign: 'center', minHeight: 36 },
@@ -247,7 +347,8 @@ const styles = StyleSheet.create({
   dud: { color: '#D1D5DB' },
   note: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, letterSpacing: 2, color: GREY, textAlign: 'center', textTransform: 'uppercase' },
   foot: { position: 'absolute', left: space.edge, right: space.edge },
-  key: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 18 },
-  keyPart: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  keyText: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 16, color: FAINT },
+  top: { position: 'absolute', right: space.md, alignItems: 'flex-end', gap: space.xs },
+  info: { padding: space.md, gap: space.sm, borderRadius: radius.surface, backgroundColor: '#111827', borderWidth: 1, borderColor: '#1F2937' },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  infoText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: '#E5E7EB' },
 });

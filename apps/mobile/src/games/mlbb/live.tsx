@@ -130,14 +130,14 @@ function putAway(on: string | null) {
 }
 
 /** In the header while the cards are put away and something is on: brings them back. */
-export function PlayingNowIcon({ leagueId }: { leagueId: number }) {
+export function PlayingNowIcon({ leagueId, color = colors.text }: { leagueId: number; /** The header's ink where it sits on a dark stage. */ color?: string }) {
   const { live, on } = useWhatsOn(leagueId);
   const closed = useSyncExternalStore(watchPutAway, putAwayNow);
   if (on === '' || closed !== on) return null;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Show what's on now" hitSlop={4} onPress={() => putAway(null)}
       style={({ pressed }) => [styles.small, pressed && styles.smallPressed]}>
-      <Swords size={iconSize.lg} strokeWidth={iconStroke} color={colors.text} />
+      <Swords size={iconSize.lg} strokeWidth={iconStroke} color={color} />
       <View style={styles.dot}><PulseDot color={live.length > 0 ? undefined : colors.pending} /></View>
     </Pressable>
   );

@@ -66,7 +66,7 @@ export function FaceOffScreen({ leagueId, params }: FaceOffProps) {
         icon={Dices}
         title="This draw is out of date"
         message="Players or roles have changed."
-        action={{ label: 'Back to the wheel', onPress: () => router.replace('/') }}
+        action={{ label: 'Back to the dice', onPress: () => router.replace('/') }}
       />
     );
   const seriesId = params.series ? Number(params.series) : null;

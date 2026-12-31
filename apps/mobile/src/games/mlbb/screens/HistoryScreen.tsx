@@ -253,7 +253,7 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
             {active > 0 ? (
               <EmptyState fill icon={ListFilter} title="No matches for these filters" body="Try fewer filters." action={{ label: 'Clear filters', onPress: () => setFilter(NO_FILTER) }} />
             ) : (
-              <EmptyState fill actionLargeOnly icon={HistoryIcon} title="No matches this season yet" body="Saved matches show up here." action={{ label: 'Go to the wheel', onPress: () => router.navigate('/') }} />
+              <EmptyState fill actionLargeOnly icon={HistoryIcon} title="No matches this season yet" body="Saved matches show up here." action={{ label: 'Go to the dice', onPress: () => router.navigate('/') }} />
             )}
           </View>
         )
