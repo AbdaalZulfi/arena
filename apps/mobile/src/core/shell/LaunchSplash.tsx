@@ -15,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
+import { launchOver } from '@/src/core/shell/launched';
 import { ClashMark, GRIP_LEFT, GRIP_RIGHT, SparkSvg, SwordSvg, clashColors } from '@/src/ui/ClashMark';
 import { fonts } from '@/src/theme/tokens';
 
@@ -104,7 +105,10 @@ export function LaunchSplash({ ready }: { ready: boolean }) {
   useEffect(() => {
     if (!played || !ready) return;
     exit.value = withTiming(1, { duration: EXIT, easing: Easing.in(Easing.quad) });
-    const t = setTimeout(() => setGone(true), EXIT + 30);
+    const t = setTimeout(() => {
+      setGone(true);
+      launchOver();
+    }, EXIT + 30);
     return () => clearTimeout(t);
   }, [played, ready, exit]);
   useEffect(() => {
