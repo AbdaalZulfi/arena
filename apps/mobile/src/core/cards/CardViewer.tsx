@@ -1,13 +1,9 @@
 import { Info, X } from 'lucide-react-native';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
-  type SharedValue,
-  SensorType,
-  useAnimatedReaction,
-  useAnimatedSensor,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -45,9 +41,9 @@ export function howToGetIt(card: Card): [string, string] {
 
 /**
  * A card opened full screen, like holding it (user decision 2026-12-17): it flies in and a shine sweeps
- * over it; it stands straight, and tilting the phone tilts it a little and moves the foil and the gleam; tap
- * it to flip it over. A finger doesn't swivel it (owner 2026-12-31: "this effect that we do on grab" should
- * come from moving the phone, not from dragging the card). The info
+ * over it; it stands straight and stays so, the shine passing slowly over it; tap it to flip it over. Nothing
+ * swivels it (owner 2026-12-31: not a finger, and then not the phone's tilt either: "just keep it static...
+ * it looks ugly"). The info
  * button says how to get it. mine: where you won it (My power cards).
  */
 export function CardViewer({ card, mine, onClose, action }: { card: Card | null; mine?: string | null; onClose: () => void; action?: StageAction }) {
@@ -109,13 +105,11 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
 
   const enter = useSharedValue<number>(0);
   const flip = useSharedValue<number>(0);
-  const tiltX = useSharedValue<number>(0);
-  const tiltY = useSharedValue<number>(0);
   const sweep = useSharedValue<number>(-1.8);
   const twinkle = useSharedValue<number>(0);
   const spin = useSharedValue<number>(0);
   const broke = useSharedValue<number>(0);
-  const light = useDerivedValue<number>(() => sweep.value + tiltX.value * 1.3 + tiltY.value * 0.35);
+  const light = useDerivedValue<number>(() => sweep.value);
 
   useEffect(() => {
     const wave = Easing.inOut(Easing.sin);
@@ -141,13 +135,13 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
         { perspective: 1200 },
         { translateY: (1 - e) * 120 },
         { scale: 0.5 + 0.5 * e },
-        { rotateY: `${flip.value * 180 + tiltX.value * 16 - (1 - e) * 40}deg` },
-        { rotateX: `${-tiltY.value * 12 + (1 - e) * 18}deg` },
+        { rotateY: `${flip.value * 180 - (1 - e) * 40}deg` },
+        { rotateX: `${(1 - e) * 18}deg` },
       ],
     };
   });
-  const frontStyle = useAnimatedStyle(() => ({ opacity: flip.value * 180 + tiltX.value * 16 < 90 ? 1 : 0 }));
-  const backStyle = useAnimatedStyle(() => ({ opacity: flip.value * 180 + tiltX.value * 16 < 90 ? 0 : 1 }));
+  const frontStyle = useAnimatedStyle(() => ({ opacity: flip.value * 180 < 90 ? 1 : 0 }));
+  const backStyle = useAnimatedStyle(() => ({ opacity: flip.value * 180 < 90 ? 0 : 1 }));
   const haloStyle = useAnimatedStyle(() => ({
     // The light behind a card goes out as it breaks.
     opacity: enter.value * (0.75 + 0.25 * twinkle.value) * (1 - Math.min(1, Math.max(0, broke.value))),
@@ -162,7 +156,6 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
   return (
     <View style={styles.root}>
       {onClose && <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />}
-      {Platform.OS !== 'web' && <PhoneTilt x={tiltX} y={tiltY} />}
       <View pointerEvents="box-none" style={styles.centre}>
         {title && <Animated.Text style={[styles.title, chromeStyle]}>{title}</Animated.Text>}
         <View pointerEvents="box-none" style={styles.stage}>
@@ -213,26 +206,6 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
       </Animated.View>
     </View>
   );
-}
-
-/** On a phone, tilting it tilts the card and moves the light (gravity, relative to how it was held when the card opened). */
-function PhoneTilt({ x, y }: { x: SharedValue<number>; y: SharedValue<number> }) {
-  const gravity = useAnimatedSensor(SensorType.GRAVITY, { interval: 'auto' });
-  const base = useSharedValue<{ x: number; y: number } | null>(null);
-  useAnimatedReaction(
-    () => gravity.sensor.value,
-    (v) => {
-      if (!base.value) {
-        base.value = { x: v.x, y: v.y };
-        return;
-      }
-      const tx = Math.max(-1, Math.min(1, -(v.x - base.value.x) / 3.2));
-      const ty = Math.max(-1, Math.min(1, (v.y - base.value.y) / 3.2));
-      x.value = x.value * 0.8 + tx * 0.2;
-      y.value = y.value * 0.8 + ty * 0.2;
-    },
-  );
-  return null;
 }
 
 /** The light behind the card: rarer, brighter. Legendary gets turning gold rays. */

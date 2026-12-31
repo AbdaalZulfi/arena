@@ -136,11 +136,12 @@ const NAME_AT = { x: 10, y: 78, under: 15 };
 /**
  * The name as outlines, not SVG text: a phone's text engine may place SVG text letter by letter, badly (see
  * `outline`). Large and white along the slab's slanted edge, with a dark shadow so it reads on any picture;
- * a long name is set smaller so it stays on the card.
+ * a long name is set smaller so it keeps clear of the card's right edge.
  */
 function nameXml(card: CardFace, fill = '#F9FAFB'): string {
-  const room = IW - 20;
-  let size = 50;
+  // A step down from 50 and the full width (owner 2026-12-31: "dial down the title... decrease the fonts a bit").
+  const room = (IW - 20) * 0.85;
+  let size = 42;
   let line = outline(card.name, size, { x: NAME_AT.x, y: NAME_AT.y, letterSpacing: 1 });
   if (line.width > room) {
     size = Math.floor((size * room) / line.width);
@@ -185,20 +186,30 @@ function metalOf(rarity: string, kind: string) {
 }
 
 /**
- * The foil over the picture, twice its width so it can slide: etched grain all over, and a bright band in
- * the middle that catches the light. Null for a card with no foil (only the gleam).
+ * The foil's etched grain (and its tint), lying still over the whole picture. It used to be part of the
+ * sliding band's layer, so when the light swung far the lines slid off with it and stopped short across the
+ * card (owner 2026-12-31: "the diagonal lines, they get cut off"). Null for a card with no foil.
+ */
+function grainXml(rarity: string, kind: string): string | null {
+  const f = metalOf(rarity, kind);
+  if (!f) return null;
+  const tint = f.tint ? `<rect width="${IW}" height="${IH}" fill="${f.tint}" opacity="${rarity === 'ghost' ? 0.2 : 0.08}"/>` : '';
+  return `<svg width="${IW}" height="${IH}" viewBox="0 0 ${IW} ${IH}">${tint}${etched(IW, IH, f.grain, f.grainA * 0.8)}</svg>`;
+}
+
+/**
+ * The foil's bright band, which catches the light: a layer twice the picture's width so it can slide, clear
+ * but for the band in its middle. Null for a card with no foil (only the gleam).
  */
 function foilXml(rarity: string, kind: string, uid: string): string | null {
   const f = metalOf(rarity, kind);
   if (!f) return null;
-  const ghost = rarity === 'ghost';
   const fw = IW * 2;
-  const wide = rarity === 'legendary' || ghost ? 0.2 : 0.14;
+  const wide = rarity === 'legendary' || rarity === 'ghost' ? 0.2 : 0.14;
   const a = f.bandA * 0.75;
   const stop = (o: number, c: string, alpha: number) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${alpha}"/>`;
   const band = `<linearGradient id="f${uid}" x1="0" y1="0" x2="1" y2="0.3">${stop(0.5 - wide, f.band, 0)}${stop(0.5 - wide / 3, f.band, a * 0.6)}${stop(0.5, f.core, a)}${stop(0.5 + wide / 3, f.band, a * 0.6)}${stop(0.5 + wide, f.band, 0)}</linearGradient>`;
-  const tint = f.tint ? `<rect width="${fw}" height="${IH}" fill="${f.tint}" opacity="${ghost ? 0.2 : 0.08}"/>` : '';
-  return `<svg width="${fw}" height="${IH}" viewBox="0 0 ${fw} ${IH}"><defs>${band}</defs>${tint}${etched(fw, IH, f.grain, f.grainA * 0.8)}<rect width="${fw}" height="${IH}" fill="url(#f${uid})"/></svg>`;
+  return `<svg width="${fw}" height="${IH}" viewBox="0 0 ${fw} ${IH}"><defs>${band}</defs><rect width="${fw}" height="${IH}" fill="url(#f${uid})"/></svg>`;
 }
 
 /** The same foil where the light usually rests, still, as markup on IW × IH: for the one-drawing face of a small card. */
@@ -311,12 +322,14 @@ export function PowerCard({ card, width = W, light, twinkle, dead }: {
   const name = useMemo(() => nameXml(card), [card]);
   const wedge = useMemo(() => wedgeXml(m), [m]);
   const mark = useMemo(() => markXml(card.kind), [card.kind]);
+  const grain = useMemo(() => grainXml(finish, card.kind), [finish, card.kind]);
   const foil = useMemo(() => foilXml(finish, card.kind, uid), [finish, card.kind, uid]);
   const glare = useMemo(() => glareXml(finish, uid), [finish, uid]);
   const sparkA = useMemo(() => sparklesXml(finish, card.kind, 0), [finish, card.kind]);
   const sparkB = useMemo(() => sparklesXml(finish, card.kind, 1), [finish, card.kind]);
 
   const lit = useDerivedValue<number>(() => 1 - Math.min(1, Math.max(0, d.value)));
+  const grainStyle = useAnimatedStyle(() => ({ opacity: lit.value }));
   const foilStyle = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ translateX: -IW / 2 - l.value * IW * 0.5 }] }));
   const aStyle = useAnimatedStyle(() => ({ opacity: (0.25 + 0.75 * t.value) * lit.value }));
   const bStyle = useAnimatedStyle(() => ({ opacity: (1 - 0.75 * t.value) * lit.value }));
@@ -326,6 +339,11 @@ export function PowerCard({ card, width = W, light, twinkle, dead }: {
       <SvgXml xml={edge} width={W} height={H} style={StyleSheet.absoluteFill} />
       <View style={styles.picture}>
         <SvgXml xml={scene} width={IW} height={IH} />
+        {grain && (
+          <Animated.View pointerEvents="none" style={[styles.layer, grainStyle]}>
+            <SvgXml xml={grain} width={IW} height={IH} />
+          </Animated.View>
+        )}
         {foil && (
           <Animated.View pointerEvents="none" style={[styles.foil, foilStyle]}>
             <SvgXml xml={foil} width={IW * 2} height={IH} />
