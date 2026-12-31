@@ -8,16 +8,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as THREE from 'three';
 
 import { StageButtons } from '@/src/core/cards/CardViewer';
-import { createDice, type Dice, type Kind } from '@/src/core/dice/engine';
-import { diceHost, doneDice, failDice, readyDice, type DiceAsk, type DiceTable, type TableRoll } from '@/src/core/dice/host';
-import { loadPictures } from '@/src/core/dice/pictures';
+import { createDice, type DayLook, type Dice, type Kind, type ModelPictures } from '@/src/core/dice/engine';
+import { diceHost, doneDice, failDice, lastDiceTable, readyDice, type DiceAsk, type DiceTable, type TableRoll } from '@/src/core/dice/host';
+import type { FaceArt } from '@/src/core/dice/marks';
+import { loadModelPictures, loadPictures } from '@/src/core/dice/pictures';
 import { diceSounds, readySounds, restSounds } from '@/src/core/dice/sounds';
-import { fonts, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, radius, roleLine, space, themeName } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
 
-// The stage is always dark, whatever the app's theme: the same night the cards are shown on.
+// A roll's own stage (Lucky Lives) is always dark, whatever the app's theme: the same night the cards are shown on.
 const NIGHT = '#05070D', PALE = '#F9FAFB', GREY = '#9CA3AF';
+// A page's table is the page (owner 2026-12-31: "in light mode the Play tab remains dark"): in the light theme
+// it is drawn by day, in the page's own colours; in the dark theme it is the night.
+const DAY: DayLook | null = themeName === 'light' ? { page: colors.bg, ink: colors.text, line: roleLine } : null;
+const PAGE = DAY ? DAY.page : NIGHT;
+// What a try-out of the Blender die carries when no page has laid a table yet.
+const TRY_DICE: [FaceArt[], FaceArt[], FaceArt[]] = [[{ word: 'Arena' }], [{ word: 'Dice' }], [{ icon: 'swords', colour: '#cfe0ff' }]];
 const GLOW: Record<Kind, string> = { sum: '#1e9bff', dud: '#ff4a3d', lucky: '#cfe0ff' };
 // While the stage waits out of sight it must not take a tap meant for the app under it. A phone is told so
 // with pointerEvents; a browser's canvas takes clicks regardless, so there the stage is also made hidden.
@@ -72,6 +79,9 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const settling = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dice = useRef<Dice | null>(null);
+  // What the scene is drawn with, for pictures fetched later (the Blender die's, only when it is tried).
+  const gear = useRef<{ gl: ExpoWebGLRenderingContext; renderer: THREE.WebGLRenderer } | null>(null);
+  const modelPictures = useRef<ModelPictures | null>(null);
   const draw = useRef<((now: number) => void) | null>(null);
   const asked = useRef<DiceAsk | null>(ask);
   // The page's table and its roll, as they are now (a Lucky Lives showing goes over them).
@@ -120,7 +130,15 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const begin = (): void => {
     const now = asked.current, made = dice.current;
     if (!now || !made) return;
-    made.table(null);
+    if (now.model && !modelPictures.current) {
+      // The Blender die's pictures are fetched the first time it is tried; then this begins again.
+      const with3d = gear.current;
+      if (with3d) void loadModelPictures(with3d.gl, with3d.renderer).then((got) => { modelPictures.current = got; if (!gone.current && asked.current === now) begin(); }, () => { if (!gone.current && asked.current === now) setPhase('failed'); });
+      return;
+    }
+    made.model(now.model ? modelPictures.current : null);
+    made.look(false);
+    made.table(now.model ? (lastDiceTable()?.dice ?? TRY_DICE) : null);
     made.ask(now.lives);
     made.hold(performance.now());
     setPhase('held');
@@ -132,6 +150,8 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const lay = (): void => {
     const now = tabled.current, made = dice.current;
     if (!now || !made || asked.current) return;
+    made.model(null);
+    made.look(true);
     made.table(now.dice);
     made.hold(performance.now());
     thrown.current = null;
@@ -219,7 +239,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
       lap('pictures');
       if (stale()) return;
       const made = createDice(renderer, pictures, {
-        width, height, lives: asked.current?.lives ?? null, still,
+        width, height, lives: asked.current?.lives ?? null, still, day: DAY,
         events: {
           thrown: (order) => rolled.current?.onThrown?.(order),
           toss: (kind) => { diceSounds.toss(kind); if (asked.current) setPhase('rolling'); },
@@ -234,6 +254,8 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
             diceSounds.total(kind);
             // A table's roll: the page says what landed.
             if (!asked.current) { rolled.current?.onLanded(); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined); return; }
+            // A try-out of the Blender die: there is nothing to add up.
+            if (asked.current.model) { setPhase('summed'); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined); return; }
             setResult({ kind, lives: total }); setPhase('summed');
             landed.value = withTiming(1, { duration: kind === 'dud' || still ? 500 : 420, easing: kind === 'dud' || still ? Easing.out(Easing.quad) : Easing.out(Easing.back(2.4)) });
             if (kind !== 'dud' && !still) wash.value = withSequence(withTiming(kind === 'lucky' ? 0.85 : 0.2, { duration: 30 }), withTiming(0, { duration: kind === 'lucky' ? 800 : 380, easing: Easing.out(Easing.quad) }));
@@ -258,6 +280,8 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
         gl.endFrameEXP();
       };
       dice.current = made;
+      gear.current = { gl, renderer };
+      modelPictures.current = null;
       lap('warm');
       if (__DEV__ || DICE_TIMES) console.log('[dice] ready at ' + Math.round(performance.now()) + ' ms of the app; from the context: ' + took.join(', ') + '; ' + width + 'x' + height);
       readyDice();
@@ -275,14 +299,19 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
 
   const tap = () => {
     setInfo(false);
-    if (phase === 'held') dice.current?.roll(performance.now());
+    if (phase !== 'held') return;
+    if (ask?.model) {
+      // A try-out: each die lands on any of what it carries.
+      const carried = lastDiceTable()?.dice ?? TRY_DICE, any = (faces: FaceArt[]): FaceArt => faces[Math.floor(Math.random() * faces.length)] ?? TRY_DICE[2][0]!;
+      dice.current?.rollTable([any(carried[0]), any(carried[1]), any(carried[2])], performance.now());
+    } else dice.current?.roll(performance.now());
   };
   points.current = size?.width ?? 0;
   const lives = ask?.lives ?? null;
   const shown = phase === 'failed' ? (lives === null ? null : { kind: 'sum' as Kind, lives }) : result;
 
   return (
-    <Animated.View style={[styles.root, ask ? styles.over : null, stageStyle, ask || table ? null : OUT_OF_REACH]} onLayout={onLayout} pointerEvents={ask ? 'auto' : 'none'} accessibilityViewIsModal={!!ask} accessibilityElementsHidden={!ask} importantForAccessibility={ask ? 'yes' : 'no-hide-descendants'}>
+    <Animated.View style={[styles.root, { backgroundColor: ask ? NIGHT : PAGE }, ask ? styles.over : null, stageStyle, ask || table ? null : OUT_OF_REACH]} onLayout={onLayout} pointerEvents={ask ? 'auto' : 'none'} accessibilityViewIsModal={!!ask} accessibilityElementsHidden={!ask} importantForAccessibility={ask ? 'yes' : 'no-hide-descendants'}>
       {phase !== 'failed' && size && (
         <Animated.View pointerEvents="none" style={[styles.scene, { width: size.width / shrink, height: size.height / shrink, transform: [{ translateX: (size.width - size.width / shrink) / 2 }, { translateY: (size.height - size.height / shrink) / 2 }, { scale: shrink }] }, sceneStyle]}>
           <GLView key={size.width + 'x' + size.height} style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
@@ -294,6 +323,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
       <Pressable style={StyleSheet.absoluteFill} onPress={tap} disabled={phase !== 'held'} accessibilityRole="button" accessibilityLabel="The dice. Tap to roll." />
 
       <Text fixed style={[styles.kicker, { top: insets.top + 22 }]} numberOfLines={1}>{ask?.title ?? ''}</Text>
+      {!ask?.model && (
       <View style={[styles.top, { top: insets.top + 12 }]}>
         <IconButton icon={Info} label={info ? 'Hide what the marks are worth' : 'What the marks are worth'} onPress={() => setInfo((v) => !v)} color={info ? PALE : GREY} />
         {info && (
@@ -303,6 +333,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
           </Pressable>
         )}
       </View>
+      )}
 
       <View pointerEvents="none" style={[styles.words, { bottom: insets.bottom + 92 }]}>
         {phase === 'held' && <Animated.View style={promptStyle}><Text fixed style={styles.prompt}>Tap to roll</Text></Animated.View>}
@@ -318,7 +349,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
 
       {(phase === 'over' || phase === 'failed') && (
         <View style={[styles.foot, { bottom: insets.bottom + 24 }]}>
-          <StageButtons actions={[{ label: 'OK', onPress: doneDice }]} />
+          <StageButtons actions={ask?.model && phase === 'over' ? [{ label: 'OK', onPress: doneDice }, { label: 'Roll again', quiet: true, onPress: begin }] : [{ label: 'OK', onPress: doneDice }]} />
         </View>
       )}
       </>
@@ -330,7 +361,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
 const styles = StyleSheet.create({
   app: { flex: 1 },
   // The app's first view, so by itself it lies under everything: a page's table, seen through the page.
-  root: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: NIGHT },
+  root: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   // For a Lucky Lives roll: over everything in the app, sheets included. On Android that is by elevation alone:
   // a change of zIndex has the view taken out and put back, which throws its drawing surface away, and the
   // whole scene would be built again every time the dice changed places.

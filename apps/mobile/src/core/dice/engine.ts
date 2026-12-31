@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
 import { lightOf, patchesOf, type FaceArt } from '@/src/core/dice/marks';
+import { DIE_MODEL } from '@/src/core/dice/model';
 import { makeTable } from '@/src/core/dice/table';
 import { THROWS } from '@/src/core/dice/throws';
 
@@ -25,6 +26,16 @@ import { THROWS } from '@/src/core/dice/throws';
  * die" and the players' names on the others). What those carry is only known in the app, so their faces are
  * the sheet's blank one and each mark is laid on as patches of the icon and letter sheets (marks.ts): `table`
  * dresses them, `rollTable` throws them to end on what was drawn.
+ *
+ * The scene has two looks (`look`). By night it is as above. By day (the Play tab in the light theme, owner
+ * 2026-12-31: "in light mode the Play tab remains dark", "make the die a different colour") the table is the
+ * page, the dice are pale stone and their marks are ink: grey while they roll, the colour of what was rolled
+ * once they lie. The dice only change colours; the table by day is a second plain surface (table.ts), drawn
+ * once ahead like everything else, so changing the look builds nothing. All of it exists only where there is
+ * a day (the light theme): the dark theme draws exactly what it drew.
+ *
+ * A second die can stand in for the block (`model`): the one modelled in Blender (model.ts, tools/dice/model),
+ * which the owner is trying from Settings beside the app's own. It is made the first time it is asked for.
  */
 
 export type Mark = 'skull' | 'three' | 'four' | 'swords';
@@ -44,6 +55,12 @@ export interface DicePictures {
   icons: THREE.Texture;
   letters: THREE.Texture;
 }
+
+/** The Blender die's own pictures (tools/dice/model.mjs): its colour, its bumps, and one of occlusion, roughness and metal. */
+export interface ModelPictures { colour: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture }
+
+/** The day look's colours, from the app's light theme: the page, its text, and a role's colour as it is written on the page. */
+export interface DayLook { page: string; ink: string; line: (fill: string) => string }
 
 /** What happens during a roll, as it happens, for the screen around the dice to sound, buzz and write. */
 export interface DiceEvents {
@@ -76,6 +93,10 @@ export interface Dice {
   table: (dice: FaceArt[][] | null) => void;
   /** Throw a table's dice to end on these three. The one in front lights first, then the others from left to right. */
   rollTable: (shows: FaceArt[], now: number) => void;
+  /** By day (if the scene was given a day look) or by night. Follow it with `hold`. */
+  look: (day: boolean) => void;
+  /** The Blender die in place of the block (with its pictures), or the block again (null). Follow it with `hold`. */
+  model: (pictures: ModelPictures | null) => void;
   /** Sets the picture's middle this many of its pixels right of the screen's (a side panel takes the left). */
   shift: (x: number) => void;
   /**
@@ -112,6 +133,8 @@ const PALE = 0x9db8ff;
 const PAINT: Record<Kind, number> = { sum: NEON, dud: EMBER, lucky: WHITE };
 
 const SIZE = 0.86, HALF = SIZE / 2, BEVEL = 0.03, CUT = 0.12, BODY = 0x2f3644;
+// By day the dice are pale stone.
+const BONE = 0xf3efe6;
 // A cube's six faces in three.js order, and for each which way its picture's top points.
 const NORMALS = ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const).map((v) => new THREE.Vector3(...v));
 const TOPS = ([[0, 1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [0, 1, 0], [0, 1, 0]] as const).map((v) => new THREE.Vector3(...v));
@@ -234,6 +257,25 @@ function dieShape(): Shape {
   return { position: new THREE.BufferAttribute(position, 3), normal: new THREE.BufferAttribute(normal, 3), colour: new THREE.BufferAttribute(colour, 3), face, place, count };
 }
 
+/**
+ * The Blender die (model.ts): its points, which way each faces and which way its picture runs across it, so
+ * its bumps need no working out as it is drawn. It is the block's size and its faces lie where the block's do.
+ */
+function modelBody(): THREE.BufferGeometry {
+  const signed = (text: string): Int16Array => new Int16Array(bytesOf(text).buffer), n = DIE_MODEL.points;
+  const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), tangent = new Float32Array(n * 4), uv = new Float32Array(n * 2);
+  signed(DIE_MODEL.position).forEach((v, i) => { position[i] = (v / 32767) * HALF; });
+  signed(DIE_MODEL.normal).forEach((v, i) => { normal[i] = v / 32767; });
+  signed(DIE_MODEL.tangent).forEach((v, i) => { tangent[i] = v / 32767; });
+  new Uint16Array(bytesOf(DIE_MODEL.uv).buffer).forEach((v, i) => { uv[i] = v / 65535; });
+  const body = new THREE.BufferGeometry();
+  body.setAttribute('position', new THREE.BufferAttribute(position, 3)); body.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  body.setAttribute('tangent', new THREE.BufferAttribute(tangent, 4)); body.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  body.setIndex(new THREE.BufferAttribute(new Uint16Array(bytesOf(DIE_MODEL.index).buffer), 1));
+  body.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SIZE);
+  return body;
+}
+
 /** The light each mark throws around itself: a soft sheet lying just over each face, wider than the die. Four points a face. */
 function haloShape(): { position: THREE.BufferAttribute; index: number[] } {
   const position = new Float32Array(6 * 4 * 3), index: number[] = [], h = SIZE * 0.95, p = new THREE.Vector3(), u = new THREE.Vector3();
@@ -261,6 +303,8 @@ function litBy<M extends THREE.Material>(material: M, levels: Levels, after: str
 
 interface Die {
   mesh: THREE.Mesh;
+  /** The block: its shape and its surface, which the mesh wears unless the Blender die stands in. */
+  body: THREE.BufferGeometry; skin: THREE.MeshStandardMaterial;
   /** The halos over its faces. */
   shine: THREE.Mesh;
   /** The colour it throws on the table under it. */
@@ -311,7 +355,7 @@ interface Roll {
   fired: boolean;
 }
 
-export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures, opts: { width: number; height: number; lives: number | null; still: boolean; events: DiceEvents }): Dice {
+export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures, opts: { width: number; height: number; lives: number | null; still: boolean; events: DiceEvents; day?: DayLook | null }): Dice {
   const { events, still } = opts;
   let asked = opts.lives;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -332,7 +376,7 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
   const shape = dieShape(), halos = haloShape();
 
   // The table the dice stand on, which also draws their shadows and the light each throws under itself.
-  const table = makeTable({ stone: pictures.table, ring: pictures.ring, key, solid: shape.position, count: 3 });
+  const table = makeTable({ stone: pictures.table, ring: pictures.ring, key, solid: shape.position, count: 3, page: opts.day?.page });
   const floor = table.floor;
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 96), new THREE.MeshBasicMaterial({ color: NEON, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   ring.rotation.x = -Math.PI / 2;
@@ -342,10 +386,13 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
   // What a table's dice carry is laid on their blank faces as patches of the icon and letter sheets: one more
   // draw a die. A patch's red is its neon tube and glow, its green the tube's hot core, its blue how deep the
   // cut is; so in one go it adds its light and darkens the face under it.
+  // By day a patch is ink instead: its tube's width, grey while its face is unlit and its own colour when lit.
+  // That is only built into the program where there is a day (the light theme): the dark theme draws what it always drew.
+  const daylight = { value: 0 };
   const patchLook = (levels: Levels): THREE.ShaderMaterial => new THREE.ShaderMaterial({
-    uniforms: { tIcons: { value: pictures.icons }, tLetters: { value: pictures.letters }, uTop: levels.top, uRest: levels.rest },
+    uniforms: { tIcons: { value: pictures.icons }, tLetters: { value: pictures.letters }, uTop: levels.top, uRest: levels.rest, uDay: daylight },
     vertexShader: 'attribute float lit;\nattribute float sheet;\nattribute vec3 tint;\nvarying vec2 vAt;\nvarying float vLit;\nvarying float vSheet;\nvarying vec3 vTint;\nvoid main() {\n\tvAt = uv; vLit = lit; vSheet = sheet; vTint = tint;\n\tgl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );\n}',
-    fragmentShader: 'uniform sampler2D tIcons;\nuniform sampler2D tLetters;\nuniform float uTop;\nuniform float uRest;\nvarying vec2 vAt;\nvarying float vLit;\nvarying float vSheet;\nvarying vec3 vTint;\nvoid main() {\n\tvec3 m = vSheet < 0.5 ? texture2D( tIcons, vAt ).rgb : texture2D( tLetters, vAt ).rgb;\n\tfloat level = mix( uRest, uTop, vLit );\n\tgl_FragColor = vec4( ( vTint * m.r * ( 0.4 + 0.75 * m.r ) + mix( vTint, vec3( 1.0 ), 0.84 ) * m.g * m.g ) * level, m.b * 0.85 );\n\t#include <tonemapping_fragment>\n\t#include <colorspace_fragment>\n}',
+    fragmentShader: 'uniform sampler2D tIcons;\nuniform sampler2D tLetters;\nuniform float uTop;\nuniform float uRest;\nuniform float uDay;\nvarying vec2 vAt;\nvarying float vLit;\nvarying float vSheet;\nvarying vec3 vTint;\nvoid main() {\n\tvec3 m = vSheet < 0.5 ? texture2D( tIcons, vAt ).rgb : texture2D( tLetters, vAt ).rgb;\n\tfloat level = mix( uRest, uTop, vLit );\n\tgl_FragColor = vec4( ( vTint * m.r * ( 0.4 + 0.75 * m.r ) + mix( vTint, vec3( 1.0 ), 0.84 ) * m.g * m.g ) * level, m.b * 0.85 );\n\t#include <tonemapping_fragment>\n\t#include <colorspace_fragment>' + (opts.day ? '\n\tif ( uDay > 0.5 ) {\n\t\tfloat lit = clamp( level, 0.0, 1.0 ), ink = smoothstep( 0.22, 0.6, m.r ) * mix( 0.5, 1.0, lit );\n\t\tgl_FragColor = vec4( mix( vec3( 0.52, 0.55, 0.6 ), vTint, lit ) * ink, ink );\n\t}' : '') + '\n}',
     transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
   });
@@ -377,10 +424,13 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
     patch.renderOrder = 1; patch.visible = false;
     mesh.add(over, patch);
     scene.add(mesh);
-    return { mesh, shine: over, cast: PALE, uv, lit, haloUv, haloLit, haloGain, glow, halo, shows: FACES.slice(), art: null, patch, patchAt, patchUv, patchTint, patchLit, patchSheet, dim: false, up: 2, turn: 0 };
+    return { mesh, body, skin, shine: over, cast: PALE, uv, lit, haloUv, haloLit, haloGain, glow, halo, shows: FACES.slice(), art: null, patch, patchAt, patchUv, patchTint, patchLit, patchSheet, dim: false, up: 2, turn: 0 };
   });
   // Lay a table die's marks on its faces: each face's patches, the top face's turned with it to read upright.
   const tint = new THREE.Color(), across = new THREE.Vector3(), spot = new THREE.Vector3();
+  let day = false, modelled = false;
+  // By day a mark is written in the page's own colours, and as the screen shows them: a role's as the page writes it, a name in the page's text.
+  const inkOf = (art: FaceArt): string => (art.colour ? opts.day!.line(art.colour) : opts.day!.ink);
   const lay = (d: Die): void => {
     d.patch.visible = !!d.art; d.shine.visible = !d.art;
     if (!d.art) return;
@@ -391,8 +441,9 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
       if (!art) continue;
       const q = f === d.up ? d.turn & 3 : 0, cos = [1, 0, -1, 0][q]!, sin = [0, 1, 0, -1][q]!, normal = NORMALS[f]!, top = TOPS[f]!;
       across.crossVectors(top, normal);
-      tint.set(lightOf(art));
-      for (const p of patchesOf(art)) {
+      if (day) tint.set(inkOf(art)).convertLinearToSRGB(); else tint.set(lightOf(art));
+      // The Blender die's clean square is narrower than the block's face.
+      for (const p of patchesOf(art, modelled ? 0.7 : undefined)) {
         if (n >= PATCHES) break;
         ([[p.x0, p.y0, p.u0, p.v0], [p.x1, p.y0, p.u1, p.v0], [p.x1, p.y1, p.u1, p.v1], [p.x0, p.y1, p.u0, p.v1]] as const).forEach(([x, y, u, v], k) => {
           const i = n * 4 + k;
@@ -458,6 +509,36 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
   // Everything that glows with the total takes one colour.
   const paint = (colour: number): void => { ring.material.color.set(colour); sparks.points.material.color.set(colour); };
 
+  const dayOrNight = (want: boolean): void => {
+    const on = want && !!opts.day;
+    if (on === day) return;
+    day = on;
+    const page = on ? opts.day!.page : BG;
+    (scene.background as THREE.Color).set(page); scene.fog!.color.set(page);
+    // The dice only: by day the table is not lit, it is the page (table.ts).
+    key.intensity = on ? 2.1 : 2.6;
+    rim.color.set(on ? 0xdfe6f5 : 0x9db8ff); rim.intensity = on ? 0.5 : 1.5;
+    sky.color.set(on ? 0xffffff : 0xb9c8e6); sky.groundColor.set(on ? 0xb4bac6 : 0x0b0f18); sky.intensity = on ? 1.25 : 0.7;
+    for (const d of dice) d.skin.color.set(on ? BONE : BODY);
+    daylight.value = on ? 1 : 0;
+    table.look(on);
+    // Light added to a pale page is lost: by day the sparks are ink, the dust kicked up is darker, and none hangs in the air.
+    sparks.points.material.blending = on ? THREE.NormalBlending : THREE.AdditiveBlending;
+    puff.points.material.color.set(on ? 0x7b818c : 0xb8b2a2);
+    dust.points.material.opacity = on ? 0 : 0.3;
+  };
+
+  // The Blender die: made the first time it is asked for, then worn by the same three dice in place of the block.
+  let modelShape: THREE.BufferGeometry | null = null, modelSkin: THREE.MeshStandardMaterial | null = null;
+  const model = (worn: ModelPictures | null): void => {
+    modelled = !!worn;
+    if (worn) {
+      modelShape ??= modelBody();
+      modelSkin ??= new THREE.MeshStandardMaterial({ map: worn.colour, normalMap: worn.normal, aoMap: worn.orm, roughnessMap: worn.orm, metalnessMap: worn.orm, roughness: 1, metalness: 1 });
+    }
+    for (const d of dice) { d.mesh.geometry = worn ? modelShape! : d.body; d.mesh.material = worn ? modelSkin! : d.skin; }
+  };
+
   let last = 0, heldSince = 0, live: Roll | null = null;
   // The next throw to play, picked from the recordings while the dice hang in the hand.
   let ready: Throw | null = null;
@@ -522,9 +603,11 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
       upright(d, e);
       dress(d); d.cast = art ? tint.set(lightOf(art)).getHex() : PALE;
     });
+    const front = shows[2] ?? can[2]?.[0];
     // The die in front lights first, then the other two from left to right.
     const order = [2, ...[0, 1].sort((a, b) => t.ends[a]!.at.x - t.ends[b]!.at.x)];
-    play(now, t, { shows: [], kind: 'sum', lives: 0, order, table: true, paint: dice[2]!.cast });
+    // What glows with the result is the front die's colour: by day as the page writes it.
+    play(now, t, { shows: [], kind: 'sum', lives: 0, order, table: true, paint: day && front ? tint.set(inkOf(front)).getHex() : dice[2]!.cast });
   };
 
   /** Plays throw `t`, whose dice are dressed for how it ends. */
@@ -650,7 +733,8 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
       camera.position.set(cam.x + Math.sin(ms * 0.085) * shake, cam.y + Math.cos(ms * 0.11) * shake, cam.z);
     }
     // Each die's light on the table under it: as bright as its top mark glows.
-    dice.forEach((d, i) => table.pool(i, d.mesh.position, d.cast, d.glow.top.value));
+    // By day the page takes that colour only from a die that has landed and lit.
+    dice.forEach((d, i) => table.pool(i, d.mesh.position, d.cast, d.glow.top.value, live && d.glow.rest.value === 0 ? 1 : 0));
     camera.lookAt(look);
     table.shadows(renderer, meshes);
     renderer.render(scene, camera);
@@ -687,9 +771,11 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
     carried = was;
     hold(0);
   };
-  const warm = [(): void => table.shadows(renderer, meshes), only([floor]), only(meshes), only(dice.flatMap((d) => [d.mesh, d.shine])), only([ring, sparks.points, puff.points, dust.points]), patches];
+  // Where the table can also be the page, that surface is drawn once too.
+  const page = (): void => { table.look(true); only([floor])(); table.look(day); };
+  const warm = [(): void => table.shadows(renderer, meshes), only([floor]), ...(opts.day ? [page] : []), only(meshes), only(dice.flatMap((d) => [d.mesh, d.shine])), only([ring, sparks.points, puff.points, dust.points]), patches];
   return {
-    frame, resize, roll, hold, ask: (lives) => { asked = lives; }, warm,
+    frame, resize, roll, hold, ask: (lives) => { asked = lives; }, warm, look: dayOrNight, model,
     table: (shown) => { carried = shown; }, rollTable,
     shift: (x) => { if (x !== shiftX) { shiftX = x; resize(size.width, size.height); } },
   };

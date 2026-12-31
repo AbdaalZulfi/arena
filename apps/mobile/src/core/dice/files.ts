@@ -1,4 +1,4 @@
-import type { DicePictures } from '@/src/core/dice/engine';
+import type { DicePictures, ModelPictures } from '@/src/core/dice/engine';
 
 /**
  * The dice's baked pictures and sounds (made by tools/dice; `node bake.mjs` there writes assets/dice). Each
@@ -18,6 +18,14 @@ export const PICTURE_FILES: Record<keyof DicePictures, number> = {
 };
 /** Which pictures are colour (the rest are measurements: how deep, how rough). */
 export const COLOUR: Record<keyof DicePictures, boolean> = { faces: true, glow: true, halo: true, depth: false, rough: false, table: true, ring: false, icons: false, letters: false };
+
+/** The Blender die's own pictures (tools/dice/model.mjs), fetched only when that die is asked for. */
+export const MODEL_FILES: Record<keyof ModelPictures, number> = {
+  colour: require('@/assets/dice/die-colour.jpg'),
+  normal: require('@/assets/dice/die-normal.png'),
+  orm: require('@/assets/dice/die-orm.png'),
+};
+export const MODEL_COLOUR: Record<keyof ModelPictures, boolean> = { colour: true, normal: false, orm: false };
 
 export const SOUND_FILES = {
   toss: require('@/assets/dice/toss.wav') as number,

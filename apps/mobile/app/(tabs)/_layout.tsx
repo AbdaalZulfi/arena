@@ -1,13 +1,12 @@
 import { Tabs } from 'expo-router';
 import type { LucideIcon } from 'lucide-react-native';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useRecapOnce } from '@/src/core/season/useRecapOnce';
 import { Header } from '@/src/core/shell/Header';
-import { HeaderSlotProvider, STAGE_INK, useHeaderSlotValue } from '@/src/core/shell/HeaderSlot';
+import { HeaderSlotProvider, useHeaderSlotValue } from '@/src/core/shell/HeaderSlot';
 import { LiveNow } from '@/src/core/shell/LiveNow';
 import { APP_TABS, SideNav } from '@/src/core/shell/SideNav';
 import { tabBarHeight } from '@/src/core/shell/tabBar';
@@ -41,9 +40,9 @@ function AppTabs() {
   const compact = scale < 0.9;
   // Where the header ends: on phones what's on now floats just under it, over every tab.
   const [headerHeight, setHeaderHeight] = useState<number>(0);
-  // A tab that is a dark stage (Play's dice table, owner 2026-12-31: "edge to edge", "so it has the header"):
-  // its page runs under the header and the tab bar, which sit on it see-through and pale. While the stage has
-  // the whole screen (a roll) they step out.
+  // A tab that is a stage (Play's dice table, owner 2026-12-31: "edge to edge", "so it has the header"):
+  // its page runs under the header and the tab bar, which sit on it see-through, in the theme's colours as
+  // the table is. While the stage has the whole screen (a roll) they step out.
   const slot = useHeaderSlotValue();
   const stageOf = (route: string): boolean => !!slot?.stage && slot.owner === route;
   const anyStage = APP_TABS.some((t) => stageOf(t.name));
@@ -55,7 +54,6 @@ function AppTabs() {
   }, [hidden, barSeen]);
   return (
     <>
-    {anyStage && <StatusBar style="light" />}
     <Tabs
       tabBar={wide ? (props) => <SideNav {...props} /> : undefined}
       screenOptions={({ route, navigation }) => {
@@ -72,8 +70,8 @@ function AppTabs() {
             <UpdateBanner />
           </View>
         ),
-        tabBarActiveTintColor: stage ? STAGE_INK.pale : colors.text,
-        tabBarInactiveTintColor: stage ? STAGE_INK.grey : colors.textMuted,
+        tabBarActiveTintColor: colors.text,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           backgroundColor: stage ? 'transparent' : colors.bg,
           borderTopColor: stage ? 'transparent' : colors.border,
