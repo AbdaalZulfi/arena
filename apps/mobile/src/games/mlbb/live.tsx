@@ -1,19 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
-import { Play, Swords, X } from 'lucide-react-native';
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Play, Swords } from 'lucide-react-native';
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { Easing, ReduceMotion, ZoomIn, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Svg, { Circle, Defs, LinearGradient, Path, Pattern, Polygon, Stop } from 'react-native-svg';
 
 import { usePollWhenStreamDown } from '@/src/core/league/streamStatus';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useMatchesOn, useTournaments, type LiveSeries, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
-import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { liveKey, liveMark, liveSince, type LiveMatch } from '@/src/games/mlbb/liveCache';
-import { RoleSlice } from '@/src/games/mlbb/screens/MatchPoster';
+import { DIAGONAL } from '@/src/games/mlbb/screens/MatchPoster';
 import { usePicksOf } from '@/src/games/mlbb/tournaments/api';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
-import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { useLayout } from '@/src/theme/layout';
+import { colors, fonts, iconSize, iconStroke, palettes, radius, space } from '@/src/theme/tokens';
 import { PulseDot } from '@/src/ui/PulseDot';
 import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
@@ -114,7 +117,7 @@ function useWhatsOn(leagueId: number) {
   return { ready, live, picking, on };
 }
 
-// What was on when the cards were put away (null: they're out). Kept outside any one component, since the
+// What was on when the cards went up into the icon (null: they're out). Kept outside any one component, since the
 // cards float over the app and the icon that brings them back is in every tab's header. Anything else
 // being on than what was put away brings the cards back by itself.
 let putAwayOn: string | null = null;
@@ -129,95 +132,219 @@ function putAway(on: string | null) {
   putAwayWatchers.forEach((w) => w());
 }
 
-/** In the header while the cards are put away and something is on: brings them back. */
+/** How long the cards stay before they go up into the header's icon (owner 2026-12-31: "on a timer, like 5 seconds"). */
+const SHOW_MS = 5000;
+
+/** In the header while the cards are put away and something is on: brings them back, for another five seconds. */
 export function PlayingNowIcon({ leagueId, color = colors.text }: { leagueId: number; /** The header's ink where it sits on a dark stage. */ color?: string }) {
   const { live, on } = useWhatsOn(leagueId);
   const closed = useSyncExternalStore(watchPutAway, putAwayNow);
   if (on === '' || closed !== on) return null;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Show what's on now" hitSlop={4} onPress={() => putAway(null)}
-      style={({ pressed }) => [styles.small, pressed && styles.smallPressed]}>
-      <Swords size={iconSize.lg} strokeWidth={iconStroke} color={color} />
-      <View style={styles.dot}><PulseDot color={live.length > 0 ? undefined : colors.pending} /></View>
-    </Pressable>
+    // It arrives as the cards reach it.
+    <Animated.View entering={ZoomIn.duration(220)}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Show what's on now" hitSlop={4} onPress={() => putAway(null)}
+        style={({ pressed }) => [styles.small, pressed && styles.smallPressed]}>
+        <Swords size={iconSize.lg} strokeWidth={iconStroke} color={color} />
+        <View style={styles.dot}><PulseDot color={live.length > 0 ? undefined : colors.pending} /></View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
 /**
  * Playing now, floated over the whole app (user request 2026-12-16; off the Play tab 2026-12-19): who's
- * on, with which heroes and the count so far. The same card on every screen size (a smaller one for phones
- * was tried and dropped, owner 2026-12-20). Anyone who plays in the league can tap into a match off the wheel and keep score with whoever started it; a tournament match opens for everyone, to
+ * on and the count so far. The same cards on every screen size. Anyone who plays in the league can tap into
+ * a match off the dice and keep score with whoever started it; a tournament match opens for everyone, to
  * watch (owner 2026-12-19), and shows here from the moment a player is at it, before its heroes are in.
  *
- * It can be put away (owner 2026-12-19: "I can dismiss it ... and it's gonna be much smaller as an icon"):
- * the X on a card leaves an icon in the header (PlayingNowIcon) that brings the cards back. They also come
- * back by themselves when something new is on, and when the app is opened again.
+ * They don't stay (owner 2026-12-31: lying over the dice table until the X was pressed "fucks up the whole
+ * thing"): they show for five seconds, a line along the bottom running out, then go up into an icon in
+ * the header (PlayingNowIcon) that brings them back for another five. A swipe towards the screen's edge
+ * sends them there sooner. They come by themselves when something new is on and when the app is opened again.
  */
 export function PlayingNow({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   const { ready, live, picking, on } = useWhatsOn(leagueId);
   const closed = useSyncExternalStore(watchPutAway, putAwayNow);
+  // Phones have them under the header and send them up; big screens have them in the bottom corner and send them down.
+  const { wide } = useLayout();
+  const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  /** 0 to 1 as they arrive. */
+  const seen = useSharedValue<number>(0);
+  /** 0 to 1 as they go to the icon. */
+  const away = useSharedValue<number>(0);
+  const drag = useSharedValue<number>(0);
+  /** How much of the five seconds is left, 1 to 0. */
+  const left = useSharedValue<number>(1);
+  const shown = on !== '' && closed !== on;
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') putAway(null);
     });
     return () => sub.remove();
   }, []);
-  if (on === '' || closed === on) return null;
-  const close = () => putAway(on);
+  useEffect(() => {
+    if (!shown) return;
+    away.value = 0;
+    drag.value = 0;
+    seen.value = 0;
+    seen.value = withTiming(1, { duration: 220 });
+    // The line is the clock, so it runs with reduced motion too.
+    left.value = 1;
+    left.value = withTiming(0, { duration: SHOW_MS, easing: Easing.linear, reduceMotion: ReduceMotion.Never });
+    const timer = setTimeout(() => {
+      away.value = withTiming(1, { duration: 260, easing: Easing.in(Easing.quad) }, (done) => {
+        if (done) runOnJS(putAway)(on);
+      });
+    }, SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [shown, on, seen, away, drag, left]);
+  const swipe = useMemo(() => Gesture.Pan()
+    .activeOffsetY(wide ? 10 : -10)
+    .failOffsetX([-24, 24])
+    .onUpdate((e) => {
+      drag.value = wide ? Math.max(0, e.translationY) : Math.min(0, e.translationY);
+    })
+    .onEnd((e) => {
+      const far = wide ? drag.value > 28 || e.velocityY > 600 : drag.value < -28 || e.velocityY < -600;
+      if (!far) {
+        drag.value = withSpring(0);
+        return;
+      }
+      drag.value = withTiming(wide ? 90 : -90, { duration: 160 });
+      seen.value = withTiming(0, { duration: 160 }, (done) => {
+        if (done) runOnJS(putAway)(on);
+      });
+    }), [wide, on, drag, seen]);
+  const style = useAnimatedStyle(() => {
+    const a = away.value;
+    // The icon is in the header, up and to the right of a phone's cards; a big screen's cards just sink.
+    const x = wide ? 0 : box.width * 0.22;
+    const y = wide ? 24 : -(box.height / 2 + 37);
+    return {
+      opacity: seen.value * (1 - a),
+      transform: [{ translateX: a * x }, { translateY: (1 - seen.value) * (wide ? 22 : -22) + drag.value + a * y }, { scale: wide ? 1 : 1 - 0.9 * a }],
+    };
+  });
+  if (!shown) return null;
   return (
-    <View style={styles.list}>
-      {ready && <ReadyCard leagueId={leagueId} boot={boot} ready={ready} onClose={close} />}
-      {live.map((l) => (
-        <LiveCard key={l.match.id} leagueId={leagueId} boot={boot} match={l.match} minutes={l.minutes} onClose={close} />
-      ))}
-      {picking.map((m) => <PickingCard key={m.seriesId} leagueId={leagueId} boot={boot} on={m} onClose={close} />)}
-    </View>
-  );
-}
-
-/** Puts the cards away. It sits over a card's top right corner, beside the card and not in it: a button can't hold a button. */
-function Close({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Hide" hitSlop={12} onPress={onPress} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-      <X size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-    </Pressable>
+    <GestureDetector gesture={swipe}>
+      <Animated.View style={[styles.list, style]} onLayout={(e) => setBox(e.nativeEvent.layout)}>
+        {ready && <ReadyCard leagueId={leagueId} boot={boot} ready={ready} left={left} />}
+        {live.map((l) => (
+          <LiveCard key={l.match.id} leagueId={leagueId} boot={boot} match={l.match} minutes={l.minutes} left={left} />
+        ))}
+        {picking.map((m) => <PickingCard key={m.seriesId} leagueId={leagueId} boot={boot} on={m} left={left} />)}
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
 /**
- * A card's top row: a blinking dot (green: being played, yellow: not started yet), what's happening in
- * words, and what it is in grey (the tournament, or the role's round).
+ * The plate's own colours: it is ink on every theme, like a stage, with the round's colour as its left
+ * half (owner 2026-12-31, the "versus plate": no box, no question-mark tiles, no X).
  */
-function Head({ word, what, dot, time }: { word: string; what: string; dot?: string; time?: string }) {
+const PLATE = { ink: '#0B1120', text: '#F9FAFB', grey: '#AEB6C4', sub: '#D5DAE2', shade: '#05070D' } as const;
+/**
+ * The round's colour as the plate wears it: mixed towards the ink only as far as white words need to
+ * read on it (4.5 to 1), so the red stays as it is and the pale cyan and mint come down.
+ */
+function plateFill(fill: string): string {
+  const n = parseInt(fill.replace('#', ''), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const ink = [11, 17, 32];
+  const light = (c: number[]) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  for (let t = 0; t <= 0.7; t += 0.05) {
+    const mixed = rgb.map((v, i) => Math.round(v + (ink[i]! - v) * t));
+    if (1.05 / (light(mixed) + 0.05) >= 4.5 || t > 0.66) return `#${mixed.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  }
+  return fill;
+}
+
+/** How much of two opposite corners is cut off. */
+const CUT = 10;
+
+/** The plate itself: ink with two corners cut, and the round's colour on the left of the diagonal with print dots and a little shade. */
+function PlateBack({ fill, width: w, height: h }: { fill: string; width: number; height: number }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  if (w === 0 || h === 0) return null;
+  const half = `${CUT},0 ${w * DIAGONAL.top},0 ${w * DIAGONAL.bottom},${h} 0,${h} 0,${CUT}`;
   return (
-    <View style={styles.head}>
-      <PulseDot color={dot} />
-      <Text variant="small" style={styles.now}>{word}</Text>
-      <Text variant="small" muted numberOfLines={1} style={styles.flex}>{`· ${what}`}</Text>
-      {time ? <Text variant="small" muted numeric>{time}</Text> : null}
+    <Svg style={StyleSheet.absoluteFill} width={w} height={h} pointerEvents="none">
+      <Defs>
+        <LinearGradient id={`s${id}`} x1="0" y1="0" x2={w * DIAGONAL.top} y2="0" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={PLATE.shade} stopOpacity="0" />
+          <Stop offset="1" stopColor={PLATE.shade} stopOpacity="0.24" />
+        </LinearGradient>
+        <Pattern id={`d${id}`} width="6" height="6" patternUnits="userSpaceOnUse">
+          <Circle cx="3" cy="3" r="1.1" fill={PLATE.shade} fillOpacity="0.28" />
+        </Pattern>
+      </Defs>
+      <Path d={`M${CUT} 0H${w}V${h - CUT}L${w - CUT} ${h}H0V${CUT}Z`} fill={PLATE.ink} />
+      <Polygon points={half} fill={plateFill(fill)} />
+      <Polygon points={half} fill={`url(#s${id})`} />
+      <Polygon points={half} fill={`url(#d${id})`} />
+    </Svg>
+  );
+}
+
+/** The five seconds, as a line along the plate's bottom that runs out. */
+function TimeLeft({ left }: { left: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: left.value }] }));
+  return <Animated.View pointerEvents="none" style={[styles.time, style]} />;
+}
+
+/** One side of a plate: the player's name over a line about them. */
+function Side({ name, line, right }: { name: string; line?: string; right?: boolean }) {
+  return (
+    <View style={[styles.side, right && styles.end]}>
+      <Text fixed style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{name}</Text>
+      {line ? <Text fixed variant="small" numberOfLines={1} color={right ? PLATE.grey : PLATE.sub}>{line}</Text> : null}
     </View>
   );
 }
 
-/** Where a hero's portrait goes before the game starts: nobody else is told the pick yet (owner 2026-12-20: "a question mark in the middle"). */
-function Unknown() {
+/**
+ * A plate: a blinking dot (green: being played, yellow: not started yet) and what's happening in words,
+ * what it is in grey at the right (the tournament, or the role's round), then the two players either
+ * side of what's between them.
+ */
+function Plate({ fill, word, what, dot, left: a, right: b, mid, timeLeft, label, onPress, disabled }: {
+  fill: string;
+  word: string;
+  what: string;
+  /** The dot's colour; green when left out. */
+  dot?: string;
+  left: { name: string; line?: string };
+  right: { name: string; line?: string };
+  mid: ReactNode;
+  timeLeft: SharedValue<number>;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   return (
-    <View style={styles.unknown}>
-      <Text fixed style={styles.mark}>?</Text>
-    </View>
-  );
-}
-
-/** One side of a card: the hero's tile, or the question mark, then the player's name over a line about them. */
-function Side({ tile, name, line, right }: { tile: ReactNode; name: string; line?: string; right?: boolean }) {
-  return (
-    <View style={[styles.side, right && styles.right]}>
-      {tile}
-      <View style={[styles.flex, right && styles.end]}>
-        <Text fixed style={styles.name} numberOfLines={1}>{name}</Text>
-        {line ? <Text variant="small" muted numberOfLines={1}>{line}</Text> : null}
+    <Pressable
+      disabled={disabled}
+      accessibilityRole={disabled ? 'text' : 'button'}
+      accessibilityLabel={label}
+      onPress={onPress}
+      onLayout={(e) => setBox(e.nativeEvent.layout)}
+      style={({ pressed }) => [styles.plate, pressed && styles.pressed]}>
+      <PlateBack fill={fill} width={box.width} height={box.height} />
+      <View style={styles.head}>
+        <PulseDot color={dot ?? palettes.dark.ok} />
+        <Text fixed variant="small" color={PLATE.text} style={styles.now}>{word}</Text>
+        <Text fixed variant="small" color={PLATE.grey} numberOfLines={1} style={styles.what}>{what}</Text>
       </View>
-    </View>
+      <View style={styles.duel}>
+        <Side name={a.name} line={a.line} />
+        {mid}
+        <Side name={b.name} line={b.line} right />
+      </View>
+      <TimeLeft left={timeLeft} />
+    </Pressable>
   );
 }
 
@@ -225,133 +352,102 @@ function Side({ tile, name, line, right }: { tile: ReactNode; name: string; line
  * Your tournament match with both heroes in: the two players and a play button between them. A tap goes
  * straight into the match, behind its reveal.
  */
-function ReadyCard({ leagueId, boot, ready, onClose }: { leagueId: number; boot: MlbbBootstrap; ready: ReadyMatch; onClose: () => void }) {
+function ReadyCard({ leagueId, boot, ready, left }: { leagueId: number; boot: MlbbBootstrap; ready: ReadyMatch; left: SharedValue<number> }) {
   const openMatch = useOpenMatch(MatchReveal);
-  const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const { tournament, series: s, mine } = ready;
-  const fill = roleFill(s.role ?? '', boot.roles.find((r) => r.name === s.role)?.color);
   const nameOf = (id: number | null | undefined) => boot.core.members.find((x) => x.userId === id)?.name ?? '?';
   return (
-    <View>
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${mine ? 'Your tournament match' : 'Tournament match'}, ${tournament.title}: ${nameOf(s.player1Id)} vs ${nameOf(s.player2Id)}, ${s.role} round. Both heroes in. Play it`}
-      onPress={() => openMatch({ leagueId, role: s.role ?? '', left: s.player1Id!, right: s.player2Id!, series: s.id }, true)}
-      onLayout={(e) => setBox(e.nativeEvent.layout)}
-      style={({ pressed }) => [styles.card, { borderColor: fill }, pressed && styles.pressed]}>
-      <RoleSlice fill={fill} width={box.width} height={box.height} opacity={0.32} />
-      <Head word="Ready to play" what={tournament.title} dot={colors.pending} />
-      <View style={styles.duel}>
-        <Side tile={<Unknown />} name={nameOf(s.player1Id)} line="Picked" />
+    <Plate
+      fill={roleFill(s.role ?? '', boot.roles.find((r) => r.name === s.role)?.color)}
+      word="Ready to play"
+      what={tournament.title}
+      dot={palettes.dark.pending}
+      left={{ name: nameOf(s.player1Id) }}
+      right={{ name: nameOf(s.player2Id) }}
+      mid={
         <View style={styles.play}>
-          <Play size={14} strokeWidth={2.5} color={colors.onAccent} fill={colors.onAccent} />
+          <View style={styles.upright}><Play size={14} strokeWidth={2.5} color={PLATE.ink} fill={PLATE.ink} /></View>
         </View>
-        <Side tile={<Unknown />} name={nameOf(s.player2Id)} line="Picked" right />
-      </View>
-    </Pressable>
-    <Close onPress={onClose} />
-    </View>
+      }
+      timeLeft={left}
+      label={`${mine ? 'Your tournament match' : 'Tournament match'}, ${tournament.title}: ${nameOf(s.player1Id)} vs ${nameOf(s.player2Id)}, ${s.role} round. Both heroes in. Play it`}
+      onPress={() => openMatch({ leagueId, role: s.role ?? '', left: s.player1Id!, right: s.player2Id!, series: s.id }, true)}
+    />
   );
 }
 
 /** A tournament match its players are at, before the game starts: who's there, and a tap to watch (or, if it's yours, to play). */
-function PickingCard({ leagueId, boot, on, onClose }: { leagueId: number; boot: MlbbBootstrap; on: LiveSeries; onClose: () => void }) {
+function PickingCard({ leagueId, boot, on, left }: { leagueId: number; boot: MlbbBootstrap; on: LiveSeries; left: SharedValue<number> }) {
   const { me } = useSession();
   const openMatch = useOpenMatch(undefined);
   const tournament = useTournaments(leagueId).data?.find((t) => t.id === on.tournamentId);
   const s = tournament?.series.find((x) => x.id === on.seriesId);
-  const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   if (!tournament || !s || s.winnerId != null || s.player1Id == null || s.player2Id == null) return null;
-  const fill = roleFill(s.role ?? '', boot.roles.find((r) => r.name === s.role)?.color);
   const mine = me?.id === s.player1Id || me?.id === s.player2Id;
   const nameOf = (id: number) => boot.core.members.find((x) => x.userId === id)?.name ?? '?';
   const said = (id: number) => (on.here.includes(id) ? 'Here' : 'Not here');
   return (
-    <View>
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Picking now, ${tournament.title}: ${nameOf(s.player1Id)}, ${said(s.player1Id).toLowerCase()}, vs ${nameOf(s.player2Id)}, ${said(s.player2Id).toLowerCase()}. ${mine ? 'Open your match' : 'Watch it'}`}
+    <Plate
+      fill={roleFill(s.role ?? '', boot.roles.find((r) => r.name === s.role)?.color)}
+      word="Picking now"
+      what={tournament.title}
+      dot={palettes.dark.pending}
+      left={{ name: nameOf(s.player1Id), line: said(s.player1Id) }}
+      right={{ name: nameOf(s.player2Id), line: said(s.player2Id) }}
+      mid={<Text fixed style={styles.vs}>VS</Text>}
+      timeLeft={left}
+      label={`Picking now, ${tournament.title}: ${nameOf(s.player1Id)}, ${said(s.player1Id).toLowerCase()}, vs ${nameOf(s.player2Id)}, ${said(s.player2Id).toLowerCase()}. ${mine ? 'Open your match' : 'Watch it'}`}
       onPress={() => openMatch({ leagueId, role: s.role ?? '', left: s.player1Id!, right: s.player2Id!, series: s.id }, false)}
-      onLayout={(e) => setBox(e.nativeEvent.layout)}
-      style={({ pressed }) => [styles.card, { borderColor: fill }, pressed && styles.pressed]}>
-      <RoleSlice fill={fill} width={box.width} height={box.height} opacity={0.32} />
-      <Head word="Picking now" what={tournament.title} dot={colors.pending} />
-      <View style={styles.duel}>
-        <Side tile={<Unknown />} name={nameOf(s.player1Id)} line={said(s.player1Id)} />
-        <Text fixed style={styles.vs}>VS</Text>
-        <Side tile={<Unknown />} name={nameOf(s.player2Id)} line={said(s.player2Id)} right />
-      </View>
-    </Pressable>
-    <Close onPress={onClose} />
-    </View>
+    />
   );
 }
 
-function LiveCard({ leagueId, boot, match: m, minutes: mins, onClose }: { leagueId: number; boot: MlbbBootstrap; match: LiveMatch; minutes: number; onClose: () => void }) {
+function LiveCard({ leagueId, boot, match: m, minutes: mins, left }: { leagueId: number; boot: MlbbBootstrap; match: LiveMatch; minutes: number; left: SharedValue<number> }) {
   const { me } = useSession();
   const openMatch = useOpenMatch(undefined);
   const tournaments = useTournaments(m.seriesId != null ? leagueId : null);
   const title = tournaments.data?.find((t) => t.series.some((s) => s.id === m.seriesId))?.title;
-  const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
-  const fill = roleFill(m.role, boot.roles.find((r) => r.name === m.role)?.color);
   // A tournament match is its two players' and the admin's to score, and everyone else's to watch; a
-  // match off the wheel is scored by anyone who plays in the league (one phone, or several, keep count).
+  // match off the dice is scored by anyone who plays in the league (one phone, or several, keep count).
   const member = !!me && boot.core.members.some((x) => x.userId === me.id);
   const plays = !!me && (me.id === m.player1Id || me.id === m.player2Id || (m.seriesId != null ? me.role === 'ADMIN' : member));
   const opens = plays || (m.seriesId != null && !!me);
   const nameOf = (id: number) => boot.core.members.find((x) => x.userId === id)?.name ?? '?';
-  const heroOf = (id: number) => boot.heroes.find((h) => h.id === id);
-  const side = (playerId: number, heroId: number, right?: boolean) => {
-    const hero = heroOf(heroId);
-    const tile = hero
-      ? <HeroTile bare name={hero.name} fill={roleFill(hero.primaryRole, boot.roles.find((r) => r.name === hero.primaryRole)?.color)} size={TILE} portraitId={hero.hasPortrait ? hero.id : null} />
-      : <Unknown />;
-    return <Side tile={tile} name={nameOf(playerId)} line={hero?.name} right={right} />;
-  };
+  const heroOf = (id: number) => boot.heroes.find((h) => h.id === id)?.name;
   return (
-    <View>
-    <Pressable
+    <Plate
+      fill={roleFill(m.role, boot.roles.find((r) => r.name === m.role)?.color)}
+      word="Playing now"
+      what={`${title ?? `${m.role} round`} · ${mins === 0 ? 'just started' : `${mins} min`}`}
+      left={{ name: nameOf(m.player1Id), line: heroOf(m.character1Id) }}
+      right={{ name: nameOf(m.player2Id), line: heroOf(m.character2Id) }}
+      // The count as it stands, moving as it's tapped on the match's own page.
+      mid={<Text fixed numeric style={styles.vs}>{`${m.kills1} - ${m.kills2}`}</Text>}
+      timeLeft={left}
       disabled={!opens}
-      accessibilityRole={opens ? 'button' : 'text'}
-      accessibilityLabel={`Playing now: ${nameOf(m.player1Id)} as ${heroOf(m.character1Id)?.name ?? 'a hero'}, ${m.kills1}, vs ${nameOf(m.player2Id)} as ${heroOf(m.character2Id)?.name ?? 'a hero'}, ${m.kills2}. ${title ? `${title}, ` : ''}${m.role} round${!opens ? '' : plays ? '. Back to the match' : '. Watch it'}`}
+      label={`Playing now: ${nameOf(m.player1Id)} as ${heroOf(m.character1Id) ?? 'a hero'}, ${m.kills1}, vs ${nameOf(m.player2Id)} as ${heroOf(m.character2Id) ?? 'a hero'}, ${m.kills2}. ${title ? `${title}, ` : ''}${m.role} round${!opens ? '' : plays ? '. Back to the match' : '. Watch it'}`}
       onPress={() => openMatch({ leagueId, role: m.role, left: m.player1Id, right: m.player2Id, series: m.seriesId ?? undefined }, false)}
-      onLayout={(e) => setBox(e.nativeEvent.layout)}
-      style={({ pressed }) => [styles.card, { borderColor: fill }, pressed && styles.pressed]}>
-      <RoleSlice fill={fill} width={box.width} height={box.height} opacity={0.32} />
-      <Head word="Playing now" what={title ?? `${m.role} round`} time={mins === 0 ? 'just started' : `${mins} min`} />
-      <View style={styles.duel}>
-        {side(m.player1Id, m.character1Id)}
-        {/* The count as it stands, moving as it's tapped on the match's own page. */}
-        <Text fixed numeric style={styles.vs}>{`${m.kills1} - ${m.kills2}`}</Text>
-        {side(m.player2Id, m.character2Id, true)}
-      </View>
-    </Pressable>
-    <Close onPress={onClose} />
-    </View>
+    />
   );
 }
 
-/** A hero's tile on a card, and the question mark that stands in for it. */
-const TILE = 40;
-
 const styles = StyleSheet.create({
-  list: { gap: space.sm, borderRadius: radius.card, boxShadow: '0 12px 32px rgba(0,0,0,0.45)' } as object,
+  list: { gap: space.sm },
   small: { width: space.touch, height: space.touch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control },
   smallPressed: { backgroundColor: colors.surfaceRaised },
   dot: { position: 'absolute', top: 7, right: 5 },
-  close: { position: 'absolute', top: space.md + 1, right: space.md },
-  play: { width: 32, height: 32, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  unknown: { width: TILE, height: TILE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceRaised },
-  mark: { fontFamily: fonts.display, fontSize: 24, lineHeight: 28, color: colors.textMuted },
-  card: { gap: space.sm, padding: space.md, borderRadius: radius.card, borderWidth: 1, backgroundColor: colors.surface, overflow: 'hidden' },
+  plate: { paddingTop: 9, paddingHorizontal: 14, paddingBottom: space.md, boxShadow: '0 10px 24px rgba(0,0,0,0.45)' } as object,
   pressed: { opacity: 0.85 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingRight: iconSize.sm + space.sm },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   now: { fontFamily: fonts.bold },
-  flex: { flex: 1, minWidth: 0 },
-  duel: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  side: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  right: { flexDirection: 'row-reverse' },
+  what: { flex: 1, minWidth: 0, textAlign: 'right' },
+  duel: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xs },
+  side: { flex: 1, minWidth: 0 },
   end: { alignItems: 'flex-end' },
-  name: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, color: colors.text, letterSpacing: 0.4 },
-  vs: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, color: colors.text, transform: [{ skewX: '-8deg' }] },
+  name: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: PLATE.text, letterSpacing: 0.6 },
+  vs: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: PLATE.text, transform: [{ skewX: '-8deg' }] },
+  play: { width: 42, height: 28, backgroundColor: PLATE.text, alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-14deg' }] },
+  upright: { transform: [{ skewX: '14deg' }] },
+  // It stops where the bottom right corner is cut.
+  time: { position: 'absolute', left: 0, right: CUT, bottom: 0, height: 3, backgroundColor: PLATE.text, transformOrigin: 'left' },
 });
