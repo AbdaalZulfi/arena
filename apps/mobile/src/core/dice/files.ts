@@ -2,7 +2,8 @@ import type { DicePictures } from '@/src/core/dice/engine';
 
 /**
  * The dice's baked pictures and sounds (made by tools/dice; `node bake.mjs` there writes assets/dice). Each
- * picture but the table is a sheet of tiles: the four marks and the edge wear.
+ * picture but the table's two (its stone, and the ring engraved in it) is a sheet of tiles: the four marks
+ * and the edge wear.
  */
 export const PICTURE_FILES: Record<keyof DicePictures, number> = {
   faces: require('@/assets/dice/faces.jpg'),
@@ -11,9 +12,12 @@ export const PICTURE_FILES: Record<keyof DicePictures, number> = {
   depth: require('@/assets/dice/depth.jpg'),
   rough: require('@/assets/dice/rough.jpg'),
   table: require('@/assets/dice/table.jpg'),
+  ring: require('@/assets/dice/ring.jpg'),
+  icons: require('@/assets/dice/icons.png'),
+  letters: require('@/assets/dice/letters.png'),
 };
 /** Which pictures are colour (the rest are measurements: how deep, how rough). */
-export const COLOUR: Record<keyof DicePictures, boolean> = { faces: true, glow: true, halo: true, depth: false, rough: false, table: true };
+export const COLOUR: Record<keyof DicePictures, boolean> = { faces: true, glow: true, halo: true, depth: false, rough: false, table: true, ring: false, icons: false, letters: false };
 
 export const SOUND_FILES = {
   toss: require('@/assets/dice/toss.wav') as number,

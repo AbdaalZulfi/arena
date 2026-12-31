@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
@@ -13,13 +14,17 @@ import { LeagueProvider } from '@/src/core/league/LeagueProvider';
 import { usePush } from '@/src/core/push/usePush';
 import { persistOptions, queryClient } from '@/src/core/query/client';
 import { SessionProvider, useSession } from '@/src/core/session/SessionProvider';
-import { DiceHost } from '@/src/core/dice/DiceStage';
+import { DiceHost, UnderDice } from '@/src/core/dice/DiceStage';
+import { useDiceSettled, warmDice } from '@/src/core/dice/host';
 import { LaunchSplash } from '@/src/core/shell/LaunchSplash';
 import { StageProvider } from '@/src/core/shell/Stage';
 import { useAppUpdates } from '@/src/core/shell/useAppUpdates';
 import { useFollowSystemTheme } from '@/src/core/shell/useFollowSystemTheme';
 import { colors, fonts, themeName } from '@/src/theme/tokens';
 import { ToastProvider } from '@/src/ui/Toast';
+// Back closes an open sheet or panel before it changes the page. Loaded here, with the app itself, so that
+// in a browser it is listening for Back before the router is (the first to listen is the first to hear).
+import '@/src/ui/back';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -55,7 +60,10 @@ const theme = {
   colors: {
     ...base.colors,
     primary: colors.text,
-    background: colors.bg,
+    // See-through: the navigator paints this behind every screen, and a tab that is a stage (Play's dice table)
+    // has to be seen through to the dice under the app. Every screen has its own background (the Stack's
+    // contentStyle below, the tabs' sceneStyle), and the app's root is the page colour.
+    background: 'transparent',
     card: colors.bg,
     text: colors.text,
     border: colors.border,
@@ -70,7 +78,13 @@ export default function RootLayout() {
     [fonts.bold]: require('@/assets/fonts/PulpDisplay-SemiBold.ttf'),
     [fonts.extraBold]: require('@/assets/fonts/PulpDisplay-Bold.ttf'),
     [fonts.display]: BebasNeue_400Regular,
+    // One weight, by its own file: the package's index would pull all fourteen into the app.
+    [fonts.card]: require('@expo-google-fonts/figtree/400Regular/Figtree_400Regular.ttf'),
   });
+
+  // The dice are the first thing the app shows (the Play tab's table), so they are got ready from the start,
+  // while the session and the league are still being fetched.
+  useEffect(() => warmDice(), []);
 
   if (!fontsLoaded && !fontError) return null;
 
@@ -81,6 +95,9 @@ export default function RootLayout() {
           <LeagueProvider>
             <ThemeProvider value={theme}>
               <ToastProvider>
+                {/* First, so it lies under the app (a page's dice table); for a Lucky Lives roll it lifts itself over everything. */}
+                <DiceHost />
+                <UnderDice>
                 <BottomSheetModalProvider>
                   <StatusBar style={themeName === 'light' ? 'dark' : 'light'} />
                   <StageProvider>
@@ -88,7 +105,7 @@ export default function RootLayout() {
                   </StageProvider>
                   <Launch />
                 </BottomSheetModalProvider>
-                <DiceHost />
+                </UnderDice>
               </ToastProvider>
             </ThemeProvider>
           </LeagueProvider>
@@ -101,7 +118,9 @@ export default function RootLayout() {
 /** The launch animation over the app while it loads; it hides the native splash itself. */
 function Launch() {
   const { ready } = useSession();
-  return <LaunchSplash ready={ready} />;
+  // The app opens on the Play tab, whose table is the dice: the launch waits a moment for them (2.5 s at most).
+  const dice = useDiceSettled(2500);
+  return <LaunchSplash ready={ready && dice} />;
 }
 
 /** Waits for the stored sign-in, then enforces the first-sign-in password change (PLAN.md 7). */
@@ -118,7 +137,8 @@ function Shell() {
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-      <Stack.Screen name="(tabs)" />
+      {/* See-through: a tab can be a stage (Play's dice table), which lies under the whole app (DiceHost). Each tab paints its own background. */}
+      <Stack.Screen name="(tabs)" options={{ contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="sign-in" options={{ presentation: 'modal' }} />
       <Stack.Screen name="change-password" options={{ gestureEnabled: false }} />
       {/* A fade, not a slide: it opens under the reveal's smoke (Stage). */}

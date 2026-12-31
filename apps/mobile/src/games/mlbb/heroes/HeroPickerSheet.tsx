@@ -19,6 +19,7 @@ import { SheetTextInput, type SheetTextInputRef } from '@/src/ui/SheetTextInput'
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { useSheetSide } from '@/src/ui/Sheet';
+import { useSheetBack } from '@/src/ui/back';
 import { Text } from '@/src/ui/Text';
 
 type Hero = MlbbBootstrap['heroes'][number];
@@ -112,6 +113,13 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, tit
     setSearching(false);
   };
 
+  const back = useSheetBack(close, {
+    onDismiss: () => {
+      endSearch();
+      onDismissed?.();
+    },
+  });
+
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.6} />
@@ -130,10 +138,7 @@ export function HeroPickerSheet({ ref, heroes, roles, roundRole, playerName, tit
       // Opened from Face-off or from inside the History edit sheet: stack on top, keep that one open.
       stackBehavior="push"
       backdropComponent={backdrop}
-      onDismiss={() => {
-        endSearch();
-        onDismissed?.();
-      }}
+      {...back}
       // Search sits at the top, so the keyboard never covers it (Gorhom moves sheets for the
       // keyboard only in the phone app; in a browser nothing would). The sheet stays put while typing.
       keyboardBehavior="extend"

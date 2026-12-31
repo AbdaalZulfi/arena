@@ -3,6 +3,7 @@
 <style>@font-face{font-family:"Bebas Neue";src:url(../../node_modules/@expo-google-fonts/bebas-neue/400Regular/BebasNeue_400Regular.ttf) format("truetype")}</style>
 </head><body>
 <script src="draw.js"></script>
+<script src="atlas.js"></script>
 <script>
   // bake.mjs reads the files out of this element once it says done.
   bakeDice().then((files) => { const out = document.createElement('script'); out.type = 'application/json'; out.id = 'baked'; out.textContent = JSON.stringify(files); document.body.append(out); document.title = 'done'; },

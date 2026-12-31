@@ -85,6 +85,8 @@ export const fonts = {
   extraBold: 'PulpDisplay-Bold',
   /** Bebas Neue, only for the ARENA wordmark on the launch (user pick 2026-12-12; open licence). */
   display: 'BebasNeue_400Regular',
+  /** Figtree, only for the words on a power card (owner pick 2026-12-31: "smooth"; open licence). */
+  card: 'Figtree_400Regular',
 } as const;
 
 /** Type scale 28 / 22 / 17 / 15 / 13 / 12 (PLAN.md 9.1). */

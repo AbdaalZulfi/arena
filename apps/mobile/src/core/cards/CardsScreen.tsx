@@ -104,7 +104,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
         renderItem={renderLine}
         initialNumToRender={3}
         maxToRenderPerBatch={2}
-        windowSize={5}
+        windowSize={7}
         removeClippedSubviews={Platform.OS === 'android'}
         contentContainerStyle={{ paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.section, paddingHorizontal: gutter }}
         ListHeaderComponent={

@@ -11,11 +11,11 @@ import { space } from '@/src/theme/tokens';
  * league's game module draws it, cards or the small button they shrink to. Phones: across the top, just
  * under the header (`top` is where the header ends). Tablets and desktops: the bottom right corner.
  */
-export function LiveNow({ wide, top }: { wide: boolean; top: number }) {
+export function LiveNow({ wide, top, hidden }: { wide: boolean; top: number; /** A stage has the whole screen for a moment. */ hidden?: boolean }) {
   const insets = useSafeAreaInsets();
   const { current } = useLeague();
   const Bar = current ? gameModules[current.gameId]?.LiveBar : undefined;
-  if (!current || !Bar) return null;
+  if (!current || !Bar || hidden) return null;
   return (
     <View pointerEvents="box-none" style={[styles.float, wide ? [styles.corner, { bottom: insets.bottom + 20, right: insets.right + 24 }] : { top: top + space.sm, left: space.edge, right: space.edge }]}>
       <Bar leagueId={current.id} />
