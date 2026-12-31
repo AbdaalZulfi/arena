@@ -7,8 +7,9 @@ export interface HeaderSlotValue {
   /** Icon buttons on the right of the header (Play: spin setup). */
   actions?: ReactNode;
   /**
-   * The screen is a dark stage that runs under the header and the tab bar (Play's dice table, owner
-   * 2026-12-31): both sit on it, see-through, in the stage's pale colours whatever the theme.
+   * The screen is a stage that runs under the header and the tab bar (Play's dice table, owner 2026-12-31):
+   * both sit on it, see-through. The stage is in the theme's own colours (owner 2026-12-31: "in light mode
+   * the Play tab remains dark"), so the header and the bar keep theirs.
    */
   stage?: boolean;
   /** The stage has the whole screen for a moment (a roll): the header, the tab bar and what's on now step out. */
@@ -16,9 +17,6 @@ export interface HeaderSlotValue {
   /** Whose slot this is: the tab the screen that filled it is in (its name, "index" for Play). Set by useHeaderSlot. */
   owner?: string;
 }
-
-/** The stage's colours: pale on the night, whatever the theme. */
-export const STAGE_INK = { pale: '#F9FAFB', grey: '#9CA3AF' } as const;
 
 type Setter = (slot: HeaderSlotValue | null) => void;
 

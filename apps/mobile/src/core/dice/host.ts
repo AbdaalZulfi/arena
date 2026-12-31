@@ -5,7 +5,11 @@ import { fetchPictures } from '@/src/core/dice/pictures';
 import { readySounds } from '@/src/core/dice/sounds';
 
 /** One showing of the dice: what they are to add up to (null: three fair dice) and what to do when OK is pressed. */
-export interface DiceAsk { id: number; title: string; lives: number | null; onDone: () => void }
+export interface DiceAsk {
+  id: number; title: string; lives: number | null; onDone: () => void;
+  /** A try-out of the Blender die (Settings, the admin's): the last table's dice, as that die, thrown as often as wanted. Nothing is at stake. */
+  model?: boolean;
+}
 /**
  * A table of dice lying under a page that is see-through over it (the Play tab, owner 2026-12-31): what each
  * of the three dice can show while they wait. The third die hangs in front of the other two.
@@ -39,6 +43,9 @@ interface HostState { ask: DiceAsk | null; warm: boolean; table: DiceTable | nul
 const KEEP_MS = 90_000;
 // Once a page has had its table (the Play tab, where the app opens), the dice are part of the app and stay.
 let homed = false;
+// The last table a page laid: what a try-out of the Blender die carries.
+let lastTable: DiceTable | null = null;
+export const lastDiceTable = (): DiceTable | null => lastTable;
 let state: HostState = { ask: null, warm: false, table: null, roll: null, failed: false, ready: false }, cooling: ReturnType<typeof setTimeout> | null = null, asks = 0;
 const listeners = new Set<() => void>();
 const set = (next: HostState): void => { state = next; for (const tell of listeners) tell(); };
@@ -79,7 +86,7 @@ export function doneDice(): void {
 
 /** Lays the dice table under the page, or takes it away (null) when the page leaves. Safe to call again with the same table. */
 export function layTable(table: DiceTable | null): void {
-  if (table) { homed = true; warmDice(); }
+  if (table) { homed = true; lastTable = table; warmDice(); }
   if (table === state.table) return;
   set({ ...state, table, roll: table ? state.roll : null, warm: state.warm || !!table });
   if (!table) keep();

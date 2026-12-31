@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLeague } from '@/src/core/league/LeagueProvider';
-import { STAGE_INK, useHeaderSlotValue } from '@/src/core/shell/HeaderSlot';
+import { useHeaderSlotValue } from '@/src/core/shell/HeaderSlot';
 import { gameModules } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
@@ -15,8 +15,8 @@ import { Text } from '@/src/ui/Text';
 /**
  * On tablets and desktops it shows the page's title instead (`title`). Slim header: the Arena mark and the league name, with an optional subtitle and actions from the
  * screen in view (HeaderSlot). With more than one league the name opens a switcher. No sync dot; the
- * profile lives on Settings (PLAN.md 8). `stage`: the page under it is a dark stage (Play's dice table), so the
- * header is see-through and pale on it; `hidden`: it steps out while the stage has the whole screen.
+ * profile lives on Settings (PLAN.md 8). `stage`: the page under it is a stage (Play's dice table, in the
+ * theme's own colours), so the header is see-through on it; `hidden`: it steps out while the stage has the whole screen.
  */
 export function Header({ title, stage, hidden }: { title?: string; stage?: boolean; hidden?: boolean } = {}) {
   const insets = useSafeAreaInsets();
@@ -33,7 +33,7 @@ export function Header({ title, stage, hidden }: { title?: string; stage?: boole
 
   return (
     <Animated.View pointerEvents={hidden ? 'none' : 'auto'} style={[styles.root, { paddingTop: insets.top + space.sm }, title ? [styles.wide, { paddingHorizontal: gutter }] : null, stage && styles.onStage, out]}>
-      {!title && <Mark size={24} onDark={stage} />}
+      {!title && <Mark size={24} />}
       <Pressable
         accessibilityRole={title ? 'header' : canSwitch ? 'button' : 'text'}
         accessibilityLabel={title ?? (canSwitch ? `League ${current?.name ?? ''}, switch league` : current?.name)}
@@ -42,20 +42,20 @@ export function Header({ title, stage, hidden }: { title?: string; stage?: boole
         style={styles.league}>
         <View style={styles.titles}>
           <View style={styles.nameLine}>
-            <Text variant={title ? 'heading' : 'subheading'} numberOfLines={1} color={stage ? STAGE_INK.pale : undefined}>
+            <Text variant={title ? 'heading' : 'subheading'} numberOfLines={1}>
               {title ?? current?.name ?? 'Arena'}
             </Text>
-            {canSwitch && <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={stage ? STAGE_INK.grey : colors.textMuted} />}
+            {canSwitch && <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />}
           </View>
           {slot?.subtitle ? (
-            <Text variant="small" muted numeric numberOfLines={1} color={stage ? STAGE_INK.grey : undefined}>
+            <Text variant="small" muted numeric numberOfLines={1}>
               {slot.subtitle}
             </Text>
           ) : null}
         </View>
       </Pressable>
       <View style={styles.actions}>
-        {current && LiveIcon && <LiveIcon leagueId={current.id} color={stage ? STAGE_INK.pale : undefined} />}
+        {current && LiveIcon && <LiveIcon leagueId={current.id} />}
         {slot?.actions}
       </View>
 

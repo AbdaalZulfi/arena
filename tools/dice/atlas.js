@@ -4,7 +4,7 @@
 // A plain script (no imports), loaded by bake.html after draw.js; it adds its files to bakeDice's.
 //
 // One sheet per set, its three colours three measurements (so it is saved without loss, as a .png):
-//   red   how much of the neon tube's light is here (the tube and its glow)
+//   red   how much of the neon tube's light is here (the tube and its glow; a letter is lit all through)
 //   green the tube's white-hot core
 //   blue  how deep the cut in the face is here
 (() => {
@@ -61,8 +61,13 @@
     const k = LETTER.em / 300;
     [...LETTERS].forEach((ch, i) => {
       const x = (i % LETTER.cols) * LETTER.w, y = Math.floor(i / LETTER.cols) * LETTER.h;
-      const draw = (g) => { g.save(); g.beginPath(); g.rect(x, y, LETTER.w, LETTER.h); g.clip(); g.font = '400 ' + LETTER.em + 'px "Bebas Neue"'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.strokeText(ch, x + LETTER.pad, y + LETTER.pad + LETTER.em * 0.7); g.restore(); };
-      mark(...layers, k, 0.62, draw);
+      const write = (g, how) => { g.save(); g.beginPath(); g.rect(x, y, LETTER.w, LETTER.h); g.clip(); g.font = '400 ' + LETTER.em + 'px "Bebas Neue"'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff'; g[how](ch, x + LETTER.pad, y + LETTER.pad + LETTER.em * 0.7); g.restore(); };
+      // A letter is solid, not a tube bent round its outline (owner 2026-12-31: the names were "really hard to
+      // read"): the whole letter glows, its stems hot down their middles, in a bed cut a little wider than itself.
+      const [glow, core, cut] = layers;
+      glow.shadowBlur = 11 * k; write(glow, 'fillText'); glow.shadowBlur = 4 * k; write(glow, 'fillText'); glow.shadowBlur = 0;
+      write(core, 'fillText'); core.strokeStyle = '#000'; core.lineWidth = 9 * k; write(core, 'strokeText'); core.strokeStyle = '#fff';
+      cut.filter = 'blur(' + (1.2 * k).toFixed(2) + 'px)'; cut.lineWidth = 14 * k; write(cut, 'fillText'); write(cut, 'strokeText'); cut.filter = 'none';
     });
     return merge(...layers);
   }

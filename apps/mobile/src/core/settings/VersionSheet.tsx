@@ -1,6 +1,6 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Updates from 'expo-updates';
-import { Dices, Download } from 'lucide-react-native';
+import { Box, Dices, Download } from 'lucide-react-native';
 import { useEffect, useState, type RefObject } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
@@ -143,6 +143,20 @@ export function VersionDetails({ info, onLeave }: { info: AppVersionInfo; onLeav
             style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
             <Text style={styles.flex}>Try the dice roll</Text>
             <Dices size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+          </Pressable>
+        )}
+        {me?.role === 'ADMIN' && (
+          // A try-out (owner 2026-12-31): the Play tab's dice as the die a friend modelled in Blender, to set beside the app's own.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Try the Blender dice"
+            onPress={() => {
+              onLeave?.();
+              showDice({ title: 'Blender dice', lives: null, model: true, onDone: () => undefined });
+            }}
+            style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
+            <Text style={styles.flex}>Try the Blender dice</Text>
+            <Box size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
           </Pressable>
         )}
       </View>

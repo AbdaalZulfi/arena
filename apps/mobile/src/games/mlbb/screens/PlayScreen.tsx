@@ -16,7 +16,7 @@ import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { faceOf } from '@/src/games/mlbb/faces';
 import { asStats } from '@/src/games/mlbb/asStats';
 import { useFlushPendingSaves } from '@/src/games/mlbb/saves';
-import { STAGE_INK, useHeaderSlot } from '@/src/core/shell/HeaderSlot';
+import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { tabBarHeight } from '@/src/core/shell/tabBar';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
@@ -27,7 +27,7 @@ import { useTonight, type TonightChange } from '@/src/games/mlbb/wheel/useTonigh
 import type { ModuleScreenProps } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
 import { useUiScale } from '@/src/theme/scale';
-import { colors, fonts, roleLine, space } from '@/src/theme/tokens';
+import { colors, fonts, roleLine, space, themeName } from '@/src/theme/tokens';
 import { useBackCloses } from '@/src/ui/back';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
@@ -36,6 +36,9 @@ import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
+
+// The light theme: the table is the page, by day (core/dice).
+const DAY = themeName === 'light';
 
 type Role = MlbbBootstrap['roles'][number];
 type Member = MlbbBootstrap['core']['members'][number];
@@ -49,8 +52,9 @@ interface Result {
 }
 
 /**
- * MLBB Play (PLAN.md 8.1): three dice on a dark stone table that is the whole tab, under the header and the
- * tab bar (owner 2026-12-31: dice in place of the wheel, "edge to edge", no Roll button). One die carries
+ * MLBB Play (PLAN.md 8.1): three dice on a table that is the whole tab, under the header and the tab bar
+ * (owner 2026-12-31: dice in place of the wheel, "edge to edge", no Roll button). The table is dark stone in
+ * the dark theme and the page itself in the light one, with pale dice (owner 2026-12-31). One die carries
  * the roles, the other two the players' names. Tap the table: they are thrown, go dark, then light one by
  * one, and the role and the pair land as the result, with Face-off under it. The dice are the app's one set
  * (core/dice), lying under this see-through page; a phone that can't draw them gets a plain page.
@@ -211,7 +215,6 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
   };
 
   const openSetup = () => (wide ? setSetupOpen(true) : setup.current?.present());
-  const ink = stage ? STAGE_INK.pale : undefined;
   useHeaderSlot(
     {
       stage,
@@ -221,14 +224,16 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
       actions: (
         <>
           {/* The guide (PLAN.md 8.9): heroes, items and emblems. Signed-in only: its texts are the game's. */}
-          {signedIn && <IconButton icon={BookOpen} label="Heroes" onPress={() => router.push('/guide' as Href)} color={ink} />}
-          <IconButton icon={SlidersHorizontal} label="Roll setup" onPress={openSetup} disabled={phase === 'rolling'} color={ink} />
+          {signedIn && <IconButton icon={BookOpen} label="Heroes" onPress={() => router.push('/guide' as Href)} />}
+          <IconButton icon={SlidersHorizontal} label="Roll setup" onPress={openSetup} disabled={phase === 'rolling'} />
         </>
       ),
     },
     [stage, canRoll, phase, wide, signedIn],
   );
-  const resultColor = result ? roleFill(result.role.name, result.role.color) : STAGE_INK.pale;
+  const resultColor = result ? roleFill(result.role.name, result.role.color) : colors.text;
+  // The role's name: on the dark table pale with its colour glowing round it; on the light page written in its colour.
+  const roleInk = DAY ? { color: roleLine(resultColor) } : { textShadowColor: resultColor };
   // The role's name on one line, as large as the screen takes: about 0.46 of its size a letter, plus the spacing.
   const letters = Math.max(1, result?.role.name.length ?? 1);
   const roleSize = Math.max(36, Math.min(84, Math.floor((windowWidth - shiftX * 2 - 56 - 4 * letters) / (0.46 * letters))));
@@ -310,7 +315,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
           accessible
           accessibilityLiveRegion="polite"
           accessibilityLabel={`${result.role.name} round, ${result.names[0]} against ${result.names[1]}`}>
-          <Text fixed numberOfLines={1} adjustsFontSizeToFit style={[styles.role, { fontSize: roleSize, lineHeight: roleSize, textShadowColor: resultColor }]}>{result.role.name}</Text>
+          <Text fixed numberOfLines={1} adjustsFontSizeToFit style={[styles.role, { fontSize: roleSize, lineHeight: roleSize }, roleInk]}>{result.role.name}</Text>
           <Text fixed style={styles.pair}>
             {result.names[0]}
             <Text fixed style={styles.vs}>{'  vs  '}</Text>
@@ -320,7 +325,7 @@ function Play({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
       )}
       {phase === 'done' && buttons && (
         <View style={[styles.foot, { bottom: insets.bottom + 24 }]}>
-          <StageButtons actions={[{ label: 'Face-off', onPress: faceOff }, { label: 'Roll again', quiet: true, onPress: rollAgain }]} />
+          <StageButtons page actions={[{ label: 'Face-off', onPress: faceOff }, { label: 'Roll again', quiet: true, onPress: rollAgain }]} />
         </View>
       )}
       {setupSheet}
@@ -332,12 +337,12 @@ const styles = StyleSheet.create({
   // The table is under this page: the page itself is only what is said over it.
   stage: { flex: 1, backgroundColor: 'transparent' },
   hint: { position: 'absolute', left: space.edge, right: space.edge, alignItems: 'center' },
-  hintText: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 4, color: STAGE_INK.pale, textAlign: 'center' },
+  hintText: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 4, color: colors.text, textAlign: 'center' },
   landed: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 4 },
   // The padding is room for the glow: Android cuts a text's shadow off at the text's own box.
-  role: { fontFamily: fonts.display, fontSize: 84, lineHeight: 84, letterSpacing: 4, color: STAGE_INK.pale, textAlign: 'center', textTransform: 'uppercase', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 26, paddingHorizontal: 20, paddingVertical: 20, marginVertical: -20, alignSelf: 'stretch' },
-  pair: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: 2.5, color: '#D1D5DB', textAlign: 'center', textTransform: 'uppercase' },
-  vs: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: '#6B7280' },
+  role: { fontFamily: fonts.display, fontSize: 84, lineHeight: 84, letterSpacing: 4, color: colors.text, textAlign: 'center', textTransform: 'uppercase', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: DAY ? 0 : 26, paddingHorizontal: 20, paddingVertical: 20, marginVertical: -20, alignSelf: 'stretch' },
+  pair: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: 2.5, color: DAY ? colors.text : '#D1D5DB', textAlign: 'center', textTransform: 'uppercase' },
+  vs: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: DAY ? '#9AA1AD' : '#6B7280' },
   foot: { position: 'absolute', left: space.edge, right: space.edge },
   // Without the table: an ordinary page on the app's own background.
   page: { flex: 1, backgroundColor: colors.bg, gap: space.lg },

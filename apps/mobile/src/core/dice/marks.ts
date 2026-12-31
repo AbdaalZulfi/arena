@@ -30,8 +30,11 @@ export function lightOf(art: FaceArt): string {
   return art.colour ?? PALE_LIGHT;
 }
 
-/** The patches that draw one face. An icon the sheet lacks is the last one, a plain ringed dot, as in the app's lists. */
-export function patchesOf(art: FaceArt): Patch[] {
+/**
+ * The patches that draw one face. An icon the sheet lacks is the last one, a plain ringed dot, as in the app's
+ * lists. `fit`: how much of the face's width a word may take.
+ */
+export function patchesOf(art: FaceArt, fit = 0.781): Patch[] {
   if ('icon' in art) {
     const i = hasIcon(art.icon) ? ICONS.indexOf(art.icon) : ICONS.length - 1, col = i % ICON.cols, row = Math.floor(i / ICON.cols);
     return [{ sheet: 0, x0: -0.5, y0: -0.5, x1: 0.5, y1: 0.5, u0: col / ICON.cols, u1: (col + 1) / ICON.cols, v1: 1 - row / ICON.rows, v0: 1 - (row + 1) / ICON.rows }];
@@ -52,7 +55,7 @@ export function patchesOf(art: FaceArt): Patch[] {
   }
   if (pen <= 0) return [];
   // The em as a share of the face: never taller than about a third of it, never wider than four fifths.
-  const em = Math.min(0.322, 0.781 / pen), left = (-pen * em) / 2, base = -0.35 * em, k = em / LETTER.em;
+  const em = Math.min(0.322, fit / pen), left = (-pen * em) / 2, base = -0.35 * em, k = em / LETTER.em;
   return pens.map(([cell, at]) => {
     const col = cell % LETTER.cols, row = Math.floor(cell / LETTER.cols), x0 = left + at * em - LETTER.pad * k, y1 = base + (LETTER.pad + LETTER.cap * LETTER.em) * k;
     return { sheet: 1 as const, x0, x1: x0 + LETTER.w * k, y1, y0: y1 - LETTER.h * k, u0: col / LETTER.cols, u1: (col + 1) / LETTER.cols, v1: 1 - row / LETTER.rows, v0: 1 - (row + 1) / LETTER.rows };

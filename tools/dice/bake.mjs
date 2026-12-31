@@ -40,7 +40,7 @@ try {
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error('Could not reach the page')); });
   const answer = await new Promise((resolve, reject) => {
     socket.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) resolve(m); };
-    socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: 'bakeDice().then(JSON.stringify)', awaitPromise: true, returnByValue: true } }));
+    socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: 'new Promise((go) => { const wait = setInterval(() => { if (window.bakeDice && document.readyState === \'complete\') { clearInterval(wait); go(); } }, 50); }).then(() => bakeDice()).then(JSON.stringify)', awaitPromise: true, returnByValue: true } }));
     setTimeout(() => reject(new Error('The bake took longer than 2 minutes')), 120000);
   });
   if (answer.error || answer.result.exceptionDetails) throw new Error('The bake failed: ' + JSON.stringify(answer.error ?? answer.result.exceptionDetails).slice(0, 600));

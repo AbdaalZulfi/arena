@@ -20,7 +20,7 @@ import { type Card } from '@/src/core/cards/api';
 import { BrokenCard } from '@/src/core/cards/BrokenCard';
 import { CARD_RATIO, CardBack, finishOf, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
 import { useLayout } from '@/src/theme/layout';
-import { fonts, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
 
@@ -63,14 +63,17 @@ export interface StageAction {
   busy?: boolean;
 }
 
-/** One or two buttons under a card on its stage: the first is the main one. */
-export function StageButtons({ actions }: { actions: StageAction[] }) {
+/**
+ * One or two buttons under a card on its stage: the first is the main one. `page`: they stand on a page in
+ * the theme's colours and not on the dark stage (Play's dice table).
+ */
+export function StageButtons({ actions, page }: { actions: StageAction[]; page?: boolean }) {
   return (
     <View style={styles.buttons}>
       {actions.map((a) => (
         <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} accessibilityState={{ busy: !!a.busy }} disabled={a.busy}
-          onPress={a.onPress} style={({ pressed }) => [styles.button, a.quiet ? styles.buttonQuiet : styles.buttonMain, (pressed || a.busy) && styles.pressed]}>
-          <Text fixed style={[styles.buttonText, !a.quiet && styles.buttonTextMain]}>{a.label}</Text>
+          onPress={a.onPress} style={({ pressed }) => [styles.button, a.quiet ? [styles.buttonQuiet, page && styles.pageQuiet] : [styles.buttonMain, page && styles.pageMain], (pressed || a.busy) && styles.pressed]}>
+          <Text fixed style={[styles.buttonText, page && styles.pageText, !a.quiet && (page ? styles.pageTextMain : styles.buttonTextMain)]}>{a.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -263,6 +266,10 @@ const styles = StyleSheet.create({
   buttonQuiet: { borderWidth: 1, borderColor: '#374151' },
   buttonText: { fontFamily: fonts.bold, fontSize: 16, color: '#E5E7EB' },
   buttonTextMain: { color: INK },
+  pageMain: { backgroundColor: colors.accent },
+  pageQuiet: { borderColor: colors.track },
+  pageText: { color: colors.text },
+  pageTextMain: { color: colors.onAccent },
   pressed: { opacity: 0.8 },
   mirrored: { transform: [{ rotateY: '180deg' }] },
   top: { position: 'absolute', right: space.md },
