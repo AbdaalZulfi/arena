@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { Check, ChevronDown, ChevronLeft, ChevronUp, CircleX, Crown, EllipsisVertical, Play, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronLeft, ChevronUp, CircleX, Crown, EllipsisVertical, Play, RotateCcw, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -88,9 +88,10 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const cancelSheet = useRef<BottomSheetModal>(null);
   const menuSheet = useRef<BottomSheetModal>(null);
   const crownSheet = useRef<BottomSheetModal>(null);
+  const restartSheet = useRef<BottomSheetModal>(null);
   const api = useApi();
   const queryClient = useQueryClient();
-  const [menuBusy, setMenuBusy] = useState<'start' | 'crown' | null>(null);
+  const [menuBusy, setMenuBusy] = useState<'start' | 'restart' | 'crown' | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [champion, setChampion] = useState<number | null>(null);
   const act = useTournamentAction(leagueId ?? 0);
@@ -123,6 +124,18 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
     if (message) return setMenuError(message);
     menuSheet.current?.dismiss();
     toast.show({ message: 'Started. Entries are closed.' });
+  };
+  // Only while nobody has played in it (the server says so too): the same title and players, drawn again.
+  const canRestart = !!t && t.status === 'live' && t.format !== 'challenge' && t.series.every((s) => s.matchIds.length === 0);
+  const restart = async () => {
+    if (!t) return;
+    setMenuBusy('restart');
+    setMenuError(null);
+    const message = await act(t.id, 'restart');
+    setMenuBusy(null);
+    if (message) return setMenuError(message);
+    restartSheet.current?.dismiss();
+    toast.show({ message: `${t.title} starts over.` });
   };
   const crown = async () => {
     if (!t || champion === null || !leagueId) return;
@@ -230,8 +243,11 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               <MenuRow icon={Play} title="Start" summary={t.entries.length < 2 ? 'Needs two players in.' : 'Everyone in plays; entries close.'}
                 disabled={t.entries.length < 2} busy={menuBusy === 'start'} onPress={() => void startNow()} />
             )}
+            {canRestart && (
+              <MenuRow icon={RotateCcw} title="Start over" summary="Same title and players, everything drawn again." onPress={() => openFromMenu(restartSheet)} />
+            )}
             {t.status === 'live' && (
-              <MenuRow icon={Crown} title="Crown" summary="Settle it by hand." onPress={() => openFromMenu(crownSheet)} />
+              <MenuRow icon={Crown} title="Crown" summary="Settle it by hand." divider={canRestart} onPress={() => openFromMenu(crownSheet)} />
             )}
             <MenuRow icon={CircleX} title="Cancel" summary="Nobody wins the title." danger divider onPress={() => openFromMenu(cancelSheet)} />
           </View>
@@ -252,6 +268,12 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
           <Button title='Crown' disabled={champion === null} busy={menuBusy === 'crown'} onPress={() => void crown()} />
         </Sheet>
   
+        <Sheet ref={restartSheet} title="Start over?" onDismiss={() => setMenuError(null)}>
+          <Text muted>{t.format === 'lucky_lives' ? 'Everyone rolls new lives and gets new hands. Hero picks and power cards played in it are undone.' : 'Everyone gets new hands. Hero picks and power cards played in it are undone.'}</Text>
+          {menuError && <Text color={colors.danger}>{menuError}</Text>}
+          <Button title="Start over" busy={menuBusy === 'restart'} onPress={() => void restart()} />
+        </Sheet>
+
         <Sheet ref={cancelSheet} title="Cancel the tournament?">
           <Text muted>Nobody wins {t.title}. It stays as it is.</Text>
           {cancelError && <Text color={colors.danger}>{cancelError}</Text>}
@@ -423,10 +445,10 @@ const STEPS: Record<string, string[]> = {
   lucky_lives: [
     'Everyone starts at 10 lives and rolls three dice: a skull is one less, swords one more, a 0 nothing.',
     'Three skulls: 6. Three swords: 14.',
-    'Each round two play one game. The others sit out, in turn.',
-    'Every kill on you costs a life. The game is played to its end.',
-    'No lives left and you\'re out. The last one in takes the title.',
-    'Nobody out after 4 rounds? The most lives left wins. Level: one game decides it.',
+    'Each round everyone plays everyone, one game each.',
+    'Every death costs a life, even if you win. Lose without dying and it still costs one.',
+    'You only lose your last life by losing a game. Win and you stay in.',
+    'Out of lives, you\'re out. The others play on, and the last one in takes the title.',
   ],
   round_robin: [
     'Everyone plays everyone, one game each.',
@@ -440,7 +462,7 @@ const STEPS: Record<string, string[]> = {
 const GIST: Record<string, string> = {
   climb: 'Qualifier, then climb the ladder to the title.',
   round_robin: 'Everyone plays everyone. Most wins takes it.',
-  lucky_lives: 'Every kill on you costs a life. Last one in takes it.',
+  lucky_lives: 'Every death costs a life. Last one in takes it.',
   double_elim: 'Lose twice and you\'re out. Grand final best of 5.',
   challenge: 'Best of 5, title against title, no cards.',
 };

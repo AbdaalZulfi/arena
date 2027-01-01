@@ -349,31 +349,19 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
       summary: s.winnerId != null ? `♛ ${nameOf(s.winnerId)} won ${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : `${ph.a} vs ${ph.b}${s.headStart2 > 0 ? ', 1–0 up' : ''}`,
     });
   });
-  // Lucky Lives: a round at a time, each with who has run out in it; then the game for second place.
+  // Lucky Lives: a round at a time, everyone still in against everyone else, each with who has run out in it.
   const lives = t.series.filter((s) => s.stage === 'lives');
   [...new Set(lives.map((s) => s.round))].sort((a, b) => a - b).forEach((round) => {
     const games = lives.filter((s) => s.round === round);
     const out_ = t.entries.filter((e) => e.outInRound === round).map((e) => nameOf(e.userId));
-    const playing = new Set(games.flatMap((s) => [s.player1Id, s.player2Id]));
-    const sitting = t.entries.filter((e) => !playing.has(e.userId) && (e.outInRound == null || e.outInRound >= round)).map((e) => nameOf(e.userId));
     out.push({
       key: `lives-${round}`,
       name: `Round ${round}`,
       meta: games.length === 1 ? 'One game' : `${played(games)} of ${games.length} played`,
       series: games,
-      summary: out_.length > 0 ? `${out_.join(' and ')} ran out of lives` : sitting.length > 0 ? `${sitting.join(' and ')} ${sitting.length === 1 ? 'sits' : 'sit'} out` : 'Every kill on you costs a life',
+      summary: out_.length > 0 ? `${out_.join(' and ')} ran out of lives` : 'Every death costs a life',
     });
   });
-  const podium = t.series.find((s) => s.stage === 'podium');
-  if (podium) {
-    out.push({
-      key: 'podium',
-      name: 'Second place',
-      meta: 'One game',
-      series: [podium],
-      summary: podium.winnerId != null ? `${nameOf(podium.winnerId)} takes second` : 'They ran out in the same round',
-    });
-  }
   const decider = t.series.find((s) => s.stage === 'decider');
   if (decider) {
     out.push({

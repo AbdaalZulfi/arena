@@ -112,26 +112,91 @@ class BracketTest {
     }
 
     @Test
-    void inLuckyLivesTheSeatGoesRoundAndEveryKillOnYouCostsALife() {
-        // Three players: the last sits out first, then the one before, and round again.
+    void inARoundOfLuckyLivesEveryoneStillInPlaysEveryoneElse() {
         List<Long> three = List.of(1L, 2L, 3L);
-        assertThat(Bracket.livesPairs(three, 1)).containsExactly(new long[] {1, 2});
-        assertThat(Bracket.livesPairs(three, 2)).containsExactly(new long[] {1, 3});
-        assertThat(Bracket.livesPairs(three, 3)).containsExactly(new long[] {2, 3});
-        assertThat(Bracket.livesPairs(three, 4)).containsExactly(new long[] {1, 2});
-        // Two or four: nobody sits out.
-        assertThat(Bracket.livesPairs(List.of(1L, 2L), 3)).containsExactly(new long[] {1, 2});
-        assertThat(Bracket.livesPairs(List.of(1L, 2L, 3L, 4L), 1)).containsExactly(new long[] {1, 2}, new long[] {3, 4});
+        // The same three games every round, each round starting with another pair.
+        assertThat(Bracket.livesPairs(three, 1)).containsExactly(new long[] {1, 2}, new long[] {3, 1}, new long[] {2, 3});
+        assertThat(Bracket.livesPairs(three, 2)).containsExactly(new long[] {3, 1}, new long[] {2, 3}, new long[] {1, 2});
+        assertThat(Bracket.livesPairs(three, 3)).containsExactly(new long[] {2, 3}, new long[] {1, 2}, new long[] {3, 1});
+        assertThat(Bracket.livesPairs(three, 4)).containsExactly(new long[] {1, 2}, new long[] {3, 1}, new long[] {2, 3});
+        // The last two left play one game a round.
+        assertThat(Bracket.livesPairs(List.of(1L, 3L), 5)).containsExactly(new long[] {1, 3});
+        assertThat(Bracket.livesPairs(List.of(1L, 2L, 3L, 4L), 1)).hasSize(6);
+    }
 
-        java.util.Map<Long, Integer> dealt = java.util.Map.of(1L, 10, 2L, 9, 3L, 12);
-        List<Bracket.Lives> table = Bracket.lives(three, dealt, List.of(new Bracket.LivesGame(2, 1, 3, 2, 3), new Bracket.LivesGame(1, 1, 2, 3, 1)));
-        assertThat(table.stream().map(Bracket.Lives::left)).containsExactly(6, 6, 10);
-        assertThat(table.stream().map(Bracket.Lives::kills)).containsExactly(5, 1, 3);
-        assertThat(table).allMatch(Bracket.Lives::in);
+    /** Players 1 and 2 with these lives after one game: kills are player 1's and player 2's. */
+    private static List<Integer> after(int lives1, int lives2, long winner, int kills1, int kills2) {
+        return Bracket.lives(List.of(1L, 2L), java.util.Map.of(1L, lives1, 2L, lives2),
+                List.of(new Bracket.LivesGame(1, 1, 2, winner, kills1, kills2, 1))).stream().map(Bracket.Lives::left).toList();
+    }
 
-        // Run out and you're out in that round; the game is played to its end, so lives stop at zero.
-        List<Bracket.Lives> out = Bracket.lives(List.of(1L, 2L), java.util.Map.of(1L, 2, 2L, 1), List.of(new Bracket.LivesGame(1, 1, 2, 3, 2)));
-        assertThat(out.stream().map(Bracket.Lives::left)).containsExactly(0, 0);
-        assertThat(out.stream().map(Bracket.Lives::outInRound)).containsExactly(1, 1);
+    @Test
+    void everyDeathCostsALifeTheWinnersToo() {
+        assertThat(after(8, 9, 1, 3, 2)).containsExactly(6, 6);
+        // Three deaths are three lives, and nothing on top.
+        assertThat(after(8, 9, 2, 0, 3)).containsExactly(5, 9);
+    }
+
+    @Test
+    void theLastLifeIsOnlyLostByLosingTheGame() {
+        // Won with as many deaths as lives, or more: still in, with one.
+        assertThat(after(2, 9, 1, 3, 2)).containsExactly(1, 6);
+        assertThat(after(1, 9, 1, 3, 2)).containsExactly(1, 6);
+        // The same deaths in a game lost: out, and never below zero.
+        assertThat(after(2, 9, 2, 1, 2)).containsExactly(0, 8);
+        assertThat(after(1, 9, 2, 1, 3)).containsExactly(0, 8);
+        // Both on their last life: one is always left.
+        assertThat(after(1, 1, 2, 2, 2)).containsExactly(0, 1);
+    }
+
+    @Test
+    void losingWithoutDyingCostsOneLife() {
+        assertThat(after(8, 9, 1, 0, 0)).containsExactly(8, 8);
+        assertThat(after(8, 1, 1, 0, 0)).containsExactly(8, 0);
+        // The winner is who was recorded, whatever the kills say.
+        assertThat(after(8, 9, 2, 2, 1)).containsExactly(7, 7);
+        assertThat(after(8, 9, 2, 2, 0)).containsExactly(7, 7);
+    }
+
+    @Test
+    void livesAreCountedInTheOrderTheGamesWerePlayed() {
+        List<Long> three = List.of(1L, 2L, 3L);
+        java.util.Map<Long, Integer> dealt = java.util.Map.of(1L, 3, 2L, 10, 3L, 10);
+        // 1 wins on two lives lost (one left), then loses: out in round 2. Given in the wrong order on purpose.
+        List<Bracket.Lives> table = Bracket.lives(three, dealt, List.of(
+                new Bracket.LivesGame(2, 1, 3, 3, 0, 1, 20), new Bracket.LivesGame(1, 1, 2, 1, 3, 2, 10)));
+        assertThat(table.stream().map(Bracket.Lives::left)).containsExactly(0, 7, 10);
+        assertThat(table.get(0).outInRound()).isEqualTo(2);
+        assertThat(table.get(1).outInRound()).isNull();
+        // Somebody already out doesn't come back by a game they won after it.
+        List<Bracket.Lives> late = Bracket.lives(three, dealt, List.of(
+                new Bracket.LivesGame(1, 1, 2, 2, 0, 3, 10), new Bracket.LivesGame(1, 1, 3, 1, 3, 0, 20)));
+        assertThat(late.stream().map(Bracket.Lives::left)).containsExactly(0, 10, 7);
+        assertThat(late.get(0).outInRound()).isEqualTo(1);
+    }
+
+    @Test
+    void luckyLivesAlwaysComesDownToOnePlayer() {
+        // Whatever the dice and the scores, however few kills: one left, never none, and no endless tournament.
+        java.util.Random random = new java.util.Random(7);
+        for (int run = 0; run < 2000; run++) {
+            java.util.Map<Long, Integer> dealt = new java.util.HashMap<>();
+            for (long p = 1; p <= 3; p++) dealt.put(p, Bracket.livesOf(random.nextInt(6), random.nextInt(6), random.nextInt(6)));
+            List<Long> three = List.of(1L, 2L, 3L);
+            List<Bracket.LivesGame> games = new java.util.ArrayList<>();
+            List<Long> in = three;
+            for (int round = 1; in.size() > 1; round++) {
+                assertThat(round).isLessThan(43);
+                for (long[] pair : Bracket.livesPairs(in, round)) {
+                    List<Long> still = in;
+                    if (!still.contains(pair[0]) || !still.contains(pair[1])) continue;
+                    boolean first = random.nextBoolean();
+                    int most = run % 2 == 0 ? 4 : 1; // every other run: nobody ever dies
+                    games.add(new Bracket.LivesGame(round, pair[0], pair[1], first ? pair[0] : pair[1], random.nextInt(most), random.nextInt(most), games.size()));
+                    in = Bracket.lives(three, dealt, games).stream().filter(Bracket.Lives::in).map(Bracket.Lives::player).toList();
+                }
+            }
+            assertThat(in).hasSize(1);
+        }
     }
 }

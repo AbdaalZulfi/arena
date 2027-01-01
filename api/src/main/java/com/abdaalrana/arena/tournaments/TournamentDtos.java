@@ -56,7 +56,7 @@ public final class TournamentDtos {
 
     /**
      * A player in a tournament. In Lucky Lives, once it has started: lives, what they were dealt; livesLeft,
-     * what the recorded kills leave them (never below zero); outInRound, the round they ran out in. Null in
+     * what the recorded games leave them (never below zero); outInRound, the round they ran out in. Null in
      * every other format.
      */
     public record EntryDto(Long userId, Instant joinedAt, @ApiNullable Integer lives, @ApiNullable Integer livesLeft, @ApiNullable Integer outInRound) {

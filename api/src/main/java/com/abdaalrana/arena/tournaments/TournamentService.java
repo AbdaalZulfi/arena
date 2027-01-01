@@ -269,6 +269,28 @@ public class TournamentService {
     }
 
     /**
+     * Starts a live tournament over (owner 2027-01-01: the open Lucky Lives on its new rules, "with a new hand
+     * and everything"): the same title and players, its games made again with new roles, hands and, in Lucky
+     * Lives, new dice. Only while nobody has played a game in it, so no result is ever lost.
+     */
+    @Transactional
+    public TournamentDto restart(Long leagueId, Long id, AuthUser admin) {
+        Tournament t = lock(leagueId, id);
+        requireNoChallenge(t);
+        requireStatus(t, Tournament.LIVE, "Only a live tournament can start over.");
+        if (engine.view(id).stream().anyMatch(v -> !v.matchIds().isEmpty())) {
+            throw ApiException.conflict("ALREADY_PLAYED", "A game has been played in it, so it can't start over.");
+        }
+        List<Long> players = entrants(t.getId());
+        engine.clear(t);
+        t.setStartedAt(clock.instant());
+        engine.generate(t, players);
+        record(t, admin, "tournament.restarted");
+        pushes.restarted(t, players, admin.id());
+        return dto(t);
+    }
+
+    /**
      * An announced tournament's start time came (the job TournamentEngine.scheduleStart set up): it starts
      * with whoever is in. Fewer than two, started or cancelled meanwhile, or its time moved: nothing; the
      * admin can still start or cancel it.
@@ -672,7 +694,7 @@ public class TournamentService {
                 .forEach(title -> titleNames.put(title.getId(), title.getName()));
         Map<Long, List<SeriesView>> views = engine.viewAll(ids);
         Map<Long, List<EntryDto>> entries = entries(ids);
-        // Lucky Lives: what each player has left, counted from the kills of the rounds played.
+        // Lucky Lives: what each player has left, counted from the games played.
         for (Tournament t : list) {
             List<EntryDto> in = entries.get(t.getId());
             if (!Bracket.LUCKY_LIVES.equals(t.getFormat()) || in == null || in.stream().anyMatch(e -> e.lives() == null)) continue;

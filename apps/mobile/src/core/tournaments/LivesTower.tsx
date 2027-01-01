@@ -2,9 +2,8 @@ import { Fragment } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
-import type { Series, Tournament } from '@/src/core/tournaments/api';
-import { Poster, POSTER_H, type FaceOf } from '@/src/core/tournaments/Poster';
-import type { RoleLook } from '@/src/core/tournaments/RoundsView';
+import type { Tournament } from '@/src/core/tournaments/api';
+import type { FaceOf } from '@/src/core/tournaments/Poster';
 import { Flowing, GAP, Sky, Throne, THRONE_H, useFlow, WonLine } from '@/src/core/tournaments/Throne';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -12,8 +11,6 @@ import { Text } from '@/src/ui/Text';
 const FIRST_H = 128;
 const NEXT_H = 96;
 const BETWEEN = 56;
-/** With nobody out after this many rounds, the most lives left wins (Bracket.LIVES_ROUNDS on the server). */
-const ROUNDS = 4;
 
 type Entry = Tournament['entries'][number];
 const left = (e: Entry): number => e.livesLeft ?? e.lives ?? 0;
@@ -22,19 +19,14 @@ const left = (e: Entry): number => e.livesLeft ?? e.lives ?? 0;
  * Lucky Lives as a tower (Rauf's format, owner 2026-12-30; a tower like the other formats): the throne,
  * under it whoever has the most lives left, then the rest, and last those who have run out, the later the
  * higher. Each card shows the lives dealt as pips, the ones lost hollow, and the number left; the line
- * between two cards says how many lives apart they are. A decider, when the top two finish level, stands
- * between the leader and the throne; the game for second place stands under the cards.
+ * between two cards says how many lives apart they are.
  */
-export function LivesTower({ tournament: t, leagueId, nameOf, scoreLabel, roles, face: Face, live, myId, onMatch, width: column }: {
+export function LivesTower({ tournament: t, leagueId, nameOf, face: Face, myId, width: column }: {
   tournament: Tournament;
   leagueId: number;
   nameOf: (id: number | null | undefined) => string;
-  scoreLabel: string;
-  roles: RoleLook[];
   face?: FaceOf;
-  live: number[];
   myId: number | null;
-  onMatch?: (s: Series) => void;
   /** How wide to draw it (tablets and desktops: its column); phones: the window less its edges. */
   width?: number;
 }) {
@@ -44,30 +36,26 @@ export function LivesTower({ tournament: t, leagueId, nameOf, scoreLabel, roles,
   const champion = t.championUserId;
   const dealt = t.entries.every((e) => e.lives != null);
   const games = t.series.filter((s) => s.stage === 'lives');
-  const decider = t.series.find((s) => s.stage === 'decider');
-  const podium = t.series.find((s) => s.stage === 'podium');
   const round = games.reduce((n, s) => Math.max(n, s.round), 0);
-  const open = games.filter((s) => s.winnerId == null);
-  const anyoneOut = t.entries.some((e) => dealt && left(e) === 0);
+  const now = games.filter((s) => s.round === round);
+  /** Somebody's last game here (match ids only go up): of two who went out in the same round, the later is higher. */
+  const lastGame = (e: Entry) => Math.max(0, ...games.filter((s) => s.player1Id === e.userId || s.player2Id === e.userId).flatMap((s) => s.matchIds));
   // The champion first, then by lives left, then those who ran out: the later round higher.
   const rows = [...t.entries].sort((a, b) => {
     if (champion != null && (a.userId === champion) !== (b.userId === champion)) return a.userId === champion ? -1 : 1;
     const la = left(a);
     const lb = left(b);
     if (la > 0 !== lb > 0) return la > 0 ? -1 : 1;
-    return la > 0 ? lb - la : (b.outInRound ?? 0) - (a.outInRound ?? 0);
+    return la > 0 ? lb - la : (b.outInRound ?? 0) - (a.outInRound ?? 0) || lastGame(b) - lastGame(a);
   });
-  const sitsOut = (e: Entry) => t.status === 'live' && open.length > 0 && left(e) > 0 && !open.some((s) => s.player1Id === e.userId || s.player2Id === e.userId);
-
-  const firstTop = THRONE_H + GAP + (decider ? POSTER_H + GAP : 0);
+  const firstTop = THRONE_H + GAP;
   const top = (i: number) => (i === 0 ? firstTop : firstTop + FIRST_H + BETWEEN + (i - 1) * (NEXT_H + BETWEEN));
   const bottom = (i: number) => top(i) + (i === 0 ? FIRST_H : NEXT_H);
   const cardsEnd = bottom(rows.length - 1);
-  const podiumTop = cardsEnd + GAP;
-  const height = (podium ? podiumTop + POSTER_H : cardsEnd) + space.lg + 44;
+  const height = cardsEnd + space.lg + 44;
   const mid = W / 2;
   const line = (from: number, to: number) => `M${mid} ${from} V${to}`;
-  const up = [...(decider ? [line(top(0), top(0) - GAP), line(THRONE_H + GAP, THRONE_H - 6)] : [line(top(0), THRONE_H - 6)])];
+  const up = [line(top(0), THRONE_H - 6)];
 
   /** What separates a card from the one above it. */
   const between = (above: Entry, e: Entry): string => {
@@ -86,14 +74,7 @@ export function LivesTower({ tournament: t, leagueId, nameOf, scoreLabel, roles,
         {up.map((d, i) => (champion ? <WonLine key={d} d={d} flow={flow} delay={still ? null : 250 + i * 350} /> : <Flowing key={d} d={d} flow={flow} color={colors.text} width={2.5} />))}
       </Sky>
 
-      <Throne t={t} leagueId={leagueId} nameOf={nameOf} face={Face} note={round > 1 || games.some((s) => s.winnerId != null) ? undefined : 'Every kill on you costs a life. Last one in takes it.'} />
-
-      {decider && (
-        <View style={[styles.at, { top: THRONE_H + GAP }]}>
-          <Poster t={t} series={decider} width={W} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles} face={Face} live={live.includes(decider.id)}
-            onPress={onMatch && decider.winnerId != null ? () => onMatch(decider) : undefined} />
-        </View>
-      )}
+      <Throne t={t} leagueId={leagueId} nameOf={nameOf} face={Face} note={round > 1 || games.some((s) => s.winnerId != null) ? undefined : 'Every death costs a life. Last one in takes it.'} />
 
       {rows.map((r, i) => {
         const first = i === 0;
@@ -102,7 +83,7 @@ export function LivesTower({ tournament: t, leagueId, nameOf, scoreLabel, roles,
         const h = first ? FIRST_H : NEXT_H;
         const tone = won ? colors.winner : colors.text;
         const why = i > 0 ? between(rows[i - 1]!, r) : '';
-        const note = sitsOut(r) ? `Sits out round ${round}` : out && first ? `Out in round ${r.outInRound ?? round}` : null;
+        const note = out && first ? `Out in round ${r.outInRound ?? round}` : null;
         return (
           <Fragment key={r.userId}>
             {why !== '' && (
@@ -137,20 +118,11 @@ export function LivesTower({ tournament: t, leagueId, nameOf, scoreLabel, roles,
         );
       })}
 
-      {podium && (
-        <View style={[styles.at, { top: podiumTop }]}>
-          <Poster t={t} series={podium} width={W} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles} face={Face} live={live.includes(podium.id)}
-            onPress={onMatch && podium.winnerId != null ? () => onMatch(podium) : undefined} />
-        </View>
-      )}
-
       <View style={styles.foot}>
         <Text variant="small" muted numberOfLines={1}>
           {round === 0 ? 'Lives are dealt when it starts'
             : champion != null ? `${round} ${round === 1 ? 'round' : 'rounds'} played`
-              : anyoneOut ? `Round ${round} · the last one in wins`
-                : round > ROUNDS ? 'Level on lives: one game decides it'
-                  : `Round ${round} of ${ROUNDS} · then the most lives left wins`}
+              : `Round ${round} · ${now.filter((s) => s.winnerId != null).length} of ${now.length} played`}
         </Text>
       </View>
     </View>
@@ -158,7 +130,6 @@ export function LivesTower({ tournament: t, leagueId, nameOf, scoreLabel, roles,
 }
 
 const styles = StyleSheet.create({
-  at: { position: 'absolute', left: 0 },
   card: { position: 'absolute', left: 0, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   mine: { borderColor: colors.textMuted },
   won: { borderColor: colors.winnerEdge },

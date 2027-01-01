@@ -502,145 +502,153 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         throw new IllegalStateException("no entry " + userId);
     }
 
-    /** The one game of a round, between these two. */
-    private JsonNode round(League league, long id, int round, long p1, long p2) {
-        List<JsonNode> games = series(tournament(league, id), "lives").stream().filter(s -> s.get("round").asInt() == round).toList();
-        assertThat(games).hasSize(1);
-        assertThat(List.of(games.get(0).get("player1Id").asLong(), games.get(0).get("player2Id").asLong())).containsExactlyInAnyOrder(p1, p2);
-        return games.get(0);
+    /** The games of a round, in order. */
+    private List<JsonNode> round(League league, long id, int round) {
+        return series(tournament(league, id), "lives").stream().filter(s -> s.get("round").asInt() == round).toList();
+    }
+
+    /** Plays the round's game between these two: the winner's kills, then the loser's. Returns the match's id. */
+    private long beat(League league, long id, int round, long winner, long loser, int winnerKills, int loserKills) {
+        JsonNode g = round(league, id, round).stream().filter(s -> {
+            List<Long> two = List.of(s.get("player1Id").asLong(), s.get("player2Id").asLong());
+            return two.contains(winner) && two.contains(loser);
+        }).findFirst().orElseThrow();
+        boolean first = g.get("player1Id").asLong() == winner;
+        return playKills(league, g, winner, first ? winnerKills : loserKills, first ? loserKills : winnerKills);
+    }
+
+    private static boolean isIn(List<JsonNode> games, long player) {
+        return games.stream().anyMatch(s -> s.get("player1Id").asLong() == player || s.get("player2Id").asLong() == player);
     }
 
     @Test
-    void luckyLivesDealsLivesAndEveryKillOnYouCostsOne() {
+    void aRoundOfLuckyLivesIsEveryoneAgainstEveryoneAndEveryDeathCostsALife() {
         League league = newLeague();
         JsonNode t = startWithThree(league, "lucky_lives");
         long id = t.get("id").asLong();
         long a = league.a().userId();
         long b = league.b().userId();
         long c = league.c().userId();
-        // Everyone is dealt 9 to 12, and has them all; one game in round 1, the last to join sits out.
         for (JsonNode e : t.get("entries")) {
             assertThat(e.get("lives").asInt()).isIn(6, 8, 9, 10, 11, 12, 14);
             assertThat(e.get("livesLeft").asInt()).isEqualTo(e.get("lives").asInt());
             assertThat(e.get("outInRound").isNull()).isTrue();
         }
-        assertThat(series(t, null)).hasSize(1);
+        // Three games, each with its own role; nobody sits out.
+        assertThat(series(t, null)).hasSize(3);
+        assertThat(series(t, null).stream().map(s -> s.get("role").asString()).distinct().count()).isEqualTo(3);
         deal(league, id, 11, 9, 12);
-        JsonNode first = round(league, id, 1, a, b);
-        long p1 = first.get("player1Id").asLong();
-        playKills(league, first, p1, 3, 1);
-        // The winner died once, the loser three times; whoever sat out lost nothing. Round 2 is made: the next one sits out.
-        JsonNode after = tournament(league, id);
-        assertThat(left(after, p1)).isEqualTo(p1 == a ? 10 : 8);
-        assertThat(left(after, p1 == a ? b : a)).isEqualTo(p1 == a ? 6 : 8);
-        assertThat(left(after, c)).isEqualTo(12);
-        assertThat(after.get("status").asString()).isEqualTo("live");
-        round(league, id, 2, a, c);
+        beat(league, id, 1, a, b, 3, 1);
+        JsonNode one = tournament(league, id);
+        assertThat(List.of(left(one, a), left(one, b), left(one, c))).containsExactly(10, 6, 12);
+        // The next round waits for all three games; they can be played in any order.
+        assertThat(round(league, id, 2)).isEmpty();
+        beat(league, id, 1, c, b, 2, 0);
+        assertThat(round(league, id, 2)).isEmpty();
+        beat(league, id, 1, a, c, 0, 0); // by the turret, nobody died: it still costs c a life
+        JsonNode two = tournament(league, id);
+        assertThat(List.of(left(two, a), left(two, b), left(two, c))).containsExactly(10, 4, 11);
+        assertThat(two.get("status").asString()).isEqualTo("live");
+        assertThat(round(league, id, 2)).hasSize(3);
     }
 
     @Test
-    void luckyLivesWithNobodyOutAfterFourRoundsGoesToTheMostLivesLeft() {
+    void aWinKeepsTheLastLifeAndALossTakesIt() {
+        League league = newLeague();
+        long id = startWithThree(league, "lucky_lives").get("id").asLong();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        deal(league, id, 2, 12, 5);
+        // a dies twice on two lives but wins: still in, with one, and their other game is still on.
+        beat(league, id, 1, a, b, 3, 2);
+        assertThat(left(tournament(league, id), a)).isEqualTo(1);
+        assertThat(round(league, id, 1)).hasSize(3);
+        // Then a loses: out, and the real score stays in the history.
+        beat(league, id, 1, c, a, 1, 0);
+        JsonNode out = tournament(league, id);
+        assertThat(left(out, a)).isZero();
+        for (JsonNode e : out.get("entries")) if (e.get("userId").asLong() == a) assertThat(e.get("outInRound").asInt()).isEqualTo(1);
+        // The last two finish the round and play on, one game a round, until one is left.
+        beat(league, id, 1, b, c, 3, 0);
+        assertThat(left(tournament(league, id), c)).isEqualTo(2);
+        assertThat(round(league, id, 2)).hasSize(1);
+        assertThat(isIn(round(league, id, 2), a)).isFalse();
+        beat(league, id, 2, b, c, 3, 1);
+        JsonNode done = tournament(league, id);
+        assertThat(done.get("status").asString()).isEqualTo("finished");
+        assertThat(done.get("championUserId").asLong()).isEqualTo(b);
+        assertThat(series(done, null)).hasSize(4).allMatch(s -> !s.get("winnerId").isNull());
+    }
+
+    @Test
+    void whoeverIsOutPlaysNoMoreGamesAndUndoingTheirLossBringsThemBack() {
+        League league = newLeague();
+        long id = startWithThree(league, "lucky_lives").get("id").asLong();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        deal(league, id, 2, 12, 12);
+        long lost = beat(league, id, 1, b, a, 3, 1);
+        // a is out in their first game: a against c is off, b against c goes on.
+        List<JsonNode> left = round(league, id, 1);
+        assertThat(left).hasSize(2);
+        assertThat(isIn(left.stream().filter(s -> s.get("winnerId").isNull()).toList(), a)).isFalse();
+        beat(league, id, 1, c, b, 3, 2);
+        assertThat(round(league, id, 2)).hasSize(1);
+        // The match was entered wrong and is deleted: round 2 goes, and a has both their games to play again.
+        assertThat(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + lost, league.adminToken())).hasStatus2xxSuccessful();
+        JsonNode back = tournament(league, id);
+        assertThat(left(back, a)).isEqualTo(2);
+        assertThat(round(league, id, 2)).isEmpty();
+        assertThat(round(league, id, 1)).hasSize(3);
+        assertThat(round(league, id, 1).stream().filter(s -> s.get("winnerId").isNull()).count()).isEqualTo(2);
+    }
+
+    @Test
+    void luckyLivesHasNoLimitOnRounds() {
         League league = newLeague();
         long id = startWithThree(league, "lucky_lives").get("id").asLong();
         long a = league.a().userId();
         long b = league.b().userId();
         long c = league.c().userId();
         deal(league, id, 12, 12, 12);
-        // Four rounds, the seat going round: a-b, a-c, b-c, a-b. Whoever wins takes no kill.
-        JsonNode g = round(league, id, 1, a, b);
-        playKills(league, g, a, g.get("player1Id").asLong() == a ? 3 : 0, g.get("player1Id").asLong() == a ? 0 : 3);
-        g = round(league, id, 2, a, c);
-        playKills(league, g, a, g.get("player1Id").asLong() == a ? 3 : 0, g.get("player1Id").asLong() == a ? 0 : 3);
-        g = round(league, id, 3, b, c);
-        playKills(league, g, b, g.get("player1Id").asLong() == b ? 3 : 0, g.get("player1Id").asLong() == b ? 0 : 3);
-        assertThat(tournament(league, id).get("status").asString()).isEqualTo("live");
-        g = round(league, id, 4, a, b);
-        playKills(league, g, a, g.get("player1Id").asLong() == a ? 3 : 0, g.get("player1Id").asLong() == a ? 0 : 3);
-        JsonNode done = tournament(league, id);
-        assertThat(left(done, a)).isEqualTo(12);
-        assertThat(left(done, b)).isEqualTo(6);
-        assertThat(left(done, c)).isEqualTo(6);
-        assertThat(done.get("status").asString()).isEqualTo("finished");
-        assertThat(done.get("championUserId").asLong()).isEqualTo(a);
-        assertThat(series(done, "lives")).hasSize(4);
+        for (int round = 1; round <= 5; round++) {
+            beat(league, id, round, a, b, 1, 0);
+            beat(league, id, round, b, c, 1, 0);
+            beat(league, id, round, c, a, 1, 0);
+        }
+        JsonNode t = tournament(league, id);
+        assertThat(List.of(left(t, a), left(t, b), left(t, c))).containsExactly(7, 7, 7);
+        assertThat(t.get("status").asString()).isEqualTo("live");
+        assertThat(round(league, id, 6)).hasSize(3);
     }
 
     @Test
-    void luckyLivesLevelAtTheTopAfterFourRoundsIsSettledByADecider() {
+    void theAdminCanStartATournamentOverUntilSomebodyHasPlayed() {
         League league = newLeague();
-        long id = startWithThree(league, "lucky_lives").get("id").asLong();
-        long a = league.a().userId();
-        long b = league.b().userId();
-        long c = league.c().userId();
-        deal(league, id, 10, 10, 9);
-        JsonNode g = round(league, id, 1, a, b);
-        playKills(league, g, a, g.get("player1Id").asLong() == a ? 3 : 0, g.get("player1Id").asLong() == a ? 0 : 3); // b 7
-        g = round(league, id, 2, a, c);
-        playKills(league, g, c, g.get("player1Id").asLong() == c ? 3 : 0, g.get("player1Id").asLong() == c ? 0 : 3); // a 7
-        g = round(league, id, 3, b, c);
-        playKills(league, g, b, g.get("player1Id").asLong() == b ? 3 : 0, g.get("player1Id").asLong() == b ? 0 : 3); // c 6
-        g = round(league, id, 4, a, b);
-        playKills(league, g, a, 0, 0); // by the turret: nobody dies
-        JsonNode level = tournament(league, id);
-        assertThat(left(level, a)).isEqualTo(7);
-        assertThat(left(level, b)).isEqualTo(7);
-        assertThat(level.get("status").asString()).isEqualTo("live");
-        List<JsonNode> decider = series(level, "decider");
-        assertThat(decider).hasSize(1);
-        assertThat(List.of(decider.get(0).get("player1Id").asLong(), decider.get(0).get("player2Id").asLong())).containsExactlyInAnyOrder(a, b);
-        playOk(league, decider.get(0), b);
-        JsonNode done = tournament(league, id);
-        assertThat(done.get("status").asString()).isEqualTo("finished");
-        assertThat(done.get("championUserId").asLong()).isEqualTo(b);
-        // The decider costs no lives.
-        assertThat(left(done, a)).isEqualTo(7);
-    }
-
-    @Test
-    void luckyLivesGoesOnWithWhoeverIsLeftAndTheLastOneInWins() {
-        League league = newLeague();
-        long id = startWithThree(league, "lucky_lives").get("id").asLong();
-        long a = league.a().userId();
-        long b = league.b().userId();
-        long c = league.c().userId();
-        deal(league, id, 3, 12, 2);
-        JsonNode g = round(league, id, 1, a, b);
-        playKills(league, g, b, g.get("player1Id").asLong() == b ? 3 : 0, g.get("player1Id").asLong() == b ? 0 : 3);
-        // a is out in round 1; the game is played to its end, and lives never go below zero.
-        JsonNode one = tournament(league, id);
-        assertThat(left(one, a)).isZero();
-        for (JsonNode e : one.get("entries")) if (e.get("userId").asLong() == a) assertThat(e.get("outInRound").asInt()).isEqualTo(1);
-        // The two left play round 2: nobody sits out.
-        g = round(league, id, 2, b, c);
-        playKills(league, g, b, g.get("player1Id").asLong() == b ? 3 : 1, g.get("player1Id").asLong() == b ? 1 : 3);
-        JsonNode done = tournament(league, id);
-        assertThat(left(done, c)).isZero();
-        assertThat(left(done, b)).isEqualTo(11);
-        assertThat(done.get("status").asString()).isEqualTo("finished");
-        assertThat(done.get("championUserId").asLong()).isEqualTo(b);
-        assertThat(series(done, "podium")).isEmpty();
-    }
-
-    @Test
-    void twoWhoRunOutInTheSameRoundPlayForSecondPlaceBeforeTheChampionIsCrowned() {
-        League league = newLeague();
-        long id = startWithThree(league, "lucky_lives").get("id").asLong();
-        long a = league.a().userId();
-        long b = league.b().userId();
-        long c = league.c().userId();
-        deal(league, id, 2, 1, 9);
-        JsonNode g = round(league, id, 1, a, b);
-        playKills(league, g, a, g.get("player1Id").asLong() == a ? 3 : 2, g.get("player1Id").asLong() == a ? 2 : 3);
-        // Both ran out in round 1: whoever sat out is the last one in, and the two play for second first.
-        JsonNode both = tournament(league, id);
-        assertThat(left(both, a)).isZero();
-        assertThat(left(both, b)).isZero();
-        assertThat(both.get("status").asString()).isEqualTo("live");
-        List<JsonNode> podium = series(both, "podium");
-        assertThat(podium).hasSize(1);
-        playOk(league, podium.get(0), b);
-        JsonNode done = tournament(league, id);
-        assertThat(done.get("status").asString()).isEqualTo("finished");
-        assertThat(done.get("championUserId").asLong()).isEqualTo(c);
+        JsonNode t = startWithThree(league, "lucky_lives");
+        long id = t.get("id").asLong();
+        String path = base(league) + "/" + id + "/restart";
+        List<Long> before = series(t, null).stream().map(s -> s.get("id").asLong()).toList();
+        lockedHero(league, series(t, null).get(0), series(t, null).get(0).get("player1Id").asLong()); // a hero is picked, nothing played
+        assertThat(postJson(path, Map.of(), league.a().token())).hasStatus(403);
+        MvcTestResult r = postJson(path, Map.of(), league.adminToken());
+        assertThat(r).hasStatusOk();
+        JsonNode over = read(r);
+        // The same tournament, title and players; new games, with new hands nobody has picked from.
+        assertThat(over.get("id").asLong()).isEqualTo(id);
+        assertThat(over.get("titleId").asLong()).isEqualTo(t.get("titleId").asLong());
+        assertThat(over.get("status").asString()).isEqualTo("live");
+        assertThat(over.get("entries").size()).isEqualTo(3);
+        for (JsonNode e : over.get("entries")) assertThat(e.get("livesLeft").asInt()).isEqualTo(e.get("lives").asInt());
+        List<JsonNode> games = series(over, null);
+        assertThat(games).hasSize(3);
+        assertThat(games.stream().map(s -> s.get("id").asLong()).toList()).doesNotContainAnyElementsOf(before);
+        JsonNode hand = read(get("/v1/mlbb/leagues/" + league.id() + "/series/" + games.get(0).get("id").asLong() + "/hand", league.a().token()));
+        assertThat(hand.get("pickedHeroId") == null || hand.get("pickedHeroId").isNull()).isTrue();
+        // Once a game has been played it stays as it is.
+        beat(league, id, 1, league.a().userId(), league.b().userId(), 3, 0);
+        assertThat(postJson(path, Map.of(), league.adminToken())).hasStatus(409);
     }
 }
