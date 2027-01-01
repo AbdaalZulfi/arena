@@ -8,28 +8,31 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as THREE from 'three';
 
 import { StageButtons } from '@/src/core/cards/CardViewer';
-import { createDice, type DayLook, type Dice, type DiceEvents, type Kind, type ModelPictures } from '@/src/core/dice/engine';
-import { diceHost, doneDice, failDice, lastDiceTable, readyDice, type DiceAsk, type DiceTable, type TableRoll } from '@/src/core/dice/host';
-import type { FaceArt } from '@/src/core/dice/marks';
-import { loadModelPictures, loadPictures } from '@/src/core/dice/pictures';
+import { createDice, type DayLook, type Dice, type DiceEvents, type Kind } from '@/src/core/dice/engine';
+import { diceHost, doneDice, failDice, readyDice, type DiceAsk, type DiceTable, type TableRoll } from '@/src/core/dice/host';
+import { LIVES_DUD, LIVES_LUCKY, LIVES_START, type LivesMark } from '@/src/core/dice/lives';
+import { loadPictures } from '@/src/core/dice/pictures';
 import { diceSounds, readySounds, restSounds } from '@/src/core/dice/sounds';
 import { createTrayDice, markColour, TRAY_LIFT, type TrayDice } from '@/src/core/dice/tray';
-import { colors, fonts, radius, roleLine, space, themeName } from '@/src/theme/tokens';
+import { trayTrack } from '@/src/core/dice/trayTrack';
+import { colors, fonts, palettes, radius, roleLine, space, themeName } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
 
-// A roll's own stage (Lucky Lives) is always dark, whatever the app's theme: the same night the cards are shown on.
-const NIGHT = '#05070D', PALE = '#F9FAFB', GREY = '#9CA3AF';
 // A page's table is the page (owner 2026-12-31: "in light mode the Play tab remains dark"): in the light theme
 // it is drawn by day, in the page's own colours; in the dark theme it is the night.
 const DAY: DayLook | null = themeName === 'light' ? { page: colors.bg, ink: colors.text, line: roleLine } : null;
-const PAGE = DAY ? DAY.page : NIGHT;
-// What a try-out of the Blender die carries when no page has laid a table yet.
-const TRY_DICE: [FaceArt[], FaceArt[], FaceArt[]] = [[{ word: 'Arena' }], [{ word: 'Dice' }], [{ icon: 'swords', colour: '#cfe0ff' }]];
-// The dice in their tray (tray.ts) stand on the app's own page, the dark die in the dark theme and the ivory one in
+const PAGE = DAY ? DAY.page : '#05070D';
+// A Lucky Lives roll is the dice in their tray (tray.ts). They stand on the app's own page, the dark die in the dark theme and the ivory one in
 // the light; the words round them are the page's. How much of the screen the words keep, top and foot, in points.
-const TRAY_NIGHT = themeName !== 'light', TRAY_TOP = 64, TRAY_FOOT = 250;
-const GLOW: Record<Kind, string> = { sum: '#1e9bff', dud: '#ff4a3d', lucky: '#cfe0ff' };
+const TRAY_TOP = 64, TRAY_FOOT = 250;
+type Look = 'dark' | 'light';
+/** The theme a roll is shown in: the app's own, or the one a try-out asks for. */
+const lookOf = (ask: DiceAsk): Look => ask.trial?.look ?? themeName;
+/** Three skulls or three swords: whose colour the total takes, and what it adds or takes (LIVES_EXTRA), said under it. */
+const THREE_ALIKE: Record<Exclude<Kind, 'sum'>, { mark: LivesMark; words: string }> = {
+  dud: { mark: 'skull', words: 'Three skulls: \u22121 more' }, lucky: { mark: 'swords', words: 'Three swords: +1 bonus' },
+};
 // While the stage waits out of sight it must not take a tap meant for the app under it. A phone is told so
 // with pointerEvents; a browser's canvas takes clicks regardless, so there the stage is also made hidden.
 // Says how long the dice took to get ready, in the device's log. For measuring a build; off in what ships.
@@ -60,15 +63,15 @@ export function DiceHost() {
 }
 
 /**
- * The Lucky Lives dice roll, full screen (PLAN.md 3.9): three dice hang over a table; tap and they are
- * thrown, knock about, go dark and light up one by one, and the total lands. The dice are a 3D scene drawn
- * on the phone's graphics chip (engine.ts, through expo-gl; no web view); everything written on top of it
+ * The Lucky Lives dice roll, full screen (PLAN.md 3.9): three dice hang in the air; tap and they
+ * drop into their tray, and their marks fill with colour one by one as the lives are added up. The dice are a 3D
+ * scene drawn on the phone's graphics chip (tray.ts, through expo-gl; no web view); everything written on top of it
  * is ordinary app text, and the sounds and the buzz are the phone's own.
  *
  * It is built to open with nothing left to do (owner 2026-12-30). The scene is made and drawn once while
  * the stage is still out of sight (`ask` null), a piece each frame so the app never stalls; showing it
  * (`ask` set) only starts the dice turning and fades the stage in. If it is asked for before it is ready,
- * the dark stage and its title show at once and the dice fade in the moment they can be drawn.
+ * the stage and its title show at once and the dice fade in the moment they can be drawn.
  */
 function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable | null; roll: TableRoll | null }) {
   const insets = useSafeAreaInsets();
@@ -83,11 +86,10 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const settling = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dice = useRef<Dice | null>(null);
-  // The dice in their tray: a scene of their own, drawn in the same view, made the first time they are asked for.
-  const trayDice = useRef<TrayDice | null>(null);
-  // What the scene is drawn with, for pictures fetched later (the Blender die's, only when it is tried).
+  // The dice in their tray: a scene of their own for each theme, drawn in the same view, made the first time it is asked for.
+  const trays = useRef<Partial<Record<Look, TrayDice>>>({});
+  // What the scenes are drawn with.
   const gear = useRef<{ gl: ExpoWebGLRenderingContext; renderer: THREE.WebGLRenderer } | null>(null);
-  const modelPictures = useRef<ModelPictures | null>(null);
   const draw = useRef<((now: number) => void) | null>(null);
   const asked = useRef<DiceAsk | null>(ask);
   // The page's table and its roll, as they are now (a Lucky Lives showing goes over them).
@@ -112,16 +114,14 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   phaseNow.current = phase;
 
   // The stage fades in over the app; "Tap to roll" breathes; the result lands with a small bounce; the
-  // total washes the screen for a moment; the dice fade in once they can be drawn.
+  // dice fade in once they can be drawn.
   const seen = useSharedValue<number>(0);
   const breath = useSharedValue<number>(1);
   const landed = useSharedValue<number>(0);
-  const wash = useSharedValue<number>(0);
   const shown3d = useSharedValue<number>(0);
   const stageStyle = useAnimatedStyle(() => ({ opacity: seen.value }));
   const promptStyle = useAnimatedStyle(() => ({ opacity: breath.value }));
   const resultStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, landed.value * 4), transform: [{ scale: 1.5 - 0.5 * landed.value }] }));
-  const washStyle = useAnimatedStyle(() => ({ opacity: wash.value }));
   const sceneStyle = useAnimatedStyle(() => ({ opacity: shown3d.value }));
 
   // The dice turn only while the stage is in sight.
@@ -137,48 +137,33 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   };
   // A roll begins: the dice back in the hand, told what to add up to, and in sight.
   const begin = (gather = false): void => {
-    const now = asked.current, made = dice.current;
-    if (!now || !made) return;
-    if (now.tray) { void beginTray(now, gather); return; }
-    if (now.model && !modelPictures.current) {
-      // The Blender die's pictures are fetched the first time it is tried; then this begins again.
-      const with3d = gear.current;
-      if (with3d) void loadModelPictures(with3d.gl, with3d.renderer).then((got) => { modelPictures.current = got; if (!gone.current && asked.current === now) begin(); }, () => { if (!gone.current && asked.current === now) setPhase('failed'); });
-      return;
-    }
-    made.model(now.model ? modelPictures.current : null);
-    made.look(false);
-    made.table(now.model ? (lastDiceTable()?.dice ?? TRY_DICE) : null);
-    made.ask(now.lives);
-    made.hold(performance.now());
-    setPhase('held');
-    shown3d.value = withTiming(1, { duration: 220 });
-    loop();
-    void readySounds();
+    if (asked.current && dice.current) void beginTray(asked.current, gather);
   };
-  // The same with the dice in their tray. The first time, the scene is made, a piece each frame (as on opening).
+  // The first time, the scene is made, a piece each frame (as on opening).
   const beginTray = async (now: DiceAsk, gather: boolean): Promise<void> => {
     const with3d = gear.current;
     if (!with3d) return;
+    const look = lookOf(now);
     try {
-      if (!trayDice.current) {
+      if (!trays.current[look]) {
         shown3d.value = 0;
         const { gl, renderer } = with3d, { top, foot } = room(gl);
-        const made = createTrayDice(renderer, { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, top, foot, still, night: TRAY_NIGHT, events: heard.current! });
+        const made = createTrayDice(renderer, { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, top, foot, still, night: look === 'dark', events: heard.current!, track: trayTrack });
         for (const piece of made.warm) { piece(); await new Promise<void>((done) => requestAnimationFrame(() => done())); if (gone.current || gear.current !== with3d) return; }
-        trayDice.current = made;
+        trays.current[look] = made;
       }
     } catch (e) {
       if (__DEV__) console.warn('[dice] the tray could not be drawn: ' + String(e));
       if (!gone.current && asked.current === now) setPhase('failed');
       return;
     }
-    if (asked.current !== now) return;
-    trayDice.current.ask(now.lives);
-    trayDice.current.hold(performance.now(), gather);
+    const mine = trays.current[look];
+    if (asked.current !== now || !mine) return;
+    trayTrack.loud(now.trial?.loud ?? 1);
+    mine.ask(now.lives, now.trial?.mark);
+    mine.hold(performance.now(), gather);
     shown3d.value = withTiming(1, { duration: 220 });
     loop();
-    void readySounds();
     // Lifted from the tray, they can be dropped again once they hang.
     if (gather && !still) { setPhase('loading'); await new Promise<void>((done) => setTimeout(done, TRAY_LIFT)); }
     if (!gone.current && asked.current === now) setPhase('held');
@@ -192,7 +177,6 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const lay = (): void => {
     const now = tabled.current, made = dice.current;
     if (!now || !made || asked.current) return;
-    made.model(null);
     made.look(true);
     made.table(now.dice);
     made.hold(performance.now());
@@ -226,7 +210,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
       lay();
       return;
     }
-    setTally([]); setResult(null); setInfo(false); landed.value = 0; wash.value = 0;
+    setTally([]); setResult(null); setInfo(false); landed.value = 0;
     seen.value = withTiming(1, { duration: 180 });
     if (failed.current) setPhase('failed');
     else if (dice.current) begin();
@@ -280,31 +264,28 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
       const pictures = await loadPictures(gl, renderer);
       lap('pictures');
       if (stale()) return;
-      trayDice.current = null;
+      trays.current = {};
       heard.current = {
         thrown: (order) => rolled.current?.onThrown?.(order),
-        toss: (kind) => { diceSounds.toss(kind, !!asked.current?.tray); if (asked.current) setPhase('rolling'); },
+        toss: (kind) => { if (!asked.current) diceSounds.toss(kind); if (asked.current) setPhase('rolling'); },
         knock: (strength) => {
-          diceSounds.knock(strength);
+          // The dice in their tray are heard through one track of their own (trayTrack.ts).
+          if (!asked.current) diceSounds.knock(strength);
           const now = Date.now();
-          if (strength > 0.3 && now - lastBuzz.current > 90) { lastBuzz.current = now; void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); }
+          if (strength > (asked.current ? 0.5 : 0.3) && now - lastBuzz.current > 90) { lastBuzz.current = now; void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); }
         },
         dark: () => diceSounds.down(),
-        lit: (n, worths, marks) => { diceSounds.tick(n); if (asked.current) setTally(worths.map((worth, k) => ({ worth, colour: marks?.[k] && markColour(marks[k], TRAY_NIGHT) }))); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined); },
+        lit: (n, worths, marks) => { const now = asked.current; if (now) setTally(worths.map((worth, k) => ({ worth, colour: marks?.[k] && markColour(marks[k], lookOf(now) === 'dark') }))); else diceSounds.tick(n); void Haptics.impactAsync(now ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined); },
         total: (kind, total) => {
-          diceSounds.total(kind);
           // A table's roll: the page says what landed.
-          if (!asked.current) { rolled.current?.onLanded(); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined); return; }
-          // A try-out of the Blender die: there is nothing to add up.
-          if (asked.current.model) { setPhase('summed'); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined); return; }
+          if (!asked.current) { diceSounds.total(kind); rolled.current?.onLanded(); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined); return; }
           setResult({ kind, lives: total }); setPhase('summed');
           landed.value = withTiming(1, { duration: kind === 'dud' || still ? 500 : 420, easing: kind === 'dud' || still ? Easing.out(Easing.quad) : Easing.out(Easing.back(2.4)) });
-          if (kind !== 'dud' && !still) wash.value = withSequence(withTiming(kind === 'lucky' ? 0.85 : 0.2, { duration: 30 }), withTiming(0, { duration: kind === 'lucky' ? 800 : 380, easing: Easing.out(Easing.quad) }));
           void Haptics.notificationAsync(kind === 'dud' ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success).catch(() => undefined);
         },
         over: () => { if (asked.current) setPhase('over'); else rolled.current?.onOver?.(); },
       };
-      const made = createDice(renderer, pictures, { width, height, lives: asked.current?.lives ?? null, still, day: DAY, events: heard.current });
+      const made = createDice(renderer, pictures, { width, height, lives: null, still, day: DAY, events: heard.current });
       lap('built');
       // Got ready a piece each frame, so nothing else in the app waits on it for long.
       for (const piece of made.warm) {
@@ -313,25 +294,25 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
         if (stale()) return;
       }
       draw.current = (now: number): void => {
-        if (asked.current?.tray) {
-          if (!trayDice.current) return;
-          const { top, foot } = room(gl), sized = gl.drawingBufferWidth + 'x' + gl.drawingBufferHeight + ' ' + top + ' ' + foot;
-          if (trayed.current !== sized) { trayed.current = sized; trayDice.current.resize(gl.drawingBufferWidth, gl.drawingBufferHeight, top, foot); }
-          trayDice.current.frame(now);
+        if (asked.current) {
+          const look = lookOf(asked.current), mine = trays.current[look];
+          if (!mine) return;
+          const { top, foot } = room(gl), sized = look + ' ' + gl.drawingBufferWidth + 'x' + gl.drawingBufferHeight + ' ' + top + ' ' + foot;
+          if (trayed.current !== sized) { trayed.current = sized; mine.resize(gl.drawingBufferWidth, gl.drawingBufferHeight, top, foot); }
+          mine.frame(now);
           gl.endFrameEXP();
           return;
         }
         trayed.current = '';
         // On the web the canvas follows the window; on a phone the view is made again when its size changes.
         if (gl.drawingBufferWidth !== renderer.domElement.width || gl.drawingBufferHeight !== renderer.domElement.height) made.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
-        // A page's table sits in the page's middle, which a side panel moves off the screen's; a Lucky Lives roll has the whole screen.
-        made.shift(asked.current || !tabled.current || !points.current ? 0 : Math.round(((tabled.current.shiftX ?? 0) * gl.drawingBufferWidth) / points.current));
+        // The page's middle, which a side panel moves off the screen's.
+        made.shift(!tabled.current || !points.current ? 0 : Math.round(((tabled.current.shiftX ?? 0) * gl.drawingBufferWidth) / points.current));
         made.frame(now);
         gl.endFrameEXP();
       };
       dice.current = made;
       gear.current = { gl, renderer };
-      modelPictures.current = null;
       lap('warm');
       if (__DEV__ || DICE_TIMES) console.log('[dice] ready at ' + Math.round(performance.now()) + ' ms of the app; from the context: ' + took.join(', ') + '; ' + width + 'x' + height);
       readyDice();
@@ -350,24 +331,20 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const tap = () => {
     setInfo(false);
     if (phase !== 'held') return;
-    if (ask?.tray) trayDice.current?.roll(performance.now());
-    else if (ask?.model) {
-      // A try-out: each die lands on any of what it carries.
-      const carried = lastDiceTable()?.dice ?? TRY_DICE, any = (faces: FaceArt[]): FaceArt => faces[Math.floor(Math.random() * faces.length)] ?? TRY_DICE[2][0]!;
-      dice.current?.rollTable([any(carried[0]), any(carried[1]), any(carried[2])], performance.now());
-    } else dice.current?.roll(performance.now());
+    if (ask) trays.current[lookOf(ask)]?.roll(performance.now());
   };
   // A try-out is thrown as often as wanted.
   const again = () => {
-    if (ask?.tray) { setTally([]); setResult(null); landed.value = 0; }
+    setTally([]); setResult(null); landed.value = 0;
     begin(true);
   };
   points.current = size?.width ?? 0;
-  const lives = ask?.lives ?? null, onTray = !!ask?.tray, tried = !!ask?.model || (onTray && lives === null);
-  const shown = phase === 'failed' ? (lives === null ? null : { kind: 'sum' as Kind, lives }) : result;
+  const lives = ask?.lives ?? null, look = ask ? lookOf(ask) : themeName, page = palettes[look];
+  // The words round the dice are the page's, in the theme the dice are shown in.
+  const ink = { color: page.text }, faint = { color: page.textMuted };
 
   return (
-    <Animated.View style={[styles.root, { backgroundColor: onTray ? colors.bg : ask ? NIGHT : PAGE }, ask ? styles.over : null, stageStyle, ask || table ? null : OUT_OF_REACH]} onLayout={onLayout} pointerEvents={ask ? 'auto' : 'none'} accessibilityViewIsModal={!!ask} accessibilityElementsHidden={!ask} importantForAccessibility={ask ? 'yes' : 'no-hide-descendants'}>
+    <Animated.View style={[styles.root, { backgroundColor: ask ? page.bg : PAGE }, ask ? styles.over : null, stageStyle, ask || table ? null : OUT_OF_REACH]} onLayout={onLayout} pointerEvents={ask ? 'auto' : 'none'} accessibilityViewIsModal={!!ask} accessibilityElementsHidden={!ask} importantForAccessibility={ask ? 'yes' : 'no-hide-descendants'}>
       {phase !== 'failed' && size && (
         <Animated.View pointerEvents="none" style={[styles.scene, { width: size.width / shrink, height: size.height / shrink, transform: [{ translateX: (size.width - size.width / shrink) / 2 }, { translateY: (size.height - size.height / shrink) / 2 }, { scale: shrink }] }, sceneStyle]}>
           <GLView key={size.width + 'x' + size.height} style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
@@ -375,37 +352,35 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
       )}
       {!under && (
       <>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: onTray ? 'transparent' : GLOW[result?.kind ?? 'sum'] }, washStyle]} />
       <Pressable style={StyleSheet.absoluteFill} onPress={tap} disabled={phase !== 'held'} accessibilityRole="button" accessibilityLabel="The dice. Tap to roll." />
 
-      <Text fixed style={[styles.kicker, { top: insets.top + 22 }, onTray && styles.trayMuted]} numberOfLines={1}>{ask?.title ?? ''}</Text>
-      {!ask?.model && (
+      <Text fixed style={[styles.kicker, { top: insets.top + 22 }, faint]} numberOfLines={1}>{ask?.title ?? ''}</Text>
       <View style={[styles.top, { top: insets.top + 12 }]}>
-        <IconButton icon={Info} label={info ? 'Hide what the marks are worth' : 'What the marks are worth'} onPress={() => setInfo((v) => !v)} color={onTray ? (info ? colors.text : colors.textMuted) : info ? PALE : GREY} />
+        <IconButton icon={Info} label={info ? 'Hide what the marks are worth' : 'What the marks are worth'} onPress={() => setInfo((v) => !v)} color={info ? page.text : page.textMuted} />
         {info && (
-          <Pressable onPress={() => setInfo(false)} accessibilityRole="text" style={[styles.info, onTray && styles.trayInfo]}>
-            <View style={styles.infoRow}><Skull size={18} color={GREY} /><Text fixed style={[styles.infoText, onTray && styles.trayText]}>Counts as 3. Three skulls: 7 lives</Text></View>
-            <View style={styles.infoRow}><Swords size={18} color={GREY} /><Text fixed style={[styles.infoText, onTray && styles.trayText]}>Count as 4. Three swords: 14 lives</Text></View>
+          <Pressable onPress={() => setInfo(false)} accessibilityRole="text" style={[styles.info, { backgroundColor: page.surface, borderColor: page.border }]}>
+            <View style={styles.infoRow}><Skull size={18} color={page.textMuted} /><Text fixed style={[styles.infoText, ink]}>{`One life less. Three skulls: ${LIVES_DUD} lives`}</Text></View>
+            <View style={styles.infoRow}><Swords size={18} color={page.textMuted} /><Text fixed style={[styles.infoText, ink]}>{`One life more. Three swords: ${LIVES_LUCKY} lives`}</Text></View>
+            <Text fixed style={[styles.infoText, ink]}>{`You start at ${LIVES_START}. A 0 changes nothing.`}</Text>
           </Pressable>
         )}
       </View>
-      )}
 
       <View pointerEvents="none" style={[styles.words, { bottom: insets.bottom + 92 }]}>
-        {phase === 'held' && <Animated.View style={promptStyle}><Text fixed style={[styles.prompt, onTray && styles.trayText]}>{onTray ? 'Tap to drop' : 'Tap to roll'}</Text></Animated.View>}
-        {(phase === 'rolling' || phase === 'summed' || phase === 'over') && <Text fixed style={[styles.tally, onTray && styles.trayMuted]}>{tally.map((t, n) => <Text key={n} fixed style={[styles.tally, onTray && styles.trayMuted]}>{n ? '  +  ' : ''}<Text fixed style={[styles.tally, t.colour ? { color: t.colour } : null]}>{t.worth}</Text></Text>)}</Text>}
-        {phase === 'failed' && shown && <Text fixed style={[styles.result, { textShadowColor: GLOW.sum }]}>{shown.lives} Lives</Text>}
+        {phase === 'held' && <Animated.View style={promptStyle}><Text fixed style={[styles.prompt, ink]}>Tap to drop</Text></Animated.View>}
+        {(phase === 'rolling' || phase === 'summed' || phase === 'over') && <Text fixed style={[styles.tally, faint]}>{LIVES_START}{tally.map((t, n) => <Text key={n} fixed style={[styles.tally, faint]}>{'   '}<Text fixed style={[styles.tally, t.colour ? { color: t.colour } : null]}>{(t.worth > 0 ? '+' : t.worth < 0 ? '\u2212' : '') + Math.abs(t.worth)}</Text></Text>)}</Text>}
+        {phase === 'failed' && lives !== null && <Text fixed style={[styles.result, ink]}>{lives} Lives</Text>}
         {result && phase !== 'failed' && (
           <Animated.View style={[styles.landed, resultStyle]} accessible accessibilityLabel={`You have ${result.lives} lives.`}>
-            <Text fixed style={[styles.result, result.kind === 'dud' ? styles.dud : null, onTray ? [styles.trayResult, result.kind !== 'sum' && { color: markColour(result.kind === 'dud' ? 'skull' : 'swords', TRAY_NIGHT) }] : { textShadowColor: GLOW[result.kind], textShadowRadius: result.kind === 'dud' ? 12 : 24 }]}>{result.lives} Lives</Text>
-            {result.kind !== 'sum' && <Text fixed style={[styles.note, onTray && styles.trayMuted]}>{result.kind === 'dud' ? 'Three skulls. A dud' : 'Three swords. Lucky roll'}</Text>}
+            <Text fixed style={[styles.result, result.kind === 'sum' ? ink : { color: markColour(THREE_ALIKE[result.kind].mark, look === 'dark') }]}>{result.lives} Lives</Text>
+            {result.kind !== 'sum' && <Text fixed style={[styles.note, faint]}>{THREE_ALIKE[result.kind].words}</Text>}
           </Animated.View>
         )}
       </View>
 
       {(phase === 'over' || phase === 'failed') && (
         <View style={[styles.foot, { bottom: insets.bottom + 24 }]}>
-          <StageButtons page={onTray} actions={tried && phase === 'over' ? [{ label: 'OK', onPress: doneDice }, { label: 'Roll again', quiet: true, onPress: again }] : [{ label: 'OK', onPress: doneDice }]} />
+          <StageButtons page={look} actions={ask?.trial && phase === 'over' ? [{ label: 'OK', onPress: doneDice }, { label: 'Roll again', quiet: true, onPress: again }] : [{ label: 'OK', onPress: doneDice }]} />
         </View>
       )}
       </>
@@ -424,23 +399,16 @@ const styles = StyleSheet.create({
   over: Platform.OS === 'android' ? { elevation: 100 } : { zIndex: 100 },
   scene: { position: 'absolute', left: 0, top: 0 },
   // Clear of the info button on the right, and as far in on the left so it stays centred.
-  kicker: { position: 'absolute', left: 60, right: 60, fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 1.5, color: GREY, textAlign: 'center' },
+  kicker: { position: 'absolute', left: 60, right: 60, fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 1.5, textAlign: 'center' },
   words: { position: 'absolute', left: space.edge, right: space.edge, alignItems: 'center', gap: 10 },
-  prompt: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 4, color: PALE, textAlign: 'center', marginBottom: 50 },
-  tally: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 2, color: '#D1D5DB', textAlign: 'center', minHeight: 36 },
+  prompt: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 4, textAlign: 'center', marginBottom: 50 },
+  tally: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 2, textAlign: 'center', minHeight: 36 },
   landed: { alignItems: 'center', gap: 8 },
-  // The padding is room for the glow: Android cuts a text's shadow off at the text's own box.
-  result: { fontFamily: fonts.display, fontSize: 80, lineHeight: 80, letterSpacing: 3, color: PALE, textAlign: 'center', textTransform: 'uppercase', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 24, paddingHorizontal: 36, paddingVertical: 20, marginVertical: -20 },
-  dud: { color: '#D1D5DB' },
-  note: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, letterSpacing: 2, color: GREY, textAlign: 'center', textTransform: 'uppercase' },
+  result: { fontFamily: fonts.display, fontSize: 80, lineHeight: 80, letterSpacing: 3, textAlign: 'center', textTransform: 'uppercase', paddingHorizontal: 36, paddingVertical: 20, marginVertical: -20 },
+  note: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, letterSpacing: 2, textAlign: 'center', textTransform: 'uppercase' },
   foot: { position: 'absolute', left: space.edge, right: space.edge },
   top: { position: 'absolute', right: space.md, alignItems: 'flex-end', gap: space.xs },
-  info: { padding: space.md, gap: space.sm, borderRadius: radius.surface, backgroundColor: '#111827', borderWidth: 1, borderColor: '#1F2937' },
+  info: { padding: space.md, gap: space.sm, borderRadius: radius.surface, borderWidth: 1 },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  // The dice in their tray: the page's own colours in either theme, and no glow.
-  trayText: { color: colors.text },
-  trayMuted: { color: colors.textMuted },
-  trayResult: { color: colors.text, textShadowColor: 'transparent' },
-  trayInfo: { backgroundColor: colors.surface, borderColor: colors.border },
-  infoText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: '#E5E7EB' },
+  infoText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
 });

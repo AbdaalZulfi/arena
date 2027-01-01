@@ -2,7 +2,7 @@
 // shapes modelled in Blender (model/lucky.glb, model/tray.glb) and a set of recorded throws. Run it after
 // changing a model or the throw:
 //   npm install, then node tray.mjs
-// As with model.mjs, the app reads no .glb file: the shapes are unpacked here into short lists of whole
+// The app reads no .glb file: the shapes are unpacked here into short lists of whole
 // numbers. Nothing in them has a picture: the dice and the tray are plain paints and a shade a point.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

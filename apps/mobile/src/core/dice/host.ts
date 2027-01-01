@@ -1,16 +1,17 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import type { LivesMark } from '@/src/core/dice/lives';
 import type { FaceArt } from '@/src/core/dice/marks';
 import { fetchPictures } from '@/src/core/dice/pictures';
 import { readySounds } from '@/src/core/dice/sounds';
 
-/** One showing of the dice: what they are to add up to (null: three fair dice) and what to do when OK is pressed. */
+/** What the admin can set when trying the dice (Settings, Version): three of one mark, or anything (null); the theme; how loud, 1 as made. */
+export interface DiceTrial { mark: LivesMark | null; look: 'dark' | 'light'; loud: number }
+/** One showing of the Lucky Lives dice: what they are to add up to (null: three fair dice) and what to do when OK is pressed. */
 export interface DiceAsk {
   id: number; title: string; lives: number | null; onDone: () => void;
-  /** A try-out of the Blender die (Settings, the admin's): the last table's dice, as that die, thrown as often as wanted. Nothing is at stake. */
-  model?: boolean;
-  /** The Lucky Lives dice modelled in Blender, in their tray (tray.ts), in place of the neon ones. A try-out from Settings until the owner has seen them on his phone. */
-  tray?: boolean;
+  /** Only a try-out: as often as wanted, and nothing is at stake. */
+  trial?: DiceTrial;
 }
 /**
  * A table of dice lying under a page that is see-through over it (the Play tab, owner 2026-12-31): what each
@@ -45,9 +46,6 @@ interface HostState { ask: DiceAsk | null; warm: boolean; table: DiceTable | nul
 const KEEP_MS = 90_000;
 // Once a page has had its table (the Play tab, where the app opens), the dice are part of the app and stay.
 let homed = false;
-// The last table a page laid: what a try-out of the Blender die carries.
-let lastTable: DiceTable | null = null;
-export const lastDiceTable = (): DiceTable | null => lastTable;
 let state: HostState = { ask: null, warm: false, table: null, roll: null, failed: false, ready: false }, cooling: ReturnType<typeof setTimeout> | null = null, asks = 0;
 const listeners = new Set<() => void>();
 const set = (next: HostState): void => { state = next; for (const tell of listeners) tell(); };
@@ -88,7 +86,7 @@ export function doneDice(): void {
 
 /** Lays the dice table under the page, or takes it away (null) when the page leaves. Safe to call again with the same table. */
 export function layTable(table: DiceTable | null): void {
-  if (table) { homed = true; lastTable = table; warmDice(); }
+  if (table) { homed = true; warmDice(); }
   if (table === state.table) return;
   set({ ...state, table, roll: table ? state.roll : null, warm: state.warm || !!table });
   if (!table) keep();

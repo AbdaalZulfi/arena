@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
 import { bytesOf } from '@/src/core/dice/bytes';
+import type { LivesKind, LivesMark } from '@/src/core/dice/lives';
 import { lightOf, patchesOf, type FaceArt } from '@/src/core/dice/marks';
-import { DIE_MODEL } from '@/src/core/dice/model';
 import { makeTable } from '@/src/core/dice/table';
 import { THROWS } from '@/src/core/dice/throws';
 
@@ -34,13 +34,10 @@ import { THROWS } from '@/src/core/dice/throws';
  * once they lie. The dice only change colours; the table by day is a second plain surface (table.ts), drawn
  * once ahead like everything else, so changing the look builds nothing. All of it exists only where there is
  * a day (the light theme): the dark theme draws exactly what it drew.
- *
- * A second die can stand in for the block (`model`): the one modelled in Blender (model.ts, tools/dice/model),
- * which the owner is trying from Settings beside the app's own. It is made the first time it is asked for.
  */
 
 export type Mark = 'skull' | 'three' | 'four' | 'swords';
-export type Kind = 'sum' | 'dud' | 'lucky';
+export type Kind = LivesKind;
 
 /** The baked sheets (tools/dice), on the graphics chip: each holds the four marks and the edge wear, three tiles by two. */
 export interface DicePictures {
@@ -57,8 +54,6 @@ export interface DicePictures {
   letters: THREE.Texture;
 }
 
-/** The Blender die's own pictures (tools/dice/model.mjs): its colour, its bumps, and one of occlusion, roughness and metal. */
-export interface ModelPictures { colour: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture }
 
 /** The day look's colours, from the app's light theme: the page, its text, and a role's colour as it is written on the page. */
 export interface DayLook { page: string; ink: string; line: (fill: string) => string }
@@ -74,7 +69,7 @@ export interface DiceEvents {
   /** They have settled and all the neon cuts out. */
   dark: () => void;
   /** The nth die (0 to 2, left to right) lit; what each lit die is worth so far, and (the dice in their tray) what each shows. */
-  lit: (n: number, worths: number[], marks?: Mark[]) => void;
+  lit: (n: number, worths: number[], marks?: LivesMark[]) => void;
   total: (kind: Kind, lives: number) => void;
   /** The roll is over: time for OK. */
   over: () => void;
@@ -96,8 +91,6 @@ export interface Dice {
   rollTable: (shows: FaceArt[], now: number) => void;
   /** By day (if the scene was given a day look) or by night. Follow it with `hold`. */
   look: (day: boolean) => void;
-  /** The Blender die in place of the block (with its pictures), or the block again (null). Follow it with `hold`. */
-  model: (pictures: ModelPictures | null) => void;
   /** Sets the picture's middle this many of its pixels right of the screen's (a side panel takes the left). */
   shift: (x: number) => void;
   /**
@@ -125,7 +118,7 @@ function laidOut(up: number, mark: Mark): Mark[] {
   }
   return faces;
 }
-export const WORTH: Record<Mark, number> = { skull: 3, three: 3, four: 4, swords: 4 };
+const WORTH: Record<Mark, number> = { skull: 3, three: 3, four: 4, swords: 4 };
 // The league's neon for the numbers, ember for the skull, white-hot for the swords.
 const NEON = 0x1e9bff, EMBER = 0xff4a3d, WHITE = 0xcfe0ff, BG = 0x05070d;
 const TIER: Record<Mark, number> = { skull: EMBER, three: NEON, four: NEON, swords: WHITE };
@@ -163,7 +156,7 @@ const outQuad = (t: number): number => 1 - (1 - t) * (1 - t);
 const inOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 /** A throw of three faces that adds up to these lives; with no lives asked, three fair dice. */
-export function showing(lives: number | null): Mark[] {
+function showing(lives: number | null): Mark[] {
   if (lives === null) return [pick(FACES), pick(FACES), pick(FACES)];
   if (lives <= 7) return ['skull', 'skull', 'skull'];
   if (lives >= 14) return ['swords', 'swords', 'swords'];
@@ -246,25 +239,6 @@ function dieShape(): Shape {
   return { position: new THREE.BufferAttribute(position, 3), normal: new THREE.BufferAttribute(normal, 3), colour: new THREE.BufferAttribute(colour, 3), face, place, count };
 }
 
-/**
- * The Blender die (model.ts): its points, which way each faces and which way its picture runs across it, so
- * its bumps need no working out as it is drawn. It is the block's size and its faces lie where the block's do.
- */
-function modelBody(): THREE.BufferGeometry {
-  const signed = (text: string): Int16Array => new Int16Array(bytesOf(text).buffer), n = DIE_MODEL.points;
-  const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), tangent = new Float32Array(n * 4), uv = new Float32Array(n * 2);
-  signed(DIE_MODEL.position).forEach((v, i) => { position[i] = (v / 32767) * HALF; });
-  signed(DIE_MODEL.normal).forEach((v, i) => { normal[i] = v / 32767; });
-  signed(DIE_MODEL.tangent).forEach((v, i) => { tangent[i] = v / 32767; });
-  new Uint16Array(bytesOf(DIE_MODEL.uv).buffer).forEach((v, i) => { uv[i] = v / 65535; });
-  const body = new THREE.BufferGeometry();
-  body.setAttribute('position', new THREE.BufferAttribute(position, 3)); body.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  body.setAttribute('tangent', new THREE.BufferAttribute(tangent, 4)); body.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  body.setIndex(new THREE.BufferAttribute(new Uint16Array(bytesOf(DIE_MODEL.index).buffer), 1));
-  body.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SIZE);
-  return body;
-}
-
 /** The light each mark throws around itself: a soft sheet lying just over each face, wider than the die. Four points a face. */
 function haloShape(): { position: THREE.BufferAttribute; index: number[] } {
   const position = new Float32Array(6 * 4 * 3), index: number[] = [], h = SIZE * 0.95, p = new THREE.Vector3(), u = new THREE.Vector3();
@@ -292,7 +266,7 @@ function litBy<M extends THREE.Material>(material: M, levels: Levels, after: str
 
 interface Die {
   mesh: THREE.Mesh;
-  /** The block: its shape and its surface, which the mesh wears unless the Blender die stands in. */
+  /** The block: its shape and its surface. */
   body: THREE.BufferGeometry; skin: THREE.MeshStandardMaterial;
   /** The halos over its faces. */
   shine: THREE.Mesh;
@@ -417,7 +391,7 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
   });
   // Lay a table die's marks on its faces: each face's patches, the top face's turned with it to read upright.
   const tint = new THREE.Color(), across = new THREE.Vector3(), spot = new THREE.Vector3();
-  let day = false, modelled = false;
+  let day = false;
   // By day a mark is written in the page's own colours, and as the screen shows them: a role's as the page writes it, a name in the page's text.
   const inkOf = (art: FaceArt): string => (art.colour ? opts.day!.line(art.colour) : opts.day!.ink);
   const lay = (d: Die): void => {
@@ -431,8 +405,7 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
       const q = f === d.up ? d.turn & 3 : 0, cos = [1, 0, -1, 0][q]!, sin = [0, 1, 0, -1][q]!, normal = NORMALS[f]!, top = TOPS[f]!;
       across.crossVectors(top, normal);
       if (day) tint.set(inkOf(art)).convertLinearToSRGB(); else tint.set(lightOf(art));
-      // The Blender die's clean square is narrower than the block's face.
-      for (const p of patchesOf(art, modelled ? 0.7 : undefined)) {
+      for (const p of patchesOf(art)) {
         if (n >= PATCHES) break;
         ([[p.x0, p.y0, p.u0, p.v0], [p.x1, p.y0, p.u1, p.v0], [p.x1, p.y1, p.u1, p.v1], [p.x0, p.y1, p.u0, p.v1]] as const).forEach(([x, y, u, v], k) => {
           const i = n * 4 + k;
@@ -515,17 +488,6 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
     sparks.points.material.blending = on ? THREE.NormalBlending : THREE.AdditiveBlending;
     puff.points.material.color.set(on ? 0x7b818c : 0xb8b2a2);
     dust.points.material.opacity = on ? 0 : 0.3;
-  };
-
-  // The Blender die: made the first time it is asked for, then worn by the same three dice in place of the block.
-  let modelShape: THREE.BufferGeometry | null = null, modelSkin: THREE.MeshStandardMaterial | null = null;
-  const model = (worn: ModelPictures | null): void => {
-    modelled = !!worn;
-    if (worn) {
-      modelShape ??= modelBody();
-      modelSkin ??= new THREE.MeshStandardMaterial({ map: worn.colour, normalMap: worn.normal, aoMap: worn.orm, roughnessMap: worn.orm, metalnessMap: worn.orm, roughness: 1, metalness: 1 });
-    }
-    for (const d of dice) { d.mesh.geometry = worn ? modelShape! : d.body; d.mesh.material = worn ? modelSkin! : d.skin; }
   };
 
   let last = 0, heldSince = 0, live: Roll | null = null;
@@ -764,7 +726,7 @@ export function createDice(renderer: THREE.WebGLRenderer, pictures: DicePictures
   const page = (): void => { table.look(true); only([floor])(); table.look(day); };
   const warm = [(): void => table.shadows(renderer, meshes), only([floor]), ...(opts.day ? [page] : []), only(meshes), only(dice.flatMap((d) => [d.mesh, d.shine])), only([ring, sparks.points, puff.points, dust.points]), patches];
   return {
-    frame, resize, roll, hold, ask: (lives) => { asked = lives; }, warm, look: dayOrNight, model,
+    frame, resize, roll, hold, ask: (lives) => { asked = lives; }, warm, look: dayOrNight,
     table: (shown) => { carried = shown; }, rollTable,
     shift: (x) => { if (x !== shiftX) { shiftX = x; resize(size.width, size.height); } },
   };

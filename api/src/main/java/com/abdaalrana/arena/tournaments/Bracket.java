@@ -52,23 +52,26 @@ public final class Bracket {
     // ------------------------------------------------------------------ Lucky Lives
 
     /**
-     * Lives are dealt by three fair dice (owner 2026-12-30: "pure random", in place of an even 9 to 12).
-     * Each die has six faces: two skulls and a 3, all worth 3; a 4 and two pairs of swords, all worth 4.
-     * The three are added, so 9 to 12, except that three skulls is the dud and three swords the lucky roll.
+     * Lives are dealt by three fair dice (owner 2026-12-30: "pure random"). Everyone starts at 10 and each
+     * die moves it (owner 2027-01-01, in place of faces worth 3 and 4, where 10 and 11 came up three times in
+     * four): of its six faces two are skulls, one life fewer; two are zeros; two are swords, one life more.
+     * Three skulls are punished with one life fewer again, 6, the least there is; three swords is the lucky
+     * roll, which adds one more: 14. Three zeros are just 10.
      */
-    static final int LIVES_DUD = 7;
+    static final int LIVES_START = 10;
+    static final int LIVES_DUD = 6;
     static final int LIVES_LUCKY = 14;
     static final int DIE_FACES = 6;
 
-    /** What three dice showing these faces (0 to 5 each: skull, skull, 3, 4, swords, swords) are worth in lives. */
+    /** What three dice showing these faces (0 to 5 each: skull, skull, 0, 0, swords, swords) come to in lives. */
     static int livesOf(int a, int b, int c) {
         if (a < 2 && b < 2 && c < 2) return LIVES_DUD;
         if (a > 3 && b > 3 && c > 3) return LIVES_LUCKY;
-        return worth(a) + worth(b) + worth(c);
+        return LIVES_START + worth(a) + worth(b) + worth(c);
     }
 
     private static int worth(int face) {
-        return face < 3 ? 3 : 4;
+        return face < 2 ? -1 : face < 4 ? 0 : 1;
     }
     /** With nobody out after this many rounds, the most lives left wins (owner 2026-12-30: 4). */
     static final int LIVES_ROUNDS = 4;
