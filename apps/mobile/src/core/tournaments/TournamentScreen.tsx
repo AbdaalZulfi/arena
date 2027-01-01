@@ -421,8 +421,8 @@ const STEPS: Record<string, string[]> = {
     'Every game has its own role and new hands.',
   ],
   lucky_lives: [
-    'Everyone rolls three dice for their lives: 9 to 12.',
-    'Three skulls: 7. Three swords: 14.',
+    'Everyone starts at 10 lives and rolls three dice: a skull is one less, swords one more, a 0 nothing.',
+    'Three skulls: 6. Three swords: 14.',
     'Each round two play one game. The others sit out, in turn.',
     'Every kill on you costs a life. The game is played to its end.',
     'No lives left and you\'re out. The last one in takes the title.',

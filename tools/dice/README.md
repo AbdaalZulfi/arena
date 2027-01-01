@@ -14,15 +14,15 @@ draw.
   is one picture whose red, green and blue are three measurements (the neon tube, its hot core, the depth
   of the cut), so it is saved without loss. Their layout is repeated in the app's `marks.ts`. A letter is
   solid (lit all through), an icon a tube along its lines.
-- `model/die.glb` is a die modelled in Blender that the owner is trying beside the app's own
-  (`model/README.md` says where it came from). `node model.mjs` unpacks it for the app: its shape into
-  `apps/mobile/src/core/dice/model.ts` and its three pictures into `apps/mobile/assets/dice/die-*`. Commit
-  both. The app reads no model file: a loader for one wants a browser's image element, which a phone lacks.
 - `model/lucky.glb` and `model/tray.glb` are the owner's own Lucky Lives die and its tray, modelled in
-  Blender (Settings, "Try the new Abdaal-made dice"; PLAN.md 3.9). `node tray.mjs` (`npm install` first)
+  Blender (to try them: Settings, Version, "Abdaal-made dice"; PLAN.md 3.9). The app reads no model file: a
+  loader for one wants a browser's image element, which a phone lacks. `node tray.mjs` (`npm install` first)
   unpacks both into `apps/mobile/src/core/dice/trayModel.ts` and records the throws that drop three such dice
   into that tray in `trayThrows.ts`. Commit both. The spots the dice hang at, the die's size and the tray's wall
-  in it must match the app's `tray.ts`. The Blender scripts that make the models are kept outside the repo.
+  in it must match the app's `tray.ts`. The die has two skulls, two
+  zeros (+Z and -Z) and two pairs of swords. The Blender scripts that make the models are kept outside the repo.
+- `node traySounds.mjs` makes the sounds of those dice from tones and noise and writes them to
+  `apps/mobile/src/core/dice/trayBank.ts` (commit it). Give it a folder to also get each as a .wav to listen to.
 - `node bake.mjs` runs it in a headless Chrome and writes the results to `apps/mobile/assets/dice/`
   (pictures as .jpg or .png, sounds as .wav). Commit them. Name the files you changed (`node bake.mjs
   faces.jpg icons.png`) to write only those: the sounds come out a sample or two different every time. It needs no packages, only a Chrome: the one Playwright

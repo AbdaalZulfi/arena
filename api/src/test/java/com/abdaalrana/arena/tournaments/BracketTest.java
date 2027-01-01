@@ -99,13 +99,16 @@ class BracketTest {
         // Every way three dice can land: 216, each as likely as the next.
         java.util.Map<Integer, Integer> ways = new java.util.TreeMap<>();
         for (int a = 0; a < 6; a++) for (int b = 0; b < 6; b++) for (int c = 0; c < 6; c++) ways.merge(Bracket.livesOf(a, b, c), 1, Integer::sum);
-        // Three skulls and three swords are 1 in 27 each; the middle numbers come up most.
-        assertThat(ways).containsExactly(java.util.Map.entry(7, 8), java.util.Map.entry(9, 19), java.util.Map.entry(10, 81),
-                java.util.Map.entry(11, 81), java.util.Map.entry(12, 19), java.util.Map.entry(14, 8));
-        // A skull alone is a 3, the swords alone a 4.
-        assertThat(Bracket.livesOf(0, 2, 3)).isEqualTo(10);
+        // Three skulls (6) and three swords (14) are 1 in 27 each; 10 is 7 in 27; 7 and 13 cannot come up.
+        assertThat(ways).containsExactly(java.util.Map.entry(Bracket.LIVES_DUD, 8), java.util.Map.entry(8, 24), java.util.Map.entry(9, 48),
+                java.util.Map.entry(10, 56), java.util.Map.entry(11, 48), java.util.Map.entry(12, 24), java.util.Map.entry(14, 8));
+        // From 10: a skull is one fewer, a 0 nothing, swords one more.
+        assertThat(Bracket.livesOf(0, 2, 3)).isEqualTo(9);
         assertThat(Bracket.livesOf(5, 4, 3)).isEqualTo(12);
-        assertThat(Bracket.livesOf(1, 0, 2)).isEqualTo(9);
+        assertThat(Bracket.livesOf(1, 0, 2)).isEqualTo(8);
+        assertThat(Bracket.livesOf(1, 2, 4)).isEqualTo(10);
+        assertThat(Bracket.livesOf(2, 3, 3)).isEqualTo(10);
+        assertThat(Bracket.livesOf(0, 1, 1)).isEqualTo(6);
     }
 
     @Test

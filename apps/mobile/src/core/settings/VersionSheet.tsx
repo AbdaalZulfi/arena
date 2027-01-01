@@ -1,6 +1,6 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Updates from 'expo-updates';
-import { Box, Dice5, Dices, Download } from 'lucide-react-native';
+import { Download } from 'lucide-react-native';
 import { useEffect, useState, type RefObject } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
@@ -8,7 +8,8 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { apiMessage } from '@/src/core/apiError';
 import { WEB_URL } from '@/src/core/config';
-import { showDice, warmDice } from '@/src/core/dice/host';
+import { warmDice } from '@/src/core/dice/host';
+import { DiceTrial } from '@/src/core/settings/DiceTrial';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useAndroidRelease } from '@/src/core/shell/appRelease';
 import type { AppVersionInfo } from '@/src/core/shell/useAppUpdates';
@@ -64,9 +65,7 @@ export function VersionDetails({ info, onLeave }: { info: AppVersionInfo; onLeav
   const [announce, setAnnounce] = useState<'idle' | 'busy' | 'done' | string>('idle');
   // A new APK the admin has installed but not announced: they tell everyone from here (PLAN.md 3.10).
   const canAnnounce = me?.role === 'ADMIN' && !!release.data && !release.data.known;
-  // TEMPORARY (owner 2026-12-30): the admin can throw the Lucky Lives dice from here, to check the 3D roll
-  // on a newly installed app before announcing it. Three fair dice; nothing is saved. Take it out once
-  // the roll has been seen working on the phones.
+  // The admin can try the Lucky Lives dice from here (DiceTrial).
   const isAdmin = me?.role === 'ADMIN';
   useEffect(() => {
     // Got ready while the sheet is open, so the dice open at once.
@@ -131,50 +130,9 @@ export function VersionDetails({ info, onLeave }: { info: AppVersionInfo; onLeav
             <Download size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
           </Pressable>
         )}
-        {me?.role === 'ADMIN' && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Try the dice roll"
-            onPress={() => {
-              // The dice are drawn over the app; a wide screen's pane is a window of its own above it, so it steps aside.
-              onLeave?.();
-              showDice({ title: 'Lucky Lives', lives: null, onDone: () => undefined });
-            }}
-            style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
-            <Text style={styles.flex}>Try the dice roll</Text>
-            <Dices size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
-          </Pressable>
-        )}
-        {me?.role === 'ADMIN' && (
-          // A try-out (owner 2026-12-31): the Play tab's dice as the die a friend modelled in Blender, to set beside the app's own.
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Try the Blender dice"
-            onPress={() => {
-              onLeave?.();
-              showDice({ title: 'Blender dice', lives: null, model: true, onDone: () => undefined });
-            }}
-            style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
-            <Text style={styles.flex}>Try the Blender dice</Text>
-            <Box size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
-          </Pressable>
-        )}
-        {me?.role === 'ADMIN' && (
-          // A try-out (owner 2027-01-01): the Lucky Lives roll with the dice and the tray he made in Blender. Three fair
-          // dice, nothing saved. Once he says yes they become the real roll (LivesRoll) and this row goes.
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Try the new Abdaal-made dice"
-            onPress={() => {
-              onLeave?.();
-              showDice({ title: 'Lucky Lives', lives: null, tray: true, onDone: () => undefined });
-            }}
-            style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
-            <Text style={styles.flex}>Try the new Abdaal-made dice</Text>
-            <Dice5 size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
-          </Pressable>
-        )}
       </View>
+
+      {isAdmin && <DiceTrial onLeave={onLeave} />}
 
       {(canAnnounce || announce === 'done') && (
         <View style={styles.announce}>

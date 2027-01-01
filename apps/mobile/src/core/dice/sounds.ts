@@ -2,10 +2,11 @@ import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 
 import type { Kind } from '@/src/core/dice/engine';
 import { SOUND_FILES } from '@/src/core/dice/files';
+import { trayTrack } from '@/src/core/dice/trayTrack';
 
 export interface DiceSounds {
-  /** The throw; `kind` is how the roll will end, so its last sound can be got ready. `tray`: the dice in their tray, which are let go (no toss) and have no neon to cut out. */
-  toss: (kind: Kind, tray?: boolean) => void;
+  /** The throw; `kind` is how the roll will end, so its last sound can be got ready. */
+  toss: (kind: Kind) => void;
   /** 0 to 1: how hard the knock was. */
   knock: (strength: number) => void;
   down: () => void;
@@ -49,6 +50,7 @@ export function restSounds(): void {
   letGo = setTimeout(() => {
     const all = [players.first, ...(players.knocks ?? []), ...(players.ticks ?? []), players.last];
     players = {}; making = null; letGo = null;
+    trayTrack.letGo();
     for (const p of all) try { p?.remove(); } catch { /* already gone */ }
   }, KEEP_MS);
 }
@@ -60,11 +62,11 @@ const play = (p: AudioPlayer | undefined, volume: number): void => {
 const swap = (p: AudioPlayer | undefined, file: number): void => { try { p?.replace(file); } catch { /* keeps its old sound */ } };
 
 export const diceSounds: DiceSounds = {
-  toss: (kind, tray = false) => {
-    if (!tray) play(players.first, 0.9);
+  toss: (kind) => {
+    play(players.first, 0.9);
     // While they tumble: the toss's player takes the sound of the neon cutting out, and the last sound is chosen.
     swap(players.last, kind === 'lucky' ? SOUND_FILES.lucky : kind === 'dud' ? SOUND_FILES.dud : SOUND_FILES.total);
-    if (!tray) setTimeout(() => swap(players.first, SOUND_FILES.down), 450);
+    setTimeout(() => swap(players.first, SOUND_FILES.down), 450);
   },
   knock: (strength) => play(players.knocks?.[turn++ % 2], Math.min(1, 0.2 + strength * 0.8)),
   down: () => { play(players.first, 0.9); setTimeout(() => swap(players.first, SOUND_FILES.toss), 900); },

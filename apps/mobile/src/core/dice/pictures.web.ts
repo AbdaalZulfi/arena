@@ -2,8 +2,8 @@ import { Asset } from 'expo-asset';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import * as THREE from 'three';
 
-import type { DicePictures, ModelPictures } from '@/src/core/dice/engine';
-import { COLOUR, MODEL_COLOUR, MODEL_FILES, PICTURE_FILES } from '@/src/core/dice/files';
+import type { DicePictures } from '@/src/core/dice/engine';
+import { COLOUR, PICTURE_FILES } from '@/src/core/dice/files';
 
 const NAMES = Object.keys(PICTURE_FILES) as (keyof DicePictures)[];
 const waiting = new Map<number, Promise<HTMLImageElement>>();
@@ -40,12 +40,5 @@ async function texture(renderer: THREE.WebGLRenderer, file: number, colour: bool
 export async function loadPictures(_gl: ExpoWebGLRenderingContext, renderer: THREE.WebGLRenderer): Promise<DicePictures> {
   const pictures = {} as DicePictures;
   await Promise.all(NAMES.map(async (name) => { pictures[name] = await texture(renderer, PICTURE_FILES[name], COLOUR[name]); }));
-  return pictures;
-}
-
-/** The Blender die's pictures, the same way, when that die is asked for. */
-export async function loadModelPictures(_gl: ExpoWebGLRenderingContext, renderer: THREE.WebGLRenderer): Promise<ModelPictures> {
-  const pictures = {} as ModelPictures;
-  await Promise.all((Object.keys(MODEL_FILES) as (keyof ModelPictures)[]).map(async (name) => { pictures[name] = await texture(renderer, MODEL_FILES[name], MODEL_COLOUR[name]); }));
   return pictures;
 }
