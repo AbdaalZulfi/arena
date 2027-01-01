@@ -3,7 +3,7 @@ import { Fragment, useState, type ComponentType, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
-import { bestOf, placeholders, seriesLabel, table, type Series, type Tournament, gameOn } from '@/src/core/tournaments/api';
+import { bestOf, gameOn, HILL_WINS, hillOf, placeholders, seriesLabel, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
@@ -53,6 +53,8 @@ interface Stage {
   series: Series[];
   /** Collapsed: one line saying what it is or how it ended. */
   summary: string;
+  /** How far along it is, 0 to 1, when that isn't its share of games played. */
+  filled?: number;
 }
 
 /**
@@ -112,7 +114,7 @@ export function RoundsView({ tournament: t, leagueId, nameOf, roles, myId, isAdm
             <Text variant="small" muted>{current.meta}</Text>
           </View>
           <View style={styles.nowBar}>
-            <View style={[styles.nowFill, { width: `${Math.round((100 * current.series.filter((x) => x.winnerId != null).length) / Math.max(1, current.series.length))}%` }]} />
+            <View style={[styles.nowFill, { width: `${Math.round(100 * (current.filled ?? current.series.filter((x) => x.winnerId != null).length / Math.max(1, current.series.length)))}%` }]} />
           </View>
         </View>
       ) : null
@@ -302,6 +304,7 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
 function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => string): Stage[] {
   const out: Stage[] = [];
   const played = (list: Series[]) => list.filter((s) => s.winnerId != null).length;
+  const forKing = t.format === 'king_of_the_hill';
   const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'round_robin' || s.stage === 'group');
   if (group.length > 0) {
     const stage = group[0].stage;
@@ -310,14 +313,14 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
     const done = played(group) === group.length;
     out.push({
       key: stage,
-      name: stage === 'qualifier' ? 'Qualifier' : stage === 'group' ? 'Group stage' : 'Round robin',
+      name: forKing ? 'First round' : stage === 'qualifier' ? 'Qualifier' : stage === 'group' ? 'Group stage' : 'Round robin',
       meta: `${played(group)} of ${group.length} played`,
       series: group,
       summary: done
-        ? seeds
+        ? forKing ? `${nameOf(top[0]?.userId)} was the first king` : seeds
           ? `Seeds: ${top.map((r) => nameOf(r.userId)).join(', ')}`
           : `${nameOf(top[0]?.userId)} topped the table`
-        : seeds
+        : forKing ? 'Everyone plays everyone. Most wins is the first king.' : seeds
           ? 'Everyone plays everyone. It sets the seeds.'
           : 'Everyone plays everyone. Top of the table wins.',
     });
@@ -362,6 +365,20 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
       summary: out_.length > 0 ? `${out_.join(' and ')} ran out of lives` : 'Every death costs a life',
     });
   });
+  // King of the Hill: one game after another until somebody has three wins as king; the bar is how near the nearest is.
+  const hill = hillOf(t);
+  if (hill) {
+    const games = t.series.filter((s) => s.stage === 'hill');
+    const most = Math.max(...hill.wins.values());
+    out.push({
+      key: 'hill',
+      name: 'The hill',
+      meta: `Game ${games.length} · first to ${HILL_WINS} wins as king`,
+      series: games,
+      filled: most / HILL_WINS,
+      summary: `${nameOf(hill.king)} is king`,
+    });
+  }
   const decider = t.series.find((s) => s.stage === 'decider');
   if (decider) {
     out.push({

@@ -2,9 +2,10 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { separation, table, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { hillOf, separation, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { ClimbTower } from '@/src/core/tournaments/ClimbTower';
 import { DoubleElimTower } from '@/src/core/tournaments/DoubleElimTower';
+import { HillTower } from '@/src/core/tournaments/HillTower';
 import { LivesTower } from '@/src/core/tournaments/LivesTower';
 import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
@@ -33,7 +34,8 @@ interface Props {
 /**
  * The Bracket tab (user decisions 2026-12-16): the tournament's shape, full height, one picture per format:
  * The Climb as a climb to the throne, a round robin as its table climbing to the same throne, double elimination
- * as its two brackets under the throne, Lucky Lives as everyone's lives under it. The numbers behind it (the
+ * as its two brackets under the throne, Lucky Lives as everyone's lives under it, King of the Hill as the king
+ * and the line. The numbers behind it (the
  * table, a match's details) open in bottom sheets. Everything follows the results.
  */
 export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, roles, myId, width }: Props) {
@@ -48,6 +50,7 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
   const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'round_robin' || s.stage === 'group');
   const stage = group[0]?.stage;
   const rows = stage ? table(t, [stage]) : [];
+  const hill = t.format === 'king_of_the_hill' ? hillOf(t) : null;
 
   // Why each player is ahead of the next one on the same wins.
   const reasons = rows.flatMap((x, i) => {
@@ -67,6 +70,8 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
     <View style={[styles.root, width !== undefined && { width, alignSelf: 'center' }]}>
       {t.format === 'lucky_lives' ? (
         <LivesTower tournament={t} leagueId={leagueId} nameOf={nameOf} face={module?.ProfileAvatar} myId={myId} width={width} />
+      ) : hill ? (
+        <HillTower tournament={t} hill={hill} leagueId={leagueId} nameOf={nameOf} face={module?.ProfileAvatar} live={live} myId={myId} width={width} />
       ) : t.format === 'double_elim' ? (
         <DoubleElimTower tournament={t} rows={rows} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
           face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} width={width} />
@@ -77,15 +82,15 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
         <RobinTower tournament={t} games={group} rows={rows} decider={decider} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
           face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} width={width} />
       )}
-      {/* The round robin has them on its lines. */}
-      {(stage === 'qualifier' || stage === 'group') && reasons.length > 0 && (
+      {/* The round robin has them on its lines, and so has King of the Hill's first round. */}
+      {t.format !== 'king_of_the_hill' && (stage === 'qualifier' || stage === 'group') && reasons.length > 0 && (
         <View style={styles.reasons}>
           <Text variant="small" muted>Level on wins</Text>
           {reasons.map((x) => <Text key={x} variant="label" style={styles.center}>{x}</Text>)}
         </View>
       )}
 
-      <Sheet ref={tableSheet} title={stage === 'qualifier' ? 'Qualifier' : stage === 'group' ? 'Group stage' : 'Round robin'}>
+      <Sheet ref={tableSheet} title={t.format === 'king_of_the_hill' ? 'First round' : stage === 'qualifier' ? 'Qualifier' : stage === 'group' ? 'Group stage' : 'Round robin'}>
         <View style={styles.card}>
           <StandingsRows t={t} rows={rows} games={group} nameOf={nameOf} scoreLabel={scoreLabel} />
         </View>

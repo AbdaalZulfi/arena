@@ -116,6 +116,11 @@ public class TournamentEngine {
             addLivesGames(t, 1, 0, Bracket.livesPairs(entrants, 1), Set.of());
             return;
         }
+        if (Bracket.KING_OF_THE_HILL.equals(t.getFormat())) {
+            // Everyone plays everyone once for who is king first. The hill's games are made one by one, as each ends.
+            addPass(t, TournamentSeries.QUALIFIER, 1, drawRoles(t.getLeagueId(), each, Set.of()), entrants);
+            return;
+        }
         if (Bracket.CHALLENGE.equals(t.getFormat())) {
             // One match, best of 5 (owner 2026-12-18): a ladder of one rung, so it plays and ends like the Climb's final.
             String role = drawRoles(t.getLeagueId(), 1, Set.of()).get(0);
@@ -267,6 +272,46 @@ public class TournamentEngine {
         return null;
     }
 
+    /**
+     * King of the Hill (owner 2027-01-01). Once everyone has played everyone, the best of them is king and
+     * the others line up behind in the order they finished. There is always one game on: the king against the
+     * first in line (Bracket.hill), with its own role, never the one just played. Three wins as king take the
+     * title. Everything is worked out from the recorded games every time, so a result fixed or deleted changes
+     * who is up next.
+     */
+    private Long progressHill(Tournament t, List<TournamentSeries> all, Map<Long, List<long[]>> played, List<Long> entrants) {
+        List<SeriesView> qualifier = new ArrayList<>();
+        List<SeriesView> games = new ArrayList<>();
+        for (TournamentSeries s : all) {
+            (TournamentSeries.HILL.equals(s.getStage()) ? games : qualifier).add(score(s, played.getOrDefault(s.getId(), List.of())));
+        }
+        if (!qualifier.stream().allMatch(SeriesView::decided)) {
+            callOff(games, v -> true);
+            return null;
+        }
+        List<Bracket.HillGame> done = games.stream().filter(SeriesView::decided)
+                .map(v -> new Bracket.HillGame(v.series().getPlayer1Id(), v.series().getPlayer2Id(), v.winnerId())).toList();
+        List<Long> table = Bracket.standings(entrants, results(qualifier)).stream().map(Standing::player).toList();
+        Bracket.Hill hill = Bracket.hill(Bracket.hillOrder(table, done), done);
+        if (hill.champion() != null) {
+            callOff(games, v -> true);
+            return hill.champion();
+        }
+        Long challenger = hill.line().get(0);
+        TournamentSeries last = games.stream().filter(SeriesView::decided).map(SeriesView::series).reduce((a, b) -> b)
+                .orElse(qualifier.get(qualifier.size() - 1).series());
+        int round = last.getRound() + 1;
+        // The game that is on stays if it is still these two's; any other was made for a result that has changed.
+        callOff(games, v -> v.series().getRound() != round || !v.series().getPlayer1Id().equals(hill.king())
+                || !v.series().getPlayer2Id().equals(challenger));
+        if (games.stream().allMatch(SeriesView::decided)) {
+            Set<String> before = last.getRole() == null ? Set.of() : Set.of(last.getRole());
+            seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.HILL, round, 1, drawRoles(t.getLeagueId(), 1, before).get(0),
+                    hill.king(), challenger, 1));
+        }
+        return null;
+    }
+
     private static int lastRound(List<SeriesView> games) {
         return games.stream().mapToInt(v -> v.series().getRound()).max().orElseThrow();
     }
@@ -363,6 +408,8 @@ public class TournamentEngine {
         Map<Long, List<long[]>> played = playedBySeries(t.getId());
         Long champion = Bracket.LUCKY_LIVES.equals(t.getFormat())
                 ? progressLuckyLives(t, all, played, entrants)
+                : Bracket.KING_OF_THE_HILL.equals(t.getFormat())
+                ? progressHill(t, all, played, entrants)
                 : Bracket.ROUND_ROBIN.equals(t.getFormat())
                 ? progressRoundRobin(t, all, played, entrants)
                 : Bracket.DOUBLE_ELIM.equals(t.getFormat())
@@ -397,6 +444,7 @@ public class TournamentEngine {
     static String stageName(TournamentSeries s, List<TournamentSeries> all) {
         if (TournamentSeries.DECIDER.equals(s.getStage())) return "the decider";
         if (TournamentSeries.LIVES.equals(s.getStage())) return "round " + s.getRound();
+        if (TournamentSeries.HILL.equals(s.getStage())) return "the hill";
         if (TournamentSeries.GRAND.equals(s.getStage())) return "the grand final";
         if (TournamentSeries.UPPER.equals(s.getStage()) || TournamentSeries.LOWER.equals(s.getStage())) {
             List<TournamentSeries> side = all.stream().filter(x -> x.getStage().equals(s.getStage())).toList();

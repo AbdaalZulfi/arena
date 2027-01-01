@@ -9,7 +9,7 @@ import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
-import { isOpen, nextUpLine, useNextTournament, useTitleHolds, useTournaments, type Tournament } from '@/src/core/tournaments/api';
+import { HILL_WINS, isOpen, nextUpLine, useNextTournament, useTitleHolds, useTournaments, type Tournament } from '@/src/core/tournaments/api';
 import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
@@ -149,6 +149,7 @@ function howWon(t: Tournament, nameOf: (id: number | null | undefined) => string
     const mine = t.entries.find((e) => e.userId === champ)?.livesLeft;
     return `${verb}. The last one in${mine ? `, ${mine} ${mine === 1 ? 'life' : 'lives'} left` : ''}.`;
   }
+  if (!final && t.format === 'king_of_the_hill') return `${verb}. ${HILL_WINS} wins as king.`;
   if (!final) return `${verb}. Topped the table.`;
   const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
   // With a final, its score says it all (owner 2026-12-18).

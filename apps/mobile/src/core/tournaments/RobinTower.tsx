@@ -17,7 +17,8 @@ const BETWEEN = 56;
 /**
  * A round robin as a tower (user decision 2026-12-16: like The Climb): the throne, whoever is in front right
  * under it, and the others below, with what separates them on the line between ("1 win behind", "1–1 against
- * each other, kills 3–1"). A decider, when it comes to one, stands between the leader and the throne.
+ * each other, kills 3–1"). A decider, when it comes to one, stands between the leader and the throne. King of
+ * the Hill's first round looks the same: everyone plays everyone, and the one in front becomes the first king.
  */
 export function RobinTower({ tournament: t, games, rows, decider, leagueId, nameOf, scoreLabel, roles, face: Face, live, myId, onMatch, onTable, width: column }: {
   tournament: Tournament;
@@ -42,7 +43,9 @@ export function RobinTower({ tournament: t, games, rows, decider, leagueId, name
   const champion = t.championUserId;
   const played = games.filter((g) => g.winnerId != null).length;
   const started = played > 0;
-  const onlyADecider = !champion && !decider && topLevel(t, 'round_robin', rows);
+  const stage = games[0]?.stage ?? 'round_robin';
+  const forKing = t.format === 'king_of_the_hill';
+  const onlyADecider = !forKing && !champion && !decider && topLevel(t, stage, rows);
 
   const firstTop = THRONE_H + GAP + (decider ? POSTER_H + GAP : 0);
   const top = (i: number) => (i === 0 ? firstTop : firstTop + FIRST_H + BETWEEN + (i - 1) * (NEXT_H + BETWEEN));
@@ -61,7 +64,7 @@ export function RobinTower({ tournament: t, games, rows, decider, leagueId, name
         {up.map((d, i) => (champion ? <WonLine key={d} d={d} flow={flow} delay={still ? null : 250 + i * 350} /> : <Flowing key={d} d={d} flow={flow} color={colors.text} width={2.5} />))}
       </Sky>
 
-      <Throne t={t} leagueId={leagueId} nameOf={nameOf} face={Face} note={started ? undefined : 'Everyone plays everyone. Most wins takes it.'} />
+      <Throne t={t} leagueId={leagueId} nameOf={nameOf} face={Face} note={forKing ? 'Most wins here is the first king.' : started ? undefined : 'Everyone plays everyone. Most wins takes it.'} />
 
       {decider && (
         <View style={[styles.at, { top: THRONE_H + GAP }]}>
@@ -75,7 +78,7 @@ export function RobinTower({ tournament: t, games, rows, decider, leagueId, name
         const won = champion === r.userId;
         const h = first ? FIRST_H : NEXT_H;
         const mine = games.filter((g) => g.player1Id === r.userId || g.player2Id === r.userId);
-        const why = i > 0 ? separation(t, 'round_robin', rows, i - 1, nameOf, scoreLabel) : null;
+        const why = i > 0 ? separation(t, stage, rows, i - 1, nameOf, scoreLabel) : null;
         const tone = won ? colors.winner : colors.text;
         return (
           <Fragment key={r.userId}>

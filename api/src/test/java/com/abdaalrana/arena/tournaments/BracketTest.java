@@ -199,4 +199,57 @@ class BracketTest {
             assertThat(in).hasSize(1);
         }
     }
+
+    private static Bracket.HillGame onHill(long king, long challenger, long winner) {
+        return new Bracket.HillGame(king, challenger, winner);
+    }
+
+    @Test
+    void theBestOfTheTableIsKingAndTheOthersLineUpBehindInTheirOrder() {
+        Bracket.Hill hill = Bracket.hill(List.of(3L, 1L, 2L, 4L), List.of());
+        assertThat(hill.king()).isEqualTo(3);
+        assertThat(hill.line()).containsExactly(1L, 2L, 4L);
+        assertThat(hill.wins()).containsOnly(java.util.Map.entry(1L, 0), java.util.Map.entry(2L, 0), java.util.Map.entry(3L, 0), java.util.Map.entry(4L, 0));
+        assertThat(hill.champion()).isNull();
+    }
+
+    @Test
+    void theLoserGoesToTheBackOfTheLineAndOnlyAWinAsKingCounts() {
+        List<Long> order = List.of(1L, 2L, 3L, 4L);
+        Bracket.Hill kept = Bracket.hill(order, List.of(onHill(1, 2, 1)));
+        assertThat(kept.king()).isEqualTo(1);
+        assertThat(kept.line()).containsExactly(3L, 4L, 2L);
+        assertThat(kept.wins()).containsEntry(1L, 1);
+        // 3 takes the hill: that is no win as king, and 1 keeps the one they had.
+        Bracket.Hill taken = Bracket.hill(order, List.of(onHill(1, 2, 1), onHill(1, 3, 3)));
+        assertThat(taken.king()).isEqualTo(3);
+        assertThat(taken.line()).containsExactly(4L, 2L, 1L);
+        assertThat(taken.wins()).containsEntry(1L, 1).containsEntry(3L, 0);
+    }
+
+    @Test
+    void threeWinsAsKingTakeTheTitleHoweverOftenTheHillWasLostInBetween() {
+        List<Bracket.HillGame> games = new java.util.ArrayList<>(List.of(
+                onHill(1, 2, 1), onHill(1, 3, 1), onHill(1, 2, 2), onHill(2, 3, 2), onHill(2, 1, 1)));
+        Bracket.Hill before = Bracket.hill(List.of(1L, 2L, 3L), games);
+        assertThat(before.champion()).isNull();
+        assertThat(before.wins()).containsEntry(1L, 2).containsEntry(2L, 1);
+        games.add(onHill(1, 3, 1));
+        assertThat(Bracket.hill(List.of(1L, 2L, 3L), games).champion()).isEqualTo(1);
+    }
+
+    @Test
+    void onceTheHillIsPlayedOnItsOrderStays() {
+        List<Bracket.HillGame> games = List.of(onHill(2, 1, 1));
+        assertThat(Bracket.hillOrder(List.of(1L, 2L, 3L), List.of())).containsExactly(1L, 2L, 3L);
+        // A kill fixed later turns the table round: 2 was still king first, and 1 came up first.
+        assertThat(Bracket.hillOrder(List.of(1L, 3L, 2L), games)).containsExactly(2L, 1L, 3L);
+    }
+
+    @Test
+    void withTwoTheyPlayEachOtherUntilOneHasThreeWinsAsKing() {
+        List<Bracket.HillGame> games = List.of(onHill(1, 2, 2), onHill(2, 1, 2), onHill(2, 1, 2));
+        assertThat(Bracket.hill(List.of(1L, 2L), games).line()).containsExactly(1L);
+        assertThat(Bracket.hill(List.of(1L, 2L), games).champion()).isNull();
+    }
 }

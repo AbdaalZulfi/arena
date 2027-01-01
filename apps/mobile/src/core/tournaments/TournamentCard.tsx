@@ -26,6 +26,7 @@ const ART: Record<string, { phone: number; wide: number } | undefined> = {
   climb: { phone: require('@/assets/tournaments/climb.webp') as number, wide: require('@/assets/tournaments/climb-wide.webp') as number },
   round_robin: { phone: require('@/assets/tournaments/round_robin.webp') as number, wide: require('@/assets/tournaments/round_robin-wide.webp') as number },
   double_elim: { phone: require('@/assets/tournaments/double_elim.webp') as number, wide: require('@/assets/tournaments/double_elim-wide.webp') as number },
+  king_of_the_hill: { phone: require('@/assets/tournaments/king_of_the_hill.webp') as number, wide: require('@/assets/tournaments/king_of_the_hill-wide.webp') as number },
   challenge: { phone: require('@/assets/tournaments/challenge.webp') as number, wide: require('@/assets/tournaments/challenge-wide.webp') as number },
 };
 /** The pictures' height over their width, and how tall a wide one may get on a large screen. */

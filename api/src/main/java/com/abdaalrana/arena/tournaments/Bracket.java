@@ -19,7 +19,9 @@ public final class Bracket {
     public static final String DOUBLE_ELIM = "double_elim";
     /** Lucky Lives (Rauf's format, owner 2026-12-30): lives are dealt, every death costs one, the last player in wins. */
     public static final String LUCKY_LIVES = "lucky_lives";
-    public static final List<String> FORMATS = List.of(ROUND_ROBIN, CLIMB, DOUBLE_ELIM, LUCKY_LIVES);
+    /** King of the Hill (owner 2027-01-01): the king takes on the line, one game at a time; three wins as king take the title. */
+    public static final String KING_OF_THE_HILL = "king_of_the_hill";
+    public static final List<String> FORMATS = List.of(ROUND_ROBIN, CLIMB, DOUBLE_ELIM, LUCKY_LIVES, KING_OF_THE_HILL);
     /** A Challenge card's one-off best of 3 for a held title (phase 5): never drawn, so not in FORMATS. */
     public static final String CHALLENGE = "challenge";
 
@@ -48,6 +50,56 @@ public final class Bracket {
         int margin(long player) {
             return player1 == player ? score1 - score2 : score2 - score1;
         }
+    }
+
+    // ------------------------------------------------------------------ King of the Hill
+
+    /** Wins as king that take the title (owner 2027-01-01), all of a player's added up: losing the hill keeps them. */
+    static final int HILL_WINS = 3;
+
+    /** A played game on the hill. */
+    public record HillGame(long king, long challenger, long winner) {
+    }
+
+    /** The hill as its games leave it. line: who is next, first to last. wins: each player's wins as king. champion: null while it is on. */
+    public record Hill(long king, List<Long> line, Map<Long, Integer> wins, Long champion) {
+    }
+
+    /**
+     * Who is king, the line and everyone's wins as king. order: how the players finished the stage before it,
+     * the first king first; the others line up behind in that order. games: the hill's played games, oldest
+     * first. The winner has the hill and the loser goes to the back of the line. Only a game won as king
+     * counts: taking the hill doesn't.
+     */
+    static Hill hill(List<Long> order, List<HillGame> games) {
+        long king = order.get(0);
+        List<Long> line = new ArrayList<>(order.subList(1, order.size()));
+        Map<Long, Integer> wins = new HashMap<>();
+        order.forEach(p -> wins.put(p, 0));
+        for (HillGame g : games) {
+            king = g.winner();
+            long loser = g.winner() == g.king() ? g.challenger() : g.king();
+            line.remove((Long) king);
+            line.remove((Long) loser);
+            line.add(loser);
+            if (g.winner() == g.king() && wins.merge(king, 1, Integer::sum) >= HILL_WINS) return new Hill(king, line, wins, king);
+        }
+        return new Hill(king, line, wins, null);
+    }
+
+    /**
+     * The order the players came to the hill in. Once it has been played on it stays as it was, even if a
+     * kill count of the stage before is fixed later: first those who have played on it, in the order they
+     * came up, then the others as the table has them.
+     */
+    static List<Long> hillOrder(List<Long> table, List<HillGame> games) {
+        java.util.LinkedHashSet<Long> order = new java.util.LinkedHashSet<>();
+        for (HillGame g : games) {
+            order.add(g.king());
+            order.add(g.challenger());
+        }
+        order.addAll(table);
+        return List.copyOf(order);
     }
 
     // ------------------------------------------------------------------ Lucky Lives

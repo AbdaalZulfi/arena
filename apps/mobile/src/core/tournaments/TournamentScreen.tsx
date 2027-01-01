@@ -376,7 +376,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: shownTab === k }} onPress={() => switchTab(k)}
                 style={[styles.tab, shownTab === k && styles.tabOn]}>
                 <Text variant="label" color={shownTab === k ? colors.text : colors.textMuted}>
-                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : t.format === 'lucky_lives' ? 'Lives' : 'Bracket'}
+                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : t.format === 'lucky_lives' ? 'Lives' : t.format === 'king_of_the_hill' ? 'The hill' : 'Bracket'}
                 </Text>
               </Pressable>
             ))}
@@ -450,6 +450,14 @@ const STEPS: Record<string, string[]> = {
     'You only lose your last life by losing a game. Win and you stay in.',
     'Out of lives, you\'re out. The others play on, and the last one in takes the title.',
   ],
+  king_of_the_hill: [
+    'Everyone plays everyone once. Most wins is the first king.',
+    'The others line up in the order they finished.',
+    'First in line plays the king. Whoever loses goes to the back.',
+    'Win as king and it counts. Taking the hill doesn\'t.',
+    'Lose the hill and you keep your wins. First to 3 wins as king takes the title.',
+    'Every game has a random role and new hands.',
+  ],
   round_robin: [
     'Everyone plays everyone, one game each.',
     'Every round has its own role.',
@@ -463,6 +471,7 @@ const GIST: Record<string, string> = {
   climb: 'Qualifier, then climb the ladder to the title.',
   round_robin: 'Everyone plays everyone. Most wins takes it.',
   lucky_lives: 'Every death costs a life. Last one in takes it.',
+  king_of_the_hill: 'Take the hill and hold it. 3 wins as king takes it.',
   double_elim: 'Lose twice and you\'re out. Grand final best of 5.',
   challenge: 'Best of 5, title against title, no cards.',
 };
