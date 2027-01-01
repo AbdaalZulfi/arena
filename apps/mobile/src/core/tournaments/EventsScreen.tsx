@@ -24,7 +24,6 @@ import {
 import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
-import { LivesRoll } from '@/src/core/tournaments/LivesRoll';
 import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
@@ -86,13 +85,9 @@ export function EventsScreen() {
 
   if (wide) {
     return (
-      <>
-      {/* Lucky Lives: your lives, rolled for you once when it starts. Wide screens roll too. */}
-      <LivesRoll tournament={open} myId={me?.id ?? null} />
       <EventsWide leagueId={leagueId} gameId={current?.gameId} tournaments={list.data} holds={holds.data ?? []} members={core.data?.members ?? []}
         roles={core.data?.game.definition.defaultRoles ?? []} open={open} champion={champion} nextUp={nextUp} next={!open && next.data?.at ? { kind: next.data.kind, at: next.data.at } : null} myId={me?.id ?? null} isAdmin={admin}
         canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} closesIn={closesIn} refresh={refresh} />
-      </>
     );
   }
 
@@ -101,8 +96,6 @@ export function EventsScreen() {
       style={styles.root}
       contentContainerStyle={styles.content}
       refreshControl={refresh}>
-      {/* Lucky Lives: your lives, rolled for you once when it starts. */}
-      <LivesRoll tournament={open} myId={me?.id ?? null} />
       <View style={styles.tabs} accessibilityRole="tablist">
         {(['tournament', 'hall'] as const).map((k) => (
           <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
