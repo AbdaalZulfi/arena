@@ -10,6 +10,7 @@ import { apiMessage } from '@/src/core/apiError';
 import { WEB_URL } from '@/src/core/config';
 import { warmDice } from '@/src/core/dice/host';
 import { DiceTrial } from '@/src/core/settings/DiceTrial';
+import { PackTrial } from '@/src/core/settings/PackTrial';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useAndroidRelease } from '@/src/core/shell/appRelease';
 import type { AppVersionInfo } from '@/src/core/shell/useAppUpdates';
@@ -132,6 +133,7 @@ export function VersionDetails({ info, onLeave }: { info: AppVersionInfo; onLeav
         )}
       </View>
 
+      {isAdmin && <PackTrial />}
       {isAdmin && <DiceTrial onLeave={onLeave} />}
 
       {(canAnnounce || announce === 'done') && (
