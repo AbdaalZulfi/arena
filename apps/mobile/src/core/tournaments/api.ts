@@ -11,7 +11,7 @@ import { useWhileHere } from '@/src/core/session/useWhileHere';
 export type Tournament = components['schemas']['TournamentDto'];
 export type TitleHold = components['schemas']['TitleHoldDto'];
 export type LiveSeries = components['schemas']['LiveSeriesDto'];
-export type TournamentAction = 'join' | 'leave' | 'start' | 'cancel';
+export type TournamentAction = 'join' | 'leave' | 'start' | 'restart' | 'cancel';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -153,7 +153,7 @@ export function useTitleHolds(leagueId: number | null) {
   });
 }
 
-/** Join, leave, start or cancel; resolves to an error message, or null when it worked. */
+/** Join, leave, start, start over or cancel; resolves to an error message, or null when it worked. */
 export function useTournamentAction(leagueId: number) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -167,7 +167,9 @@ export function useTournamentAction(leagueId: number) {
             ? await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/leave', path)
             : action === 'start'
               ? await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/start', path)
-              : await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/cancel', path);
+              : action === 'restart'
+                ? await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/restart', path)
+                : await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/cancel', path);
       await queryClient.invalidateQueries({ queryKey: ['tournaments', leagueId] });
       return result.response.ok ? null : apiMessage(result.error, "Couldn't reach Arena. Try again.");
     },
@@ -370,9 +372,8 @@ export function seriesLabel(t: Tournament, s: Series): string {
   // A Challenge is its one match.
   if (t.format === 'challenge') return 'Challenge';
   if (s.stage === 'decider') return 'Decider';
-  // Lucky Lives: its rounds are numbered as they're played; two who ran out together play for second place.
+  // Lucky Lives: its rounds are numbered as they're played.
   if (s.stage === 'lives') return `Round ${s.round}`;
-  if (s.stage === 'podium') return 'Second place';
   if (s.stage === 'grand') return 'Grand final';
   if (s.stage === 'upper' || s.stage === 'lower') {
     const side = t.series.filter((x) => x.stage === s.stage);

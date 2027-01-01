@@ -58,6 +58,16 @@ public class TournamentPushes {
         notifier.toUsers(without(entrants, actorId), title(t) + " is live", "Pick your hero for your first match.", path(t));
     }
 
+    /** The admin started it over before anyone had played: its players. */
+    void restarted(Tournament t, Collection<Long> entrants, Long actorId) {
+        notifier.toUsers(without(entrants, actorId), title(t) + " starts over", "New draw, new hands. Pick your hero for your first match.", path(t));
+    }
+
+    /** Lucky Lives: a new round's games are on. Each of its players once, however many games they have in it. */
+    void livesRound(Tournament t, int round, Collection<Long> players) {
+        notifier.toUsers(List.copyOf(players), "Round " + round + " is on", "Your games for " + title(t) + " are up. Pick your heroes.", path(t));
+    }
+
     /** Cancelled by the admin: its players. */
     void cancelled(Tournament t, Collection<Long> entrants, Long actorId) {
         notifier.toUsers(without(entrants, actorId), title(t) + " is off", "The admin called it off. Nobody wins it.", path(t));

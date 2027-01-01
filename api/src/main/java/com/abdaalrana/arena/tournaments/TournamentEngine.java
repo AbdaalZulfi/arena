@@ -107,13 +107,13 @@ public class TournamentEngine {
             return;
         }
         if (Bracket.LUCKY_LIVES.equals(t.getFormat())) {
-            // Everyone rolls three dice for their lives; the first round's games. Later rounds are made as each one ends.
+            // Everyone rolls three dice for their lives; round 1, everyone against everyone. Later rounds are made as each one ends.
             for (Long player : entrants) {
                 jdbc.sql("update tournament_entries set lives = :n where tournament_id = :t and user_id = :u")
                         .param("n", Bracket.livesOf(random.nextInt(Bracket.DIE_FACES), random.nextInt(Bracket.DIE_FACES), random.nextInt(Bracket.DIE_FACES)))
                         .param("t", t.getId()).param("u", player).update();
             }
-            addLivesRound(t, entrants, 1, Set.of());
+            addLivesGames(t, 1, 0, Bracket.livesPairs(entrants, 1), Set.of());
             return;
         }
         if (Bracket.CHALLENGE.equals(t.getFormat())) {
@@ -176,12 +176,11 @@ public class TournamentEngine {
         seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.GRAND, 5, 1, roles.get(r), null, null, Bracket.FINAL_WINS));
     }
 
-    /** A round of Lucky Lives: one game for each pair of the players still in (Bracket.livesPairs), each with its own role. */
-    private void addLivesRound(Tournament t, List<Long> in, int round, Set<String> usedRoles) {
-        List<long[]> pairs = Bracket.livesPairs(in, round);
+    /** Games of a round of Lucky Lives, one for each of these pairs, each with its own role. after: the last slot taken. */
+    private void addLivesGames(Tournament t, int round, int after, List<long[]> pairs, Set<String> usedRoles) {
         List<String> roles = drawRoles(t.getLeagueId(), pairs.size(), usedRoles);
         for (int i = 0; i < pairs.size(); i++) {
-            seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.LIVES, round, i + 1, roles.get(i), pairs.get(i)[0], pairs.get(i)[1], 1));
+            seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.LIVES, round, after + i + 1, roles.get(i), pairs.get(i)[0], pairs.get(i)[1], 1));
         }
     }
 
@@ -201,75 +200,77 @@ public class TournamentEngine {
         for (SeriesView v : views) {
             TournamentSeries s = v.series();
             if (TournamentSeries.LIVES.equals(s.getStage()) && v.decided()) {
-                games.add(new Bracket.LivesGame(s.getRound(), s.getPlayer1Id(), s.getPlayer2Id(), v.score1(), v.score2()));
+                games.add(new Bracket.LivesGame(s.getRound(), s.getPlayer1Id(), s.getPlayer2Id(), v.winnerId(), v.score1(), v.score2(),
+                        v.matchIds().get(v.matchIds().size() - 1)));
             }
         }
         return Bracket.lives(entrants, dealt, games);
     }
 
     /**
-     * Lucky Lives (owner 2026-12-30). Once a round's games are all played: with two or more still in, the
-     * next round is made, unless nobody is out after LIVES_ROUNDS rounds, when the most lives left wins (a
-     * decider between the top two if they're level). With one left, that's the champion; if two ran out in
-     * that same round they first play a game for second place. Lives are counted from the recorded kills
-     * every time, so a fixed score is always reflected.
+     * Lucky Lives (owner 2027-01-01). A round is everyone still in against everyone else still in. Whoever
+     * runs out of lives is out at once: the games they haven't played are off and the others play on. Once a
+     * round's games are all played the next one is made, with no limit on rounds: every game costs its loser
+     * at least one life, so it always comes down to one player, the champion. Lives are counted from the
+     * recorded games every time, so a fixed score is always reflected; a deleted one can bring a player back.
      */
     private Long progressLuckyLives(Tournament t, List<TournamentSeries> all, Map<Long, List<long[]>> played, List<Long> entrants) {
-        List<SeriesView> rounds = new ArrayList<>();
-        TournamentSeries decider = null;
-        TournamentSeries podium = null;
-        int lastRound = 0;
-        Set<String> usedRoles = new HashSet<>();
+        List<SeriesView> games = new ArrayList<>();
         for (TournamentSeries s : all) {
-            if (s.getRole() != null) usedRoles.add(s.getRole());
-            if (TournamentSeries.DECIDER.equals(s.getStage())) decider = s;
-            else if (TournamentSeries.PODIUM.equals(s.getStage())) podium = s;
-            else if (TournamentSeries.LIVES.equals(s.getStage())) {
-                rounds.add(score(s, played.getOrDefault(s.getId(), List.of())));
-                lastRound = Math.max(lastRound, s.getRound());
-            }
+            if (TournamentSeries.LIVES.equals(s.getStage())) games.add(score(s, played.getOrDefault(s.getId(), List.of())));
         }
-        if (rounds.isEmpty() || !rounds.stream().allMatch(SeriesView::decided)) return null;
-        List<Bracket.Lives> table = lives(entrants, livesDealt(t.getId()), rounds);
-        List<Bracket.Lives> in = table.stream().filter(Bracket.Lives::in).toList();
-        int extra = lastRound + 1;
-        if (in.size() >= 2) {
-            if (in.size() < entrants.size() || lastRound < Bracket.LIVES_ROUNDS) {
-                addLivesRound(t, in.stream().map(Bracket.Lives::player).toList(), extra, usedRoles);
-                return null;
-            }
-            // Nobody is out after the last round: the most lives left wins; level, the more kills goes first into the decider.
-            List<Bracket.Lives> top = new ArrayList<>(in);
-            top.sort(Comparator.comparingInt(Bracket.Lives::left).reversed().thenComparing(Comparator.comparingInt(Bracket.Lives::kills).reversed()));
-            if (top.get(0).left() > top.get(1).left()) {
-                if (decider != null && played.getOrDefault(decider.getId(), List.of()).isEmpty()) seriesRepo.delete(decider);
-                return top.get(0).player();
-            }
-            if (decider == null) {
-                decider = seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.DECIDER, extra, 1,
-                        drawRoles(t.getLeagueId(), 1, usedRoles).get(0), top.get(0).player(), top.get(1).player(), 1));
-            } else if (played.getOrDefault(decider.getId(), List.of()).isEmpty()) {
-                decider.setPlayer1Id(top.get(0).player());
-                decider.setPlayer2Id(top.get(1).player());
-            }
-            return score(decider, played.getOrDefault(decider.getId(), List.of())).winnerId();
+        if (games.isEmpty()) return null;
+        List<Long> in = lives(entrants, livesDealt(t.getId()), games).stream().filter(Bracket.Lives::in).map(Bracket.Lives::player).toList();
+        callOff(games, v -> in.size() < 2 || !in.contains(v.series().getPlayer1Id()) || !in.contains(v.series().getPlayer2Id()));
+        if (in.size() == 1) return in.get(0);
+        if (in.isEmpty()) {
+            // Only a result fixed later can do this (they went on playing after they were out): who won the last game.
+            return games.stream().max(Comparator.comparingLong(v -> v.matchIds().get(v.matchIds().size() - 1))).orElseThrow().winnerId();
         }
-        // One left, or both of the last game ran out in it: then whoever won that game.
-        SeriesView lastGame = rounds.get(rounds.size() - 1);
-        Long champion = in.size() == 1 ? in.get(0).player() : lastGame.winnerId();
-        int last = lastRound;
-        List<Long> outLast = table.stream().filter(l -> Integer.valueOf(last).equals(l.outInRound()) && l.player() != champion.longValue())
-                .map(Bracket.Lives::player).toList();
-        if (outLast.size() == 2) {
-            if (podium == null) {
-                podium = seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.PODIUM, extra, 1,
-                        drawRoles(t.getLeagueId(), 1, usedRoles).get(0), outLast.get(0), outLast.get(1), 1));
-            }
-            if (!score(podium, played.getOrDefault(podium.getId(), List.of())).decided()) return null;
-        } else if (podium != null && played.getOrDefault(podium.getId(), List.of()).isEmpty()) {
-            seriesRepo.delete(podium);
+        int round = lastRound(games);
+        // A result of an earlier round was deleted: a round nobody has played in yet waits for it again.
+        while (true) {
+            int last = round;
+            boolean owed = games.stream().anyMatch(v -> v.series().getRound() < last && !v.decided());
+            if (!owed || games.stream().anyMatch(v -> v.series().getRound() == last && !v.matchIds().isEmpty())) break;
+            callOff(games, v -> v.series().getRound() == last);
+            round = lastRound(games);
         }
-        return champion;
+        int now = round;
+        List<TournamentSeries> current = games.stream().map(SeriesView::series).filter(s -> s.getRound() == now).toList();
+        Set<String> roles = new HashSet<>(current.stream().map(TournamentSeries::getRole).filter(Objects::nonNull).toList());
+        // Everyone who is in plays everyone else who is in: somebody back in gets their games back.
+        List<long[]> missing = Bracket.livesPairs(in, now).stream().filter(p -> current.stream().noneMatch(s ->
+                (s.getPlayer1Id() == p[0] && s.getPlayer2Id() == p[1]) || (s.getPlayer1Id() == p[1] && s.getPlayer2Id() == p[0]))).toList();
+        if (!missing.isEmpty()) {
+            addLivesGames(t, now, current.stream().mapToInt(TournamentSeries::getSlot).max().orElse(0), missing, roles);
+        } else if (games.stream().allMatch(SeriesView::decided)) {
+            addLivesGames(t, now + 1, 0, Bracket.livesPairs(in, now + 1), roles);
+        }
+        return null;
+    }
+
+    private static int lastRound(List<SeriesView> games) {
+        return games.stream().mapToInt(v -> v.series().getRound()).max().orElseThrow();
+    }
+
+    /** Takes the unplayed games that match out of the tournament, and out of games. */
+    private void callOff(List<SeriesView> games, java.util.function.Predicate<SeriesView> which) {
+        List<SeriesView> off = games.stream().filter(v -> v.matchIds().isEmpty() && which.test(v)).toList();
+        if (off.isEmpty()) return;
+        off.forEach(v -> seriesRepo.delete(v.series()));
+        seriesRepo.flush();
+        games.removeAll(off);
+    }
+
+    /**
+     * Takes every game of a tournament nobody has played in out of it, with the hands, picks and power cards
+     * that were on them (those cards count as never played), so that generate() can make them again.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void clear(Tournament t) {
+        seriesRepo.deleteAll(seriesRepo.findByTournamentIdOrderByRoundAscSlotAsc(t.getId()));
+        seriesRepo.flush();
     }
 
     /** One pass of everyone against everyone; roles: one per series, in the order of the pairs. */
@@ -356,13 +357,22 @@ public class TournamentEngine {
         }
         // A later match just got both its players (a rung, the final, a decider): they're up.
         List<TournamentSeries> now = seriesRepo.findByTournamentIdOrderByRoundAscSlotAsc(t.getId());
+        TournamentSeries livesRound = null;
         for (TournamentSeries s : now) {
             if (s.getPlayer1Id() == null || s.getPlayer2Id() == null || readyBefore.contains(s.getId())) continue;
             if (!played.getOrDefault(s.getId(), List.of()).isEmpty()) continue;
+            if (TournamentSeries.LIVES.equals(s.getStage())) {
+                // A round of Lucky Lives is several games at once: each player is told once, below.
+                livesRound = s;
+                told.add(s.getPlayer1Id());
+                told.add(s.getPlayer2Id());
+                continue;
+            }
             pushes.ready(t, s, stageName(s, now));
             told.add(s.getPlayer1Id());
             told.add(s.getPlayer2Id());
         }
+        if (livesRound != null) pushes.livesRound(t, livesRound.getRound(), told);
         return told;
     }
 
@@ -370,7 +380,6 @@ public class TournamentEngine {
     static String stageName(TournamentSeries s, List<TournamentSeries> all) {
         if (TournamentSeries.DECIDER.equals(s.getStage())) return "the decider";
         if (TournamentSeries.LIVES.equals(s.getStage())) return "round " + s.getRound();
-        if (TournamentSeries.PODIUM.equals(s.getStage())) return "the game for second place";
         if (TournamentSeries.GRAND.equals(s.getStage())) return "the grand final";
         if (TournamentSeries.UPPER.equals(s.getStage()) || TournamentSeries.LOWER.equals(s.getStage())) {
             List<TournamentSeries> side = all.stream().filter(x -> x.getStage().equals(s.getStage())).toList();

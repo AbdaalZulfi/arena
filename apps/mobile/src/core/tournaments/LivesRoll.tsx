@@ -11,11 +11,11 @@ const rolling = new Set<string>();
  * Your lives in a Lucky Lives tournament, rolled for you once when it starts (owner 2026-12-30). The server
  * has already rolled its three dice and stored the lives; this is how you learn the number: three dice you
  * throw yourself (the dice stage, over the whole app), which land on a throw that adds up to it. Once per
- * tournament on a device, and only while it's live. It draws nothing itself.
+ * start on a device (a tournament started over has new lives, so a new roll), and only while it's live. It draws nothing itself.
  */
 export function LivesRoll({ tournament: t, myId }: { tournament: Tournament | null | undefined; myId: number | null }) {
   const lives = t && myId !== null ? (t.entries.find((e) => e.userId === myId)?.lives ?? null) : null;
-  const key = t && myId !== null && t.format === 'lucky_lives' && t.status === 'live' && lives !== null ? `lives-roll:${t.id}:${myId}` : null;
+  const key = t && myId !== null && t.format === 'lucky_lives' && t.status === 'live' && lives !== null ? `lives-roll:${t.id}:${t.startedAt ?? ''}:${myId}` : null;
   const title = t?.title ?? '';
   useEffect(() => {
     if (key === null || lives === null || rolling.has(key) || kv.getString(key) !== null) return;

@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.tournaments;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -16,7 +17,7 @@ public final class Bracket {
     public static final String CLIMB = "climb";
     /** The MLBB World Championship's knockout scaled down (user decision 2026-12-17): out after two series lost. */
     public static final String DOUBLE_ELIM = "double_elim";
-    /** Lucky Lives (Rauf's format, owner 2026-12-30): lives are dealt, every kill on you costs one, the last player in wins. */
+    /** Lucky Lives (Rauf's format, owner 2026-12-30): lives are dealt, every death costs one, the last player in wins. */
     public static final String LUCKY_LIVES = "lucky_lives";
     public static final List<String> FORMATS = List.of(ROUND_ROBIN, CLIMB, DOUBLE_ELIM, LUCKY_LIVES);
     /** A Challenge card's one-off best of 3 for a held title (phase 5): never drawn, so not in FORMATS. */
@@ -73,58 +74,56 @@ public final class Bracket {
     private static int worth(int face) {
         return face < 2 ? -1 : face < 4 ? 0 : 1;
     }
-    /** With nobody out after this many rounds, the most lives left wins (owner 2026-12-30: 4). */
-    static final int LIVES_ROUNDS = 4;
 
-    /** One round's game that was played: who, and each side's kills. */
-    public record LivesGame(int round, long player1, long player2, int kills1, int kills2) {
+    /** One game that was played: its round, who, who won it (as recorded, never read off the kills), each side's kills, and when (later is higher). */
+    public record LivesGame(int round, long player1, long player2, long winner, int kills1, int kills2, long when) {
     }
 
-    /** A player's lives: dealt, left (never below zero), the round they ran out in (null while they're in), and the kills they made. */
-    public record Lives(long player, int dealt, int left, Integer outInRound, int kills) {
+    /** A player's lives: dealt, left, and the round they went out in (null while they're in). */
+    public record Lives(long player, int dealt, int left, Integer outInRound) {
         public boolean in() {
             return left > 0;
         }
     }
 
     /**
-     * Who plays in a round of Lucky Lives: the players still in, in the order they joined, two by two. With
-     * an odd number one sits out, and the seat goes round: the last sits out round 1, then the one before,
-     * and so on (three players: [a,b], [a,c], [b,c], [a,b] ...).
+     * Who plays in a round of Lucky Lives (owner 2027-01-01, in place of one game a round with somebody
+     * sitting out): everyone still in against everyone else still in, one game each. Each round starts with
+     * another pair, so nobody has the same seat every time.
      */
     static List<long[]> livesPairs(List<Long> in, int round) {
-        List<Long> playing = new ArrayList<>(in);
-        int n = playing.size();
-        if (n % 2 == 1) playing.remove(n - 1 - ((round - 1) % n));
-        List<long[]> out = new ArrayList<>();
-        for (int i = 0; i + 1 < playing.size(); i += 2) out.add(new long[] {playing.get(i), playing.get(i + 1)});
+        List<long[]> out = pairs(in);
+        Collections.rotate(out, -(round - 1));
         return out;
     }
 
     /**
-     * Everyone's lives after the games played: every kill on you costs one (owner 2026-12-30: "specify by
-     * kills"; the game is always played to its end, and lives are counted after it, never below zero).
-     * players in the order they joined; a player with nothing dealt has none.
+     * Everyone's lives after the games played, in the order they were played (owner 2027-01-01). A game is
+     * always played to its end and counted after it: every death costs a life, the winner's too. You only go
+     * out by losing a game: whoever wins keeps at least one life, so two players can never run out together.
+     * Losing without a single death costs one life all the same. players in the order they joined; a player
+     * with nothing dealt has none.
      */
     public static List<Lives> lives(List<Long> players, Map<Long, Integer> dealt, List<LivesGame> games) {
         Map<Long, Integer> left = new HashMap<>();
         Map<Long, Integer> out = new HashMap<>();
-        Map<Long, Integer> kills = new HashMap<>();
         for (Long p : players) left.put(p, dealt.getOrDefault(p, 0));
         List<LivesGame> inOrder = new ArrayList<>(games);
-        inOrder.sort(Comparator.comparingInt(LivesGame::round));
+        inOrder.sort(Comparator.comparingLong(LivesGame::when));
         for (LivesGame g : inOrder) {
-            kills.merge(g.player1(), g.kills1(), Integer::sum);
-            kills.merge(g.player2(), g.kills2(), Integer::sum);
-            for (long[] hit : new long[][] {{g.player1(), g.kills2()}, {g.player2(), g.kills1()}}) {
-                int before = left.getOrDefault(hit[0], 0);
-                int after = Math.max(0, before - (int) hit[1]);
-                left.put(hit[0], after);
-                if (before > 0 && after == 0) out.put(hit[0], g.round());
-            }
+            boolean firstWon = g.winner() == g.player1();
+            long loser = firstWon ? g.player2() : g.player1();
+            int onWinner = firstWon ? g.kills2() : g.kills1();
+            int onLoser = firstWon ? g.kills1() : g.kills2();
+            int winnerHad = left.getOrDefault(g.winner(), 0);
+            // Somebody already out stays out (a result fixed later can put them out before a game they went on to win).
+            if (winnerHad > 0) left.put(g.winner(), Math.max(1, winnerHad - onWinner));
+            int loserHad = left.getOrDefault(loser, 0);
+            left.put(loser, Math.max(0, loserHad - Math.max(1, onLoser)));
+            if (loserHad > 0 && left.get(loser) == 0) out.put(loser, g.round());
         }
         List<Lives> table = new ArrayList<>();
-        for (Long p : players) table.add(new Lives(p, dealt.getOrDefault(p, 0), left.get(p), out.get(p), kills.getOrDefault(p, 0)));
+        for (Long p : players) table.add(new Lives(p, dealt.getOrDefault(p, 0), left.get(p), out.get(p)));
         return table;
     }
 

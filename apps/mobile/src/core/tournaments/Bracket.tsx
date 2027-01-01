@@ -66,8 +66,7 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, r
   return (
     <View style={[styles.root, width !== undefined && { width, alignSelf: 'center' }]}>
       {t.format === 'lucky_lives' ? (
-        <LivesTower tournament={t} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
-          face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} width={width} />
+        <LivesTower tournament={t} leagueId={leagueId} nameOf={nameOf} face={module?.ProfileAvatar} myId={myId} width={width} />
       ) : t.format === 'double_elim' ? (
         <DoubleElimTower tournament={t} rows={rows} leagueId={leagueId} nameOf={nameOf} scoreLabel={scoreLabel} roles={roles}
           face={module?.ProfileAvatar} live={live} myId={myId} onMatch={openMatch} onTable={openTable} width={width} />

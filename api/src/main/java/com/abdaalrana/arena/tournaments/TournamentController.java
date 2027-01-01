@@ -108,6 +108,13 @@ public class TournamentController {
         return service.start(leagueId, id, user);
     }
 
+    /** Starts a live tournament over, while nobody has played in it: the same title and players, everything drawn again. */
+    @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/restart")
+    @PreAuthorize("hasRole('ADMIN')")
+    public TournamentDto restart(@PathVariable Long leagueId, @PathVariable Long id, @AuthenticationPrincipal AuthUser user) {
+        return service.restart(leagueId, id, user);
+    }
+
     @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/crown")
     @PreAuthorize("hasRole('ADMIN')")
     public TournamentDto crown(@PathVariable Long leagueId, @PathVariable Long id, @Valid @RequestBody CrownRequest body,
