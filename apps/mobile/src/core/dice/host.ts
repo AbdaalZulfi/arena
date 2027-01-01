@@ -8,6 +8,8 @@ export interface DiceTrial { mark: LivesMark | null; look: 'dark' | 'light'; lou
 /** One showing of the Lucky Lives dice: what they are to add up to (null: three fair dice) and what to do when OK is pressed. */
 export interface DiceAsk {
   id: number; title: string; lives: number | null; onDone: () => void;
+  /** Draws the lives, when the dice are tapped and not before; rejects when it couldn't (then they can be tapped again). */
+  draw?: () => Promise<number>;
   /** Only a try-out: as often as wanted, and nothing is at stake. */
   trial?: DiceTrial;
 }

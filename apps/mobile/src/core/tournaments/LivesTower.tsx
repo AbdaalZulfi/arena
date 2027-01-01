@@ -34,19 +34,21 @@ export function LivesTower({ tournament: t, leagueId, nameOf, face: Face, myId, 
   const W = column ?? screen - space.edge * 2;
   const { flow, still } = useFlow();
   const champion = t.championUserId;
-  const dealt = t.entries.every((e) => e.lives != null);
+  /** They have thrown their dice; until then they have no lives to show. */
+  const rolled = (e: Entry) => e.lives != null;
   const games = t.series.filter((s) => s.stage === 'lives');
   const round = games.reduce((n, s) => Math.max(n, s.round), 0);
   const now = games.filter((s) => s.round === round);
   /** Somebody's last game here (match ids only go up): of two who went out in the same round, the later is higher. */
   const lastGame = (e: Entry) => Math.max(0, ...games.filter((s) => s.player1Id === e.userId || s.player2Id === e.userId).flatMap((s) => s.matchIds));
-  // The champion first, then by lives left, then those who ran out: the later round higher.
+  const gone = (e: Entry) => rolled(e) && left(e) === 0;
+  // The champion first, then by lives left, then those still to roll, then those who ran out: the later round higher.
   const rows = [...t.entries].sort((a, b) => {
     if (champion != null && (a.userId === champion) !== (b.userId === champion)) return a.userId === champion ? -1 : 1;
     const la = left(a);
     const lb = left(b);
-    if (la > 0 !== lb > 0) return la > 0 ? -1 : 1;
-    return la > 0 ? lb - la : (b.outInRound ?? 0) - (a.outInRound ?? 0) || lastGame(b) - lastGame(a);
+    if (gone(a) !== gone(b)) return gone(a) ? 1 : -1;
+    return !gone(a) ? lb - la : (b.outInRound ?? 0) - (a.outInRound ?? 0) || lastGame(b) - lastGame(a);
   });
   const firstTop = THRONE_H + GAP;
   const top = (i: number) => (i === 0 ? firstTop : firstTop + FIRST_H + BETWEEN + (i - 1) * (NEXT_H + BETWEEN));
@@ -59,7 +61,7 @@ export function LivesTower({ tournament: t, leagueId, nameOf, face: Face, myId, 
 
   /** What separates a card from the one above it. */
   const between = (above: Entry, e: Entry): string => {
-    if (!dealt) return '';
+    if (!rolled(e) || !rolled(above)) return '';
     if (left(e) === 0) return e.outInRound != null ? `Out in round ${e.outInRound}` : 'Out';
     const gap = left(above) - left(e);
     return gap === 0 ? 'Level on lives' : `${gap} ${gap === 1 ? 'life' : 'lives'} behind`;
@@ -79,11 +81,12 @@ export function LivesTower({ tournament: t, leagueId, nameOf, face: Face, myId, 
       {rows.map((r, i) => {
         const first = i === 0;
         const won = champion === r.userId;
-        const out = dealt && left(r) === 0;
+        const dealt = rolled(r);
+        const out = gone(r);
         const h = first ? FIRST_H : NEXT_H;
         const tone = won ? colors.winner : colors.text;
         const why = i > 0 ? between(rows[i - 1]!, r) : '';
-        const note = out && first ? `Out in round ${r.outInRound ?? round}` : null;
+        const note = out && first ? `Out in round ${r.outInRound ?? round}` : !dealt && round > 0 ? 'Still to roll' : null;
         return (
           <Fragment key={r.userId}>
             {why !== '' && (
@@ -111,7 +114,7 @@ export function LivesTower({ tournament: t, leagueId, nameOf, face: Face, myId, 
               </View>
               <View style={styles.score}>
                 <Text fixed style={[styles.lives, !first && styles.livesNext]} color={tone}>{dealt ? left(r) : '–'}</Text>
-                <Text variant="small" muted>{left(r) === 1 ? 'life' : 'lives'}</Text>
+                <Text variant="small" muted>{dealt && left(r) === 1 ? 'life' : 'lives'}</Text>
               </View>
             </View>
           </Fragment>
@@ -120,7 +123,7 @@ export function LivesTower({ tournament: t, leagueId, nameOf, face: Face, myId, 
 
       <View style={styles.foot}>
         <Text variant="small" muted numberOfLines={1}>
-          {round === 0 ? 'Lives are dealt when it starts'
+          {round === 0 ? 'Everyone rolls their lives when it starts'
             : champion != null ? `${round} ${round === 1 ? 'round' : 'rounds'} played`
               : `Round ${round} · ${now.filter((s) => s.winnerId != null).length} of ${now.length} played`}
         </Text>

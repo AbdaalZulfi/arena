@@ -172,8 +172,8 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const isAdmin = me?.role === 'ADMIN';
   const roles = core.data?.game.definition.defaultRoles ?? [];
 
-  // Lucky Lives: your lives, rolled for you once when it starts.
-  const roll = <LivesRoll tournament={t} myId={me?.id ?? null} />;
+  // Lucky Lives: your dice, until you have thrown them.
+  const roll = <LivesRoll tournament={t} leagueId={leagueId} myId={me?.id ?? null} />;
 
   // Overview's parts, shared by the phone's tabs and the wide layouts.
   const bracket = (width?: number) => (
@@ -269,7 +269,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         </Sheet>
   
         <Sheet ref={restartSheet} title="Start over?" onDismiss={() => setMenuError(null)}>
-          <Text muted>{t.format === 'lucky_lives' ? 'Everyone rolls new lives and gets new hands. Hero picks and power cards played in it are undone.' : 'Everyone gets new hands. Hero picks and power cards played in it are undone.'}</Text>
+          <Text muted>{t.format === 'lucky_lives' ? 'Everyone rolls their lives again and gets new hands. Hero picks and power cards played in it are undone.' : 'Everyone gets new hands. Hero picks and power cards played in it are undone.'}</Text>
           {menuError && <Text color={colors.danger}>{menuError}</Text>}
           <Button title="Start over" busy={menuBusy === 'restart'} onPress={() => void restart()} />
         </Sheet>

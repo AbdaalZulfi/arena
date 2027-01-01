@@ -107,12 +107,12 @@ public class TournamentEngine {
             return;
         }
         if (Bracket.LUCKY_LIVES.equals(t.getFormat())) {
-            // Everyone rolls three dice for their lives; round 1, everyone against everyone. Later rounds are made as each one ends.
-            for (Long player : entrants) {
-                jdbc.sql("update tournament_entries set lives = :n where tournament_id = :t and user_id = :u")
-                        .param("n", Bracket.livesOf(random.nextInt(Bracket.DIE_FACES), random.nextInt(Bracket.DIE_FACES), random.nextInt(Bracket.DIE_FACES)))
-                        .param("t", t.getId()).param("u", player).update();
-            }
+            // Nobody has lives yet: each player's dice are thrown when they tap them (rollLives; owner 2027-01-01: "I want
+            // a value on the spot"). Only a player without a login, who can't, has them thrown now.
+            jdbc.sql("update tournament_entries set lives = null where tournament_id = :t").param("t", t.getId()).update();
+            jdbc.sql("select e.user_id from tournament_entries e join users u on u.id = e.user_id where e.tournament_id = :t and u.username is null")
+                    .param("t", t.getId()).query(Long.class).list().forEach(player -> rollLives(t, player));
+            // Round 1, everyone against everyone. Later rounds are made as each one ends.
             addLivesGames(t, 1, 0, Bracket.livesPairs(entrants, 1), Set.of());
             return;
         }
@@ -184,7 +184,18 @@ public class TournamentEngine {
         }
     }
 
-    /** What every player of a Lucky Lives tournament was dealt. */
+    /**
+     * Throws a player's three dice for their lives in Lucky Lives. Only the first throw counts: false, and
+     * nothing changes, when they have been thrown already.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean rollLives(Tournament t, Long player) {
+        return jdbc.sql("update tournament_entries set lives = :n where tournament_id = :t and user_id = :u and lives is null")
+                .param("n", Bracket.livesOf(random.nextInt(Bracket.DIE_FACES), random.nextInt(Bracket.DIE_FACES), random.nextInt(Bracket.DIE_FACES)))
+                .param("t", t.getId()).param("u", player).update() > 0;
+    }
+
+    /** What the players of a Lucky Lives tournament rolled; one who hasn't rolled yet is absent. */
     public Map<Long, Integer> livesDealt(Long tournamentId) {
         Map<Long, Integer> out = new HashMap<>();
         jdbc.sql("select user_id, lives from tournament_entries where tournament_id = :t and lives is not null").param("t", tournamentId)
@@ -220,7 +231,13 @@ public class TournamentEngine {
             if (TournamentSeries.LIVES.equals(s.getStage())) games.add(score(s, played.getOrDefault(s.getId(), List.of())));
         }
         if (games.isEmpty()) return null;
-        List<Long> in = lives(entrants, livesDealt(t.getId()), games).stream().filter(Bracket.Lives::in).map(Bracket.Lives::player).toList();
+        // Somebody played before they threw their dice: they are thrown now, for the game to count.
+        games.stream().filter(v -> !v.matchIds().isEmpty()).flatMap(v -> java.util.stream.Stream.of(v.series().getPlayer1Id(), v.series().getPlayer2Id()))
+                .distinct().forEach(player -> rollLives(t, player));
+        Map<Long, Integer> dealt = livesDealt(t.getId());
+        // Whoever still has to throw hasn't played, so they are in, whatever they roll.
+        entrants.forEach(player -> dealt.putIfAbsent(player, Bracket.LIVES_START));
+        List<Long> in = lives(entrants, dealt, games).stream().filter(Bracket.Lives::in).map(Bracket.Lives::player).toList();
         callOff(games, v -> in.size() < 2 || !in.contains(v.series().getPlayer1Id()) || !in.contains(v.series().getPlayer2Id()));
         if (in.size() == 1) return in.get(0);
         if (in.isEmpty()) {

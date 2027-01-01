@@ -73,6 +73,8 @@ export interface TrayDice {
   hold: (now: number, gather?: boolean) => void;
   /** The Lucky Lives dice, and what their next roll is to add up to (null: three fair dice), or three of one mark (a try-out). Follow it with `hold`. */
   ask: (lives: number | null, mark?: LivesMark | null) => void;
+  /** The hanging dice are told, as they are thrown, what to add up to. Follow it with `roll`. */
+  landOn: (lives: number) => void;
   /** The dice of a page's table. Follow it with `hold`. */
   table: (faces: TableFaces) => void;
   /** Let a table's dice go, to end on these three, filling with this colour. */
@@ -460,6 +462,7 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
     asked = lives; alike = mark;
     if (laid) { laid = null; dice.forEach((_, i) => wear(i, dieBody, LIVES_SIDES)); }
   };
+  const landOn = (lives: number): void => { if (!live && !laid) { asked = lives; settle(); } };
   const table = (faces: TableFaces): void => {
     // Each die starts its round at another mark, so that the two with the same names do not hang alike. Of more than six, any six.
     laid = PLACE.map((from, i) => { const all = faces[from]!, first = all.length > 6 ? Math.floor(Math.random() * all.length) : i % all.length; return SIDES.map((_, n) => all[(first + n) % all.length]!); });
@@ -662,5 +665,5 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
     things.forEach((t, i) => { t.visible = were[i]!; });
   };
   const warm = [shadows, only([air, ground]), only(bodies), only([tray]), only([dice[0]!.pool, rings[0]!.mesh]), tune];
-  return { frame, resize, roll, hold, ask, table, rollTable, warm };
+  return { frame, resize, roll, hold, ask, landOn, table, rollTable, warm };
 }

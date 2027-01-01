@@ -3556,6 +3556,41 @@
         "tags" : [ "tournament-controller" ]
       }
     },
+    "/v1/leagues/{leagueId}/tournaments/{id}/roll" : {
+      "post" : {
+        "operationId" : "rollLives",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
     "/v1/leagues/{leagueId}/tournaments/{id}/stake" : {
       "post" : {
         "operationId" : "stake",
