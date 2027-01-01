@@ -14,15 +14,15 @@ const LANDS: { label: string; mark: Trial['mark'] }[] = [
 const LOOKS: { label: string; look: Trial['look'] }[] = [{ label: 'Dark', look: 'dark' }, { label: 'Light', look: 'light' }];
 const SOUNDS: { label: string; loud: number }[] = [{ label: 'Off', loud: 0 }, { label: 'Quieter', loud: 0.5 }, { label: 'Normal', loud: 1 }];
 
-// What was last chosen, for as long as the app runs: the sheet drops its content when it closes.
+// What was last chosen, for as long as the app runs: the page is left and come back to.
 let last: Trial = { mark: null, look: themeName, loud: 1 };
 
 /**
- * The admin's place to try the Lucky Lives dice (Settings, Version; owner 2027-01-01: "a place where I can ...
+ * The admin's place to try the Lucky Lives dice (Settings, Admin; owner 2027-01-01: "a place where I can ...
  * change the configurations and test out these designs"): what they land on, in which theme and how loud. It is
  * the same scene as the real roll; nothing chosen here changes a real roll, and nothing is saved.
  */
-export function DiceTrial({ onLeave }: { /** The wide pane is a window over the app, so it steps aside first. */ onLeave?: () => void }) {
+export function DiceTrial() {
   const [trial, setTrial] = useState<Trial>(last);
   const change = (some: Partial<Trial>): void => { last = { ...trial, ...some }; setTrial(last); };
   return (
@@ -37,10 +37,7 @@ export function DiceTrial({ onLeave }: { /** The wide pane is a window over the 
       <Row label="Sound">{SOUNDS.map((o) => <Chip key={o.label} label={o.label} on={trial.loud === o.loud} onPress={() => change({ loud: o.loud })} />)}</Row>
       <Button
         title="Roll"
-        onPress={() => {
-          onLeave?.();
-          showDice({ title: 'Lucky Lives', lives: null, trial, onDone: () => undefined });
-        }}
+        onPress={() => showDice({ title: 'Lucky Lives', lives: null, trial, onDone: () => undefined })}
       />
     </View>
   );
@@ -56,7 +53,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, padding: space.lg, gap: space.lg },
+  card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: space.lg, gap: space.lg },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },
   row: { gap: space.sm },

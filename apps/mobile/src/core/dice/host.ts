@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { FaceArt } from '@/src/core/dice/faces';
 import type { LivesMark } from '@/src/core/dice/lives';
 
-/** What the admin can set when trying the dice (Settings, Version): three of one mark, or anything (null); the theme; how loud, 1 as made. */
+/** What the admin can set when trying the dice (Settings, Admin): three of one mark, or anything (null); the theme; how loud, 1 as made. */
 export interface DiceTrial { mark: LivesMark | null; look: 'dark' | 'light'; loud: number }
 /** One showing of the Lucky Lives dice: what they are to add up to (null: three fair dice) and what to do when OK is pressed. */
 export interface DiceAsk {

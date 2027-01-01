@@ -501,7 +501,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   // The heroes' own colours come through the ink (user request 2026-12-17); the winner stays pure gold.
   const tintFor = (side: Side) => (!started ? 0.5 : winner === side ? 0 : 0.3);
   // The paintings come with their ink printed on (user pick "C", 2026-12-17): dark dots on the light
-  // page, light ones on the dark; the admin can drop the ink for the whole league ("D", Settings › Manage).
+  // page, light ones on the dark; the admin can drop the ink for the whole league ("D", Settings › Admin).
   const artInk = matchArtInk(boot.artStyle);
   const RoleIcon = roleIcon(role?.icon);
   // The title as big as its line allows (Bebas is about 0.42 of its size per letter), then two lines.

@@ -35,7 +35,7 @@ interface Props {
   nameOf: (id: number) => string;
   faceOf: (id: number) => Hero | null;
   roles: MlbbBootstrap['roles'];
-  /** The league's ink over the paintings (Settings › Manage), as on the match page. */
+  /** The league's ink over the paintings (Settings › Admin), as on the match page. */
   artInk: ArtInk;
   onOpen: (userId: number) => void;
   selectedId?: number | null;

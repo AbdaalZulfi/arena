@@ -1,18 +1,10 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Updates from 'expo-updates';
 import { Download } from 'lucide-react-native';
-import { useEffect, useState, type RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { useQueryClient } from '@tanstack/react-query';
-
-import { apiMessage } from '@/src/core/apiError';
 import { WEB_URL } from '@/src/core/config';
-import { warmDice } from '@/src/core/dice/host';
-import { DiceTrial } from '@/src/core/settings/DiceTrial';
-import { PackTrial } from '@/src/core/settings/PackTrial';
-import { useApi, useSession } from '@/src/core/session/SessionProvider';
-import { useAndroidRelease } from '@/src/core/shell/appRelease';
 import type { AppVersionInfo } from '@/src/core/shell/useAppUpdates';
 import { colors, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -57,29 +49,8 @@ export function MoontonCredit() {
  * updates, which downloads a newer one and offers Restart. On the web it also offers the Android app.
  * A sheet's content is dropped when it closes, so a check starts over the next time.
  */
-export function VersionDetails({ info, onLeave }: { info: AppVersionInfo; onLeave?: () => void }) {
+export function VersionDetails({ info }: { info: AppVersionInfo }) {
   const [check, setCheck] = useState<Check>('idle');
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const { me } = useSession();
-  const release = useAndroidRelease();
-  const [announce, setAnnounce] = useState<'idle' | 'busy' | 'done' | string>('idle');
-  // A new APK the admin has installed but not announced: they tell everyone from here (PLAN.md 3.10).
-  const canAnnounce = me?.role === 'ADMIN' && !!release.data && !release.data.known;
-  // The admin can try the Lucky Lives dice from here (DiceTrial).
-  const isAdmin = me?.role === 'ADMIN';
-  useEffect(() => {
-    // Got ready while the sheet is open, so the dice open at once.
-    if (isAdmin) warmDice();
-  }, [isAdmin]);
-  const announceIt = async () => {
-    if (!release.data) return;
-    setAnnounce('busy');
-    const r = await api.POST('/v1/admin/app/android', { body: { runtimeVersion: release.data.runtime } });
-    if (!r.response.ok) return setAnnounce(apiMessage(r.error, "Couldn't announce it."));
-    setAnnounce('done');
-    void queryClient.invalidateQueries({ queryKey: ['app', 'android'] });
-  };
   const canCheck = info.source !== 'web' && Updates.isEnabled && !__DEV__;
 
   const run = async () => {
@@ -133,25 +104,6 @@ export function VersionDetails({ info, onLeave }: { info: AppVersionInfo; onLeav
         )}
       </View>
 
-      {isAdmin && <PackTrial />}
-      {isAdmin && <DiceTrial onLeave={onLeave} />}
-
-      {(canAnnounce || announce === 'done') && (
-        <View style={styles.announce}>
-          {announce === 'done' ? (
-            <Text muted>Announced. Android phones are getting a push.</Text>
-          ) : (
-            <>
-              <Text variant="small" muted>
-                This app is new. Tell everyone to install it.
-              </Text>
-              {announce !== 'idle' && announce !== 'busy' && <Text color={colors.danger}>{announce}</Text>}
-              <Button title="Announce" busy={announce === 'busy'} onPress={() => void announceIt()} />
-            </>
-          )}
-        </View>
-      )}
-
       {info.source === 'web' ? (
         <Text variant="small" muted>
           The web app is always the latest version.
@@ -177,7 +129,6 @@ export function VersionDetails({ info, onLeave }: { info: AppVersionInfo; onLeav
 }
 
 const styles = StyleSheet.create({
-  announce: { gap: space.sm },
   card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
