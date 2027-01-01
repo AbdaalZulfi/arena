@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { type Card, useCardActions, useCards, useSeriesCards } from '@/src/core/cards/api';
-import { CardBack } from '@/src/core/cards/PowerCard';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Sheet } from '@/src/ui/Sheet';
@@ -118,17 +117,16 @@ export function DeclareSheet({ ref, leagueId, seriesId, card, roles, ownHeroes, 
 }
 
 /**
- * What a card of yours asks you to point at once it's through: one of their face-down heroes (Steal,
- * Copycat, Sabotage, Gauntlet). A card that declares a role or a battle spell does so as it's played
- * (DeclareSheet), and a card bounced back comes back as declared, so nothing else is asked here; the role
- * and option rows stay for a play left waiting from before that change. It opens by itself when the card
- * comes through; `ref.present()` opens it again. What it did shows on the match page.
+ * A role or a battle spell a card of yours still asks for once it's through. A card declares them as it's
+ * played (DeclareSheet) and comes back as declared when bounced, so this is only for a play left waiting from
+ * before that change. One of their face-down heroes (Steal, Copycat, Sabotage, Forced Hand) is pointed at in
+ * their hand on the match page itself (owner 2027-01-01). It opens by itself when the card comes through;
+ * `ref.present()` opens it again.
  */
-export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionIcon }: {
+export function CardChoiceSheet({ ref, leagueId, seriesId, optionIcon }: {
   ref: RefObject<BottomSheetModal | null>;
   leagueId: number;
   seriesId: number;
-  opponentName: string;
   /** The picture beside one of a card's own options: the game module draws it (MLBB: a battle spell's icon). */
   optionIcon?: (option: string) => ReactNode;
 }) {
@@ -136,7 +134,6 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
   const live = useSeriesCards(leagueId, seriesId, true);
   const actions = useCardActions(leagueId);
   const focused = useIsFocused();
-  const [hero, setHero] = useState<number | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [option, setOption] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -146,26 +143,25 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
   const asking = mine?.state === 'choosing' ? mine : null;
   // The card that asks: yours, or the one your Mirror bounced back, which is now yours to choose for.
   const card = asking ? (deck.data?.find((c) => c.id === (asking.choiceCardId ?? asking.cardId)) ?? null) : null;
-  const askingId = asking && card ? asking.playId : null;
+  const kind = card?.play.choose === 'role' ? 'role' : card?.play.choose === 'option' ? 'option' : null;
+  const askingId = asking && kind ? asking.playId : null;
   const opened = useRef<number | null>(null);
   useEffect(() => {
     if (askingId === null || !focused || opened.current === askingId) return;
     opened.current = askingId;
-    setHero(null);
     setRole(null);
     setOption(null);
     setError(null);
     ref.current?.present();
   }, [askingId, focused, ref]);
 
-  const kind = card?.play.choose === 'their_hero' ? 'hero' : card?.play.choose === 'role' ? 'role' : card?.play.choose === 'option' ? 'option' : null;
-  const ready = (kind === 'hero' && hero != null) || (kind === 'role' && role != null) || (kind === 'option' && option != null);
+  const ready = (kind === 'role' && role != null) || (kind === 'option' && option != null);
   const go = async () => {
     if (!asking || !ready) return;
     setBusy(true);
     setError(null);
     try {
-      await actions.choose({ playId: asking.playId, position: kind === 'hero' ? hero : null, role: kind === 'role' ? role : null, option: kind === 'option' ? option : null });
+      await actions.choose({ playId: asking.playId, position: null, role: kind === 'role' ? role : null, option: kind === 'option' ? option : null });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       ref.current?.dismiss();
     } catch (e) {
@@ -184,23 +180,6 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
 
   return (
     <Sheet ref={ref} title={name} fixed={kind === 'option'} footer={footer}>
-      {kind === 'hero' && state && (
-        <>
-          <Text muted>{`Pick one of ${opponentName}'s heroes.`}</Text>
-          <View style={styles.backs}>
-            {Array.from({ length: state.opponentUnpicked }, (_, i) => i + 1).map((n) => (
-              <Pressable key={n} accessibilityRole="radio" accessibilityState={{ checked: hero === n }} accessibilityLabel={`Hero ${n}, face down`}
-                onPress={() => {
-                  setHero(n);
-                  Haptics.selectionAsync().catch(() => undefined);
-                }}
-                style={[styles.back, hero === n && styles.backOn]}>
-                <CardBack width={76} />
-              </Pressable>
-            ))}
-          </View>
-        </>
-      )}
       {kind === 'role' && state && (
         <>
           <Text muted>Choose the role.</Text>
@@ -233,9 +212,6 @@ export function CardChoiceSheet({ ref, leagueId, seriesId, opponentName, optionI
 }
 
 const styles = StyleSheet.create({
-  backs: { flexDirection: 'row', justifyContent: 'center', gap: space.md, paddingVertical: space.sm },
-  back: { padding: 4, borderRadius: 8, borderWidth: 2, borderColor: 'transparent' },
-  backOn: { borderColor: colors.accent },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.md, borderRadius: radius.control, borderWidth: 1, borderColor: 'transparent' },
   rowOn: { borderColor: colors.border, backgroundColor: colors.surfaceRaised },
   // Centred in the drum's row, as a picker's rows are.

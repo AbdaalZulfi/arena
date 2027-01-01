@@ -44,8 +44,20 @@ export function forgetArt(): void {
 /** How the server draws the inked paintings (InkPrint.INKED_VERSION): a new one is fetched when it changes. */
 const INKED_VERSION = 2;
 
+/** How the server frames a painting for the match page (VersusFrame.VERSION): a new one is fetched when it changes. */
+const FRAME_VERSION = 1;
+/** Where the middle of every face is in a framed painting, as parts of it (VersusFrame.FACE_X, FACE_Y). */
+export const FACE_AT = { x: 0.5, y: 0.4 } as const;
+
 const version = (hero: ArtHero) => (hero.artAt ? Date.parse(hero.artAt) : 0);
-const variant = (ink: ArtInk) => (ink ? `${ink}${INKED_VERSION}` : 'plain');
+const variant = (ink: ArtInk, framed: boolean) =>
+  framed ? `versus${ink ?? 'plain'}${FRAME_VERSION}${INKED_VERSION}` : ink ? `${ink}${INKED_VERSION}` : 'plain';
+
+const pathOf = (framed: boolean) => (framed ? '/v1/mlbb/portraits/{heroId}/versus' as const : '/v1/mlbb/portraits/{heroId}/art' as const);
+const paramsOf = (hero: ArtHero, ink: ArtInk, framed: boolean) => ({
+  path: { heroId: hero.id },
+  query: framed ? { ...(ink ? { ink } : {}), v: FRAME_VERSION * 100 + INKED_VERSION } : ink ? { ink, v: INKED_VERSION } : {},
+});
 
 /** JPEG, PNG or WebP by their first bytes: a saved error page is never shown as a painting. */
 function isPicture(b: Uint8Array): boolean {
@@ -57,15 +69,12 @@ function isPicture(b: Uint8Array): boolean {
  * at once with no download (user request 2026-12-17); a newer painting, or a new drawing of its ink,
  * replaces the old file.
  */
-async function onPhone(hero: ArtHero, ink: ArtInk, session: Session): Promise<string | null> {
-  const name = `${hero.id}-${version(hero)}-${variant(ink)}.img`;
+async function onPhone(hero: ArtHero, ink: ArtInk, framed: boolean, session: Session): Promise<string | null> {
+  const name = `${hero.id}-${version(hero)}-${variant(ink, framed)}.img`;
   const file = new File(folder!, name);
   if (file.exists) return file.uri;
   // Through the signed-in client, so an expired sign-in is refreshed first, like every other request.
-  const { data, response } = await session.client.GET('/v1/mlbb/portraits/{heroId}/art', {
-    params: { path: { heroId: hero.id }, query: ink ? { ink, v: INKED_VERSION } : {} },
-    parseAs: 'arrayBuffer',
-  });
+  const { data, response } = await session.client.GET(pathOf(framed), { params: paramsOf(hero, ink, framed), parseAs: 'arrayBuffer' });
   if (!response.ok || !data) return null;
   const bytes = new Uint8Array(data as unknown as ArrayBuffer);
   if (!isPicture(bytes.subarray(0, 12))) return null;
@@ -73,7 +82,7 @@ async function onPhone(hero: ArtHero, ink: ArtInk, session: Session): Promise<st
   await file.write(bytes);
   // Older files of this hero and ink: an older painting, or an older drawing of its ink.
   const prefix = `${hero.id}-`;
-  const kind = ink ?? 'plain';
+  const kind = variant(ink, framed).replace(/\d*$/, '');
   for (const old of folder!.list()) {
     if (!(old instanceof File) || old.name === name || !old.name.startsWith(prefix)) continue;
     const tail = old.name.slice(prefix.length).split('-')[1] ?? '';
@@ -83,23 +92,21 @@ async function onPhone(hero: ArtHero, ink: ArtInk, session: Session): Promise<st
 }
 
 /** The web keeps it in the browser's own cache (the API sends it with 30 days of caching). */
-async function onWeb(hero: ArtHero, ink: ArtInk, session: Session): Promise<string | null> {
-  const { data, response } = await session.client.GET('/v1/mlbb/portraits/{heroId}/art', {
-    params: { path: { heroId: hero.id }, query: ink ? { ink, v: INKED_VERSION } : {} },
-    parseAs: 'blob',
-  });
+async function onWeb(hero: ArtHero, ink: ArtInk, framed: boolean, session: Session): Promise<string | null> {
+  const { data, response } = await session.client.GET(pathOf(framed), { params: paramsOf(hero, ink, framed), parseAs: 'blob' });
   return response.ok && data ? URL.createObjectURL(data as unknown as Blob) : null;
 }
 
 /**
  * A hero's 500 px painting (user decision 2026-12-17) for signed-in users, as a picture the SVG drawings
  * can cut and fade without a sign-in header of their own; null for guests, heroes without one, or while it
- * loads. ink: the version with the ink already printed on it (the match page's "C").
+ * loads. ink: the version with the ink already printed on it (the match page's "C"). framed: the face in the
+ * same place for every hero (FACE_AT), the painting carried on where it runs out (owner 2027-01-01).
  */
-export function useArt(hero: ArtHero | null | undefined, ink: ArtInk = null): string | null {
+export function useArt(hero: ArtHero | null | undefined, ink: ArtInk = null, framed: boolean = false): string | null {
   const { session, me } = useSession();
   const [uri, setUri] = useState<string | null>(null);
-  const key = hero?.hasArt ? `${hero.id}-${version(hero)}-${variant(ink)}` : null;
+  const key = hero?.hasArt ? `${hero.id}-${version(hero)}-${variant(ink, framed)}` : null;
 
   useEffect(() => {
     setUri(null);
@@ -107,9 +114,11 @@ export function useArt(hero: ArtHero | null | undefined, ink: ArtInk = null): st
     let live = true;
     let pending = loaded.get(key);
     if (!pending) {
-      const load = (i: ArtInk) => (folder ? onPhone(hero, i, session) : onWeb(hero, i, session)).catch(() => null);
-      // A painting the server can't print ink on (a WebP one) still shows: as it is.
-      pending = load(ink).then((u) => (u === null && ink !== null ? load(null) : u));
+      const load = (i: ArtInk, f: boolean) => (folder ? onPhone(hero, i, f, session) : onWeb(hero, i, f, session)).catch(() => null);
+      // A painting the server can't frame or print ink on (a WebP one) still shows: as it is.
+      pending = load(ink, framed)
+        .then((u) => (u === null && framed ? load(ink, false) : u))
+        .then((u) => (u === null && ink !== null ? load(null, false) : u));
       loaded.set(key, pending);
       // A failed fetch may succeed later (offline, signed out): don't keep the failure.
       void pending.then((u) => u === null && loaded.delete(key));

@@ -3,19 +3,21 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Redirect, useRouter } from 'expo-router';
-import { ChevronLeft, Dices, Eye, ListOrdered, Minus, Play, Plus, Save } from 'lucide-react-native';
+import { ArrowLeftRight, ChevronLeft, Dices, Eye, ListOrdered, Minus, Play, Plus, Save } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/src/core/session/SessionProvider';
+import { useLaunched } from '@/src/core/shell/launched';
 import { useStage } from '@/src/core/shell/Stage';
+import { kv } from '@/src/core/storage/kv';
 import { useAllMatches, useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroPickerPanel } from '@/src/games/mlbb/heroes/HeroPickerPanel';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
-import { useCards, useSeriesCards, useWatch } from '@/src/core/cards/api';
+import { useCardActions, useCards, useSeriesCards, useWatch } from '@/src/core/cards/api';
 import { MatchCardPlays } from '@/src/core/cards/CardFeed';
 import { CardChoiceSheet } from '@/src/core/cards/CardChoiceSheet';
 import { Choosing, MatchCards, OpponentChoosing } from '@/src/core/cards/MatchCards';
@@ -24,11 +26,11 @@ import { useFaceOffHeroes, useHand, usePickHero } from '@/src/games/mlbb/tournam
 import { SpellIcon, SpellRule } from '@/src/games/mlbb/spells/SpellIcon';
 import { HandRankSheet, HeroTabsSheet } from '@/src/games/mlbb/guide/MatchSheets';
 import { useGuide } from '@/src/games/mlbb/guide/useGuide';
-import { HeroChoices } from '@/src/games/mlbb/tournaments/HeroChoices';
-import { MatchReveal } from '@/src/games/mlbb/tournaments/MatchReveal';
+import { CardReveal } from '@/src/games/mlbb/tournaments/CardReveal';
+import { HandFan, fanHeight, type FanCard } from '@/src/games/mlbb/tournaments/HandFan';
 import { DIAGONAL, RoleSlice, useMatchLayout } from '@/src/games/mlbb/screens/MatchPoster';
 import { HeroArt } from '@/src/games/mlbb/HeroArt';
-import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
+import { FACE_AT, matchArtInk } from '@/src/games/mlbb/heroes/useArt';
 import { HeroInk } from '@/src/games/mlbb/HeroInk';
 import { useLayout } from '@/src/theme/layout';
 import { seriesKeys } from '@/src/games/mlbb/events';
@@ -45,7 +47,6 @@ import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 import { asStats } from '@/src/games/mlbb/asStats';
 import { useToast } from '@/src/ui/Toast';
-import { useDragScroll } from '@/src/ui/useDragScroll';
 
 type Hero = MlbbBootstrap['heroes'][number];
 type Side = 'left' | 'right';
@@ -87,6 +88,7 @@ interface FaceOffInnerProps {
 function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceOffInnerProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const roleColorOf = (hero: Hero) => boot.roles.find((r) => r.name === hero.primaryRole)?.color;
   const { width, height } = useWindowDimensions();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -127,8 +129,9 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const revealed = faceOff?.hero1 != null && faceOff?.hero2 != null;
   const playing = me != null && !!series && (series.player1Id === me.id || series.player2Id === me.id) && tournament?.status === 'live';
   const pickingHero = seriesId !== null && playing && !!faceOff && !revealed;
-  // Both in while you're here: the smoke covers the pick and parts on the fight.
+  // Both in while you're here: the two cards turn over and grow into the fight (CardReveal).
   const stage = useStage();
+  const launched = useLaunched();
   const reduce = useReducedMotion();
   // Your hand for this game, only yours: tap one and it stands in your half; Lock in at the bottom.
   const hand = useHand(leagueId, seriesId, me?.id ?? null, playing);
@@ -178,7 +181,12 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const awaiting = myCard?.state === 'pending';
   // Through, and it asks you to choose (one of their heroes, a role): its own sheet, opened from here too.
   const choosing = myCard?.state === 'choosing';
-  const choosingCard = useCards(choosing ? leagueId : null).data?.find((c) => c.id === (myCard?.choiceCardId ?? myCard?.cardId))?.name ?? 'card';
+  const choiceCard = useCards(choosing ? leagueId : null).data?.find((c) => c.id === (myCard?.choiceCardId ?? myCard?.cardId));
+  const choosingCard = choiceCard?.name ?? 'card';
+  // It asks for one of their heroes: their hand comes in face down and you point at a card of it, here.
+  const pointing = choosing && choiceCard?.play.choose === 'their_hero';
+  const cardActions = useCardActions(leagueId);
+  const [target, setTarget] = useState<number | null>(null);
   const choiceSheet = useRef<BottomSheetModal>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   // The guide inside the match (owner 2026-12-27): your hand ranked, and a hero's details by holding it.
@@ -188,15 +196,18 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const heroSheet = useRef<BottomSheetModal>(null);
   const [held, setHeld] = useState<{ heroId: number; buyerId: number | null; mine: boolean } | null>(null);
   const [pickBusy, setPickBusy] = useState<boolean>(false);
-  const [handW, setHandW] = useState<number>(0);
-  const [handPage, setHandPage] = useState<number>(0);
-  const { ref: handPagerRef, scroll: handPager } = useDragScroll();
+  // Whose hand the fan shows: yours (0), or theirs (1) while a power card has opened it (Peek, or one that has you
+  // point at a hero of theirs). Theirs comes in by itself; the button top right goes between the two.
+  const [side, setSide] = useState<0 | 1>(0);
   const peeked = (hand.data?.hand?.opponentHeroIds.length ?? 0) > 0;
+  const view: 0 | 1 = peeked || pointing ? side : 0;
   useEffect(() => {
-    if (!peeked || handW === 0) return;
-    const t = setTimeout(() => handPager.current?.scrollTo({ x: handW, animated: true }), 350);
+    setTarget(null);
+    setSide(0);
+    if (!peeked && !pointing) return;
+    const t = setTimeout(() => setSide(1), 350);
     return () => clearTimeout(t);
-  }, [peeked, handW]);
+  }, [peeked, pointing]);
   // The game this page was on was saved from the other phone (or wiped by a Redo) while it was up: Start
   // and the count belonged to that game, so the page goes back to the pick for the one on now.
   const game = faceOff?.game ?? null;
@@ -213,6 +224,16 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     // Only when the match moves on to another game.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game]);
+  // The hand is dealt the first time a game is opened, and only then (owner 2027-01-01): after that it is
+  // simply there. Remembered on this device, per game; a game you've already picked for isn't dealt.
+  const dealtKey = pickingHero && game !== null && hand.data?.hand ? `hand-dealt:${me?.id}:${seriesId}:${game}` : null;
+  const deal = useMemo(() => dealtKey !== null && kv.getString(dealtKey) === null && hand.data?.hand?.pickedHeroId == null,
+    // Settled as the game opens, not when a hero is picked.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dealtKey]);
+  useEffect(() => {
+    if (dealtKey !== null) kv.set(dealtKey, '1');
+  }, [dealtKey]);
   const sawPick = useRef<boolean>(false);
   const [parted, setParted] = useState<boolean>(true);
   useEffect(() => {
@@ -221,10 +242,10 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   useEffect(() => {
     if (!revealed || !sawPick.current || seriesId === null) return;
     sawPick.current = false;
-    if (reduce) return;
+    if (reduce || !heroes.left || !heroes.right) return;
     setParted(false);
     const shown = stage.show(
-      <MatchReveal match={{ leagueId, role: roleName, left: leftId, right: rightId, series: seriesId }} onCovered={() => setParted(true)} onDone={stage.clear} />,
+      <CardReveal left={heroes.left} right={heroes.right} colorOf={roleColorOf} roleFill={roleFill(roleName, boot.roles.find((r) => r.name === roleName)?.color)} onCovered={() => setParted(true)} onDone={stage.clear} />,
     );
     if (!shown) setParted(true);
     // Only when both heroes come in.
@@ -372,11 +393,6 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const heroOf = (id: number | null | undefined) => boot.heroes.find((h) => h.id === id) ?? null;
   const handHeroes = (myHand?.heroIds ?? []).map(heroOf).filter((h): h is Hero => !!h);
   const locked = heroOf(myHand?.pickedHeroId);
-  // Heroes a card took out of your hand: still shown, greyed and marked "Gone" (owner 2026-12-18: one word for every card).
-  const goneHeroes = (myHand?.taken ?? []).flatMap((t) => {
-    const hero = heroOf(t.heroId);
-    return hero ? [{ hero, label: 'Gone', by: t.by }] : [];
-  });
   const choice = handHeroes.find((h) => h.id === (chosen ?? myHand?.pickedHeroId)) ?? null;
   // Power cards: Peek shows their hand, Taunt makes you wait for their pick and then shows it.
   const theirHand = (myHand?.opponentHeroIds ?? []).map(heroOf).filter((h): h is Hero => !!h);
@@ -400,13 +416,22 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   // Best first by the league's own 1v1 record, all seasons; the game's ranked rate where a hero has none here.
   const records = useMemo(() => heroRecords(allMatches.matches ?? boot.matches), [allMatches.matches, boot.matches]);
   const handRates = rankHand(handHeroes.map((h) => h.id), records, (id) => guide?.entry(id)?.winRate ?? null);
-  const holdHand = (id: number) => {
-    const hero = heroOf(id);
-    if (hero && guide) openHero(hero);
-  };
-  // Their hand takes the place of yours when you swipe; it comes forward by itself when a Peek shows it.
-  const handTile = compact ? 48 : 64;
-  const showHand = (page: number) => handPager.current?.scrollTo({ x: page * handW, animated: true });
+  // The fan: small cards, since the match above them is what the page is about.
+  const fanW = Math.min(width, 620);
+  const fanCard = Math.round(Math.min(width * 0.235, height * 0.145, 140));
+  const copied = myHand?.copiedHeroIds ?? [];
+  const mineFan: FanCard[] = [
+    ...handHeroes.map((hero) => ({ key: `h${hero.id}`, hero, copied: copied.includes(hero.id) })),
+    // Heroes a card took out of your hand: still in sight, faded, with what happened to them (owner 2026-12-18).
+    ...(myHand?.taken ?? []).flatMap((t) => {
+      const hero = handHeroes.some((h) => h.id === t.heroId) ? null : heroOf(t.heroId);
+      return hero ? [{ key: `h${hero.id}`, hero, gone: t.by === 'sabotage' || t.by === 'gauntlet' ? 'thrown' as const : 'taken' as const }] : [];
+    }),
+  ];
+  // Pointed at blind, also after a Peek: face down, in the server's own order.
+  const theirsFan: FanCard[] = pointing
+    ? Array.from({ length: myCards?.opponentUnpicked ?? 0 }, (_, n) => ({ key: `down${n}`, hero: null }))
+    : theirHand.map((hero) => ({ key: `h${hero.id}`, hero }));
   const lockIn = async () => {
     if (!choice || seriesId === null || !me) return;
     setPickBusy(true);
@@ -414,6 +439,19 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     setPickBusy(false);
     setError(e);
     if (!e) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  };
+  const point = async () => {
+    if (!myCard || target === null) return;
+    setPickBusy(true);
+    setError(null);
+    try {
+      await cardActions.choose({ playId: myCard.playId, position: target + 1, role: null, option: null });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPickBusy(false);
+    }
   };
   const pickBlind = async () => {
     if (seriesId === null) return;
@@ -430,7 +468,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     : readOnly
     ? !liveNow ? 'Both in.' : liveNow.minutes === 0 ? 'Playing now.' : `Playing now, ${liveNow.minutes} min.`
     : pickStage
-    ? awaiting ? `Waiting for ${nameOf(opponentId)}'s answer.` : choosing ? `Choose for your ${choosingCard}.` : mustWait ? `${nameOf(opponentId)} picks first.` : !locked ? 'Pick your hero.' : theyPicked ? 'Both in.' : `Waiting for ${nameOf(opponentId)}.`
+    ? awaiting ? `Waiting for ${nameOf(opponentId)}'s answer.` : pointing ? `Pick one of ${nameOf(opponentId)}'s heroes.` : choosing ? `Choose for your ${choosingCard}.` : mustWait ? `${nameOf(opponentId)} picks first.` : !locked ? 'Pick your hero.' : theyPicked ? 'Both in.' : `Waiting for ${nameOf(opponentId)}.`
     : !heroes.left || !heroes.right
     ? 'Pick both heroes.'
     : !started
@@ -482,7 +520,9 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   // The role's diagonal (RoleSlice: from 64% of the width at the top of the window to 36% at its
   // bottom), in the stage's own coordinates: each hero is cut along it (user request 2026-12-17).
   const lineX = (y: number) => width * DIAGONAL.top - width * (DIAGONAL.top - DIAGONAL.bottom) * ((y + box.y) / Math.max(1, height));
-  const midX = lineX(box.height * 0.45);
+  // Each painting has its face at FACE_AT (owner 2027-01-01): that point goes in the middle of its half, as wide as
+  // the half is at the face's height.
+  const midX = lineX(nameBlock * 0.55 + printSize * FACE_AT.y);
   const printAt: Record<Side, { left: number; top: number }> = {
     left: { left: midX / 2 - printSize / 2, top: nameBlock * 0.55 },
     right: { left: (midX + box.width) / 2 - printSize / 2, top: nameBlock * 0.55 },
@@ -666,6 +706,9 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
               <Play size={iconSize.md} strokeWidth={iconStroke} color={colors.onAccent} />
             )}
           </Pressable>
+        ) : pickStage && (peeked || pointing) ? (
+          // Only while a power card has their hand open (owner 2027-01-01: a button up here, not a tab over the hand).
+          <IconButton icon={ArrowLeftRight} label={view ? `${nameOf(opponentId)}'s hand. Show your hand` : `Your hand. Show ${nameOf(opponentId)}'s hand`} onPress={() => setSide(view ? 0 : 1)} />
         ) : pickStage && handHeroes.length > 1 && !(theyPicked && !!locked) ? (
           <IconButton icon={ListOrdered} label="Rank my hand" onPress={() => rankSheet.current?.present()} />
         ) : (
@@ -686,7 +729,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
                     picture, no dots drawn on the phone. It fades in once it's there; nothing stands in for
                     it. A hero without a painting gets its face printed in ink. */}
                 {hero.hasArt ? (
-                  <HeroArt hero={hero} ink={artInk} width={printSize} height={printSize} centerY={0.5} hold={0.35} opacity={artInk ? 0.9 : 1} clip={clipFor(side)} style={StyleSheet.absoluteFill} />
+                  <HeroArt framed hero={hero} ink={artInk} width={printSize} height={printSize} centerY={0.5} hold={0.35} opacity={artInk ? 0.9 : 1} clip={clipFor(side)} style={StyleSheet.absoluteFill} />
                 ) : (
                   <HeroInk
                     heroId={hero.id}
@@ -747,34 +790,19 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         )}
       </View>
 
+      {/* Your hand as hero cards, a fan (owner 2027-01-01); theirs in its place while a power card has it open. */}
       {pickStage && handHeroes.length > 0 && (
-        <View style={styles.hand} onLayout={(e) => setHandW(Math.round(e.nativeEvent.layout.width - space.lg * 2))}>
-          {theirHand.length === 0 || handW === 0 ? (
-            <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} onHold={holdHand} tile={handTile} gone={goneHeroes} copied={myHand?.copiedHeroIds ?? []} />
-          ) : (
-            // After a Peek their hand is here too, in the same place: swipe between yours and theirs
-            // (owner 2026-12-18), or tap the name.
-            <>
-              <Pressable accessibilityRole="button" accessibilityLabel={handPage === 0 ? `Your hand. Show ${nameOf(opponentId)}'s hand` : `${nameOf(opponentId)}'s hand. Show your hand`}
-                onPress={() => showHand(handPage === 0 ? 1 : 0)} hitSlop={6} style={styles.handHead}>
-                <Text variant="label" numberOfLines={1} style={styles.bold}>{handPage === 0 ? 'Your hand' : `${nameOf(opponentId)}'s hand`}</Text>
-                <View style={styles.dots}>
-                  <View style={[styles.dot, handPage === 0 && styles.dotOn]} />
-                  <View style={[styles.dot, handPage === 1 && styles.dotOn]} />
-                </View>
-              </Pressable>
-              <ScrollView ref={handPagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
-                style={[{ width: handW }, webPages]}
-                onScroll={(e) => setHandPage(Math.round(e.nativeEvent.contentOffset.x / Math.max(1, handW)))}>
-                <View style={[{ width: handW }, webPage]}>
-                  <HeroChoices boot={boot} heroes={handHeroes} chosenId={choice?.id ?? null} onChoose={theyPicked && !!locked ? () => undefined : setChosen} onHold={holdHand} tile={handTile} gone={goneHeroes} copied={myHand?.copiedHeroIds ?? []} />
-                </View>
-                <View style={[{ width: handW }, webPage]}>
-                  <HeroChoices readOnly boot={boot} heroes={theirHand} chosenId={null} onChoose={() => undefined} tile={handTile} />
-                </View>
-              </ScrollView>
-            </>
-          )}
+        <View style={[styles.fan, { minHeight: fanHeight(fanCard) }]}>
+          {/* Opened from a notification, the app is still under its launch animation: the deal waits until it's gone. */}
+          {(launched || !deal) && <HandFan key={game ?? 0} mine={mineFan} theirs={theirsFan} side={view} width={fanW} cardW={fanCard} deal={deal}
+            roleColorOf={roleColorOf}
+            chosen={choice ? `h${choice.id}` : null} target={target === null ? null : `down${target}`}
+            locked={theyPicked && !!locked}
+            onChoose={(card) => setChosen(card.hero && card.hero.id !== choice?.id ? card.hero.id : null)}
+            onTarget={pointing && !pickBusy ? (_, n) => setTarget(n === target ? null : n) : undefined}
+            onHold={(hero) => {
+              if (guide) openHero(hero);
+            }} />}
         </View>
       )}
 
@@ -805,7 +833,9 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
             {tournament?.format !== 'challenge' && <MatchCards beside leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} optionIcon={(spell) => <SpellIcon name={spell} size={26} />}
               ownHeroes={handHeroes.map((h) => ({ id: h.id, name: h.name }))} />}
             <View style={styles.flex}>
-            {choosing ? (
+            {pointing ? (
+              <Button title={choosingCard} busy={pickBusy} disabled={target === null} onPress={() => void point()} />
+            ) : choosing ? (
               <Button title="Choose" onPress={() => choiceSheet.current?.present()} />
             ) : blind && choice?.id === locked?.id ? (
               <Button title="Pick for them" busy={pickBusy} onPress={() => void pickBlind()} />
@@ -837,7 +867,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
         }}
       />
       <HeroTabsSheet ref={heroSheet} guide={guide} heroId={held?.heroId ?? null} buyerId={held?.buyerId ?? null} mine={held?.mine ?? false} />
-      {playing && seriesId !== null && <CardChoiceSheet ref={choiceSheet} leagueId={leagueId} seriesId={seriesId} opponentName={nameOf(opponentId)} optionIcon={(spell) => <SpellIcon name={spell} size={32} />} />}
+      {playing && seriesId !== null && <CardChoiceSheet ref={choiceSheet} leagueId={leagueId} seriesId={seriesId} optionIcon={(spell) => <SpellIcon name={spell} size={32} />} />}
       <HeroPickerSheet
         ref={picker}
         heroes={boot.heroes}
@@ -864,16 +894,9 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
  */
 const halo = (r: number) => (Platform.OS === 'android' || themeName === 'light' ? {} : { textShadowColor: colors.bg, textShadowRadius: r });
 
-// The web needs to be told to stop on each hand (React Native's paging doesn't carry over).
-const webPages = Platform.OS === 'web' ? ({ scrollSnapType: 'x mandatory' } as object) : null;
-const webPage = Platform.OS === 'web' ? ({ scrollSnapAlign: 'start' } as object) : null;
-
 const styles = StyleSheet.create({
   hand: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm },
-  handHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 24 },
-  dots: { flexDirection: 'row', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.track },
-  dotOn: { backgroundColor: colors.text },
+  fan: { alignSelf: 'center', zIndex: 2 },
   shrink: { flexShrink: 1 },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   root: { flex: 1, backgroundColor: colors.bg },

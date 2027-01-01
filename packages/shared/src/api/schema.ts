@@ -1252,6 +1252,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mlbb/portraits/{heroId}/versus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["versus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mlbb/spell-icons/{name}": {
         parameters: {
             query?: never;
@@ -4265,6 +4281,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeroPrintDto"];
+                };
+            };
+        };
+    };
+    versus: {
+        parameters: {
+            query?: {
+                ink?: string;
+                v?: number;
+            };
+            header?: never;
+            path: {
+                heroId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
                 };
             };
         };

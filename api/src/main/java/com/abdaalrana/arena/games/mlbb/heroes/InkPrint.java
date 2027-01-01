@@ -120,7 +120,11 @@ final class InkPrint {
      */
     static byte[] inked(byte[] picture, boolean darkInk) throws IOException {
         BufferedImage in = ImageIO.read(new ByteArrayInputStream(picture));
-        if (in == null) return null;
+        return in == null ? null : inked(in, darkInk);
+    }
+
+    /** The same for a painting already read (a framed one, VersusFrame). */
+    static byte[] inked(BufferedImage in, boolean darkInk) throws IOException {
         BufferedImage out = scaled(in, INKED_SIZE, 0);
         int n = INKED_DOTS;
         BufferedImage grid = scaled(in, n, 0);
@@ -151,7 +155,10 @@ final class InkPrint {
             }
         }
         g.dispose();
+        return jpeg(out);
+    }
 
+    static byte[] jpeg(BufferedImage out) throws IOException {
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
         ImageWriteParam param = writer.getDefaultWriteParam();
         param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);

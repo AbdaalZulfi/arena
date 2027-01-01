@@ -189,7 +189,7 @@ function frameXml(uid: string, m: Palette, finish: Finish): string {
 }
 
 /** One colour some of the way to another. */
-function mixed(from: string, to: string, part: number): string {
+export function mixed(from: string, to: string, part: number): string {
   const at = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
   return '#' + [0, 1, 2].map((i) => Math.round(at(from, i) + (at(to, i) - at(from, i)) * part).toString(16).padStart(2, '0')).join('');
 }
@@ -365,49 +365,22 @@ export const PowerCardLite = memo(function PowerCardLite({ card, width = W, take
   );
 });
 
-/** The back of a card, the same for every card: what an opponent sees you holding. */
-export function CardBack({ width = W, light }: { width?: number; light?: SharedValue<number> }) {
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const still = useSharedValue<number>(0.3);
-  const xml = useMemo(() => backXml(uid), [uid]);
-  const glare = useMemo(() => glareXml('rare', uid), [uid]);
-  return (
-    <Scaled width={width}>
-      <SvgXml xml={xml} width={W} height={H} />
-      <Text fixed style={styles.backWord}>Arena</Text>
-      <Glare xml={glare} light={light ?? still} />
-    </Scaled>
-  );
-}
+/** The two backs, one family (owner 2027-01-01): Arena's crossed swords on a hero card, its spark on a power card. Made in Blender. */
+const BACKS = { hero: require('@/assets/cards/back-hero.webp') as number, power: require('@/assets/cards/back-power.webp') as number };
 
-function backXml(uid: string): string {
-  const cx = W / 2;
-  const cy = 158;
-  let lattice = '';
-  for (let x = -H; x < W + H; x += 18) lattice += `M${x} 0L${x + H} ${H}M${x} ${H}L${x + H} 0`;
-  let rays = '';
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const d = 0.05;
-    rays += `<path d="M0 0L${(Math.cos(a - d) * 92).toFixed(1)} ${(Math.sin(a - d) * 92).toFixed(1)}L${(Math.cos(a + d) * 92).toFixed(1)} ${(Math.sin(a + d) * 92).toFixed(1)}Z" fill="#FBBF24" opacity="${i % 2 ? 0.05 : 0.12}"/>`;
-  }
-  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>
-<linearGradient id="bk${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F3F4F6"/><stop offset="0.38" stop-color="#9CA3AF"/><stop offset="1" stop-color="#374151"/></linearGradient>
-<radialGradient id="bg${uid}" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#1E293B"/><stop offset="1" stop-color="#070B16"/></radialGradient>
-<radialGradient id="md${uid}" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#1F2937"/><stop offset="1" stop-color="#0B1120"/></radialGradient>
-</defs>
-<rect width="${W}" height="${H}" rx="${CORNER}" fill="url(#bk${uid})"/>
-<rect x="5" y="5" width="${W - 10}" height="${H - 10}" rx="1" fill="url(#bg${uid})"/>
-<path d="${lattice}" stroke="#CBD5E1" stroke-opacity="0.06" stroke-width="1" fill="none"/>
-<rect x="14" y="14" width="${W - 28}" height="${H - 28}" rx="1" fill="none" stroke="#9CA3AF" stroke-opacity="0.35" stroke-width="1"/>
-<rect x="19" y="19" width="${W - 38}" height="${H - 38}" rx="0" fill="none" stroke="#9CA3AF" stroke-opacity="0.15" stroke-width="1" stroke-dasharray="2 4"/>
-<g transform="translate(${cx} ${cy})">${rays}</g>
-<circle cx="${cx}" cy="${cy}" r="62" fill="url(#md${uid})" stroke="#D1D5DB" stroke-opacity="0.7" stroke-width="2"/>
-<circle cx="${cx}" cy="${cy}" r="54" fill="none" stroke="#FBBF24" stroke-opacity="0.45" stroke-width="1"/>
-<circle cx="${cx}" cy="${cy}" r="70" fill="none" stroke="#D1D5DB" stroke-opacity="0.2" stroke-width="1" stroke-dasharray="1.5 5"/>
-<g transform="translate(${cx - 46} ${cy - 46}) scale(1.92)"><path d="M9 39L33 15M33 15l5-6-1 7zM39 39L15 15M15 15l-5-6 1 7z" fill="none" stroke="#E5E7EB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 33l8 8M33 41l8-8" stroke="#E5E7EB" stroke-width="2.2" stroke-linecap="round"/><circle cx="24" cy="24" r="3.2" fill="#FBBF24"/></g>
-${sparklePath(cx, 52, 10, '#FBBF24')}
-</svg>`;
+/** The back of a card, the same for every card of its kind: what an opponent sees you holding. `light` moves a gleam across it. */
+export function CardBack({ of = 'power', width = W, light }: { of?: 'power' | 'hero'; width?: number; light?: SharedValue<number> }) {
+  const glare = useMemo(() => (light ? glareXml('rare', 'back') : null), [light]);
+  return (
+    <View style={{ width, height: width * CARD_RATIO, borderRadius: (CORNER * width) / W, overflow: 'hidden' }}>
+      <Image source={BACKS[of]} style={StyleSheet.absoluteFill} contentFit="fill" />
+      {light && glare && (
+        <View style={[styles.base, { transform: [{ scale: width / W }], transformOrigin: 'top left' }]}>
+          <Glare xml={glare} light={light} />
+        </View>
+      )}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -430,5 +403,4 @@ const styles = StyleSheet.create({
   text: { fontFamily: fonts.card, fontSize: 12, lineHeight: 17, color: '#D1D5DB' },
   // The title as fine print on the bottom edge, like the small line at the foot of a trading card (owner 2026-12-31).
   footer: { position: 'absolute', right: 10, bottom: 5, fontFamily: fonts.card, fontSize: 6.6, lineHeight: 9, letterSpacing: 1.3, textTransform: 'uppercase', color: '#6B7280' },
-  backWord: { position: 'absolute', left: 0, right: 0, top: 262, textAlign: 'center', fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 3, color: '#E5E7EB' },
 });

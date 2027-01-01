@@ -11,6 +11,8 @@ interface Props {
   hero: ArtHero | null | undefined;
   /** The version with its ink printed on it (the match page's "C"); none for the painting as it is. */
   ink?: ArtInk;
+  /** The version framed for a half of a match: every hero's face in the same place (FACE_AT). */
+  framed?: boolean;
   width: number;
   height: number;
   /** Only inside this polygon ("x,y x,y ...", in the box's own px): the match page cuts along the role's diagonal. */
@@ -30,8 +32,8 @@ interface Props {
  * A hero's 500 px painting in full colour, filling a box like a photo and fading into the page at its
  * edges (user decision 2026-12-17: "the faded one, fading on the edges"). Optionally cut to a polygon.
  */
-export const HeroArt = memo(function HeroArt({ hero, ink = null, width, height, clip, centerX = 0.5, centerY = 0.42, hold = 0.45, opacity = 1, style, fallback }: Props) {
-  const uri = useArt(hero, ink);
+export const HeroArt = memo(function HeroArt({ hero, ink = null, framed = false, width, height, clip, centerX = 0.5, centerY = 0.42, hold = 0.45, opacity = 1, style, fallback }: Props) {
+  const uri = useArt(hero, ink, framed);
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   if (!uri) return fallback ? <>{fallback}</> : null;
   const side = Math.max(width, height);
