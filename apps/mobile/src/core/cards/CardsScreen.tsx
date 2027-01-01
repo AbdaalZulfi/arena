@@ -10,7 +10,7 @@ import { KIND_ORDER, useCards, useMyCards, usePacks, type Card, type Pack } from
 import { ScratchPack } from '@/src/core/cards/ScratchPack';
 import { UseCardSheet } from '@/src/core/cards/UseCardSheet';
 import { CardViewer, type StageAction } from '@/src/core/cards/CardViewer';
-import { CardBack, KIND_COLOURS, PowerCardLite } from '@/src/core/cards/PowerCard';
+import { CardBack, copyOf, KIND_COLOURS, PowerCardLite } from '@/src/core/cards/PowerCard';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
@@ -47,7 +47,10 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   if (deck.isPending) return <StateView loading />;
   if (deck.isError || !deck.data) return <StateView message="Couldn't load the cards." action={{ label: 'Try again', onPress: () => void deck.refetch() }} />;
   const myIds = new Map((mine.data ?? []).map((m) => [m.cardId, m.wonIn ?? null]));
-  const shown = mineOnly ? deck.data.filter((c) => myIds.has(c.id)) : deck.data;
+  // Yours are drawn as the copies you hold, rare or legendary; everyone else's as the rare one.
+  const copies = new Map((mine.data ?? []).map((m) => [m.cardId, m.rarity]));
+  const all = deck.data.map((c) => copyOf(c, copies.get(c.id)));
+  const shown = mineOnly ? all.filter((c) => myIds.has(c.id)) : all;
   /**
    * A card of yours used outside a game (its play.timing): Use it opens its choices. The viewer closes
    * first, since a sheet opened under its modal would stay hidden.
@@ -80,7 +83,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
       <View style={[styles.cards, { width: content }]}>
         {item.cards.map((x) => (
           <Pressable key={x.id} accessibilityRole="button" onPress={() => show(x)}
-            accessibilityLabel={`${x.name}${mineOnly ? '' : myIds.has(x.id) ? ', yours' : x.taken ? ', taken' : ''}. ${x.description}`}
+            accessibilityLabel={`${x.name}${myIds.has(x.id) ? `, ${x.rarity}` : ''}${mineOnly ? '' : myIds.has(x.id) ? ', yours' : x.taken ? ', taken' : ''}. ${x.description}`}
             style={({ pressed }) => [{ width: cardW }, pressed && styles.pressed]}>
             {/* In the library every card exists once (owner 2026-12-30): somebody else's is stamped Taken, never whose.
                 Your own carry a faint crown watermark (he didn't want a "Yours" tag). */}

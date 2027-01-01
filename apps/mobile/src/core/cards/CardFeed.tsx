@@ -4,7 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { type Card, useCardFeed, useCards } from '@/src/core/cards/api';
 import { CardStage, CardViewer } from '@/src/core/cards/CardViewer';
-import { PowerCardLite } from '@/src/core/cards/PowerCard';
+import { copyOf, PowerCardLite } from '@/src/core/cards/PowerCard';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
@@ -57,8 +57,9 @@ export function MatchCardPlays({ leagueId, tournamentId, seriesId, head = 0, gam
       if (before === p.state) continue;
       known.current.set(p.id, p.state);
       const broken = p.state === 'blocked' || p.state === 'cancelled';
-      const card = deck.data.find((c) => c.key === p.key);
-      if (!card) continue;
+      const found = deck.data.find((c) => c.key === p.key);
+      if (!found) continue;
+      const card = copyOf(found, p.rarity);
       // A card you already saw land, now stopped: it lands again, broken, after whatever stopped it.
       if (before !== undefined) {
         if (broken) stopped.push({ id: p.id, card, line: p.summary ?? undefined, broken: true });
@@ -80,8 +81,9 @@ export function MatchCardPlays({ leagueId, tournamentId, seriesId, head = 0, gam
     <View style={log ? styles.log : styles.box}>
       <Text variant={log ? 'small' : 'label'} muted>Cards played</Text>
       {rows.map((p, i) => {
-        const card = deck.data.find((c) => c.key === p.key);
-        if (!card) return null;
+        const found = deck.data.find((c) => c.key === p.key);
+        if (!found) return null;
+        const card = copyOf(found, p.rarity);
         const newGame = game === undefined && (i === 0 || plays[i - 1]!.game !== p.game);
         return (
           <View key={p.id}>

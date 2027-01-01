@@ -16,8 +16,8 @@ export function useCards(leagueId: number | null) {
   return useQuery({
     // The deck's shape: a deck cached in an older shape is never read. v2: each card says how it's played
     // (play); v3: an answer says whether it stops the card (stops), a card with options lists them (options);
-    // v4: whether somebody holds it (taken).
-    queryKey: ['cards', 'v4', leagueId],
+    // v4: whether somebody holds it (taken); v5: a card has no rarity of its own, a copy of it has.
+    queryKey: ['cards', 'v5', leagueId],
     enabled: leagueId !== null,
     staleTime: 60 * 60 * 1000,
     queryFn: async () => {
