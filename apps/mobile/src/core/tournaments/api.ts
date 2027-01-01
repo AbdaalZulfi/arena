@@ -177,6 +177,26 @@ export function useTournamentAction(leagueId: number) {
   );
 }
 
+/**
+ * Lucky Lives: throws your dice and says how many lives they gave. The server draws them on this call, once;
+ * asking again answers the same. Rejects when it couldn't be asked.
+ */
+export function useRollLives(leagueId: number) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (id: number, myId: number): Promise<number> => {
+      const { data } = await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/roll', { params: { path: { leagueId, id } } });
+      const lives = data?.entries.find((e) => e.userId === myId)?.lives;
+      // Everyone's page follows, under the dice.
+      void queryClient.invalidateQueries({ queryKey: ['tournaments', leagueId] });
+      if (lives == null) throw new Error('Could not roll the lives');
+      return lives;
+    },
+    [api, leagueId, queryClient],
+  );
+}
+
 export type Series = Tournament['series'][number];
 
 export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb', double_elim: 'Double elimination', lucky_lives: 'Lucky Lives', challenge: 'Challenge' };

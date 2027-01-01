@@ -529,11 +529,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         long a = league.a().userId();
         long b = league.b().userId();
         long c = league.c().userId();
-        for (JsonNode e : t.get("entries")) {
-            assertThat(e.get("lives").asInt()).isIn(6, 8, 9, 10, 11, 12, 14);
-            assertThat(e.get("livesLeft").asInt()).isEqualTo(e.get("lives").asInt());
-            assertThat(e.get("outInRound").isNull()).isTrue();
-        }
+        assertThat(t.get("entries")).allMatch(e -> e.get("lives").isNull());
         // Three games, each with its own role; nobody sits out.
         assertThat(series(t, null)).hasSize(3);
         assertThat(series(t, null).stream().map(s -> s.get("role").asString()).distinct().count()).isEqualTo(3);
@@ -550,6 +546,49 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         assertThat(List.of(left(two, a), left(two, b), left(two, c))).containsExactly(10, 4, 11);
         assertThat(two.get("status").asString()).isEqualTo("live");
         assertThat(round(league, id, 2)).hasSize(3);
+    }
+
+    private static JsonNode entry(JsonNode t, long userId) {
+        for (JsonNode e : t.get("entries")) if (e.get("userId").asLong() == userId) return e;
+        throw new IllegalStateException("no entry " + userId);
+    }
+
+    @Test
+    void livesAreDrawnOnlyWhenAPlayerThrowsTheirDiceAndOnlyOnce() {
+        League league = newLeague();
+        long id = announceTournament(league, "lucky_lives");
+        String roll = base(league) + "/" + id + "/roll";
+        for (Player p : List.of(league.a(), league.b(), league.c())) {
+            assertThat(postJson(base(league) + "/" + id + "/join", Map.of(), p.token())).hasStatusOk();
+        }
+        assertThat(postJson(roll, Map.of(), league.a().token())).hasStatus(409); // not live yet
+        assertThat(postJson(base(league) + "/" + id + "/start", Map.of(), league.adminToken())).hasStatusOk();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        assertThat(tournament(league, id).get("entries")).allMatch(e -> e.get("lives").isNull() && e.get("livesLeft").isNull());
+        assertThat(postJson(roll, Map.of(), null)).hasStatus(401);
+        assertThat(postJson(roll, Map.of(), newLeague().a().token())).hasStatus(403);
+
+        MvcTestResult thrown = postJson(roll, Map.of(), league.a().token());
+        assertThat(thrown).hasStatusOk();
+        int lives = entry(read(thrown), a).get("lives").asInt();
+        assertThat(lives).isIn(6, 8, 9, 10, 11, 12, 14);
+        assertThat(entry(read(thrown), a).get("livesLeft").asInt()).isEqualTo(lives);
+        assertThat(entry(read(thrown), b).get("lives").isNull()).isTrue();
+        // Again and again: still the first throw.
+        for (int i = 0; i < 8; i++) assertThat(entry(read(postJson(roll, Map.of(), league.a().token())), a).get("lives").asInt()).isEqualTo(lives);
+
+        // b plays without having thrown: theirs are thrown for them, so the game counts. c hasn't played: still to throw, still in.
+        beat(league, id, 1, a, b, 1, 0);
+        JsonNode t = tournament(league, id);
+        assertThat(entry(t, b).get("lives").asInt()).isIn(6, 8, 9, 10, 11, 12, 14);
+        assertThat(left(t, b)).isEqualTo(entry(t, b).get("lives").asInt() - 1);
+        assertThat(left(t, a)).isEqualTo(lives);
+        assertThat(entry(t, c).get("lives").isNull()).isTrue();
+        assertThat(round(league, id, 1)).hasSize(3);
+        assertThat(postJson(roll, Map.of(), league.c().token())).hasStatusOk();
+        assertThat(entry(tournament(league, id), c).get("lives").isNull()).isFalse();
     }
 
     @Test
@@ -630,6 +669,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         JsonNode t = startWithThree(league, "lucky_lives");
         long id = t.get("id").asLong();
         String path = base(league) + "/" + id + "/restart";
+        assertThat(postJson(base(league) + "/" + id + "/roll", Map.of(), league.a().token())).hasStatusOk();
         List<Long> before = series(t, null).stream().map(s -> s.get("id").asLong()).toList();
         lockedHero(league, series(t, null).get(0), series(t, null).get(0).get("player1Id").asLong()); // a hero is picked, nothing played
         assertThat(postJson(path, Map.of(), league.a().token())).hasStatus(403);
@@ -641,7 +681,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         assertThat(over.get("titleId").asLong()).isEqualTo(t.get("titleId").asLong());
         assertThat(over.get("status").asString()).isEqualTo("live");
         assertThat(over.get("entries").size()).isEqualTo(3);
-        for (JsonNode e : over.get("entries")) assertThat(e.get("livesLeft").asInt()).isEqualTo(e.get("lives").asInt());
+        assertThat(over.get("entries")).allMatch(e -> e.get("lives").isNull()); // everyone rolls again
         List<JsonNode> games = series(over, null);
         assertThat(games).hasSize(3);
         assertThat(games.stream().map(s -> s.get("id").asLong()).toList()).doesNotContainAnyElementsOf(before);

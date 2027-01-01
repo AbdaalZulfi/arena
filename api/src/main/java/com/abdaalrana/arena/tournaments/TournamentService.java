@@ -291,6 +291,24 @@ public class TournamentService {
     }
 
     /**
+     * A player throws their three dice in Lucky Lives: their lives are drawn now, not before (owner 2027-01-01).
+     * Asking again answers the same, so a throw whose answer got lost is never a second chance.
+     */
+    @Transactional
+    public TournamentDto rollLives(Long leagueId, Long id, AuthUser user) {
+        Tournament t = lock(leagueId, id);
+        if (!Bracket.LUCKY_LIVES.equals(t.getFormat())) {
+            throw ApiException.conflict("NO_LIVES", "Lives are only rolled in Lucky Lives.");
+        }
+        requireStatus(t, Tournament.LIVE, "Lives are rolled once the tournament is live.");
+        if (!entrants(t.getId()).contains(user.id())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_IN_TOURNAMENT", "You're not in this tournament.");
+        }
+        if (engine.rollLives(t, user.id())) record(t, user, "tournament.rolled");
+        return dto(t);
+    }
+
+    /**
      * An announced tournament's start time came (the job TournamentEngine.scheduleStart set up): it starts
      * with whoever is in. Fewer than two, started or cancelled meanwhile, or its time moved: nothing; the
      * admin can still start or cancel it.
@@ -697,13 +715,14 @@ public class TournamentService {
         // Lucky Lives: what each player has left, counted from the games played.
         for (Tournament t : list) {
             List<EntryDto> in = entries.get(t.getId());
-            if (!Bracket.LUCKY_LIVES.equals(t.getFormat()) || in == null || in.stream().anyMatch(e -> e.lives() == null)) continue;
+            if (!Bracket.LUCKY_LIVES.equals(t.getFormat()) || in == null) continue;
             Map<Long, Integer> dealt = new HashMap<>();
-            in.forEach(e -> dealt.put(e.userId(), e.lives()));
+            in.stream().filter(e -> e.lives() != null).forEach(e -> dealt.put(e.userId(), e.lives()));
             Map<Long, Bracket.Lives> now = new HashMap<>();
             TournamentEngine.lives(in.stream().map(EntryDto::userId).toList(), dealt, views.getOrDefault(t.getId(), List.of()))
                     .forEach(l -> now.put(l.player(), l));
-            entries.put(t.getId(), in.stream().map(e -> new EntryDto(e.userId(), e.joinedAt(), e.lives(), now.get(e.userId()).left(),
+            // Who hasn't thrown their dice yet has nothing to count.
+            entries.put(t.getId(), in.stream().map(e -> e.lives() == null ? e : new EntryDto(e.userId(), e.joinedAt(), e.lives(), now.get(e.userId()).left(),
                     now.get(e.userId()).outInRound())).toList());
         }
         return list.stream().map(t -> {

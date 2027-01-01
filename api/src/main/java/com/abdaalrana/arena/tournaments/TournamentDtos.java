@@ -55,7 +55,8 @@ public final class TournamentDtos {
     }
 
     /**
-     * A player in a tournament. In Lucky Lives, once it has started: lives, what they were dealt; livesLeft,
+     * A player in a tournament. In Lucky Lives, once it has started: lives, what they rolled (null until
+     * they throw their dice); livesLeft,
      * what the recorded games leave them (never below zero); outInRound, the round they ran out in. Null in
      * every other format.
      */

@@ -21,6 +21,8 @@ import { Text } from '@/src/ui/Text';
 // roll, and on a page's table (its header, and the role, the pair and the buttons).
 const LIVES_ROOM = { top: 64, foot: 250 }, TABLE_ROOM = { top: 64, foot: 232 };
 type Look = 'dark' | 'light';
+/** How long a tap waits for its lives. */
+const DRAW_MS = 10_000;
 // A phone's drawing surface does not smooth edges, so there the scene does it itself; a browser does.
 const FINE = Platform.OS !== 'web' || (__DEV__ && (globalThis as { __fine?: boolean }).__fine === true);
 /** The theme a roll is shown in: the app's own, or the one a try-out asks for. */
@@ -70,12 +72,15 @@ export function DiceHost() {
 function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable | null; roll: TableRoll | null }) {
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
-  const [phase, setPhase] = useState<'loading' | 'held' | 'rolling' | 'summed' | 'over' | 'failed'>('loading');
+  const [phase, setPhase] = useState<'loading' | 'held' | 'asking' | 'rolling' | 'summed' | 'over' | 'failed'>('loading');
   const [tally, setTally] = useState<number[]>([]);
   const [result, setResult] = useState<{ kind: LivesKind; lives: number } | null>(null);
   // What the skull and the swords are worth, behind a button at the top (owner 2026-12-30: nothing but the
   // dice and their words on the stage itself).
   const [info, setInfo] = useState<boolean>(false);
+  // The lives as the server drew them on the tap, and whether it could not be reached.
+  const [drawn, setDrawn] = useState<number | null>(null);
+  const [missed, setMissed] = useState<boolean>(false);
   // The stage's own size, once it has stopped changing: expo-gl never tells a scene that its view has grown.
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const settling = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -104,6 +109,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const lastBuzz = useRef<number>(0);
   const phaseNow = useRef<typeof phase>(phase);
   phaseNow.current = phase;
+  const missedNow = useRef<boolean>(false);
 
   // The stage fades in over the app; "Tap to roll" breathes; the result lands with a small bounce; the
   // dice fade in once they can be drawn.
@@ -223,14 +229,14 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
       lay();
       return;
     }
-    setTally([]); setResult(null); setInfo(false); landed.value = 0;
+    setTally([]); setResult(null); setInfo(false); setDrawn(null); setMissed(false); missedNow.current = false; landed.value = 0;
     seen.value = withTiming(1, { duration: 180 });
     if (failed.current) setPhase('failed');
     else if (gear.current) void begin();
     else { setPhase('loading'); shown3d.value = 0; }
     // The Android back button: nothing while the dice are still to be rolled or rolling, then the same as OK.
     if (Platform.OS !== 'android') return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => { if (phaseNow.current === 'over' || phaseNow.current === 'failed') doneDice(); return true; });
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { if (phaseNow.current === 'over' || phaseNow.current === 'failed' || (phaseNow.current === 'held' && missedNow.current)) doneDice(); return true; });
     return () => back.remove();
     // A new showing, or its end.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,18 +307,39 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
     }
   };
 
-  const tap = () => {
-    setInfo(false);
-    if (phase !== 'held') return;
-    if (ask) scenes.current[lookOf(ask)]?.roll(performance.now());
+  // The lives are drawn on the tap (owner 2027-01-01: "I want a value on the spot"), then the dice fall to them.
+  const drawLives = async (then: 'held' | 'failed'): Promise<number | null> => {
+    const now = asked.current;
+    if (!now?.draw) return null;
+    setPhase('asking'); setMissed(false); missedNow.current = false;
+    void Haptics.selectionAsync().catch(() => undefined);
+    // An answer that never comes is as good as none: the dice can be tapped again (it is still the same throw).
+    const lives = await Promise.race([now.draw().catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), DRAW_MS))]);
+    if (gone.current || asked.current !== now) return null;
+    if (lives === null) { setMissed(true); missedNow.current = true; setPhase(then); }
+    else setDrawn(lives);
+    return lives;
   };
+  const tap = async (): Promise<void> => {
+    setInfo(false);
+    if (phase !== 'held' || !ask) return;
+    const dice = scenes.current[lookOf(ask)];
+    if (ask.draw) {
+      const lives = await drawLives('held');
+      if (lives === null) return;
+      dice?.landOn(lives);
+    }
+    dice?.roll(performance.now());
+  };
+  // No 3D on this phone: the same draw behind a button, and the number said plainly.
+  const plainly = async (): Promise<void> => { if ((await drawLives('failed')) !== null) setPhase('failed'); };
   // A try-out is thrown as often as wanted.
   const again = () => {
     setTally([]); setResult(null); landed.value = 0;
     void begin(true);
   };
   points.current = size?.width ?? 0;
-  const lives = ask?.lives ?? null, look = ask ? lookOf(ask) : themeName, page = palettes[look];
+  const lives = drawn ?? ask?.lives ?? null, look = ask ? lookOf(ask) : themeName, page = palettes[look];
   // The words round the dice are the page's, in the theme the dice are shown in.
   const ink = { color: page.text }, faint = { color: page.textMuted };
 
@@ -325,7 +352,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
       )}
       {!under && (
       <>
-      <Pressable style={StyleSheet.absoluteFill} onPress={tap} disabled={phase !== 'held'} accessibilityRole="button" accessibilityLabel="The dice. Tap to roll." />
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => void tap()} disabled={phase !== 'held'} accessibilityRole="button" accessibilityLabel="The dice. Tap to roll." />
 
       <Text fixed style={[styles.kicker, { top: insets.top + 22 }, faint]} numberOfLines={1}>{ask?.title ?? ''}</Text>
       <View style={[styles.top, { top: insets.top + 12 }]}>
@@ -342,6 +369,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
       <View pointerEvents="none" style={[styles.words, { bottom: insets.bottom + 92 }]}>
         {phase === 'held' && <Animated.View style={promptStyle}><Text fixed style={[styles.prompt, ink]}>Tap to drop</Text></Animated.View>}
         {(phase === 'rolling' || phase === 'summed' || phase === 'over') && <Text fixed style={[styles.tally, faint]}>{LIVES_START}{tally.map((t, n) => <Text key={n} fixed style={[styles.tally, faint]}>{'   '}<Text fixed style={[styles.tally, { color: countColour(result?.kind ?? 'sum', look === 'dark') }]}>{(t > 0 ? '+' : t < 0 ? '\u2212' : '') + Math.abs(t)}</Text></Text>)}</Text>}
+        {missed && (phase === 'held' || phase === 'failed') && <Text fixed style={[styles.missed, faint]}>Couldn&apos;t reach Arena. Try again.</Text>}
         {phase === 'failed' && lives !== null && <Text fixed style={[styles.result, ink]}>{lives} Lives</Text>}
         {result && phase !== 'failed' && (
           <Animated.View style={[styles.landed, resultStyle]} accessible accessibilityLabel={`You have ${result.lives} lives.`}>
@@ -351,9 +379,14 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
         )}
       </View>
 
+      {phase === 'held' && missed && (
+        <View style={[styles.foot, { bottom: insets.bottom + 24 }]}>
+          <StageButtons page={look} actions={[{ label: 'Later', quiet: true, onPress: doneDice }]} />
+        </View>
+      )}
       {(phase === 'over' || phase === 'failed') && (
         <View style={[styles.foot, { bottom: insets.bottom + 24 }]}>
-          <StageButtons page={look} actions={ask?.trial && phase === 'over' ? [{ label: 'OK', onPress: doneDice }, { label: 'Roll again', quiet: true, onPress: again }] : [{ label: 'OK', onPress: doneDice }]} />
+          <StageButtons page={look} actions={ask?.trial && phase === 'over' ? [{ label: 'OK', onPress: doneDice }, { label: 'Roll again', quiet: true, onPress: again }] : phase === 'failed' && ask?.draw && drawn === null ? [{ label: 'Roll', onPress: () => void plainly() }, { label: 'Later', quiet: true, onPress: doneDice }] : [{ label: 'OK', onPress: doneDice }]} />
         </View>
       )}
       </>
@@ -375,6 +408,7 @@ const styles = StyleSheet.create({
   kicker: { position: 'absolute', left: 60, right: 60, fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 1.5, textAlign: 'center' },
   words: { position: 'absolute', left: space.edge, right: space.edge, alignItems: 'center', gap: 10 },
   prompt: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 4, textAlign: 'center', marginBottom: 50 },
+  missed: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 20, textAlign: 'center' },
   tally: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, letterSpacing: 2, textAlign: 'center', minHeight: 36 },
   landed: { alignItems: 'center', gap: 8 },
   result: { fontFamily: fonts.display, fontSize: 80, lineHeight: 80, letterSpacing: 3, textAlign: 'center', textTransform: 'uppercase', paddingHorizontal: 36, paddingVertical: 20, marginVertical: -20 },

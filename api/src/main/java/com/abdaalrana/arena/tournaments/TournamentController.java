@@ -115,6 +115,12 @@ public class TournamentController {
         return service.restart(leagueId, id, user);
     }
 
+    /** Lucky Lives: throws your dice, once. Your lives are drawn by this call; asking again answers the same. */
+    @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/roll")
+    public TournamentDto rollLives(@PathVariable Long leagueId, @PathVariable Long id, @AuthenticationPrincipal AuthUser user) {
+        return service.rollLives(leagueId, id, user);
+    }
+
     @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/crown")
     @PreAuthorize("hasRole('ADMIN')")
     public TournamentDto crown(@PathVariable Long leagueId, @PathVariable Long id, @Valid @RequestBody CrownRequest body,

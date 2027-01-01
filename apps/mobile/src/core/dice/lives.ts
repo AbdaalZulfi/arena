@@ -2,7 +2,8 @@
  * What a Lucky Lives roll is worth (owner 2027-01-01; PLAN.md 3.9). Everyone starts at 10 and three fair dice
  * move it: each has two skulls (one life fewer), two zeros (nothing) and two pairs of swords (one more).
  * Three skulls are punished with one life fewer again, 6, the least there is; three swords earn one more, 14
- * (LIVES_EXTRA). Three zeros are just 10. The server deals the lives (`Bracket.livesOf`, the same rule); this finds dice that show them.
+ * (LIVES_EXTRA). Three zeros are just 10. The server draws the lives as the dice are
+ * tapped (`Bracket.livesOf`, the same rule); this finds dice that show them.
  */
 export type LivesMark = 'skull' | 'zero' | 'swords';
 export type LivesKind = 'sum' | 'dud' | 'lucky';

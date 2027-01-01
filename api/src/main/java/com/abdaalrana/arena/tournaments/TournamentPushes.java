@@ -55,12 +55,13 @@ public class TournamentPushes {
 
     /** It's live: its players. */
     void started(Tournament t, Collection<Long> entrants, Long actorId) {
-        notifier.toUsers(without(entrants, actorId), title(t) + " is live", "Pick your hero for your first match.", path(t));
+        notifier.toUsers(without(entrants, actorId), title(t) + " is live",
+                Bracket.LUCKY_LIVES.equals(t.getFormat()) ? "Roll your lives, then pick your hero." : "Pick your hero for your first match.", path(t));
     }
 
     /** The admin started it over before anyone had played: its players. */
     void restarted(Tournament t, Collection<Long> entrants, Long actorId) {
-        notifier.toUsers(without(entrants, actorId), title(t) + " starts over", "New draw, new hands. Pick your hero for your first match.", path(t));
+        notifier.toUsers(without(entrants, actorId), title(t) + " starts over", Bracket.LUCKY_LIVES.equals(t.getFormat()) ? "Roll your lives, then pick your hero." : "New draw, new hands. Pick your hero for your first match.", path(t));
     }
 
     /** Lucky Lives: a new round's games are on. Each of its players once, however many games they have in it. */
