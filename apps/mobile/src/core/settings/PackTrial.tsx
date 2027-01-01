@@ -12,11 +12,11 @@ import { Text } from '@/src/ui/Text';
 
 type Inside = 'rare' | 'legendary';
 const CHOICES: { label: string; inside: Inside | null }[] = [{ label: 'Surprise', inside: null }, { label: 'Rare', inside: 'rare' }, { label: 'Legendary', inside: 'legendary' }];
-// Kept while the app runs: the sheet drops its content when it closes.
+// Kept while the app runs: the page is left and come back to.
 let last: Inside | null = null;
 
 /**
- * The admin's place to scratch a pack (Settings, Version; owner 2027-01-01: "give me a couple of cards in
+ * The admin's place to scratch a pack (Settings, Admin; owner 2027-01-01: "give me a couple of cards in
  * production to scratch"): any card, rare or legendary, as often as he likes. It is the real pack page, but it
  * asks nothing of the server: nobody gets a card, and there is nothing to take back.
  */
@@ -52,7 +52,7 @@ export function PackTrial() {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, padding: space.lg, gap: space.lg },
+  card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: space.lg, gap: space.lg },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },
   row: { gap: space.sm },

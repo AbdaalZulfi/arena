@@ -1,27 +1,15 @@
-import {
-  CircleDot,
-  Crosshair,
-  HeartPlus,
-  Shield,
-  Slice,
-  Swords,
-  WandSparkles,
-  type LucideIcon,
-} from 'lucide-react-native';
+import { CircleDot } from 'lucide-react-native';
+import type { ComponentType } from 'react';
 
-/** Wheel role icon names (stored on each role, PLAN.md 9.2) to lucide components. */
-const icons: Record<string, LucideIcon> = {
-  swords: Swords,
-  shield: Shield,
-  slice: Slice,
-  'wand-sparkles': WandSparkles,
-  crosshair: Crosshair,
-  'heart-plus': HeartPlus,
-  'circle-dot': CircleDot,
-};
+import { roleMark, type RoleMarkProps } from '@/src/ui/RoleMark';
 
-export function roleIcon(name: string | null | undefined): LucideIcon {
-  return (name && icons[name]) || CircleDot;
+/**
+ * A role's icon by the name stored on the role (PLAN.md 9.2). Each is the mark cut into the role die (owner
+ * 2027-01-01: "following one proper standard"), no longer a lucide icon; the names stayed as they were. A
+ * role with none of them has a plain ringed dot.
+ */
+export function roleIcon(name: string | null | undefined): ComponentType<RoleMarkProps> {
+  return (name && roleMark(name)) || CircleDot;
 }
 
 /** Extra roles without a colour get one from this palette by a stable hash of their name. */

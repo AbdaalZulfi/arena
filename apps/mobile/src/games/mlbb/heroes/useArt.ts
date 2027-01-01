@@ -11,7 +11,7 @@ export type ArtInk = 'dark' | 'light' | null;
 /**
  * The paintings on the match page and its reveal (user pick "C", 2026-12-17): with their ink printed
  * on, dark dots on the light page and light ones on the dark, unless the admin picked the painting alone
- * ("painting", Settings › Manage).
+ * ("painting", Settings › Admin).
  */
 export function matchArtInk(artStyle: string | undefined): ArtInk {
   return artStyle === 'painting' ? null : themeName === 'light' ? 'dark' : 'light';

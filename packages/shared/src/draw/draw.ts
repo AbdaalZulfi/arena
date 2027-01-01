@@ -1,6 +1,6 @@
 /**
- * The wheel draw (PLAN.md 3.7) and the angle maths for the animation (PLAN.md 8.1). Pure: the
- * random source is passed in, so tests are deterministic.
+ * The draw for the Play tab's dice (PLAN.md 3.7). Pure: the random source is passed in, so tests are
+ * deterministic.
  */
 
 /** Returns a number in [0, 1), like Math.random. */
@@ -20,7 +20,7 @@ export interface Draw<R, P> {
 }
 
 /**
- * Every unordered pair, in list order. Who comes first (the name on top of the wheel slice) goes
+ * Every unordered pair, in list order. Who comes first (the name on the left before the coin flip) goes
  * round the list like a circle, so everyone tops their share:
  * 3 players → [a,b], [c,a], [b,c]; 4 → [a,b], [a,c], [d,a], [b,c], [b,d], [c,d].
  */
@@ -59,7 +59,7 @@ function pickWeighted(random: Random, weights: readonly number[]): number {
 }
 
 /**
- * One spin: a role uniformly at random, independently a pair, then a coin flip for who stands on the
+ * One roll: a role uniformly at random, independently a pair, then a coin flip for who stands on the
  * left. Every pair is equally likely, unless `met` says how often two players have met: then it's the
  * fair draw. Needs at least one role and two players.
  */
@@ -69,9 +69,9 @@ export function drawSpin<R, P>(
   random: Random = Math.random,
   met?: (a: P, b: P) => number,
 ): Draw<R, P> {
-  if (roles.length === 0) throw new Error("The wheel needs at least one role");
+  if (roles.length === 0) throw new Error("The dice need at least one role");
   const pairs = unorderedPairs(players);
-  if (pairs.length === 0) throw new Error("The wheel needs at least two players");
+  if (pairs.length === 0) throw new Error("The dice need at least two players");
   const roleIndex = pick(random, roles.length);
   const pairIndex = met ? pickWeighted(random, fairWeights(pairs.map(([a, b]) => met(a, b)))) : pick(random, pairs.length);
   const [a, b] = pairs[pairIndex]!;
@@ -80,42 +80,19 @@ export function drawSpin<R, P>(
 }
 
 /**
- * Where a ring must stop (in degrees, clockwise) so slice `index` of `count` sits under the pointer
- * at the top. Slices start at 12 o'clock and go clockwise, so slice i spans [i, i+1) × 360/count.
- * `jitter` in [0, 1) places the pointer inside the slice (kept away from its edges), so the wheel
- * doesn't always land dead centre.
- *
- * `from` is the ring's current angle; the result is at least `turns` full turns further in
- * `direction` (1 = clockwise, -1 = counter-clockwise).
+ * What each player's die carries: the first two letters of their name, and a third only for players whose
+ * first two are the same (owner 2027-01-01): the first letter after them that tells them all apart. Accents
+ * are dropped; a name with no letter or digit the dice can carry is its place in the list.
  */
-export function targetAngle(
-  index: number,
-  count: number,
-  from: number,
-  turns: number,
-  direction: 1 | -1,
-  jitter = 0.5,
-): number {
-  const slice = 360 / count;
-  const within = slice * (0.15 + 0.7 * jitter); // stay 15% away from either edge
-  // The point of the slice that should end up at 0° (the pointer), in the ring's own frame.
-  const pointInSlice = index * slice + within;
-  // Rotating the ring by θ clockwise moves its point p to (p + θ) mod 360; we want that to be 0.
-  const restClockwise = mod(-pointInSlice, 360);
-  if (direction === 1) {
-    const base = from + turns * 360;
-    return base + mod(restClockwise - base, 360);
-  }
-  const base = from - turns * 360;
-  return base - mod(base - restClockwise, 360);
-}
-
-/** Which slice is under the pointer when the ring is rotated by `angle` degrees clockwise. */
-export function sliceAtPointer(angle: number, count: number): number {
-  const slice = 360 / count;
-  return Math.floor(mod(-angle, 360) / slice) % count;
-}
-
-function mod(n: number, m: number): number {
-  return ((n % m) + m) % m;
+export function dieLetters(names: readonly string[]): string[] {
+  const plain = names.map((name, i) => name.normalize("NFD").toUpperCase().replace(/[^A-Z0-9]/g, "") || String(i + 1));
+  return plain.map((name) => {
+    const two = name.slice(0, 2);
+    const alike = plain.filter((other) => other.slice(0, 2) === two);
+    if (alike.length === 1) return two;
+    for (let at = 2; at < Math.max(...alike.map((other) => other.length)); at++) {
+      if (new Set(alike.map((other) => other[at] ?? "")).size === alike.length) return two + (name[at] ?? "");
+    }
+    return two;
+  });
 }

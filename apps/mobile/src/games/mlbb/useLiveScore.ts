@@ -26,7 +26,7 @@ type Action =
 
 interface Options {
   leagueId: number;
-  /** The tournament match this page plays; null for a match off the wheel. */
+  /** The tournament match this page plays; null for a match off the dice. */
   seriesId: number | null;
   role: string;
   leftId: number;

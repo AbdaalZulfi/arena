@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { kv } from '@/src/core/storage/kv';
 
 /**
- * Who's playing and which roles are on the wheel tonight (PLAN.md 8.1.1). Kept on this phone only,
+ * Who's playing and which roles are on the dice tonight (PLAN.md 8.1.1). Kept on this phone only,
  * per league, as the ids switched OFF, so new players and roles are on by default.
  */
 export interface Tonight {
@@ -28,12 +28,12 @@ function load(leagueId: number): Tonight {
   return { offPlayers: [], offRoles: [], fair: false };
 }
 
-/** A whole new tonight (the sheet's Done), or a change to the latest one (a toggle beside the wheel). */
+/** A whole new tonight (the sheet's Done), or a change to the latest one (a toggle beside the dice). */
 export type TonightChange = Tonight | ((current: Tonight) => Tonight);
 
 export function useTonight(leagueId: number) {
   const [tonight, setTonight] = useState<Tonight>(() => load(leagueId));
-  // Toggles beside the wheel apply at once; two quick taps must both count, so a change builds on
+  // Toggles beside the dice apply at once; two quick taps must both count, so a change builds on
   // the last saved value rather than the one the screen last drew.
   const latest = useRef<Tonight>(tonight);
   const save = useCallback(

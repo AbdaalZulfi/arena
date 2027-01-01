@@ -120,7 +120,7 @@ export function PlayerView({
   if (!line) return null;
   const strip = form(stats.matches, userId, 10);
   const byRole = winRateByRole(stats.matches, userId);
-  // The wheel's order, so the radar reads the same for every player.
+  // The league's order, so the radar reads the same for every player.
   const roles = boot.roles
     .filter((r) => r.active)
     .map((r) => ({ name: r.name, icon: r.icon, color: r.color, played: byRole.get(r.name)?.played ?? 0, wins: byRole.get(r.name)?.wins ?? 0 }));

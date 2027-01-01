@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
-import type { Tonight, TonightChange } from '@/src/games/mlbb/wheel/useTonight';
+import type { Tonight, TonightChange } from '@/src/games/mlbb/roll/useTonight';
 import { colors, fonts, iconStroke, radius, space, roleLine } from '@/src/theme/tokens';
 import { roleFill, roleIcon } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
@@ -20,20 +20,20 @@ export interface TonightPlayer {
 
 interface Props {
   players: TonightPlayer[];
-  /** The league's active roles, in wheel order. */
+  /** The league's active roles, in the league's order. */
   roles: Role[];
   /** Every role, for the faces' role colours. */
   allRoles: Role[];
   tonight: Tonight;
   onChange: (change: TonightChange) => void;
-  /** While the wheel turns. */
+  /** While the dice roll. */
   disabled?: boolean;
 }
 
 /**
  * Spin setup on tablets and desktops, inside the side panel the setup button opens (owner 2026-12-19; it
  * sat on the page before). The same tonight state as the Spin setup sheet (8.1.1) with the same rules,
- * but each change applies at once, so there's no Done: with fewer than two players or no role the wheel
+ * but each change applies at once, so there's no Done: with fewer than two players or no role the table
  * can't spin and the panel's line says why.
  */
 export function TonightPanel({ players, roles, tonight, onChange, disabled }: Props) {
@@ -93,7 +93,7 @@ export function TonightPanel({ players, roles, tonight, onChange, disabled }: Pr
                   const on = !tonight.offRoles.includes(r.id);
                   const Icon = roleIcon(r.icon);
                   // Drawn like the round tiles in History's filter (owner 2026-12-19): an outline with the
-                  // role's icon in its colour. A role taken off the wheel is the same tile, greyed and faded.
+                  // role's icon in its colour. A role taken off the dice is the same tile, greyed and faded.
                   const line = roleLine(roleFill(r.name, r.color));
                   return (
                     <Pressable

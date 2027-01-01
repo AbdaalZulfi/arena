@@ -1,11 +1,11 @@
 {
   "name": "arena-dice",
   "private": true,
-  "description": "Bakes Arena's Lucky Lives dice: every surface and sound drawn once, and real throws recorded once, all written into the app's files.",
+  "description": "Makes what Arena's dice are drawn from and heard as: the Blender models unpacked, real throws recorded once, and their sounds.",
   "type": "module",
   "scripts": {
-    "bake": "node bake.mjs",
-    "throws": "node throws.mjs"
+    "models": "node tray.mjs",
+    "sounds": "node traySounds.mjs"
   },
   "dependencies": {
     "cannon-es": "0.20.0"

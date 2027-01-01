@@ -64,7 +64,7 @@ export interface GameModuleScreens {
   LiveBar?: ComponentType<{ leagueId: number }>;
   /** In the header (core/shell/Header) while those cards are put away and something is on: an icon that brings them back. */
   LiveIcon?: ComponentType<{ leagueId: number; color?: string }>;
-  /** The module's own rows in Settings › Manage, admin only (MLBB: ink over the paintings). */
+  /** The module's own rows in Settings › Admin (MLBB: ink over the paintings). */
   AdminRows?: ComponentType<{ leagueId: number; divider?: boolean }>;
   /** The way into a match, played over the app while the match screen opens under it (MLBB: the smoke). */
   MatchReveal?: ComponentType<MatchRevealProps>;

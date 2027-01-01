@@ -25,4 +25,4 @@
 ## Mobile (apps/mobile/)
 - Expo SDK 58, Expo Router. Use `npx expo install <pkg>` so versions match the SDK.
 - `@gorhom/bottom-sheet` for every bottom sheet.
-- Design: the approved "Scorecard" canvas (link in PLAN.md 8) and the semantic tokens in PLAN.md 9.1, in `src/theme/tokens.ts`. Icons from `lucide-react-native` only; secondary actions are icon-only buttons with accessibility labels; Pulp Display only (`assets/fonts`, licensed by the owner; `fonts` in tokens.ts), except the words on a power card, which are Figtree (`fonts.card`, owner 2026-12-31).
+- Design: the approved "Scorecard" canvas (link in PLAN.md 8) and the semantic tokens in PLAN.md 9.1, in `src/theme/tokens.ts`. Icons from `lucide-react-native` only, except the role marks (`roleIcon` in `src/ui/roleIcons.ts`, traced from the role die; owner 2027-01-01); secondary actions are icon-only buttons with accessibility labels; Pulp Display only (`assets/fonts`, licensed by the owner; `fonts` in tokens.ts), except the words on a power card, which are Figtree (`fonts.card`, owner 2026-12-31).

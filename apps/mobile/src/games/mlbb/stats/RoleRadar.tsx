@@ -18,7 +18,7 @@ const LABEL_H = 50;
 
 /**
  * A player's roles as a radar (owner 2026-12-19: "a circle type thing, where on each edge we have the
- * roles ... if it all spans out, he's really good at everything"). One spoke a role, in the wheel's order;
+ * roles ... if it all spans out, he's really good at everything"). One spoke a role, in the league's order;
  * the amber shape reaches along each as far as their win rate in that role, the rings marking 25, 50, 75
  * and 100%. At each spoke's end stands the role's icon alone, in the role's own colour, with the win rate
  * under it: no name and nothing behind it ("just have the icons ... don't complicate, it needs to be

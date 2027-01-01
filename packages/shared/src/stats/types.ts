@@ -4,7 +4,7 @@
  */
 export interface StatsMatch {
   matchNo: number;
-  /** Round role drawn by the wheel. Null for old or connector imports. */
+  /** Round role drawn by the dice. Null for old or connector imports. */
   role: string | null;
   player1Id: number;
   /** Null when unknown (old imports). */

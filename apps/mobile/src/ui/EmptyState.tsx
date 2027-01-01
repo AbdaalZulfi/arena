@@ -17,7 +17,7 @@ interface Props {
   action?: EmptyAction;
   /** Fill the screen and centre (a whole tab is empty) or sit inline in a list. */
   fill?: boolean;
-  /** A shortcut the tab bar already offers (Go to the wheel): hidden on small screens. */
+  /** A shortcut the tab bar already offers (Go to Play): hidden on small screens. */
   actionLargeOnly?: boolean;
 }
 

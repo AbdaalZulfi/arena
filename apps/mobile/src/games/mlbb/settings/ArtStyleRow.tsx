@@ -14,7 +14,7 @@ import { IconPlate } from '@/src/ui/IconPlate';
 import { useToast } from '@/src/ui/Toast';
 
 /**
- * Settings › Manage, admin (user decision 2026-12-17): how the match page shows the heroes, for the
+ * Settings › Admin (user decision 2026-12-17): how the match page shows the heroes, for the
  * whole league. On: the painting under a light screen of ink dots. Off: the painting alone.
  */
 export function ArtStyleRow({ leagueId, divider }: { leagueId: number; divider?: boolean }) {

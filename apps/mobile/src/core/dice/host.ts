@@ -1,11 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import type { FaceArt } from '@/src/core/dice/faces';
 import type { LivesMark } from '@/src/core/dice/lives';
-import type { FaceArt } from '@/src/core/dice/marks';
-import { fetchPictures } from '@/src/core/dice/pictures';
-import { readySounds } from '@/src/core/dice/sounds';
 
-/** What the admin can set when trying the dice (Settings, Version): three of one mark, or anything (null); the theme; how loud, 1 as made. */
+/** What the admin can set when trying the dice (Settings, Admin): three of one mark, or anything (null); the theme; how loud, 1 as made. */
 export interface DiceTrial { mark: LivesMark | null; look: 'dark' | 'light'; loud: number }
 /** One showing of the Lucky Lives dice: what they are to add up to (null: three fair dice) and what to do when OK is pressed. */
 export interface DiceAsk {
@@ -15,10 +13,10 @@ export interface DiceAsk {
 }
 /**
  * A table of dice lying under a page that is see-through over it (the Play tab, owner 2026-12-31): what each
- * of the three dice can show while they wait. The third die hangs in front of the other two.
+ * of the three dice can show. The third die hangs above the other two and is counted first.
  */
 export interface DiceTable {
-  /** For each die, the faces it can show: one or more; fewer than six are repeated round the die. */
+  /** For each die, the marks it can show: one or more; fewer than six are repeated round the die. */
   dice: [FaceArt[], FaceArt[], FaceArt[]];
   /** How far right of the screen's middle the table's middle is to sit, in points (a side panel takes the left). */
   shiftX?: number;
@@ -27,9 +25,11 @@ export interface DiceTable {
 export interface TableRoll {
   id: number;
   shows: [FaceArt, FaceArt, FaceArt];
-  /** The dice in the order they light: the front one first, then the other two from left to right as they landed. */
+  /** What the marks fill with as they are counted. */
+  colour: string;
+  /** The dice in the order they are counted: the third one first, then the other two from left to right as they will lie. */
   onThrown?: (order: number[]) => void;
-  /** Every die has lit. */
+  /** Every die is counted. */
   onLanded: () => void;
   /** A moment later: time for the page's buttons. */
   onOver?: () => void;
@@ -38,8 +38,8 @@ interface HostState { ask: DiceAsk | null; warm: boolean; table: DiceTable | nul
 
 /**
  * The dice live in one place over the whole app (DiceHost, in the root layout) and are got ready ahead of
- * being shown, the way a game loads on its loading screen: `warmDice` has the pictures fetched, the sounds
- * made and the scene built and drawn once out of sight; `showDice` then only has to reveal it. They are
+ * being shown, the way a game loads on its loading screen: `warmDice` has the scene built and
+ * drawn once out of sight; `showDice` then only has to reveal it. They are
  * let go a while after their last use, so they hold no memory while nobody is rolling. A table (`layTable`)
  * keeps them: they are the page then.
  */
@@ -61,10 +61,8 @@ export const diceHost = {
   get: (): HostState => state,
 };
 
-/** Gets the dice ready ahead of showing them. Safe to call again and again; nothing waits on it failing. */
+/** Gets the dice ready ahead of showing them. Safe to call again and again. */
 export function warmDice(): void {
-  void fetchPictures().catch(() => undefined);
-  void readySounds().catch(() => undefined);
   if (!state.warm) set({ ...state, warm: true });
   keep();
 }

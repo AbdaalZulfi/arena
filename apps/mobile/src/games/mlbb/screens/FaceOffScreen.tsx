@@ -93,7 +93,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const { session, me } = useSession();
   const picker = useRef<BottomSheetModal>(null);
   const key = useRef<string>(newKey()); // one Idempotency-Key per match: retries never duplicate
-  // A match off the wheel that is already up (opened from Playing now, or the page reloaded): its heroes
+  // A match off the dice that is already up (opened from Playing now, or the page reloaded): its heroes
   // are the ones it's being played with, on whichever phone they were picked.
   const heroesOf = (on: LiveMatch): Record<Side, Hero | null> => {
     const hero = (id: number) => boot.heroes.find((h) => h.id === id) ?? null;
@@ -160,7 +160,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     max: boot.core.game.definition.score.max,
     canScore: !!me && !readOnly,
     // Over, and not from here. A tournament match goes on to its next game on this page; a match off the
-    // wheel is done.
+    // roll is done.
     onGone: () => {
       if (seriesId !== null) return;
       toast.show({ message: 'This match ended on another phone.' });
@@ -233,7 +233,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   // A tournament match plays the two picked for the game that's on, read from the server each time and
   // never kept here: nothing on this page changes them, and the next game can't start on this one's.
   const fixedHeroes = seriesId !== null;
-  // A match off the wheel that is up plays the heroes the server has for it (another phone may have
+  // A match off the dice that is up plays the heroes the server has for it (another phone may have
   // changed one); a change made here shows at once while it's on its way.
   const upHeroes = !fixedHeroes && score.live && !score.busy ? score.live : null;
   const upKey = upHeroes ? `${upHeroes.player1Id}:${upHeroes.character1Id}:${upHeroes.character2Id}` : null;
@@ -501,7 +501,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   // The heroes' own colours come through the ink (user request 2026-12-17); the winner stays pure gold.
   const tintFor = (side: Side) => (!started ? 0.5 : winner === side ? 0 : 0.3);
   // The paintings come with their ink printed on (user pick "C", 2026-12-17): dark dots on the light
-  // page, light ones on the dark; the admin can drop the ink for the whole league ("D", Settings › Manage).
+  // page, light ones on the dark; the admin can drop the ink for the whole league ("D", Settings › Admin).
   const artInk = matchArtInk(boot.artStyle);
   const RoleIcon = roleIcon(role?.icon);
   // The title as big as its line allows (Bebas is about 0.42 of its size per letter), then two lines.

@@ -132,10 +132,10 @@ function putAway(on: string | null) {
   putAwayWatchers.forEach((w) => w());
 }
 
-/** How long the cards stay before they go up into the header's icon (owner 2026-12-31: "on a timer, like 5 seconds"). */
-const SHOW_MS = 5000;
+/** How long the cards stay before they go up into the header's icon (owner 2027-01-01: "3 seconds or 2 seconds"; five was "too much time"). */
+const SHOW_MS = 2000;
 
-/** In the header while the cards are put away and something is on: brings them back, for another five seconds. */
+/** In the header while the cards are put away and something is on: brings them back, for another two seconds. */
 export function PlayingNowIcon({ leagueId, color = colors.text }: { leagueId: number; /** The header's ink where it sits on a dark stage. */ color?: string }) {
   const { live, on } = useWhatsOn(leagueId);
   const closed = useSyncExternalStore(watchPutAway, putAwayNow);
@@ -159,8 +159,8 @@ export function PlayingNowIcon({ leagueId, color = colors.text }: { leagueId: nu
  * watch (owner 2026-12-19), and shows here from the moment a player is at it, before its heroes are in.
  *
  * They don't stay (owner 2026-12-31: lying over the dice table until the X was pressed "fucks up the whole
- * thing"): they show for five seconds, a line along the bottom running out, then go up into an icon in
- * the header (PlayingNowIcon) that brings them back for another five. A swipe towards the screen's edge
+ * thing"): they show for two seconds (five until 2027-01-01), a line along the
+ * bottom running out, then go up into an icon in the header (PlayingNowIcon) that brings them back for another two. A swipe towards the screen's edge
  * sends them there sooner. They come by themselves when something new is on and when the app is opened again.
  */
 export function PlayingNow({ leagueId, boot }: { leagueId: number; boot: MlbbBootstrap }) {
@@ -174,7 +174,7 @@ export function PlayingNow({ leagueId, boot }: { leagueId: number; boot: MlbbBoo
   /** 0 to 1 as they go to the icon. */
   const away = useSharedValue<number>(0);
   const drag = useSharedValue<number>(0);
-  /** How much of the five seconds is left, 1 to 0. */
+  /** How much of the two seconds is left, 1 to 0. */
   const left = useSharedValue<number>(1);
   const shown = on !== '' && closed !== on;
   useEffect(() => {
@@ -288,7 +288,7 @@ function PlateBack({ fill, width: w, height: h }: { fill: string; width: number;
   );
 }
 
-/** The five seconds, as a line along the plate's bottom that runs out. */
+/** The two seconds, as a line along the plate's bottom that runs out. */
 function TimeLeft({ left }: { left: SharedValue<number> }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scaleX: left.value }] }));
   return <Animated.View pointerEvents="none" style={[styles.time, style]} />;
