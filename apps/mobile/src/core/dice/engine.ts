@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
+import { bytesOf } from '@/src/core/dice/bytes';
 import { lightOf, patchesOf, type FaceArt } from '@/src/core/dice/marks';
 import { DIE_MODEL } from '@/src/core/dice/model';
 import { makeTable } from '@/src/core/dice/table';
@@ -72,8 +73,8 @@ export interface DiceEvents {
   knock: (strength: number) => void;
   /** They have settled and all the neon cuts out. */
   dark: () => void;
-  /** The nth die (0 to 2, left to right) lit; what each lit die is worth so far. */
-  lit: (n: number, worths: number[]) => void;
+  /** The nth die (0 to 2, left to right) lit; what each lit die is worth so far, and (the dice in their tray) what each shows. */
+  lit: (n: number, worths: number[], marks?: Mark[]) => void;
   total: (kind: Kind, lives: number) => void;
   /** The roll is over: time for OK. */
   over: () => void;
@@ -124,7 +125,7 @@ function laidOut(up: number, mark: Mark): Mark[] {
   }
   return faces;
 }
-const WORTH: Record<Mark, number> = { skull: 3, three: 3, four: 4, swords: 4 };
+export const WORTH: Record<Mark, number> = { skull: 3, three: 3, four: 4, swords: 4 };
 // The league's neon for the numbers, ember for the skull, white-hot for the swords.
 const NEON = 0x1e9bff, EMBER = 0xff4a3d, WHITE = 0xcfe0ff, BG = 0x05070d;
 const TIER: Record<Mark, number> = { skull: EMBER, three: NEON, four: NEON, swords: WHITE };
@@ -162,7 +163,7 @@ const outQuad = (t: number): number => 1 - (1 - t) * (1 - t);
 const inOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 /** A throw of three faces that adds up to these lives; with no lives asked, three fair dice. */
-function showing(lives: number | null): Mark[] {
+export function showing(lives: number | null): Mark[] {
   if (lives === null) return [pick(FACES), pick(FACES), pick(FACES)];
   if (lives <= 7) return ['skull', 'skull', 'skull'];
   if (lives >= 14) return ['swords', 'swords', 'swords'];
@@ -171,18 +172,6 @@ function showing(lives: number | null): Mark[] {
   if (set.every((m): boolean => m === 'skull')) set[0] = 'three';
   if (set.every((m): boolean => m === 'swords')) set[0] = 'four';
   return set.sort(() => Math.random() - 0.5);
-}
-
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-function bytesOf(text: string): Uint8Array {
-  const pad = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0, out = new Uint8Array((text.length / 4) * 3 - pad);
-  for (let n = 0, at = 0; n < text.length; n += 4) {
-    const word = (B64.indexOf(text[n]!) << 18) | (B64.indexOf(text[n + 1]!) << 12) | ((B64.indexOf(text[n + 2]!) & 63) << 6) | (B64.indexOf(text[n + 3]!) & 63);
-    if (at < out.length) out[at++] = word >> 16;
-    if (at < out.length) out[at++] = (word >> 8) & 255;
-    if (at < out.length) out[at++] = word & 255;
-  }
-  return out;
 }
 
 let lastThrow = -1;
