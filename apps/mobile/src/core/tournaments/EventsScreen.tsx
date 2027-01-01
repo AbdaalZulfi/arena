@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { Crown, History, Layers, Plus, Trophy } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { Crown, History, Plus, Trophy } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useCards } from '@/src/core/cards/api';
@@ -9,26 +9,14 @@ import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
-import {
-  entriesOpen,
-  FORMAT_NAMES,
-  isOpen,
-  nextSeries,
-  nextUpLine,
-  useNextTournament,
-  useTitleHolds,
-  useTournamentAction,
-  useTournaments,
-  type Tournament,
-} from '@/src/core/tournaments/api';
+import { isOpen, nextUpLine, useNextTournament, useTitleHolds, useTournaments, type Tournament } from '@/src/core/tournaments/api';
 import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
 import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
-import { useOpenMatch } from '@/src/core/tournaments/openMatch';
+import { OpenTournament } from '@/src/core/tournaments/TournamentCard';
 import { gameModules } from '@/src/games/registry';
 import { Challenges } from '@/src/core/tournaments/Challenges';
-import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
@@ -86,8 +74,8 @@ export function EventsScreen() {
   if (wide) {
     return (
       <EventsWide leagueId={leagueId} gameId={current?.gameId} tournaments={list.data} holds={holds.data ?? []} members={core.data?.members ?? []}
-        roles={core.data?.game.definition.defaultRoles ?? []} open={open} champion={champion} nextUp={nextUp} next={!open && next.data?.at ? { kind: next.data.kind, at: next.data.at } : null} myId={me?.id ?? null} isAdmin={admin}
-        canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} closesIn={closesIn} refresh={refresh} />
+        open={open} champion={champion} nextUp={nextUp} next={!open && next.data?.at ? { kind: next.data.kind, at: next.data.at } : null} myId={me?.id ?? null} isAdmin={admin}
+        canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} refresh={refresh} />
     );
   }
 
@@ -112,17 +100,8 @@ export function EventsScreen() {
         <HallOfFame members={core.data?.members ?? []} holds={holds.data ?? []}
           tournaments={list.data} myId={me?.id ?? null} />
       ) : open ? (
-        <OpenCard
-          tournament={open}
-          leagueId={leagueId}
-          nameOf={nameOf}
-          canJoin={!!me && memberIds.has(me.id)}
-          myId={me?.id ?? null}
-          isAdmin={admin}
-          gameId={current?.gameId}
-          onOpen={() => router.push(`/tournaments/${open.id}`)}
-          onRounds={() => router.push(`/tournaments/${open.id}`)}
-        />
+        <OpenTournament tournament={open} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} canJoin={!!me && memberIds.has(me.id)}
+          myId={me?.id ?? null} isAdmin={admin} />
       ) : champion ? (
         <View style={styles.stack}>
           <ChampionCard tournament={champion} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf}
@@ -225,165 +204,14 @@ function ChampionCard({
   );
 }
 
-/**
- * When it starts: "open to join" while the admin hasn't started it (user decision 2026-12-17: no entry
- * deadline); an older tournament with a join-by time: "starts in 1d 4h", "starts in 20m", "starting".
- */
-function closesIn(iso: string | null | undefined): string {
-  if (!iso) return 'open to join';
-  const ms = new Date(iso).getTime() - Date.now();
-  if (ms <= 0) return 'starting';
-  // The last hour counts down by the second (it starts by itself).
-  // Said with its units (owner 2026-12-18 read "51:23" as hours).
-  if (ms < 3_600_000) return `starts in ${Math.floor(ms / 60000)}m ${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}s`;
-  const m = Math.floor(ms / 60000);
-  const d = Math.floor(m / 1440);
-  const h = Math.floor((m % 1440) / 60);
-  if (d > 0) return `starts in ${d}d${h ? ` ${h}h` : ''}`;
-  if (h > 0) return `starts in ${h}h`;
-  return `starts in ${Math.max(1, m)}m`;
-}
-
-/**
- * The tournament that's on (user decision 2026-12-14: concise). One top line (format and countdown or
- * live), the title over a faded trophy, the defender only when there is one, and one row: the faces of
- * who's in and the one action (Join, Leave, or Play).
- */
-function OpenCard({
-  tournament: t,
-  leagueId,
-  gameId,
-  nameOf,
-  canJoin,
-  myId,
-  isAdmin,
-  onOpen,
-  onRounds,
-}: {
-  tournament: Tournament;
-  leagueId: number;
-  gameId: string | undefined;
-  nameOf: (id: number | null | undefined) => string;
-  canJoin: boolean;
-  myId: number | null;
-  isAdmin: boolean;
-  onOpen: () => void;
-  /** The tournament on its Rounds tab, where heroes are picked. */
-  onRounds: () => void;
-}) {
-  const act = useTournamentAction(leagueId);
-  // One that starts by itself: its clock ticks.
-  const [, setTick] = useState<number>(0);
-  const ticking = t.status === 'announced' && !!t.startsAt;
-  useEffect(() => {
-    if (!ticking) return;
-    const timer = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [ticking]);
-  // Its power-up: the title's card (a Challenge has none).
-  const deck = useCards(leagueId);
-  const powerUp = t.format === 'challenge' ? null : (deck.data?.find((c) => c.titleId === t.titleId) ?? null);
-  const openMatch = useOpenMatch(gameId ? gameModules[gameId]?.MatchReveal : undefined);
-  const [busy, setBusy] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-  const joined = myId !== null && t.entries.some((e) => e.userId === myId);
-  const open = entriesOpen(t);
-  const live = t.status === 'live';
-  const format = FORMAT_NAMES[t.format] ?? t.format;
-  const next = live ? nextSeries(t, myId) : null;
-  const { ready, step } = useReadiness(gameId, leagueId, live ? t.id : null);
-  const action = next ? seriesAction(t, next, myId, isAdmin, !!step, ready) : null;
-  const pill = action === 'ready' ? step?.verb ?? 'Play' : action === 'play' ? 'Play' : action === 'open' ? 'Open' : null;
-  const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
-  const faces = t.entries.slice(0, 4);
-
-  const toggle = async () => {
-    setBusy(true);
-    setError(null);
-    setError(await act(t.id, joined ? 'leave' : 'join'));
-    setBusy(false);
-  };
-  const play = () =>
-    next &&
-    openMatch({ leagueId, role: next.role ?? '', left: next.player1Id!, right: next.player2Id!, series: next.id }, !!ready?.[next.id]?.[0] && !!ready?.[next.id]?.[1]);
-
-  return (
-    <View style={styles.card}>
-      <View style={styles.watermark} pointerEvents="none">
-        <Trophy size={150} strokeWidth={1} color={colors.border} />
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}, ${format}, ${live ? 'live' : closesIn(t.startsAt ?? t.joinBy)}, ${t.entries.length} in. Open the tournament`}
-        onPress={onOpen} style={({ pressed }) => [styles.open, pressed && styles.openPressed]}>
-      <View style={styles.topLine}>
-        {live && <View style={styles.liveDot} />}
-        <Text variant="small" muted numberOfLines={1}>
-          {live ? `${format} · live` : `${format} · ${closesIn(t.startsAt ?? t.joinBy)}`}
-        </Text>
-      </View>
-      <Text fixed style={styles.title} numberOfLines={3}>
-        {t.title}
-      </Text>
-      {t.defenderUserId && (
-        <View style={styles.defender}>
-          <Crown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-          <Text variant="small" muted>{`${nameOf(t.defenderUserId)} defends it`}</Text>
-        </View>
-      )}
-      {powerUp && (
-        <View style={styles.defender}>
-          <Layers size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-          <Text variant="small" muted>{`Power-up: ${powerUp.name}`}</Text>
-        </View>
-      )}
-      </Pressable>
-      <View style={styles.bottom}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Open the tournament" onPress={onOpen} style={styles.faces}>
-          {faces.map((e, i) => (
-            <View key={e.userId} style={[styles.faceWrap, i > 0 && styles.faceOverlap]}>
-              {Avatar ? <Avatar leagueId={leagueId} userId={e.userId} name={nameOf(e.userId)} size={30} /> : <View style={styles.faceStub} />}
-            </View>
-          ))}
-          <Text variant="small" muted style={styles.count}>
-            {t.entries.length === 0 ? 'Nobody in yet' : `${t.entries.length} in`}
-          </Text>
-        </Pressable>
-        {pill ? (
-          <Pill label={pill} onPress={action === 'play' ? play : onRounds} primary={action !== 'open'} />
-        ) : action === 'wait' ? (
-          <Text variant="small" muted>Waiting</Text>
-        ) : canJoin && open && myId !== null && myId === t.defenderUserId ? (
-          <Text variant="small" muted>You're defending</Text>
-        ) : canJoin && open ? (
-          <Pill label={joined ? 'Leave' : 'Join'} onPress={toggle} primary={!joined} busy={busy} />
-        ) : null}
-      </View>
-      {error && <Text variant="small" color={colors.danger}>{error}</Text>}
-    </View>
-  );
-}
-
-function Pill({ label, onPress, primary, busy }: { label: string; onPress: () => void; primary?: boolean; busy?: boolean }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: !!busy }} disabled={busy} onPress={onPress} hitSlop={6}
-      style={({ pressed }) => [styles.pill, primary ? styles.pillPrimary : styles.pillQuiet, (pressed || busy) && styles.pillPressed]}>
-      <Text variant="label" color={primary ? colors.onAccent : colors.text}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   challenges: { marginBottom: space.lg },
   nextUp: { textAlign: 'center', marginTop: space.md },
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: space.edge, gap: space.section, paddingBottom: space.section * 2 },
-  flex: { flex: 1 },
   tabs: { flexDirection: 'row', gap: space.xs, padding: space.xs, borderRadius: radius.surface, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.control },
   tabOn: { backgroundColor: colors.surfaceRaised },
-  card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', padding: space.lg, gap: space.sm },
-  pressed: { backgroundColor: colors.surfaceRaised },
   watermark: { position: 'absolute', right: -28, top: -12, opacity: 0.6, transform: [{ rotate: '12deg' }] },
   open: { gap: space.sm },
   stack: { gap: space.lg },
@@ -398,20 +226,6 @@ const styles = StyleSheet.create({
   champWhat: { flex: 1, gap: space.xs },
   champTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, letterSpacing: 0.5 },
   champName: { fontFamily: fonts.bold },
-  center: { textAlign: 'center' },
   openPressed: { opacity: 0.7 },
-  topLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
-  title: { fontFamily: fonts.display, fontSize: 40, lineHeight: 40, color: colors.text, letterSpacing: 0.5, paddingRight: space.md },
-  defender: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  bottom: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.xs },
-  faces: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  faceWrap: { borderRadius: radius.full, borderWidth: 2, borderColor: colors.surface },
-  faceOverlap: { marginLeft: -10 },
   faceStub: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceRaised },
-  count: { marginLeft: space.sm },
-  pill: { minWidth: 96, height: 40, paddingHorizontal: space.lg, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  pillPrimary: { backgroundColor: colors.accent },
-  pillQuiet: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
-  pillPressed: { opacity: 0.8 },
 });

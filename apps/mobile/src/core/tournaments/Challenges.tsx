@@ -1,7 +1,7 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { Check, ChevronRight, Swords } from 'lucide-react-native';
+import { Check, Swords } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { isOpen, usePickStake, useTournaments, type Tournament } from '@/src/core/tournaments/api';
+import { CardAction, CardNote, TournamentCard } from '@/src/core/tournaments/TournamentCard';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { Sheet } from '@/src/ui/Sheet';
@@ -33,6 +34,10 @@ export function Challenges({ tournamentId, style }: { tournamentId?: number; sty
   const nameOf = (id: number | null | undefined) => core.data?.members.find((m) => m.userId === id)?.name ?? 'A player';
   const on = (list.data ?? []).filter((t) => t.format === 'challenge' && isOpen(t) && (tournamentId === undefined || t.id === tournamentId));
   if (leagueId === null || on.length === 0) return null;
+  const pick = (t: Tournament) => {
+    setPicking(t);
+    sheet.current?.present();
+  };
 
   return (
     <View style={[styles.panels, style]}>
@@ -43,30 +48,28 @@ export function Challenges({ tournamentId, style }: { tournamentId?: number; sty
         const line = waiting
           ? mine ? `For ${t.title}. Pick one of ${nameOf(challenger)}'s titles.` : `For ${t.title}. Waiting for ${nameOf(t.defenderUserId)} to pick.`
           : `Best of 5 · ${t.title} against ${t.stake?.title ?? 'a title'}`;
-        const head = (
-          <>
+        // On Events it's a card like the tournament's own (owner 2027-01-01): the two belts, both titles, the two players.
+        if (tournamentId === undefined) {
+          const [one, two] = [nameOf(challenger), nameOf(t.defenderUserId)];
+          const sides = [challenger, t.defenderUserId].filter((id): id is number => id != null);
+          return (
+            <TournamentCard key={t.id} format={t.format} live={t.status === 'live'} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} faces={sides}
+              lines={t.stake?.title ? [t.title, `vs ${t.stake.title}`] : [t.title]} who={`${one} challenges ${two}`}
+              corner="Best of 5"
+              label={`${one} challenges ${two}. ${line}${waiting ? '' : '. Open it'}`} onOpen={waiting ? undefined : () => router.push(`/tournaments/${t.id}`)}
+              action={
+                waiting ? (mine ? <CardAction label="Pick" onPress={() => pick(t)} /> : <CardNote>Waiting</CardNote>) : <CardAction label="Open" onPress={() => router.push(`/tournaments/${t.id}`)} />
+              } />
+          );
+        }
+        return (
+          <View key={t.id} style={styles.panel}>
             <View style={styles.head}>
               <Swords size={iconSize.md} strokeWidth={iconStroke} color={colors.text} />
               <Text fixed style={styles.title} numberOfLines={2}>{`${nameOf(challenger)} challenges ${nameOf(t.defenderUserId)}`}</Text>
-              {tournamentId === undefined && !waiting && <ChevronRight size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />}
             </View>
             <Text muted>{line}</Text>
-          </>
-        );
-        return tournamentId === undefined && !waiting ? (
-          <Pressable key={t.id} accessibilityRole="button" accessibilityLabel={`${nameOf(challenger)} challenges ${nameOf(t.defenderUserId)}. ${line}. Open it`}
-            onPress={() => router.push(`/tournaments/${t.id}`)} style={({ pressed }) => [styles.panel, pressed && styles.pressed]}>
-            {head}
-          </Pressable>
-        ) : (
-          <View key={t.id} style={styles.panel}>
-            {head}
-            {waiting && mine && (
-              <Button title="Pick" onPress={() => {
-                setPicking(t);
-                sheet.current?.present();
-              }} />
-            )}
+            {waiting && mine && <Button title="Pick" onPress={() => pick(t)} />}
           </View>
         );
       })}

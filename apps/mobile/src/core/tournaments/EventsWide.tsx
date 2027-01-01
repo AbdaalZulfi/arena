@@ -5,18 +5,15 @@ import type { ReactElement } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type RefreshControlProps } from 'react-native';
 import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
 
-import { entriesOpen, FORMAT_NAMES, isOpen, month, nextSeries, seriesLabel, useTournamentAction, type TitleHold, type Tournament } from '@/src/core/tournaments/api';
+import { FORMAT_NAMES, isOpen, month, type TitleHold, type Tournament } from '@/src/core/tournaments/api';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
-import { useOpenMatch } from '@/src/core/tournaments/openMatch';
-import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
-import type { RoleLook } from '@/src/core/tournaments/RoundsView';
+import { OpenTournament } from '@/src/core/tournaments/TournamentCard';
 import { gameModules } from '@/src/games/registry';
 import { Challenges } from '@/src/core/tournaments/Challenges';
 import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
 import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
-import { roleFill } from '@/src/ui/roleIcons';
 import { Text } from '@/src/ui/Text';
 
 interface Member {
@@ -31,7 +28,6 @@ interface Props {
   tournaments: Tournament[];
   holds: TitleHold[];
   members: Member[];
-  roles: RoleLook[];
   /** The tournament that's on, or the champion's for a few days after (as on phones). */
   open: Tournament | null;
   /** While no tournament is on: "Next up: a title fight" or "…a new title". */
@@ -44,7 +40,6 @@ interface Props {
   canJoin: boolean;
   nameOf: (id: number | null | undefined) => string;
   howWon: (t: Tournament) => string;
-  closesIn: (iso: string | null | undefined) => string;
   /** Pull to refresh, as on phones. */
   refresh: ReactElement<RefreshControlProps>;
 }
@@ -72,8 +67,11 @@ export function EventsWide(p: Props) {
   const card = shown ? (
     <View>
     <Challenges style={styles.challenges} />
-    <EventCard {...p} tournament={shown} finished={!p.open} height={desktop ? 430 : 400} titleSize={!desktop ? 84 : slim ? 72 : 92}
-      onOpen={() => router.push(`/tournaments/${shown.id}`)} />
+    {p.open ? (
+      <OpenTournament tournament={p.open} leagueId={p.leagueId} gameId={p.gameId} nameOf={p.nameOf} canJoin={p.canJoin} myId={p.myId} isAdmin={p.isAdmin} />
+    ) : (
+      <ChampionPoster {...p} tournament={shown} height={desktop ? 430 : 400} titleSize={!desktop ? 84 : slim ? 72 : 92} onOpen={() => router.push(`/tournaments/${shown.id}`)} />
+    )}
     {nextUp}
     </View>
   ) : p.next ? (
@@ -119,92 +117,29 @@ export function EventsWide(p: Props) {
   );
 }
 
-/**
- * The tournament that's on, as a poster (prototype `.lv`): its title big in Bebas, the next match's role
- * cut on the diagonal with both players' heroes printed in ink behind (you on the left), VS, and the one
- * action for the viewer. Before it starts: who's in and Join / Leave. For a few days after: the champion in amber.
- */
-function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, gameId, roles, myId, isAdmin, canJoin, nameOf, howWon, closesIn, onOpen }: Props & {
+/** For a few days after a tournament: its champion as a poster, their hero printed in ink, in amber. */
+function ChampionPoster({ tournament: t, height: H, titleSize, leagueId, gameId, nameOf, howWon, onOpen }: Pick<Props, 'leagueId' | 'gameId' | 'nameOf' | 'howWon'> & {
   tournament: Tournament;
-  finished: boolean;
   height: number;
   titleSize: number;
   onOpen: () => void;
 }) {
-  const module = gameId ? gameModules[gameId] : undefined;
-  const Ink = module?.PlayerInk;
-  const act = useTournamentAction(leagueId);
-  const openMatch = useOpenMatch(module?.MatchReveal);
+  const Ink = gameId ? gameModules[gameId]?.PlayerInk : undefined;
   const [w, setW] = useState<number>(0);
   // Unique per card: the web resolves gradient ids page-wide.
   const fadeId = `underTitle${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const [busy, setBusy] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-  const live = t.status === 'live';
-  const format = FORMAT_NAMES[t.format] ?? t.format;
-  const next = live ? nextSeries(t, myId) : null;
-  const { ready, step } = useReadiness(gameId, leagueId, live ? t.id : null);
-  const action = next ? seriesAction(t, next, myId, isAdmin, !!step, ready) : null;
-  const joined = myId !== null && t.entries.some((e) => e.userId === myId);
-
-  // Who's printed: the next match's two players (you on the left), the champion, or the first two in.
-  const mine = !!next && myId !== null && (next.player1Id === myId || next.player2Id === myId);
-  const entrants = [...t.entries.map((e) => e.userId)].sort((a, b) => Number(b === t.defenderUserId) - Number(a === t.defenderUserId));
-  const [left, right]: [number | null, number | null] = finished
-    ? [t.championUserId ?? null, null]
-    : next
-      ? next.player2Id === myId ? [next.player2Id ?? null, next.player1Id ?? null] : [next.player1Id ?? null, next.player2Id ?? null]
-      : [entrants[0] ?? null, entrants[1] ?? null];
-  const look = roles.find((r) => r.name.toLowerCase() === (next?.role ?? '').toLowerCase());
-  const fill = finished ? colors.winner : next?.role ? roleFill(next.role, look?.color) : colors.textMuted;
-  const tint = finished ? 0.22 : next?.role ? 0.5 : 0.12;
-  const ink = finished ? colors.winnerEdge : colors.text;
-  const printH = H - 74;
-  const half = w / 2;
-
-  const line = finished
-    ? `♛ ${nameOf(t.championUserId)}. ${howWon(t)}`
-    : next
-      ? `${seriesLabel(t, next)}, ${mine ? 'you' : nameOf(left)} against ${nameOf(right)}`
-      : [format, live ? 'live' : closesIn(t.startsAt ?? t.joinBy), t.entries.length === 0 ? 'nobody in yet' : `${t.entries.length} in`,
-          t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : null].filter(Boolean).join(' · ');
-
-  const toggle = async () => {
-    setBusy(true);
-    setError(null);
-    setError(await act(t.id, joined ? 'leave' : 'join'));
-    setBusy(false);
-  };
-  const play = () =>
-    next &&
-    openMatch({ leagueId, role: next.role ?? '', left: next.player1Id!, right: next.player2Id!, series: next.id }, !!ready?.[next.id]?.[0] && !!ready?.[next.id]?.[1]);
-
-  // The one thing to do here (as on the phone's card): get ready, play, or join; the admin's new one after a win.
-  const button = finished
-    ? null
-    : action === 'ready' ? <Big label={step?.call ?? step?.verb ?? 'Play'} onPress={onOpen} />
-      : action === 'play' ? <Big label="Play" onPress={play} />
-        : action === 'open' ? <Big label="Open" onPress={onOpen} quiet />
-          : action === 'wait' ? <Text muted>Waiting</Text>
-            : canJoin && entriesOpen(t) && myId !== null && myId === t.defenderUserId ? <Text muted>You're defending</Text>
-              : canJoin && entriesOpen(t) ? <Big label={joined ? 'Leave' : 'Join'} onPress={() => void toggle()} quiet={joined} busy={busy} />
-                : null;
-
+  const line = `♛ ${nameOf(t.championUserId)}. ${howWon(t)}`;
   return (
-    <View style={[styles.card, { height: H }, finished && styles.cardWon]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
+    <View style={[styles.card, { height: H }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}. ${line}. Open the tournament`} onPress={onOpen}
         style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.pressed]}>
         {w > 0 && (
           <>
-            {/* The role's colour cut on the diagonal (the match screen's). */}
             <Svg style={StyleSheet.absoluteFill} width={w} height={H} pointerEvents="none">
-              <Polygon points={`0,0 ${w * 0.62},0 ${w * 0.38},${H} 0,${H}`} fill={fill} fillOpacity={tint} />
+              <Polygon points={`0,0 ${w * 0.62},0 ${w * 0.38},${H} 0,${H}`} fill={colors.winner} fillOpacity={0.22} />
             </Svg>
-            {Ink && left != null && (
-              <Ink leagueId={leagueId} userId={left} width={finished ? w * 0.6 : half} height={printH} ink={ink} style={styles.inkLeft} />
-            )}
-            {Ink && right != null && <Ink leagueId={leagueId} userId={right} width={half} height={printH} ink={ink} style={styles.inkRight} />}
-            {/* The prints melt into the card under the title. */}
+            {Ink && t.championUserId != null && <Ink leagueId={leagueId} userId={t.championUserId} width={w * 0.6} height={H - 74} ink={colors.winnerEdge} style={styles.ink} />}
+            {/* The print melts into the card under the title. */}
             <Svg style={[StyleSheet.absoluteFill, { top: H * 0.4 }]} width={w} height={H * 0.6} pointerEvents="none">
               <Defs>
                 <LinearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
@@ -214,33 +149,14 @@ function EventCard({ tournament: t, finished, height: H, titleSize, leagueId, ga
               </Defs>
               <Rect width={w} height={H * 0.6} fill={`url(#${fadeId})`} />
             </Svg>
-            {next && <Text fixed style={[styles.vs, { left: w / 2 - 80, top: H * 0.32 - 60 }]}>VS</Text>}
           </>
         )}
       </Pressable>
-      <View style={styles.inner} pointerEvents="box-none">
-        <Text fixed accessibilityRole="header" style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 0.87 }]} numberOfLines={2} pointerEvents="none">
-          {t.title}
-        </Text>
-        <View style={styles.row} pointerEvents="box-none">
-          <Text style={styles.line} color={finished ? colors.winner : colors.text} numberOfLines={2} pointerEvents="none">
-            {line}
-          </Text>
-          {button}
-        </View>
-        {error && <Text variant="small" color={colors.danger}>{error}</Text>}
+      <View style={styles.inner} pointerEvents="none">
+        <Text fixed accessibilityRole="header" style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 0.87 }]} numberOfLines={2}>{t.title}</Text>
+        <Text color={colors.winner} numberOfLines={2}>{line}</Text>
       </View>
     </View>
-  );
-}
-
-/** The card's one action, big (prototype `.btn`): white, or quiet with a border. */
-function Big({ label, onPress, quiet, busy }: { label: string; onPress: () => void; quiet?: boolean; busy?: boolean }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: !!busy }} disabled={busy} onPress={onPress}
-      style={({ pressed }) => [styles.big, quiet ? styles.bigQuiet : styles.bigPrimary, (pressed || busy) && styles.bigPressed]}>
-      <Text style={styles.bigLabel} color={quiet ? colors.text : colors.onAccent}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -291,22 +207,11 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', alignItems: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: 36 },
   stack: { gap: 36 },
-  card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
-  cardWon: { borderColor: colors.winnerEdge },
+  card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.winnerEdge, backgroundColor: colors.surface, overflow: 'hidden' },
   pressed: { opacity: 0.85 },
-  inkLeft: { position: 'absolute', left: 0, top: 0 },
-  inkRight: { position: 'absolute', right: 0, top: 0 },
-  // 20 of room all round for the glow to fade out inside the box (Android cuts a shadow off at the box).
-  vs: { position: 'absolute', width: 160, padding: 20, textAlign: 'center', fontFamily: fonts.display, fontSize: 74, lineHeight: 80, color: colors.text, transform: [{ skewX: '-10deg' }], textShadowColor: colors.bg, textShadowRadius: 20, textShadowOffset: { width: 0, height: 2 } },
+  ink: { position: 'absolute', left: 0, top: 0 },
   inner: { position: 'absolute', left: 28, right: 28, bottom: 26, gap: space.md },
   title: { fontFamily: fonts.display, color: colors.text, letterSpacing: 0.5, paddingTop: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  line: { flex: 1 },
-  big: { height: 52, minWidth: 140, paddingHorizontal: 40, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
-  bigPrimary: { backgroundColor: colors.accent },
-  bigQuiet: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceRaised },
-  bigPressed: { opacity: 0.8 },
-  bigLabel: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 20 },
   pastHead: { paddingBottom: space.md },
   past: { flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 60, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
   pastPressed: { opacity: 0.7 },
