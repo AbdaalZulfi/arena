@@ -152,7 +152,7 @@ function Side({ boot, hero, ink, width, height, clip, lost, right }: { boot: Mlb
   );
   if (!hero?.hasArt) return plain;
   return (
-    <HeroArt hero={hero} ink={ink} width={width} height={height} clip={clip} centerX={right ? 0.74 : 0.26} centerY={0.3} hold={0.6}
+    <HeroArt framed hero={hero} ink={ink} width={width} height={height} clip={clip} centerX={right ? 0.74 : 0.26} centerY={0.3} hold={0.6}
       opacity={ink ? 0.92 : 1} fallback={source ? null : plain} style={[StyleSheet.absoluteFill, lost && styles.lost]} />
   );
 }

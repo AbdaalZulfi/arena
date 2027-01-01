@@ -196,7 +196,7 @@ export function SmokeReveal({ boot, left, right, leftName, rightName, roleName, 
           {side === 'left' && <Polygon points={shape} fill={fill} fillOpacity={0.24} />}
         </Svg>
         {hero?.hasArt && (
-          <HeroArt hero={hero} ink={matchArtInk(boot.artStyle)} width={art} height={art} centerY={0.5} hold={0.35} opacity={matchArtInk(boot.artStyle) ? 0.9 : 1} clip={local(shape, x)} style={{ position: 'absolute', left: x, top: artTop }} />
+          <HeroArt framed hero={hero} ink={matchArtInk(boot.artStyle)} width={art} height={art} centerY={0.5} hold={0.35} opacity={matchArtInk(boot.artStyle) ? 0.9 : 1} clip={local(shape, x)} style={{ position: 'absolute', left: x, top: artTop }} />
         )}
         <Text fixed numberOfLines={1} style={[styles.name, { top: barHeight + space.md }, side === 'left' ? { left: space.edge } : { right: space.edge, textAlign: 'right' }]}>
           {name}

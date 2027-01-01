@@ -2,9 +2,15 @@ package com.abdaalrana.arena.games.mlbb.heroes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -139,5 +145,30 @@ class HeroPortraitsTest extends IntegrationTest {
         boolean flagged = false;
         for (var h : heroes) if (h.get("id").asLong() == xavier.getId()) flagged = h.get("hasArt").asBoolean();
         assertThat(flagged).isTrue();
+    }
+
+    @Test
+    void aPaintingIsFramedForAHalfOfAMatch() throws IOException {
+        var picture = new BufferedImage(500, 500, BufferedImage.TYPE_INT_RGB);
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(picture, "png", png);
+        CharacterEntity xavier = hero("Xavier", "https://cdn.test/xavier.png");
+        xavier.setRemoteArtUrl("https://cdn.test/xavier-big.png");
+        characters.saveAndFlush(xavier);
+        portraitsWith(url -> Optional.of(new PortraitDownloader.Image("image/png", png.toByteArray()))).refreshArt();
+
+        String path = "/v1/mlbb/portraits/" + xavier.getId() + "/versus";
+        String token = accessToken(createUser(UserRole.PLAYER));
+        assertError(get(path, null), 401, "UNAUTHORIZED");
+        for (String ink : new String[] {"", "?ink=dark", "?ink=light&v=102"}) {
+            MvcTestResult ok = get(path + ink, token);
+            assertThat(ok).hasStatusOk();
+            assertThat(ok.getResponse().getContentType()).isEqualTo("image/jpeg");
+            assertThat(ImageIO.read(new ByteArrayInputStream(ok.getResponse().getContentAsByteArray())).getWidth()).isEqualTo(InkPrint.INKED_SIZE);
+            String etag = ok.getResponse().getHeader("ETag");
+            assertThat(mvc.get().uri(path + ink).header("Authorization", "Bearer " + token).header("If-None-Match", etag).exchange()).hasStatus(304);
+        }
+        assertError(get(path + "?ink=pink", token), 400, "VALIDATION");
+        assertError(get("/v1/mlbb/portraits/999999/versus", token), 404, "NOT_FOUND");
     }
 }

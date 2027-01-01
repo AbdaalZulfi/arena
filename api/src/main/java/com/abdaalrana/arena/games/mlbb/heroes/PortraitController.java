@@ -1,9 +1,13 @@
 package com.abdaalrana.arena.games.mlbb.heroes;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+
+import javax.imageio.ImageIO;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -30,10 +34,14 @@ public class PortraitController {
 
     private final PortraitRepository portraits;
     private final ArtRepository art;
+    private final CharacterRepository characters;
+    private final FaceSpots faces;
 
-    public PortraitController(PortraitRepository portraits, ArtRepository art) {
+    PortraitController(PortraitRepository portraits, ArtRepository art, CharacterRepository characters, FaceSpots faces) {
         this.portraits = portraits;
         this.art = art;
+        this.characters = characters;
+        this.faces = faces;
     }
 
     /**
@@ -67,6 +75,33 @@ public class PortraitController {
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
                 .eTag(etag)
                 .body(body);
+    }
+
+    /**
+     * The painting framed for one half of the match page (owner 2027-01-01; VersusFrame): every hero's face in the
+     * same place, the painting carried on where it runs out. ink as above. Signed-in users only, like the painting.
+     */
+    @GetMapping(path = PATH + "{heroId}/versus", produces = MediaType.IMAGE_JPEG_VALUE)
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> versus(@PathVariable Long heroId,
+            @RequestParam(name = "ink", required = false) String ink,
+            // Ignored: the app sends the drawing's version, as above.
+            @RequestParam(name = "v", required = false) Integer version,
+            WebRequest request) throws IOException {
+        if (ink != null && !ink.equals("dark") && !ink.equals("light")) throw ApiException.badRequest("VALIDATION", "ink is dark or light.");
+        Instant fetchedAt = art.findFetchedAt(heroId).orElseThrow(() -> ApiException.notFound("Painting"));
+        String etag = "\"v" + VersusFrame.VERSION + "-" + (ink == null ? "" : ink + InkPrint.INKED_VERSION) + "-" + fetchedAt.toEpochMilli() + "\"";
+        if (request.checkNotModified(etag)) return null;
+        ArtEntity a = art.findById(heroId).orElseThrow(() -> ApiException.notFound("Painting"));
+        BufferedImage painting = ImageIO.read(new ByteArrayInputStream(a.getBytes()));
+        if (painting == null) throw ApiException.notFound("Painting"); // a format Java can't read (WebP)
+        String name = characters.findById(heroId).map(CharacterEntity::getName).orElse("");
+        BufferedImage framed = VersusFrame.of(painting, faces.of(name), InkPrint.INKED_SIZE);
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_JPEG)
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
+                .eTag(etag)
+                .body(ink == null ? InkPrint.jpeg(framed) : InkPrint.inked(framed, "dark".equals(ink)));
     }
 
     @GetMapping(path = PATH + "{heroId}", produces = {"image/png", "image/jpeg", "image/webp"})

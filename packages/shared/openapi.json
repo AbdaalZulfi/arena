@@ -5443,6 +5443,49 @@
         "tags" : [ "portrait-controller" ]
       }
     },
+    "/v1/mlbb/portraits/{heroId}/versus" : {
+      "get" : {
+        "operationId" : "versus",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "heroId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "ink",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "v",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
+      }
+    },
     "/v1/mlbb/spell-icons/{name}" : {
       "get" : {
         "operationId" : "icon",
