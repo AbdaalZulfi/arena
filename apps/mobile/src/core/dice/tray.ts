@@ -13,7 +13,9 @@ import { TRAY_THROWS } from '@/src/core/dice/trayThrows';
  * an uneven triangle, each turning on a corner, and you look at them face to face. Tap and they drop: the
  * camera tips down after them, the round tray comes into view with Arena's mark carved in its floor, and they
  * knock about in it and come to rest. Then the camera comes in, and from left to right the top mark of each
- * die fills with colour as enamel does, not as a light, while the lives are added up.
+ * die fills with colour as enamel does, not as a light, while the lives are added up: blue whatever it shows
+ * (owner 2027-01-01: "one consistent color"). Only three of a kind changes it, all three at once: three skulls
+ * to red, three swords to gold.
  *
  * There is a near-black die for the dark theme and an ivory one for the light. Nothing here has a picture:
  * the shapes come from trayModel.ts and everything is plain paint, so there is nothing to load.
@@ -27,17 +29,18 @@ import { TRAY_THROWS } from '@/src/core/dice/trayThrows';
 const LOOKS = {
   dark: {
     stage: '#111827', floor: '#1F2937', line: '#4B5563', rim: '#2A3443', carve: '#18202D', spark: '#303C50', glow: '#202C47', ground: '#0A0F19', pool: '#151D2E', shade: '#04060B', ripple: '#7C8AA3',
-    skull: '#E5604F', zero: '#45B8B0', swords: '#8CBF6E', amber: '#FBBF24',
+    count: '#5AA2FF', dud: '#F0503F', lucky: '#FBBF24', luckyWords: '#FBBF24', amber: '#FBBF24',
     body: [0.022, 0.022, 0.026], bodyRough: 0.6, mark: [0.84, 0.78, 0.64], markRough: 0.7,
   },
   light: {
     stage: '#F3F4F6', floor: '#DFE3E9', line: '#AEB5C2', rim: '#FFFFFF', carve: '#A9B1BE', spark: '#FFFFFF', glow: '#FFFFFF', ground: '#DCE0E7', pool: '#ECEEF2', shade: '#AEB6C3', ripple: '#8E98A8',
-    skull: '#B3263A', zero: '#12727A', swords: '#2F7A3C', amber: '#E88300',
+    count: '#1D5FD0', dud: '#C21F32', lucky: '#E88300', luckyWords: '#B45309', amber: '#E88300',
     body: [0.86, 0.8, 0.68], bodyRough: 0.62, mark: [0.05, 0.05, 0.056], markRough: 0.85,
   },
 } as const;
-/** The colour a mark is counted in, as it is written beside the dice. */
-export const markColour = (mark: LivesMark, night: boolean): string => LOOKS[night ? 'dark' : 'light'][mark];
+type Tint = 'count' | 'dud' | 'lucky' | 'amber';
+/** The colour of the numbers written under the dice: the count's own, or what three of a kind turns it to. */
+export const countColour = (kind: Kind, night: boolean): string => LOOKS[night ? 'dark' : 'light'][kind === 'sum' ? 'count' : kind === 'lucky' ? 'luckyWords' : kind];
 
 export interface TrayDice {
   /** Draw one frame; `now` in milliseconds. */
@@ -71,6 +74,8 @@ const LATEST = 220, SLOWER = 0.28, LISTEN = [110, 200, 320, 480];
 export const TRAY_LIFT = 900;
 // How a counted mark fills: poured in, with hardly a flash (owner 2027-01-01, of a quick bright one: "the zap effect ... is a bit weird").
 const PULSE = 0.1, POUR = 9, FILL = 0.9;
+// How fast the count's colour turns when it was three of a kind.
+const TURN = 7;
 const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((v) => new THREE.Vector3(v[0], v[1], v[2]));
 // Which way each mark faces on the model, and which way its top points.
 const SIDES: { mark: LivesMark; out: THREE.Vector3; top: THREE.Vector3 }[] = [
@@ -118,6 +123,8 @@ interface Die {
   /** Its mark's enamel: which side is lit, its colour, how far it has filled and how much it gives off. */
   lit: { uFace: { value: THREE.Vector3 }; uTint: { value: THREE.Color }; uOn: { value: number }; uShine: { value: number } };
   pool: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** The colour its enamel is on its way to. */
+  goal: THREE.Color;
   litAt: number;
 }
 /** A roll settled while the dice still hang, so that its sound can be made ahead. */
@@ -197,7 +204,7 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
     pool.rotation.x = -Math.PI / 2; pool.visible = false; pool.renderOrder = 1;
     const mesh = new THREE.Mesh(dieBody, [skin, marks]);
     scene.add(mesh, pool);
-    return { mesh, lit, pool, litAt: -1 };
+    return { mesh, lit, pool, goal: new THREE.Color(), litAt: -1 };
   });
   const bodies = dice.map((d) => d.mesh);
 
@@ -206,7 +213,7 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
   for (let n = 0, from = 0; n < TRAY.counts.length; from += TRAY.counts[n]!, n++) for (let i = from; i < from + TRAY.counts[n]!; i++) paint[trayShape.index.getX(i)] = n;
   trayBody.setAttribute('position', trayShape.position); trayBody.setAttribute('normal', trayShape.normal); trayBody.setAttribute('paint', new THREE.BufferAttribute(paint, 1)); trayBody.setIndex(trayShape.index);
   const paints = [look.floor, look.line, look.rim, look.carve, look.spark].map((c) => new THREE.Color(c)), carve = paints[3]!, carveBase = carve.clone(), carveFull = new THREE.Color();
-  // Where the swords cross: amber as in Arena's own mark, whatever colour the swords fill with (owner 2027-01-01).
+  // Where the swords cross, a colour that stands against theirs (owner 2027-01-01): amber on red, the count's blue on gold.
   const spark = paints[4]!, sparkBase = spark.clone(), sparkFull = new THREE.Color();
   // Shadows: one small picture of where the dice (red) and the rim (green) stand in the lamp's way, drawn each
   // frame, in place of a shadow map every point of the tray would read dozens of times (as in table.ts).
@@ -407,9 +414,8 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
       from.push(d.mesh.position.clone().sub(va)); turn.push(how.turn);
       // What is between how it hangs and how its recording begins; it is let go of during the fall.
       off.push(qa.multiply(how.turn).invert().multiply(d.mesh.quaternion).normalize().clone());
-      const mark = shows[i]!;
-      d.lit.uFace.value.copy(how.out); enamel(mark, d.lit.uTint.value); d.lit.uOn.value = 0; d.litAt = -1;
-      d.pool.material.uniforms.uTint!.value.set(look[mark]); d.pool.position.set(end.x, 0.03, end.z);
+      d.lit.uFace.value.copy(how.out); enamel('count', d.goal); d.lit.uTint.value.copy(d.goal); d.lit.uOn.value = 0; d.litAt = -1;
+      d.pool.material.uniforms.uTint!.value.set(look.count); d.pool.position.set(end.x, 0.03, end.z);
     });
     closeIn(ends); view();
     live = { ...plan, from, turn, off, t0: now - (still ? lengthOf(cast) + TOTAL + 1 : 0), begun: now, heard: still ? LISTEN.length : 0, behind: 0, knocked: 0, lit: 0, summed: false, over: false };
@@ -419,8 +425,8 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
     events.toss(kind);
   };
   const tone = { h: 0, s: 0, l: 0 };
-  /** A kind's enamel. On the dark die the room's light pales a soft colour, so it is mixed deeper than the colour the words are written in. */
-  const enamel = (kind: LivesMark | 'amber', into: THREE.Color): THREE.Color => {
+  /** The enamel itself. On the dark die the room's light pales a soft colour, so it is mixed deeper than the colour the words are written in. */
+  const enamel = (kind: Tint, into: THREE.Color): THREE.Color => {
     into.set(look[kind]);
     if (night) { into.getHSL(tone, THREE.SRGBColorSpace); into.setHSL(tone.h, Math.min(1, tone.s * 1.12), tone.l * 0.74, THREE.SRGBColorSpace); }
     return into;
@@ -462,20 +468,19 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
       if (ms >= simMs) {
         const since = ms - simMs;
         while (L.lit < 3 && since >= FIRST + L.lit * BEAT) {
-          const i = L.order[L.lit]!, d = dice[i]!, mark = L.shows[i]!;
+          const i = L.order[L.lit]!, d = dice[i]!;
           L.lit++;
           d.litAt = now; d.pool.visible = true;
-          ring(now, L.ends[i]!.x, L.ends[i]!.z, 3.2, look[mark], night ? 0.26 : 0.22, 900);
-          const sofar = L.order.slice(0, L.lit).map((j) => L.shows[j]!);
-          events.lit(L.lit - 1, sofar.map((m) => LIVES_WORTH[m]), sofar);
+          ring(now, L.ends[i]!.x, L.ends[i]!.z, 3.2, look.count, night ? 0.26 : 0.22, 900);
+          events.lit(L.lit - 1, L.order.slice(0, L.lit).map((j) => LIVES_WORTH[L.shows[j]!]));
         }
         const sum = since - TOTAL;
         if (sum >= 0 && !L.summed) {
           L.summed = true;
-          // The tray answers: a wide ring from its middle, and on three of a kind Arena's mark fills with that roll's colour.
-          const three = L.kind === 'sum' ? null : L.shows[0]!;
+          // The tray answers: a wide ring from its middle, and on three of a kind the dice change colour and Arena's mark fills with it.
+          const three = L.kind === 'sum' ? null : L.kind;
           ring(now, 0, 0, 7, three ? look[three] : look.ripple, three ? 0.6 : 0.4, 1300);
-          if (three) { enamel(three, carveFull); enamel('amber', sparkFull); for (const d of dice) d.litAt = now; }
+          if (three) { enamel(three, carveFull); enamel(three === 'lucky' ? 'count' : 'amber', sparkFull); for (const d of dice) { enamel(three, d.goal); d.litAt = now; } }
           events.total(L.kind, L.lives);
         }
         if (L.summed && L.kind !== 'sum') filled = FILL;
@@ -483,9 +488,11 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
       }
     }
     // Enamel, pools, rings and the carved mark, each on its way to where it should be.
+    const turning = still ? 1 : 1 - Math.exp(-dt * TURN);
     for (const d of dice) {
       const on = towards(d.lit.uOn.value, d.litAt >= 0 ? 1 : 0, POUR, dt), flash = d.litAt >= 0 && !still ? Math.exp(-(now - d.litAt) / 260) : 0;
       d.lit.uOn.value = on; d.lit.uShine.value = PULSE * flash;
+      d.lit.uTint.value.lerp(d.goal, turning); d.pool.material.uniforms.uTint!.value.lerp(d.goal, turning);
       d.pool.visible = on > 0; d.pool.material.uniforms.uOn!.value = on * (night ? 0.2 : 0.16) * (1 + 0.3 * flash);
     }
     for (const r of rings) {

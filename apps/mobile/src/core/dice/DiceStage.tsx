@@ -10,10 +10,10 @@ import * as THREE from 'three';
 import { StageButtons } from '@/src/core/cards/CardViewer';
 import { createDice, type DayLook, type Dice, type DiceEvents, type Kind } from '@/src/core/dice/engine';
 import { diceHost, doneDice, failDice, readyDice, type DiceAsk, type DiceTable, type TableRoll } from '@/src/core/dice/host';
-import { LIVES_DUD, LIVES_LUCKY, LIVES_START, type LivesMark } from '@/src/core/dice/lives';
+import { LIVES_DUD, LIVES_LUCKY, LIVES_START } from '@/src/core/dice/lives';
 import { loadPictures } from '@/src/core/dice/pictures';
 import { diceSounds, readySounds, restSounds } from '@/src/core/dice/sounds';
-import { createTrayDice, markColour, TRAY_LIFT, type TrayDice } from '@/src/core/dice/tray';
+import { countColour, createTrayDice, TRAY_LIFT, type TrayDice } from '@/src/core/dice/tray';
 import { trayTrack } from '@/src/core/dice/trayTrack';
 import { colors, fonts, palettes, radius, roleLine, space, themeName } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
@@ -29,10 +29,8 @@ const TRAY_TOP = 64, TRAY_FOOT = 250;
 type Look = 'dark' | 'light';
 /** The theme a roll is shown in: the app's own, or the one a try-out asks for. */
 const lookOf = (ask: DiceAsk): Look => ask.trial?.look ?? themeName;
-/** Three skulls or three swords: whose colour the total takes, and what it adds or takes (LIVES_EXTRA), said under it. */
-const THREE_ALIKE: Record<Exclude<Kind, 'sum'>, { mark: LivesMark; words: string }> = {
-  dud: { mark: 'skull', words: 'Three skulls: \u22121 more' }, lucky: { mark: 'swords', words: 'Three swords: +1 bonus' },
-};
+/** What three skulls or three swords take or add (LIVES_EXTRA), said under the total. */
+const THREE_ALIKE: Record<Exclude<Kind, 'sum'>, string> = { dud: 'Three skulls: \u22121 more', lucky: 'Three swords: +1 bonus' };
 // While the stage waits out of sight it must not take a tap meant for the app under it. A phone is told so
 // with pointerEvents; a browser's canvas takes clicks regardless, so there the stage is also made hidden.
 // Says how long the dice took to get ready, in the device's log. For measuring a build; off in what ships.
@@ -77,7 +75,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
   const [phase, setPhase] = useState<'loading' | 'held' | 'rolling' | 'summed' | 'over' | 'failed'>('loading');
-  const [tally, setTally] = useState<{ worth: number; colour?: string }[]>([]);
+  const [tally, setTally] = useState<number[]>([]);
   const [result, setResult] = useState<{ kind: Kind; lives: number } | null>(null);
   // What the skull and the swords are worth, behind a button at the top (owner 2026-12-30: nothing but the
   // dice and their words on the stage itself).
@@ -275,7 +273,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
           if (strength > (asked.current ? 0.5 : 0.3) && now - lastBuzz.current > 90) { lastBuzz.current = now; void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); }
         },
         dark: () => diceSounds.down(),
-        lit: (n, worths, marks) => { const now = asked.current; if (now) setTally(worths.map((worth, k) => ({ worth, colour: marks?.[k] && markColour(marks[k], lookOf(now) === 'dark') }))); else diceSounds.tick(n); void Haptics.impactAsync(now ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined); },
+        lit: (n, worths) => { const now = asked.current; if (now) setTally(worths); else diceSounds.tick(n); void Haptics.impactAsync(now ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined); },
         total: (kind, total) => {
           // A table's roll: the page says what landed.
           if (!asked.current) { diceSounds.total(kind); rolled.current?.onLanded(); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined); return; }
@@ -368,12 +366,12 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
 
       <View pointerEvents="none" style={[styles.words, { bottom: insets.bottom + 92 }]}>
         {phase === 'held' && <Animated.View style={promptStyle}><Text fixed style={[styles.prompt, ink]}>Tap to drop</Text></Animated.View>}
-        {(phase === 'rolling' || phase === 'summed' || phase === 'over') && <Text fixed style={[styles.tally, faint]}>{LIVES_START}{tally.map((t, n) => <Text key={n} fixed style={[styles.tally, faint]}>{'   '}<Text fixed style={[styles.tally, t.colour ? { color: t.colour } : null]}>{(t.worth > 0 ? '+' : t.worth < 0 ? '\u2212' : '') + Math.abs(t.worth)}</Text></Text>)}</Text>}
+        {(phase === 'rolling' || phase === 'summed' || phase === 'over') && <Text fixed style={[styles.tally, faint]}>{LIVES_START}{tally.map((t, n) => <Text key={n} fixed style={[styles.tally, faint]}>{'   '}<Text fixed style={[styles.tally, { color: countColour(result?.kind ?? 'sum', look === 'dark') }]}>{(t > 0 ? '+' : t < 0 ? '\u2212' : '') + Math.abs(t)}</Text></Text>)}</Text>}
         {phase === 'failed' && lives !== null && <Text fixed style={[styles.result, ink]}>{lives} Lives</Text>}
         {result && phase !== 'failed' && (
           <Animated.View style={[styles.landed, resultStyle]} accessible accessibilityLabel={`You have ${result.lives} lives.`}>
-            <Text fixed style={[styles.result, result.kind === 'sum' ? ink : { color: markColour(THREE_ALIKE[result.kind].mark, look === 'dark') }]}>{result.lives} Lives</Text>
-            {result.kind !== 'sum' && <Text fixed style={[styles.note, faint]}>{THREE_ALIKE[result.kind].words}</Text>}
+            <Text fixed style={[styles.result, result.kind === 'sum' ? ink : { color: countColour(result.kind, look === 'dark') }]}>{result.lives} Lives</Text>
+            {result.kind !== 'sum' && <Text fixed style={[styles.note, faint]}>{THREE_ALIKE[result.kind]}</Text>}
           </Animated.View>
         )}
       </View>

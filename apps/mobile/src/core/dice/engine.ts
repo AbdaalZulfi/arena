@@ -69,7 +69,7 @@ export interface DiceEvents {
   /** They have settled and all the neon cuts out. */
   dark: () => void;
   /** The nth die (0 to 2, left to right) lit; what each lit die is worth so far, and (the dice in their tray) what each shows. */
-  lit: (n: number, worths: number[], marks?: LivesMark[]) => void;
+  lit: (n: number, worths: number[]) => void;
   total: (kind: Kind, lives: number) => void;
   /** The roll is over: time for OK. */
   over: () => void;

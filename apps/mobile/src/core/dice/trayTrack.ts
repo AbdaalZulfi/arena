@@ -14,6 +14,9 @@ import { BANK_RATE, TRAY_BANK } from '@/src/core/dice/trayBank';
  * (tray.ts) waits for it while the dice are in the air.
  */
 export type TraySound = keyof typeof TRAY_BANK;
+/** The whole roll, a step down from how its sounds were made (owner 2027-01-01: "a little bit more quieter"). */
+const QUIET = 0.7;
+
 /** One sound on the track: when (ms from letting go), which, how loud (1 as made) and how fast it is played (1 as made). */
 export interface Note { at: number; sound: TraySound; loud: number; speed: number }
 
@@ -29,7 +32,7 @@ async function trackOf(notes: Note[], stale: () => boolean): Promise<Uint8Array<
   for (const note of notes) { long = Math.max(long, Math.ceil((note.at / 1000) * BANK_RATE + samples(note.sound).length / note.speed) + 1); if (await rest()) return null; }
   const mixed = new Float32Array(long);
   for (const note of notes) {
-    const from = samples(note.sound), start = Math.round((note.at / 1000) * BANK_RATE), count = Math.floor((from.length - 1) / note.speed), loud = note.loud / 32768;
+    const from = samples(note.sound), start = Math.round((note.at / 1000) * BANK_RATE), count = Math.floor((from.length - 1) / note.speed), loud = (note.loud * QUIET) / 32768;
     for (let n = 0; n < count; n++) { const at = n * note.speed, i = at | 0, a = from[i]!; mixed[start + n]! += loud * (a + (from[i + 1]! - a) * (at - i)); }
     if (await rest()) return null;
   }
