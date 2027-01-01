@@ -10,7 +10,7 @@ import com.abdaalrana.arena.games.mlbb.MlbbModule;
 
 /**
  * Revive (owner 2026-12-30: a defence, played as your answer like Freeze): cancels a card that takes a hero
- * out of your hand (Steal, Sabotage, Gauntlet), before it acts.
+ * out of your hand (Steal, Sabotage, Forced Hand), before it acts.
  */
 @Component
 public class RevivePower implements AnswerPower {

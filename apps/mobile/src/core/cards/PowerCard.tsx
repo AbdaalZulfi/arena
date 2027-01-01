@@ -1,21 +1,24 @@
+import { Image } from 'expo-image';
 import { memo, useId, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { type SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { parse, SvgAst, SvgXml } from 'react-native-svg';
 
-import { emblemBody } from '@/src/core/cards/emblems';
+import { CARD_ART, type CardArt } from '@/src/core/cards/art';
 import { outline } from '@/src/core/cards/outline';
 import { fonts } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
 /**
  * A power card (PLAN.md 3.9). One design at every size: laid out at 220 × 350 and scaled to `width`.
- * Owner decisions 2026-12-31 (the "poster" card): the frame is the kind's own colour again, the picture
- * takes the whole card, the name lies large along a slanted dark slab that holds the words, the kind is
- * its sign lying faint behind the words in one pale colour, and the title is fine print on the bottom
- * edge. Rarity is three levels, told only by the picture's light: standard, a silver sheen; epic, the
- * kind's colour and sparkles; legendary, gold and more sparkles. `light` (-1..1, further for a sweep)
- * moves the foil and the gleam; `twinkle` (0..1) the sparkles. Without them the card is still.
+ * Its picture is made in Blender (owner 2027-01-01): one object, lit, on a ground in the kind's colour. The
+ * rest is the "poster" card of 2026-12-31: the frame in the kind's colour, the name large along a slanted dark
+ * slab that holds the words, the kind's sign faint behind them, the title as fine print on the bottom edge.
+ * A copy is rare or legendary. The same picture either way; on a legendary the object itself is lit up, its
+ * light swells and a few sparks twinkle, and the frame has a hint of gold in its light corner. Both are kept
+ * subtle (owner: "you can't even see the design clearly anymore ... we want subtle shines"). `light` (-1..1,
+ * further for a sweep) moves the foil and the gleam; `twinkle` (0..1) the light and the sparks. Without them
+ * the card is still.
  */
 export interface CardFace {
   key: string;
@@ -55,54 +58,11 @@ type Palette = { light: string; mid: string; dark: string };
 /** A taken card's colours in the library: none (owner 2026-12-30: "Stamped", drained of colour and shine). */
 const DRAINED: Palette = { light: '#D1D5DB', mid: '#6B7280', dark: '#1F2937' };
 
-/** Where the emblem stands and how big it is: higher and smaller on a card with many words, whose slab is taller. */
-function emblemSpot(card: CardFace): { cy: number; e: number } {
-  const extra = Math.max(0, Math.ceil(card.description.length / 33) - 3);
-  return { cy: 104 - extra * 9, e: 132 - extra * 8 };
-}
+/** The picture's height; it is as wide as the window in the frame, and the slab lies over its foot. */
+const PH = 260;
 
-/**
- * The picture, the whole card inside the frame: a glow, light rays and rings from the emblem, the emblem
- * large and glowing with a faint echo of itself behind. Markup without the svg element, on IW × IH.
- * `detail`: 2 is the card looked at, everything; 1 a card in a list, without the two faintest layers over the
- * whole card (the dots, the darkened corners), which a phone would paint in full for every card that scrolls
- * by; 0 a card a few millimetres wide, without the echo either.
- */
-function sceneBody(card: CardFace, uid: string, m: Palette, detail: 0 | 1 | 2 = 2): string {
-  const cx = IW / 2;
-  const { cy, e } = emblemSpot(card);
-  // The rays as two shapes (the dark ones, the light ones), not a shape a ray: the picture is the whole card
-  // now, three times what the old picture box was, and a phone paints every shape of it.
-  const rays = ['', ''];
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2 + 0.13;
-    const d = 0.055;
-    const r = 460;
-    rays[i % 2] += `M0 0L${(Math.cos(a - d) * r).toFixed(1)} ${(Math.sin(a - d) * r).toFixed(1)}L${(Math.cos(a + d) * r).toFixed(1)} ${(Math.sin(a + d) * r).toFixed(1)}Z`;
-  }
-  const at = (k: number) => `translate(${cx - (e * k) / 2} ${cy - (e * k) / 2}) scale(${(e * k) / 48})`;
-  return `<defs>
-${detail === 2 ? `<pattern id="dt${uid}" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1" fill="${m.dark}" opacity="0.8"/></pattern>` : ''}
-<radialGradient id="gl${uid}" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${(e * 1.7).toFixed(1)}"><stop offset="0" stop-color="${m.mid}" stop-opacity="0.55"/><stop offset="0.42" stop-color="${m.dark}" stop-opacity="0.6"/><stop offset="1" stop-color="#070B16" stop-opacity="0"/></radialGradient>
-<radialGradient id="vg${uid}" cx="50%" cy="42%" r="78%"><stop offset="0.5" stop-color="#05070D" stop-opacity="0"/><stop offset="1" stop-color="#05070D" stop-opacity="0.8"/></radialGradient>
-</defs>
-<rect width="${IW}" height="${IH}" fill="#070B16"/>
-${detail === 2 ? `<rect width="${IW}" height="${IH}" fill="url(#dt${uid})"/>` : ''}
-<g transform="translate(${cx} ${cy})"><path d="${rays[0]}" fill="${m.mid}" opacity="0.17"/><path d="${rays[1]}" fill="${m.dark}" opacity="0.55"/></g>
-<rect width="${IW}" height="${IH}" fill="url(#gl${uid})"/>
-${detail > 0 ? `<g transform="${at(2.5)}" opacity="0.09">${emblemBody(card.key, m.light, 1.1)}</g>` : ''}
-<circle cx="${cx}" cy="${cy}" r="${(e * 0.62).toFixed(1)}" fill="none" stroke="${m.mid}" stroke-opacity="0.4" stroke-width="1"/>
-<circle cx="${cx}" cy="${cy}" r="${(e * 0.71).toFixed(1)}" fill="none" stroke="${m.light}" stroke-opacity="0.2" stroke-width="1" stroke-dasharray="1.5 5"/>
-<circle cx="${cx}" cy="${cy}" r="${(e * 0.98).toFixed(1)}" fill="none" stroke="${m.mid}" stroke-opacity="0.16" stroke-width="1"/>
-<g transform="${at(1)}" opacity="0.28">${emblemBody(card.key, m.mid, 7)}</g>
-<g transform="${at(1)}" opacity="0.5">${emblemBody(card.key, m.mid, 4)}</g>
-<g transform="${at(1)}">${emblemBody(card.key, m.light)}</g>
-${detail === 2 ? `<rect width="${IW}" height="${IH}" fill="url(#vg${uid})"/>` : ''}`;
-}
-
-function sceneXml(card: CardFace, uid: string, m: Palette = KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!): string {
-  return `<svg width="${IW}" height="${IH}" viewBox="0 0 ${IW} ${IH}">${sceneBody(card, uid, m)}</svg>`;
-}
+/** A card's pictures. None for a card newer than this version of the app: then only its kind's colour shows. */
+const artOf = (card: Pick<CardFace, 'key'>): CardArt | undefined => CARD_ART[card.key];
 
 /** Diagonal etched lines across a w × h layer (the foil's grain). */
 function etched(w: number, h: number, colour: string, opacity: number, apart = 6): string {
@@ -111,21 +71,24 @@ function etched(w: number, h: number, colour: string, opacity: number, apart = 6
   return `<path d="${d}" stroke="${colour}" stroke-width="0.8" stroke-opacity="${opacity}" fill="none"/>`;
 }
 
-/** Metal foils by rarity (user decision 2026-12-17: no rainbow): rare silver, epic the kind's own colour, legendary gold. */
-const METAL: Record<string, (m: { light: string; mid: string }) => { grain: string; grainA: number; band: string; core: string; bandA: number; tint?: string }> = {
-  rare: () => ({ grain: '#E5E7EB', grainA: 0.1, band: '#E5E7EB', core: '#FFFFFF', bandA: 0.42 }),
-  epic: (m) => ({ grain: m.light, grainA: 0.12, band: m.mid, core: m.light, bandA: 0.5 }),
-  legendary: () => ({ grain: '#FCD34D', grainA: 0.17, band: '#F59E0B', core: '#FEF3C7', bandA: 0.62, tint: '#F59E0B' }),
-  ghost: () => ({ grain: '#F8FAFC', grainA: 0.16, band: '#E0F2FE', core: '#FFFFFF', bandA: 0.6, tint: '#E2E8F0' }),
+/** The foil: silver on a rare card, gold on a legendary (user decision 2026-12-17: no rainbow). Faint on both, so the picture stays clear. */
+const METAL: Record<Finish, { grain: string; grainA: number; band: string; core: string; bandA: number }> = {
+  rare: { grain: '#E5E7EB', grainA: 0.05, band: '#E5E7EB', core: '#FFFFFF', bandA: 0.16 },
+  legendary: { grain: '#FDE68A', grainA: 0.07, band: '#FBBF24', core: '#FEF3C7', bandA: 0.26 },
 };
 
-/**
- * A card's finish: one of three levels (owner 2026-12-30: "maximum of 3 rarity types"; a card is won with
- * its title either way, so rarity is only how fancy the art is). Common and rare are one level, standard,
- * with the silver sheen; ghost (Challenge) is legendary.
- */
-export function finishOf(card: Pick<CardFace, 'rarity'>): string {
-  return card.rarity === 'common' ? 'rare' : card.rarity === 'ghost' ? 'legendary' : card.rarity;
+export type Finish = 'rare' | 'legendary';
+/** How a copy looks. Anything that isn't a legendary is the rare one. */
+export const finishOf = (card: Pick<CardFace, 'rarity'>): Finish => (card.rarity === 'legendary' ? 'legendary' : 'rare');
+
+/** The card as one copy of it: the deck's words and the copy's rarity. The same object every time, so a card that only draws again costs nothing. */
+const copies = new WeakMap<CardFace, Partial<Record<Finish, CardFace>>>();
+export function copyOf<T extends CardFace>(card: T, rarity: string | null | undefined): T {
+  const finish = finishOf({ rarity: rarity ?? 'rare' });
+  if (card.rarity === finish) return card;
+  const made = copies.get(card) ?? {};
+  copies.set(card, made);
+  return (made[finish] ??= { ...card, rarity: finish }) as T;
 }
 
 /** The name's drawing: as wide as the picture, tall enough for the name to climb to the right. */
@@ -179,88 +142,56 @@ function wedgeXml(m: Palette): string {
   return `<svg width="${IW}" height="${SLANT + 2}" viewBox="0 0 ${IW} ${SLANT + 2}"><path d="M0 ${SLANT}L${IW} 0V${SLANT + 2}H0Z" fill="${SLAB}"/><path d="M0 ${SLANT}L${IW} 0" fill="none" stroke="${m.mid}" stroke-width="1.5"/></svg>`;
 }
 
-/** A rarity's foil colours for a kind, or null for a card with none. */
-function metalOf(rarity: string, kind: string) {
-  const metal = METAL[rarity];
-  return metal ? metal(KIND_COLOURS[kind] ?? KIND_COLOURS.luck!) : null;
+/**
+ * The foil's etched grain, lying still over the whole picture. It used to be part of the sliding band's layer,
+ * so when the light swung far the lines slid off with it and stopped short across the card (owner 2026-12-31:
+ * "the diagonal lines, they get cut off").
+ */
+function grainXml(finish: Finish): string {
+  const f = METAL[finish];
+  return `<svg width="${IW}" height="${IH}" viewBox="0 0 ${IW} ${IH}">${etched(IW, IH, f.grain, f.grainA)}</svg>`;
 }
 
-/**
- * The foil's etched grain (and its tint), lying still over the whole picture. It used to be part of the
- * sliding band's layer, so when the light swung far the lines slid off with it and stopped short across the
- * card (owner 2026-12-31: "the diagonal lines, they get cut off"). Null for a card with no foil.
- */
-function grainXml(rarity: string, kind: string): string | null {
-  const f = metalOf(rarity, kind);
-  if (!f) return null;
-  const tint = f.tint ? `<rect width="${IW}" height="${IH}" fill="${f.tint}" opacity="${rarity === 'ghost' ? 0.2 : 0.08}"/>` : '';
-  return `<svg width="${IW}" height="${IH}" viewBox="0 0 ${IW} ${IH}">${tint}${etched(IW, IH, f.grain, f.grainA * 0.8)}</svg>`;
-}
-
-/**
- * The foil's bright band, which catches the light: a layer twice the picture's width so it can slide, clear
- * but for the band in its middle. Null for a card with no foil (only the gleam).
- */
-function foilXml(rarity: string, kind: string, uid: string): string | null {
-  const f = metalOf(rarity, kind);
-  if (!f) return null;
-  const fw = IW * 2;
-  const wide = rarity === 'legendary' || rarity === 'ghost' ? 0.2 : 0.14;
-  const a = f.bandA * 0.75;
+/** The foil's bright band, which catches the light: a layer twice the picture's width so it can slide, clear but for the band in its middle. */
+function foilXml(finish: Finish, uid: string): string {
+  const f = METAL[finish], fw = IW * 2, wide = 0.14, a = f.bandA;
   const stop = (o: number, c: string, alpha: number) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${alpha}"/>`;
   const band = `<linearGradient id="f${uid}" x1="0" y1="0" x2="1" y2="0.3">${stop(0.5 - wide, f.band, 0)}${stop(0.5 - wide / 3, f.band, a * 0.6)}${stop(0.5, f.core, a)}${stop(0.5 + wide / 3, f.band, a * 0.6)}${stop(0.5 + wide, f.band, 0)}</linearGradient>`;
   return `<svg width="${fw}" height="${IH}" viewBox="0 0 ${fw} ${IH}"><defs>${band}</defs><rect width="${fw}" height="${IH}" fill="url(#f${uid})"/></svg>`;
 }
 
-/** The same foil where the light usually rests, still, as markup on IW × IH: for the one-drawing face of a small card. */
-function stillFoil(rarity: string, kind: string, uid: string, detail: 0 | 1 | 2): string {
-  const f = metalOf(rarity, kind);
-  if (!f) return '';
-  const a = f.bandA * 0.75;
-  const stop = (o: number, c: string, alpha: number) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${alpha}"/>`;
-  return `<defs><linearGradient id="fb${uid}" x1="0" y1="0" x2="1" y2="0.62">${stop(0.3, f.band, 0)}${stop(0.4, f.band, a * 0.55)}${stop(0.44, f.core, a)}${stop(0.48, f.band, a * 0.55)}${stop(0.6, f.band, 0)}</linearGradient></defs>${f.tint ? `<rect width="${IW}" height="${IH}" fill="${f.tint}" opacity="0.07"/>` : ''}${detail > 0 ? etched(IW, IH, f.grain, f.grainA, 12) : ''}<rect width="${IW}" height="${IH}" fill="url(#fb${uid})"/>`;
+/** Two sets of sparks on a legendary's picture, where its own lights are, that twinkle in turn. Null when it has none. */
+function sparksXml(card: CardFace, set: 0 | 1): string | null {
+  const sparks = finishOf(card) === 'legendary' ? (artOf(card)?.sparks ?? []).filter((_, i) => i % 2 === set) : [];
+  if (sparks.length === 0) return null;
+  return `<svg width="${IW}" height="${PH}" viewBox="0 0 ${IW} ${PH}">${sparks.map(([x, y], i) => sparklePath(x * IW, y * PH, i % 2 ? 6 : 8, i % 2 ? '#FDE68A' : '#FFFFFF')).join('')}</svg>`;
 }
 
-/** Two sets of sparkles over the picture (epic, legendary) that twinkle in turn; they keep clear of the emblem. */
-function sparklesXml(rarity: string, kind: string, set: 0 | 1): string | null {
-  const m = KIND_COLOURS[kind] ?? KIND_COLOURS.luck!;
-  const epic: [number, number, number][][] = [[[30, 30, 12], [182, 150, 9]], [[170, 36, 8], [40, 160, 7]]];
-  const legendary: [number, number, number][][] = [
-    [[26, 26, 14], [186, 44, 10], [52, 170, 8], [150, 186, 7]],
-    [[176, 140, 14], [108, 14, 7], [198, 96, 7], [18, 104, 8]],
-  ];
-  const list = rarity === 'epic' ? epic[set] : rarity === 'legendary' || rarity === 'ghost' ? legendary[set] : null;
-  if (!list) return null;
-  const tone = rarity === 'legendary' ? '#FCD34D' : rarity === 'ghost' ? '#E0F2FE' : m.light;
-  const body = list.map(([x, y, sz], i) => sparklePath(x, y, sz, i % 2 ? tone : '#FFFFFF')).join('');
-  return `<svg width="${IW}" height="${IH}" viewBox="0 0 ${IW} ${IH}">${body}</svg>`;
-}
-
-/** The gleam that crosses the whole card, twice its width; stronger the rarer the card. */
-function glareXml(rarity: string, uid: string): string {
-  const a = rarity === 'legendary' || rarity === 'ghost' ? 0.3 : rarity === 'epic' ? 0.22 : rarity === 'rare' ? 0.17 : 0.13;
+/** The gleam that crosses the whole card, twice its width. */
+function glareXml(finish: Finish, uid: string): string {
+  const a = finish === 'legendary' ? 0.16 : 0.12;
   return `<svg width="${W * 2}" height="${H}" viewBox="0 0 ${W * 2} ${H}"><defs><linearGradient id="g${uid}" x1="0" y1="0" x2="1" y2="0.5"><stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="0.48" stop-color="#FFFFFF" stop-opacity="${a * 0.6}"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="${a}"/><stop offset="0.52" stop-color="#FFFFFF" stop-opacity="${a * 0.6}"/><stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs><rect width="${W * 2}" height="${H}" fill="url(#g${uid})"/></svg>`;
 }
 
 /** The card's outer corner: square, with the edge just taken off (owner 2026-12-30). */
 const CORNER = 2;
-
-/** The frame's metal: the kind's own colour, light where the light falls (owner 2026-12-31: the steel frame was "a bit bland"). */
-const frameDefs = (uid: string, m: Palette): string =>
-  `<linearGradient id="ed${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m.light}"/><stop offset="0.38" stop-color="${m.mid}"/><stop offset="1" stop-color="${m.dark}"/></linearGradient>`;
-
-/** The frame alone, for the card that moves: everything else is laid over it. */
-function edgeXml(uid: string, m: Palette): string {
-  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${frameDefs(uid, m)}</defs><rect width="${W}" height="${H}" rx="${CORNER}" fill="url(#ed${uid})"/></svg>`;
-}
+/** The card's own width and corner, for what is laid over it at another size. */
+export { CORNER as CARD_CORNER, W as CARD_WIDTH };
 
 /**
- * A small card's whole face under its words, as one drawing: the picture, the foil at rest, and the frame
- * laid over them as a ring, which also trims whatever of the picture runs past its edge.
+ * The frame: the kind's own colour, light where the light falls. The same on both rarities but for a hint (owner
+ * 2027-01-01: "just one color and then there's this little hint of the rarity showing ... very subtle"): on a
+ * legendary the light corner is a little warmer and reaches a little further.
  */
-function faceXml(card: CardFace, uid: string, m: Palette, foil: boolean, detail: 0 | 1): string {
-  const ring = `M0 0H${W}V${H}H0ZM${FRAME} ${FRAME}V${H - FRAME}H${W - FRAME}V${FRAME}Z`;
-  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${frameDefs(uid, m)}</defs><g transform="translate(${FRAME} ${FRAME})">${sceneBody(card, uid, m, detail)}${foil ? stillFoil(finishOf(card), card.kind, uid, detail) : ''}</g><path fill-rule="evenodd" d="${ring}" fill="url(#ed${uid})"/></svg>`;
+function frameXml(uid: string, m: Palette, finish: Finish): string {
+  const gold = finish === 'legendary', ring = `M0 0H${W}V${H}H0ZM${FRAME} ${FRAME}V${H - FRAME}H${W - FRAME}V${FRAME}Z`;
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="ed${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${gold ? mixed(m.light, '#FDE68A', 0.3) : m.light}"/><stop offset="${gold ? 0.48 : 0.38}" stop-color="${m.mid}"/><stop offset="1" stop-color="${m.dark}"/></linearGradient></defs><path fill-rule="evenodd" d="${ring}" fill="url(#ed${uid})"/></svg>`;
+}
+
+/** One colour some of the way to another. */
+function mixed(from: string, to: string, part: number): string {
+  const at = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+  return '#' + [0, 1, 2].map((i) => Math.round(at(from, i) + (at(to, i) - at(from, i)) * part).toString(16).padStart(2, '0')).join('');
 }
 
 /** Where the "Taken" stamp and the crown lie on the card's 220 × 350: each is a small drawing of its own, not a picture the size of the card. */
@@ -317,46 +248,47 @@ export function PowerCard({ card, width = W, light, twinkle, dead }: {
   const d = dead ?? alive;
   const m = KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!;
   const finish = finishOf(card);
-  const edge = useMemo(() => edgeXml(uid, m), [uid, m]);
-  const scene = useMemo(() => sceneXml(card, uid), [card, uid]);
+  const art = artOf(card);
+  const frame = useMemo(() => frameXml(uid, m, finish), [uid, m, finish]);
   const name = useMemo(() => nameXml(card), [card]);
   const wedge = useMemo(() => wedgeXml(m), [m]);
   const mark = useMemo(() => markXml(card.kind), [card.kind]);
-  const grain = useMemo(() => grainXml(finish, card.kind), [finish, card.kind]);
-  const foil = useMemo(() => foilXml(finish, card.kind, uid), [finish, card.kind, uid]);
+  const grain = useMemo(() => grainXml(finish), [finish]);
+  const foil = useMemo(() => foilXml(finish, uid), [finish, uid]);
   const glare = useMemo(() => glareXml(finish, uid), [finish, uid]);
-  const sparkA = useMemo(() => sparklesXml(finish, card.kind, 0), [finish, card.kind]);
-  const sparkB = useMemo(() => sparklesXml(finish, card.kind, 1), [finish, card.kind]);
+  const sparkA = useMemo(() => sparksXml(card, 0), [card]);
+  const sparkB = useMemo(() => sparksXml(card, 1), [card]);
 
   const lit = useDerivedValue<number>(() => 1 - Math.min(1, Math.max(0, d.value)));
   const grainStyle = useAnimatedStyle(() => ({ opacity: lit.value }));
   const foilStyle = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ translateX: -IW / 2 - l.value * IW * 0.5 }] }));
   const aStyle = useAnimatedStyle(() => ({ opacity: (0.25 + 0.75 * t.value) * lit.value }));
   const bStyle = useAnimatedStyle(() => ({ opacity: (1 - 0.75 * t.value) * lit.value }));
+  const swell = useAnimatedStyle(() => ({ opacity: t.value * lit.value }));
 
   return (
     <Scaled width={width}>
-      <SvgXml xml={edge} width={W} height={H} style={StyleSheet.absoluteFill} />
-      <View style={styles.picture}>
-        <SvgXml xml={scene} width={IW} height={IH} />
-        {grain && (
-          <Animated.View pointerEvents="none" style={[styles.layer, grainStyle]}>
-            <SvgXml xml={grain} width={IW} height={IH} />
+      <View style={[styles.picture, { backgroundColor: m.dark }]}>
+        {art && <Image source={finish === 'legendary' ? art.legendary : art.rare} style={styles.art} contentFit="cover" />}
+        {art && finish === 'legendary' && (
+          <Animated.View pointerEvents="none" style={[styles.art, swell]}>
+            <Image source={art.light} style={styles.art} contentFit="cover" />
           </Animated.View>
         )}
-        {foil && (
-          <Animated.View pointerEvents="none" style={[styles.foil, foilStyle]}>
-            <SvgXml xml={foil} width={IW * 2} height={IH} />
-          </Animated.View>
-        )}
+        <Animated.View pointerEvents="none" style={[styles.layer, grainStyle]}>
+          <SvgXml xml={grain} width={IW} height={IH} />
+        </Animated.View>
+        <Animated.View pointerEvents="none" style={[styles.foil, foilStyle]}>
+          <SvgXml xml={foil} width={IW * 2} height={IH} />
+        </Animated.View>
         {sparkA && (
-          <Animated.View pointerEvents="none" style={[styles.layer, aStyle]}>
-            <SvgXml xml={sparkA} width={IW} height={IH} />
+          <Animated.View pointerEvents="none" style={[styles.art, aStyle]}>
+            <SvgXml xml={sparkA} width={IW} height={PH} />
           </Animated.View>
         )}
         {sparkB && (
-          <Animated.View pointerEvents="none" style={[styles.layer, bStyle]}>
-            <SvgXml xml={sparkB} width={IW} height={IH} />
+          <Animated.View pointerEvents="none" style={[styles.art, bStyle]}>
+            <SvgXml xml={sparkB} width={IW} height={PH} />
           </Animated.View>
         )}
         <View style={styles.slab}>
@@ -371,6 +303,7 @@ export function PowerCard({ card, width = W, light, twinkle, dead }: {
           <SvgXml xml={name} width={IW} height={NAME_H} style={styles.name} accessibilityLabel={card.name} />
         </View>
       </View>
+      <SvgXml xml={frame} width={W} height={H} style={StyleSheet.absoluteFill} />
       <Glare xml={glare} light={l} lit={lit} />
     </Scaled>
   );
@@ -389,11 +322,9 @@ function Drawing({ xml, width, height, style, label }: { xml: string; width: num
 
 /**
  * A card for grids, lists and small spots (owner 2026-12-18: the page of twenty cards lagged): the same
- * face with four drawings (the picture, foil and frame are one) and nothing animating, parsed once per
- * card and kept as one GPU picture while it scrolls. Its face is drawn at the size the card is shown, not
- * at the design's 220 × 350 and shrunk: a phone paints a drawing pixel by pixel before it is shown, and a
- * card in a list is a small share of the design's pixels (a card in a feed, a fiftieth). The full card (the gleam, the moving foil, the
- * twinkle) is for looking at one card: the viewer and the scratch reveal.
+ * face with nothing animating, its drawings parsed once per card and kept as one GPU picture while it
+ * scrolls. The full card (the gleam, the foil, the swelling light) is for looking at one card: the viewer and
+ * the scratch reveal.
  */
 export const PowerCardLite = memo(function PowerCardLite({ card, width = W, taken, mine }: {
   card: CardFace;
@@ -403,15 +334,16 @@ export const PowerCardLite = memo(function PowerCardLite({ card, width = W, take
   /** In the library: you hold it. A faint crown in the picture's corner. */
   mine?: boolean;
 }) {
-  // Ids from the card, not the mount, so its drawings are the same strings every time (the parse cache).
-  const uid = `k${card.key.replace(/[^a-zA-Z0-9]/g, '')}`;
+  const finish = taken ? 'rare' : finishOf(card), art = artOf(card);
+  // Ids from what is drawn, not the mount, so the drawings are the same strings every time (the parse cache).
+  const uid = `k${taken ? 'taken' : card.kind}${finish}`;
   const m = taken ? DRAINED : (KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!);
   const height = width * CARD_RATIO, scale = width / W;
   return (
     <View renderToHardwareTextureAndroid shouldRasterizeIOS style={{ width, height, borderRadius: CORNER * scale, overflow: 'hidden' }}>
-      <Drawing xml={faceXml(card, uid, m, !taken, width >= 100 ? 1 : 0)} width={width} height={height} style={StyleSheet.absoluteFill} />
       <View style={[styles.base, { transform: [{ scale }], transformOrigin: 'top left' }]}>
-        <View style={[styles.picture, styles.clear]}>
+        <View style={[styles.picture, { backgroundColor: m.dark }]}>
+          {art && <Image source={taken ? art.taken : art[finish]} style={styles.art} contentFit="cover" />}
           <View style={styles.slab}>
             <Drawing xml={wedgeXml(m)} width={IW} height={SLANT + 2} />
             <View style={styles.words}>
@@ -425,6 +357,7 @@ export const PowerCardLite = memo(function PowerCardLite({ card, width = W, take
           </View>
         </View>
       </View>
+      <Drawing xml={frameXml(uid, m, finish)} width={width} height={height} style={StyleSheet.absoluteFill} />
       {taken && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.shade]} />}
       {taken && <Drawing xml={stampXml()} width={STAMP.w * scale} height={STAMP.h * scale} style={{ position: 'absolute', left: STAMP.x * scale, top: STAMP.y * scale }} label="Taken" />}
       {mine && <Drawing xml={crownXml()} width={CROWN.size * scale} height={CROWN.size * scale} style={{ position: 'absolute', left: CROWN.x * scale, top: CROWN.y * scale }} label="Yours" />}
@@ -480,11 +413,10 @@ ${sparklePath(cx, 52, 10, '#FBBF24')}
 const styles = StyleSheet.create({
   base: { position: 'absolute', left: 0, top: 0, width: W, height: H },
   // The picture's window in the frame; it trims the foil, the sparkles and the sign.
-  picture: { position: 'absolute', left: FRAME, top: FRAME, width: IW, height: IH, borderRadius: 1, overflow: 'hidden', backgroundColor: '#070B16' },
+  picture: { position: 'absolute', left: FRAME, top: FRAME, width: IW, height: IH, borderRadius: 1, overflow: 'hidden' },
+  art: { position: 'absolute', left: 0, top: 0, width: IW, height: PH },
   // Over a taken card.
   shade: { backgroundColor: 'rgba(5,7,13,0.35)' },
-  // On a small card the picture is already in the face's drawing underneath.
-  clear: { backgroundColor: 'transparent' },
   foil: { position: 'absolute', left: 0, top: 0, width: IW * 2, height: IH },
   layer: { position: 'absolute', left: 0, top: 0, width: IW, height: IH },
   glare: { position: 'absolute', left: 0, top: 0, width: W * 2, height: H },

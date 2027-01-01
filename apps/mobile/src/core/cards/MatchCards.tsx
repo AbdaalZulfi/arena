@@ -12,7 +12,7 @@ import { DeclareSheet } from '@/src/core/cards/CardChoiceSheet';
 import { CardStage, StageButtons } from '@/src/core/cards/CardViewer';
 import { limitOf, withoutLimit } from '@/src/core/cards/limits';
 import { UseCardSheet } from '@/src/core/cards/UseCardSheet';
-import { CardBack, PowerCardLite } from '@/src/core/cards/PowerCard';
+import { CardBack, copyOf, PowerCardLite } from '@/src/core/cards/PowerCard';
 import { colors, fonts, iconSize, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
@@ -89,7 +89,16 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   // Your card waiting for their answer, put away to look at the page.
   const [putAway, setPutAway] = useState<number | null>(null);
   const state = live.data;
-  const byId = useMemo(() => new Map((deck.data ?? []).map((c) => [c.id, c])), [deck.data]);
+  // Yours as the copies you hold; one of theirs is drawn as the copy they played (every card exists once).
+  const held = state?.mine;
+  const byId = useMemo(() => {
+    const own = new Map((held ?? []).map((c) => [c.cardId, c.rarity]));
+    return new Map((deck.data ?? []).map((c) => [c.id, copyOf(c, own.get(c.id))]));
+  }, [deck.data, held]);
+  const theirCopy = (p: { cardId: number; rarity: string }): Card | null => {
+    const card = byId.get(p.cardId);
+    return card ? copyOf(card, p.rarity) : null;
+  };
   // The deck is kept for an hour: a card that came out since (you hold it, or they played it) isn't in it
   // yet, so it's fetched again rather than left out.
   const refetchDeck = deck.refetch;
@@ -137,11 +146,11 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
   const incoming = focused && state.incoming ? state.incoming : null;
   const waiting = focused && mine?.state === 'pending' && putAway !== mine.playId ? mine : null;
   const waitingCard = waiting ? (byId.get(waiting.cardId) ?? null) : null;
-  const incomingCard = incoming ? (byId.get(incoming.cardId) ?? null) : null;
+  const incomingCard = incoming ? theirCopy(incoming) : null;
   // A card of theirs that isn't waiting for your answer: one nobody can answer (played on themselves), an
   // answer of theirs, or one a Ward stopped.
   const theirs = focused && !incoming && state.opponentPlay && !seen.has(state.opponentPlay.playId) ? state.opponentPlay : null;
-  const theirCard = theirs ? (byId.get(theirs.cardId) ?? null) : null;
+  const theirCard = theirs ? theirCopy(theirs) : null;
   const sawIt = (playId: number) => {
     seen.add(playId);
     setTick((t) => t + 1);
@@ -243,7 +252,7 @@ export function MatchCards({ leagueId, seriesId, opponentName, button = true, be
           }
         }}
         onDone={(card, line, state) => {
-          const stopped = answering ? (byId.get(answering.cardId) ?? null) : null;
+          const stopped = answering ? theirCopy(answering) : null;
           if (answering) seen.add(answering.playId);
           setOpen(false);
           setAnswering(null);

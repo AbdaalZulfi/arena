@@ -91,10 +91,5 @@ class CardPowersTest extends IntegrationTest {
             if (timing.equals("outside")) assertThat(c.get("play").get("prompt").asString()).isNotBlank();
         });
         assertThat(deck.findValues("key").stream().map(k -> k.asString())).contains("challenge");
-        deck.forEach(c -> {
-            if (c.get("key").asString().equals("challenge")) {
-                assertThat(c.get("rarity").asString()).isEqualTo("ghost");
-            }
-        });
     }
 }

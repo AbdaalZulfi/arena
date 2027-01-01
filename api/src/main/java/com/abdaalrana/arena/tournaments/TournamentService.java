@@ -496,7 +496,7 @@ public class TournamentService {
                 .param("t", t.getId()).query((rs, n) -> new Played(rs.getLong(1), rs.getLong(2))).optional().orElse(null);
         jdbc.sql("delete from card_plays where tournament_id = :t and effect = 'challenge'").param("t", t.getId()).update();
         if (played != null && cards.holder(t.getLeagueId(), played.cardId()).isEmpty()) {
-            cards.give(t.getLeagueId(), t.getId(), played.cardId(), played.userId());
+            cards.giveBack(t.getLeagueId(), t.getId(), played.cardId(), played.userId());
         }
     }
 

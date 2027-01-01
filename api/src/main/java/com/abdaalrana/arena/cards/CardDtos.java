@@ -13,10 +13,10 @@ public final class CardDtos {
 
     /**
      * One of your packs: the tournament it came from, the card it's for, and once scratched (openedAt)
-     * whether the card was inside (won).
+     * whether the card was inside (won) and as which copy you hold it now (rarity: rare or legendary).
      */
     public record PackDto(Long id, Long tournamentId, String title, CardRefDto card, Instant createdAt, @ApiNullable Instant openedAt,
-            @ApiNullable Boolean won) {
+            @ApiNullable Boolean won, @ApiNullable String rarity) {
     }
 
     private CardDtos() {
@@ -25,8 +25,8 @@ public final class CardDtos {
     /**
      * A power card of the deck (PLAN.md 3.9). Never who holds it (user decision 2026-12-17: nobody knows
      * your cards). taken: somebody in the league holds it (owner 2026-12-30: every card exists once, so the
-     * library says which are taken, never by whom). kind: luck, rival, role or guard; rarity: common, rare, epic, legendary or ghost (its
-     * finish, only a look); cooldown: tournament, season, week, final or title_fight; play: how it's played.
+     * library says which are taken, never by whom). kind: luck, rival, role or guard; rarity: always
+     * rare, the look a card has where it is nobody's copy (a copy's own is on MyCardDto and on a play); cooldown: tournament, season, week, final or title_fight; play: how it's played.
      */
     public record CardDto(Long id, String key, String name, String kind, String rarity, Long titleId, String title,
             String description, String cooldown, PlayDto play, boolean taken) {
@@ -55,8 +55,8 @@ public final class CardDtos {
         }
     }
 
-    /** One of your own cards: since when, and where you won it (null: given at release). */
-    public record MyCardDto(Long cardId, Instant since, @ApiNullable Long wonInTournamentId, @ApiNullable String wonIn) {
+    /** One of your own cards: your copy's rarity (rare or legendary), since when, and where you won it (null: given at release). */
+    public record MyCardDto(Long cardId, String rarity, Instant since, @ApiNullable Long wonInTournamentId, @ApiNullable String wonIn) {
     }
 
     /** A card named on a tournament: the one on the line. */

@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, G, Line, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 
 import { useOpenPack, type Card, type Pack } from '@/src/core/cards/api';
-import { CARD_RATIO, CardBack, PowerCard } from '@/src/core/cards/PowerCard';
+import { CARD_CORNER, CARD_RATIO, CARD_WIDTH, CardBack, copyOf, PowerCard } from '@/src/core/cards/PowerCard';
 import { outline } from '@/src/core/cards/outline';
 import { colors, fonts, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -27,7 +27,8 @@ const ROWS = 12;
 
 /**
  * A pack scratched open (owner 2026-12-18): the foil over the card; scratch it off with a finger. What's
- * inside was decided when the pack was made; the first scratch opens it, the rest only shows it. Halfway scratched, the rest falls away: the card is yours, or it was a dud.
+ * inside was decided when the pack was made; the first scratch opens it, the rest only shows it. Halfway scratched, the rest falls away: the card is yours,
+ * the rare one or the legendary one (even odds, owner 2027-01-01), or it was a dud (packs from before 2026-12-18).
  */
 export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: number; pack: Pack; card: Card | undefined; onClose: () => void }) {
   const insets = useSafeAreaInsets();
@@ -39,6 +40,7 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
 
   const [revealed, setRevealed] = useState<boolean>(pack.openedAt != null);
   const [won, setWon] = useState<boolean | null>(pack.won ?? null);
+  const [rarity, setRarity] = useState<string | null>(pack.rarity ?? null);
   // The scratching lives on the UI thread (owner 2026-12-18: it wasn't smooth): one thick line that grows
   // under the finger, and the cells it has covered. React hears of it only when enough is scratched.
   const line = useSharedValue<string>('');
@@ -54,7 +56,7 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
   const start = () => {
     if (started.current) return;
     started.current = true;
-    open.mutate(pack.id, { onSuccess: (p) => setWon(p.won ?? false), onError: () => (started.current = false) });
+    open.mutate(pack.id, { onSuccess: (p) => { setRarity(p.rarity ?? null); setWon(p.won ?? false); }, onError: () => (started.current = false) });
   };
   // Scratched enough (or all) before the answer came: it falls away as soon as it's here.
   useEffect(() => {
@@ -123,7 +125,7 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
 
   const coverStyle = useAnimatedStyle(() => ({ opacity: cover.value }));
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
-  const name = pack.card.name;
+  const name = pack.card.name, legendary = rarity === 'legendary';
 
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} transparent={false}>
@@ -131,7 +133,7 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
         <View style={styles.top}>
           <View style={styles.flex}>
             <Text variant="small" muted numberOfLines={1}>{pack.title}</Text>
-            <Text fixed style={styles.title} numberOfLines={1}>{revealed ? (won ? `${name} is yours` : 'A dud') : `${name} is inside`}</Text>
+            <Text fixed style={styles.title} numberOfLines={1}>{revealed ? (won ? (legendary ? `Legendary ${name}` : `${name} is yours`) : 'A dud') : `${name} is inside`}</Text>
           </View>
           <IconButton icon={X} label="Close" onPress={onClose} />
         </View>
@@ -139,7 +141,7 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
         <View style={styles.stage}>
           <Animated.View style={[{ width: cardW, height: cardH }, cardStyle]}>
             {/* What's inside, under the foil. */}
-            {won && card ? <PowerCard card={card} width={cardW} /> : <View style={styles.dud}><CardBack width={cardW} /></View>}
+            {won && card ? <PowerCard card={copyOf(card, rarity)} width={cardW} /> : <View style={styles.dud}><CardBack width={cardW} /></View>}
             {revealed && won === false && (
               <View style={[StyleSheet.absoluteFill, styles.dudWord]} pointerEvents="none">
                 <Text fixed style={styles.dudText}>Dud</Text>
@@ -157,14 +159,14 @@ export function ScratchPack({ leagueId, pack, card, onClose }: { leagueId: numbe
         <View style={styles.foot}>
           {revealed ? (
             <>
-              <Text muted style={styles.center}>{won ? 'Play it in your next tournament.' : 'Win another title for another go.'}</Text>
+              <Text muted style={styles.center}>{!won ? 'Win another title for another go.' : legendary ? 'The legendary one. Play it in your next tournament.' : 'The rare one. Defend the title for another go at the legendary.'}</Text>
               <Button title="Done" onPress={onClose} />
             </>
           ) : open.isError ? (
             <Text style={styles.center} color={colors.danger}>{(open.error as Error).message}</Text>
           ) : (
             <View style={styles.hint}>
-              <Text muted>Scratch it with your finger</Text>
+              <Text muted>Rare or legendary? Scratch it with your finger</Text>
               <IconButton icon={Sparkles} label="Scratch it all" onPress={reveal} disabled={waiting} />
             </View>
           )}
@@ -196,7 +198,7 @@ function Foil({ width, height, title, scratched }: { width: number; height: numb
         </Mask>
       </Defs>
       <G mask="url(#scratched)">
-        <Rect x="0" y="0" width={width} height={height} rx={14} fill="url(#foil)" />
+        <Rect x="0" y="0" width={width} height={height} rx={(CARD_CORNER * width) / CARD_WIDTH} fill="url(#foil)" />
         {lines}
         {/* Outlines, not SVG text: see `outline`. */}
         <Path d={outline('SCRATCH', width * 0.2, { x: width / 2, y: height * 0.44, anchor: 'middle' }).d} fill="#374151" />

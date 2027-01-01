@@ -1,15 +1,15 @@
 package com.abdaalrana.arena.cards;
 
 import java.util.Arrays;
-import java.util.Optional;
+import java.util.random.RandomGenerator;
 
 /**
- * How rare a card is (PLAN.md 3.9): its finish (common plain, rare silver, epic the kind's colour,
- * legendary gold, ghost pale). Only a look since 2026-12-18 (owner: the odds are gone, a title's
- * champion always gets its card). Stored by level.
+ * How fancy a copy of a card looks, and nothing more: it plays the same (PLAN.md 3.9). Two of them, and a
+ * pack is even odds which one is inside (owner 2027-01-01: "you have a 50-50 chance ... either you get this
+ * or this one"). It belongs to the copy somebody holds, not to the card. Stored by level.
  */
 public enum Rarity {
-    COMMON(1), RARE(2), EPIC(3), LEGENDARY(4), GHOST(5);
+    RARE(2), LEGENDARY(4);
 
     private final int level;
 
@@ -21,17 +21,18 @@ public enum Rarity {
         return level;
     }
 
-    /** Its name in the seed file and the API: "common", "ghost". */
+    /** Its name in the API: "rare", "legendary". */
     public String id() {
         return name().toLowerCase();
+    }
+
+    /** What a new pack holds. */
+    public static Rarity roll(RandomGenerator random) {
+        return random.nextBoolean() ? LEGENDARY : RARE;
     }
 
     public static Rarity ofLevel(int level) {
         return Arrays.stream(values()).filter(r -> r.level == level).findFirst()
                 .orElseThrow(() -> new IllegalStateException("No rarity " + level));
-    }
-
-    public static Optional<Rarity> ofId(String id) {
-        return Arrays.stream(values()).filter(r -> r.id().equals(id)).findFirst();
     }
 }

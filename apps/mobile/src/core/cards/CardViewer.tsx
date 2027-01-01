@@ -18,7 +18,7 @@ import { SvgXml } from 'react-native-svg';
 
 import { type Card } from '@/src/core/cards/api';
 import { BrokenCard } from '@/src/core/cards/BrokenCard';
-import { CARD_RATIO, CardBack, finishOf, KIND_COLOURS, PowerCard } from '@/src/core/cards/PowerCard';
+import { CARD_RATIO, CardBack, finishOf, PowerCard } from '@/src/core/cards/PowerCard';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, palettes, radius, space, themeName } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
@@ -35,7 +35,7 @@ const PALE = '#F9FAFB', INK = '#111827';
 export function howToGetIt(card: Card): [string, string] {
   return [
     `Win ${card.title} and scratch its pack.`,
-    `It's always inside. If someone holds it, you take it.`,
+    `It's always inside, rare or legendary: even odds. If someone holds it, you take it.`,
   ];
 }
 
@@ -194,7 +194,7 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
       <Animated.View pointerEvents="box-none" style={[styles.bottom, { bottom: insets.bottom + space.md }, chromeStyle]}>
         {info && (
           <Pressable onPress={() => setInfo(false)} accessibilityRole="text" style={styles.info}>
-            {mine !== undefined && <Text fixed style={styles.infoStrong}>{mine ? `You won it in ${mine}.` : 'You have it.'}</Text>}
+            {mine !== undefined && <Text fixed style={styles.infoStrong}>{`You have the ${finishOf(card)} one${mine ? `, won in ${mine}` : ''}.`}</Text>}
             <Text fixed style={styles.infoHead}>How to get it</Text>
             <Text fixed style={styles.infoText}>{line1}</Text>
             <Text fixed style={styles.infoMuted}>{line2}</Text>
@@ -212,9 +212,8 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
   );
 }
 
-/** The light behind the card: rarer, brighter. Legendary gets turning gold rays. */
+/** The light behind the card: pale for a rare one; for a legendary gold, with faint turning rays. */
 function haloXml(card: Card, size: number): string {
-  const m = KIND_COLOURS[card.kind] ?? KIND_COLOURS.luck!;
   const c = size / 2;
   const rays = (n: number, colour: (i: number) => string, a: number, w: number) => {
     let out = '';
@@ -227,29 +226,9 @@ function haloXml(card: Card, size: number): string {
   const glow = (colour: string, a: number, r = 0.5) =>
     `<radialGradient id="h" cx="50%" cy="50%" r="${r * 100}%"><stop offset="0" stop-color="${colour}" stop-opacity="${a}"/><stop offset="1" stop-color="${colour}" stop-opacity="0"/></radialGradient>`;
   const fade = `<radialGradient id="f" cx="50%" cy="50%" r="50%"><stop offset="0.25" stop-color="#03050A" stop-opacity="0"/><stop offset="1" stop-color="#03050A" stop-opacity="1"/></radialGradient>`;
-  let body: string;
-  let defs: string;
-  switch (finishOf(card)) {
-    case 'ghost':
-      defs = glow('#E0F2FE', 0.36) + fade;
-      body = rays(28, (i) => (i % 2 ? '#F8FAFC' : '#94A3B8'), 0.22, 0.05) + `<rect width="${size}" height="${size}" fill="url(#h)"/>`;
-      break;
-    case 'legendary':
-      defs = glow('#F59E0B', 0.42) + fade;
-      body = rays(28, (i) => (i % 2 ? '#FCD34D' : '#B45309'), 0.3, 0.05) + `<rect width="${size}" height="${size}" fill="url(#h)"/>`;
-      break;
-    case 'epic':
-      defs = glow(m.mid, 0.5) + fade;
-      body = rays(16, () => m.light, 0.1, 0.04) + `<rect width="${size}" height="${size}" fill="url(#h)"/>`;
-      break;
-    case 'rare':
-      defs = glow('#E5E7EB', 0.2) + fade;
-      body = `<rect width="${size}" height="${size}" fill="url(#h)"/>`;
-      break;
-    default:
-      defs = glow(m.mid, 0.16) + fade;
-      body = `<rect width="${size}" height="${size}" fill="url(#h)"/>`;
-  }
+  const legendary = finishOf(card) === 'legendary';
+  const defs = (legendary ? glow('#F59E0B', 0.26) : glow('#E5E7EB', 0.16)) + fade;
+  const body = (legendary ? rays(28, (i) => (i % 2 ? '#FCD34D' : '#B45309'), 0.14, 0.05) : '') + `<rect width="${size}" height="${size}" fill="url(#h)"/>`;
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><defs>${defs}</defs>${body}<rect width="${size}" height="${size}" fill="url(#f)"/></svg>`;
 }
 

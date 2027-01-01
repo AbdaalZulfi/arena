@@ -1393,6 +1393,7 @@ export interface components {
             name: string;
             /** Format: date-time */
             playedAt: string;
+            rarity: string;
             /** Format: int64 */
             seriesId?: number | null;
             state: string;
@@ -1413,6 +1414,7 @@ export interface components {
             /** Format: int64 */
             cardId: number;
             key: string;
+            rarity: string;
             ready: boolean;
             reason?: string | null;
         };
@@ -1687,6 +1689,7 @@ export interface components {
             name: string;
             /** Format: int64 */
             playId: number;
+            rarity: string;
             summary: string;
         };
         KillRequest: {
@@ -1819,6 +1822,7 @@ export interface components {
         MyCardDto: {
             /** Format: int64 */
             cardId: number;
+            rarity: string;
             /** Format: date-time */
             since: string;
             wonIn?: string | null;
@@ -1844,6 +1848,7 @@ export interface components {
             name: string;
             /** Format: int64 */
             playId: number;
+            rarity: string;
             state: string;
             summary: string;
         };
@@ -1855,6 +1860,7 @@ export interface components {
             id: number;
             /** Format: date-time */
             openedAt?: string | null;
+            rarity?: string | null;
             title: string;
             /** Format: int64 */
             tournamentId: number;
