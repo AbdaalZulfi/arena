@@ -1,6 +1,6 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import * as Updates from 'expo-updates';
-import { Box, Dices, Download } from 'lucide-react-native';
+import { Box, Dice5, Dices, Download } from 'lucide-react-native';
 import { useEffect, useState, type RefObject } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
@@ -157,6 +157,21 @@ export function VersionDetails({ info, onLeave }: { info: AppVersionInfo; onLeav
             style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
             <Text style={styles.flex}>Try the Blender dice</Text>
             <Box size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+          </Pressable>
+        )}
+        {me?.role === 'ADMIN' && (
+          // A try-out (owner 2027-01-01): the Lucky Lives roll with the dice and the tray he made in Blender. Three fair
+          // dice, nothing saved. Once he says yes they become the real roll (LivesRoll) and this row goes.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Try the new Abdaal-made dice"
+            onPress={() => {
+              onLeave?.();
+              showDice({ title: 'Lucky Lives', lives: null, tray: true, onDone: () => undefined });
+            }}
+            style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
+            <Text style={styles.flex}>Try the new Abdaal-made dice</Text>
+            <Dice5 size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
           </Pressable>
         )}
       </View>

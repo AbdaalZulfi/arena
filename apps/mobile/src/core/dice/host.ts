@@ -9,6 +9,8 @@ export interface DiceAsk {
   id: number; title: string; lives: number | null; onDone: () => void;
   /** A try-out of the Blender die (Settings, the admin's): the last table's dice, as that die, thrown as often as wanted. Nothing is at stake. */
   model?: boolean;
+  /** The Lucky Lives dice modelled in Blender, in their tray (tray.ts), in place of the neon ones. A try-out from Settings until the owner has seen them on his phone. */
+  tray?: boolean;
 }
 /**
  * A table of dice lying under a page that is see-through over it (the Play tab, owner 2026-12-31): what each
