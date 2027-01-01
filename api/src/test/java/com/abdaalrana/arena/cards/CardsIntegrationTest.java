@@ -82,7 +82,8 @@ class CardsIntegrationTest extends IntegrationTest {
             assertThat(c.has("holderUserId")).isFalse();
             if (c.get("key").asString().equals("rampage")) {
                 assertThat(c.get("title").asString()).isEqualTo("Maniac Monarch");
-                assertThat(c.get("rarity").asString()).isEqualTo("epic");
+                // A card has no rarity of its own; the library shows the rare one.
+                assertThat(c.get("rarity").asString()).isEqualTo("rare");
             }
         }
         // Your own cards: signed in only.
@@ -135,6 +136,55 @@ class CardsIntegrationTest extends IntegrationTest {
         assertThat(mine(league, league.c())).isEmpty();
         assertThat(mine(league, league.b())).containsExactly(steal);
         assertThat(pushes.to(league.c().userId())).extracting(m -> m.heading()).contains("Steal is gone");
+    }
+
+    /** What the pack was rolled, whatever the dice said. */
+    private void rolled(League league, int level) {
+        sql.sql("update card_packs set rarity = :r where league_id = :l and opened_at is null").param("r", level).param("l", league.id()).update();
+    }
+
+    private String rarityHeld(League league, Player p) {
+        return read(get("/v1/me/cards?leagueId=" + league.id(), p.token())).get(0).get("rarity").asString();
+    }
+
+    @Test
+    void aPackHoldsTheRareOrTheLegendaryAndATitlesNextChampionRollsTheirOwn() {
+        League league = newLeague();
+        long steal = cardId("steal");
+        playFor(league, steal, league.b().userId(), List.of(), null);
+        rolled(league, 4);
+        JsonNode pack = packs(league, league.b()).get(0);
+        // Sealed: not said yet.
+        assertThat(pack.get("rarity").isNull()).isTrue();
+        assertThat(scratch(league, league.b(), pack.get("id").asLong()).get("rarity").asString()).isEqualTo("legendary");
+        assertThat(rarityHeld(league, league.b())).isEqualTo("legendary");
+
+        // c takes the title: b's legendary isn't passed on.
+        playFor(league, steal, league.c().userId(), List.of(), null);
+        rolled(league, 2);
+        assertThat(scratch(league, league.c(), packs(league, league.c()).get(0).get("id").asLong()).get("rarity").asString()).isEqualTo("rare");
+        assertThat(mine(league, league.b())).isEmpty();
+        assertThat(rarityHeld(league, league.c())).isEqualTo("rare");
+    }
+
+    @Test
+    void aChampionWhoDefendsScratchesAgainAndKeepsTheBetterOne() {
+        League league = newLeague();
+        long steal = cardId("steal");
+        // A card held since before rarities is the rare one.
+        hold(league, league.b(), steal);
+        assertThat(rarityHeld(league, league.b())).isEqualTo("rare");
+        playFor(league, steal, league.b().userId(), List.of(), null);
+        rolled(league, 4);
+        assertThat(scratch(league, league.b(), packs(league, league.b()).get(0).get("id").asLong()).get("rarity").asString()).isEqualTo("legendary");
+        assertThat(rarityHeld(league, league.b())).isEqualTo("legendary");
+
+        playFor(league, steal, league.b().userId(), List.of(), null);
+        rolled(league, 2);
+        JsonNode again = scratch(league, league.b(), packs(league, league.b()).get(0).get("id").asLong());
+        assertThat(again.get("rarity").asString()).isEqualTo("legendary");
+        assertThat(rarityHeld(league, league.b())).isEqualTo("legendary");
+        assertThat(mine(league, league.b())).containsExactly(steal);
     }
 
     @Test

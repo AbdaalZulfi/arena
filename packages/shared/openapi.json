@@ -272,6 +272,9 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "rarity" : {
+            "type" : "string"
+          },
           "seriesId" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
@@ -291,7 +294,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "id", "key", "kind", "name", "playedAt", "state", "userId" ],
+        "required" : [ "id", "key", "kind", "name", "playedAt", "rarity", "state", "userId" ],
         "type" : "object"
       },
       "CardRefDto" : {
@@ -322,6 +325,9 @@
           "key" : {
             "type" : "string"
           },
+          "rarity" : {
+            "type" : "string"
+          },
           "ready" : {
             "type" : "boolean"
           },
@@ -329,7 +335,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "cardId", "key", "ready" ],
+        "required" : [ "cardId", "key", "rarity", "ready" ],
         "type" : "object"
       },
       "ChoiceDto" : {
@@ -1126,11 +1132,14 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "rarity" : {
+            "type" : "string"
+          },
           "summary" : {
             "type" : "string"
           }
         },
-        "required" : [ "answerable", "byUserId", "cardId", "key", "name", "playId", "summary" ],
+        "required" : [ "answerable", "byUserId", "cardId", "key", "name", "playId", "rarity", "summary" ],
         "type" : "object"
       },
       "KillRequest" : {
@@ -1473,6 +1482,9 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "rarity" : {
+            "type" : "string"
+          },
           "since" : {
             "format" : "date-time",
             "type" : "string"
@@ -1485,7 +1497,7 @@
             "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "cardId", "since" ],
+        "required" : [ "cardId", "rarity", "since" ],
         "type" : "object"
       },
       "NameRequest" : {
@@ -1540,6 +1552,9 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "rarity" : {
+            "type" : "string"
+          },
           "state" : {
             "type" : "string"
           },
@@ -1547,7 +1562,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "cardId", "key", "name", "playId", "state", "summary" ],
+        "required" : [ "cardId", "key", "name", "playId", "rarity", "state", "summary" ],
         "type" : "object"
       },
       "PackDto" : {
@@ -1565,6 +1580,9 @@
           },
           "openedAt" : {
             "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "rarity" : {
             "type" : [ "string", "null" ]
           },
           "title" : {

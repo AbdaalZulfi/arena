@@ -11,7 +11,7 @@ import com.abdaalrana.arena.games.mlbb.cards.MlbbCardGameState;
 import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
 
 /**
- * Gauntlet: the hero you point at, blind, is the one your opponent plays: the rest of their hand is gone,
+ * Forced Hand (called Gauntlet until 2027-01-01, as its key still is): the hero you point at, blind, is the one your opponent plays: the rest of their hand is gone,
  * and a pick they had made comes back.
  */
 @Component
@@ -45,6 +45,6 @@ public class GauntletPower extends BlindPickPower {
         }
         heroes.setHand(g.seriesId(), g.opponentId(), game, List.of(hero));
         heroes.clearPick(g.seriesId(), g.opponentId(), game);
-        return g.me() + " threw down the Gauntlet: " + g.them() + " plays the hero " + g.me() + " pointed at.";
+        return g.me() + " forced " + g.them() + "'s hand: " + g.them() + " plays the hero " + g.me() + " pointed at.";
     }
 }

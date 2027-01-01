@@ -450,6 +450,11 @@ public class CardPlays {
         GameContext ctx = context(g, null);
         List<CardStateDto> mine = new ArrayList<>();
         List<Card> held = held(leagueId, userId);
+        Map<Long, String> rarities = new HashMap<>();
+        jdbc.sql("select card_id, rarity from card_holds where league_id = :l and user_id = :u and until is null")
+                .param("l", leagueId).param("u", userId).query(rs -> {
+                    rarities.put(rs.getLong(1), Rarity.ofLevel(rs.getInt(2)).id());
+                });
         // Why each card can't be played now (null: it can), worked out once: the answers below ask again.
         Map<Long, String> blocked = new HashMap<>();
         for (Card c : held) {
@@ -460,7 +465,7 @@ public class CardPlays {
             blocked.put(c.id(), no);
             // An answer waits for a card to answer: not ready, and nothing to say about it. Its colour says it's
             // a defence (owner 2026-12-19: no "Play it when..." line in your cards).
-            mine.add(new CardStateDto(c.id(), c.key(), no == null && !(c.power() instanceof AnswerPower), no));
+            mine.add(new CardStateDto(c.id(), c.key(), rarities.get(c.id()), no == null && !(c.power() instanceof AnswerPower), no));
         }
         PlayResultDto myPlay = jdbc.sql("""
                 select id, card_id, user_id, target_user_id, series_id, game, effect, state, snapshot, summary from card_plays
@@ -477,11 +482,12 @@ public class CardPlays {
                 ? held(leagueId, g.opponent()).size() : null;
         // The card they played this game (not one you undid): you see every card played, also one on themselves.
         OpponentPlayDto theirs = jdbc.sql("""
-                select p.id, c.id, c.key, c.name, p.state, p.summary from card_plays p join cards c on c.id = p.card_id
+                select p.id, c.id, c.key, c.name, p.rarity, p.state, p.summary from card_plays p join cards c on c.id = p.card_id
                 where p.series_id = :s and p.game = :g and p.user_id = :o and p.state in ('applied', 'blocked')
                 order by p.id desc limit 1""")
                 .param("s", seriesId).param("g", game).param("o", g.opponent())
-                .query((rs, n) -> new OpponentPlayDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)))
+                .query((rs, n) -> new OpponentPlayDto(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), Rarity.ofLevel(rs.getInt(5)).id(),
+                        rs.getString(6), rs.getString(7)))
                 .optional().orElse(null);
         List<GameRuleDto> rules = fx.rules(seriesId, game).stream().map(r -> new GameRuleDto(r.userId(), r.kind(), r.what())).toList();
         return new SeriesCardsDto(game, mine, myPlay, incoming, fx.unpicked(seriesId, g.opponent(), game), roles, choosing, theirs, rules);
@@ -508,7 +514,8 @@ public class CardPlays {
             }
         }
         PlayRequest said = read(jdbc.sql("select coalesce(request, '|||') from card_plays where id = :id").param("id", p.id()).query((rs, n) -> rs.getString(1)).single());
-        return new IncomingDto(p.id(), pc.id(), pc.key(), pc.name(), p.userId(), p.summary(), answerable, declared(incoming, said));
+        String rarity = Rarity.ofLevel(jdbc.sql("select rarity from card_plays where id = :id").param("id", p.id()).query(Integer.class).single()).id();
+        return new IncomingDto(p.id(), pc.id(), pc.key(), pc.name(), rarity, p.userId(), p.summary(), answerable, declared(incoming, said));
     }
 
     /**
@@ -533,13 +540,13 @@ public class CardPlays {
     @Transactional(readOnly = true)
     public List<CardPlayDto> feed(Long leagueId, Long tournamentId) {
         return jdbc.sql("""
-                select p.id, c.key, c.name, c.kind, p.user_id, p.target_user_id, p.series_id, p.game, p.state, p.summary, p.played_at
+                select p.id, c.key, c.name, c.kind, p.rarity, p.user_id, p.target_user_id, p.series_id, p.game, p.state, p.summary, p.played_at
                 from card_plays p join cards c on c.id = p.card_id
                 where p.league_id = :l and p.tournament_id = :t order by p.id desc""")
                 .param("l", leagueId).param("t", tournamentId)
-                .query((rs, n) -> new CardPlayDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5),
-                        (Long) rs.getObject(6), (Long) rs.getObject(7), (Integer) rs.getObject(8), rs.getString(9), rs.getString(10),
-                        rs.getTimestamp(11).toInstant()))
+                .query((rs, n) -> new CardPlayDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), Rarity.ofLevel(rs.getInt(5)).id(),
+                        rs.getLong(6), (Long) rs.getObject(7), (Long) rs.getObject(8), (Integer) rs.getObject(9), rs.getString(10), rs.getString(11),
+                        rs.getTimestamp(12).toInstant()))
                 .list();
     }
 
@@ -727,12 +734,15 @@ public class CardPlays {
                 .orElseThrow(() -> ApiException.conflict("NO_CARDS", "Cards aren't played in this game."));
     }
 
+    /** The play, with the rarity of the copy it was played from: the one they hold, or held until this play used it up. */
     private Long insert(Long leagueId, Long cardId, Long userId, Long target, Long tournamentId, Long seriesId, Integer game, String effect,
             String state, Long responseTo, Long targetCard, String summary, String snapshot) {
         return jdbc.sql("""
                 insert into card_plays (league_id, card_id, user_id, target_user_id, tournament_id, series_id, game, effect, state,
-                    response_to, target_card_id, summary, snapshot, played_at)
-                values (:l, :c, :u, :tu, :t, :s, :g, :e, :st, :r, :tc, :sum, :snap, :at) returning id""")
+                    response_to, target_card_id, summary, snapshot, played_at, rarity)
+                values (:l, :c, :u, :tu, :t, :s, :g, :e, :st, :r, :tc, :sum, :snap, :at, coalesce((
+                    select h.rarity from card_holds h where h.league_id = :l and h.card_id = :c and h.user_id = :u
+                    order by h.until is not null, h.since desc, h.id desc limit 1), 2)) returning id""")
                 .param("l", leagueId).param("c", cardId).param("u", userId).param("tu", target).param("t", tournamentId)
                 .param("s", seriesId).param("g", game).param("e", effect).param("st", state).param("r", responseTo)
                 .param("tc", targetCard).param("sum", summary).param("snap", snapshot).param("at", Timestamp.from(clock.instant()))

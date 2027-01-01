@@ -18,7 +18,7 @@ import com.abdaalrana.arena.support.IntegrationTest;
 
 /**
  * The seven cards of 2026-12-18: the answers to a card your opponent plays on themselves (Deny,
- * Switcheroo, Leech), Gauntlet, Dead Weight, Underdog and Last Stand.
+ * Switcheroo, Leech), Forced Hand, Dead Weight, Underdog and Last Stand.
  */
 class NewCardsIntegrationTest extends IntegrationTest {
 
@@ -272,7 +272,7 @@ class NewCardsIntegrationTest extends IntegrationTest {
         MvcTestResult done = postJson(me(g) + "/card-plays/" + playId + "/choose", Map.of("position", 2), g.p1().token());
         assertThat(done).hasStatusOk();
         // Blind: the line never names the hero.
-        assertThat(read(done).get("summary").asString()).contains("threw down the Gauntlet");
+        assertThat(read(done).get("summary").asString()).contains("'s hand: ");
 
         assertThat(hand(g, g.p2())).containsExactly(theirs.get(1));
         assertThat(handOf(g, g.p2()).get("taken")).hasSize(2);

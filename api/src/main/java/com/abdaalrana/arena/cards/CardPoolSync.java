@@ -20,7 +20,7 @@ import com.abdaalrana.arena.games.GameDefinition;
 import com.abdaalrana.arena.games.GameRegistry;
 
 /**
- * Keeps each game's deck in step with its seed file (seedCards: key, name, kind, rarity, title, cooldown,
+ * Keeps each game's deck in step with its seed file (seedCards: key, name, kind, title, cooldown,
  * description), adding new cards and updating changed ones by key; never deletes one (holds keep their
  * history). Runs after the title pool (TitlePoolSync is order 1). At release, a card whose title was
  * already held goes to that title's holder, once (holds that began after the card existed get nothing).
@@ -39,7 +39,7 @@ public class CardPoolSync implements ApplicationRunner {
         this.clock = clock;
     }
 
-    record SeedCard(String key, String name, String kind, int rarity, String title, String cooldown, String description) {
+    record SeedCard(String key, String name, String kind, String title, String cooldown, String description) {
     }
 
     @Override
@@ -57,11 +57,11 @@ public class CardPoolSync implements ApplicationRunner {
                 .param("g", gameId).param("n", c.title()).query(Long.class).optional()
                 .orElseThrow(() -> new IllegalStateException("Card " + c.key() + ": no title " + c.title()));
         jdbc.sql("""
-                insert into cards (game_id, key, name, kind, rarity, title_id, cooldown, description, created_at)
-                values (:g, :k, :n, :kind, :r, :t, :cd, :d, :at)
-                on conflict (game_id, key) do update set name = excluded.name, kind = excluded.kind, rarity = excluded.rarity,
+                insert into cards (game_id, key, name, kind, title_id, cooldown, description, created_at)
+                values (:g, :k, :n, :kind, :t, :cd, :d, :at)
+                on conflict (game_id, key) do update set name = excluded.name, kind = excluded.kind,
                     title_id = excluded.title_id, cooldown = excluded.cooldown, description = excluded.description""")
-                .param("g", gameId).param("k", c.key()).param("n", c.name()).param("kind", c.kind()).param("r", c.rarity())
+                .param("g", gameId).param("k", c.key()).param("n", c.name()).param("kind", c.kind())
                 .param("t", titleId).param("cd", c.cooldown()).param("d", c.description())
                 .param("at", Timestamp.from(clock.instant())).update();
     }
@@ -91,15 +91,14 @@ public class CardPoolSync implements ApplicationRunner {
 
     static List<SeedCard> parse(String where, String text) {
         List<String> lines = text.replace("﻿", "").lines().filter(l -> !l.isBlank()).toList();
-        if (lines.isEmpty() || !lines.get(0).trim().equals("key,name,kind,rarity,title,cooldown,description")) {
-            throw new IllegalStateException(where + " must start with key,name,kind,rarity,title,cooldown,description");
+        if (lines.isEmpty() || !lines.get(0).trim().equals("key,name,kind,title,cooldown,description")) {
+            throw new IllegalStateException(where + " must start with key,name,kind,title,cooldown,description");
         }
         List<SeedCard> out = new ArrayList<>();
         for (String line : lines.subList(1, lines.size())) {
             List<String> f = cells(line);
-            if (f.size() != 7) throw new IllegalStateException(where + ": 7 cells expected: " + line);
-            Rarity rarity = Rarity.ofId(f.get(3)).orElseThrow(() -> new IllegalStateException(where + ": bad rarity in " + line));
-            out.add(new SeedCard(f.get(0), f.get(1), f.get(2), rarity.level(), f.get(4), f.get(5), f.get(6)));
+            if (f.size() != 6) throw new IllegalStateException(where + ": 6 cells expected: " + line);
+            out.add(new SeedCard(f.get(0), f.get(1), f.get(2), f.get(3), f.get(4), f.get(5)));
         }
         return out;
     }

@@ -38,17 +38,14 @@ public class CardService {
     @Transactional(readOnly = true)
     public List<CardDto> list(Long leagueId) {
         return jdbc.sql("""
-                select c.id, c.key, c.name, c.kind, c.rarity, c.title_id, t.name, c.description, c.cooldown, c.game_id,
+                select c.id, c.key, c.name, c.kind, c.title_id, t.name, c.description, c.cooldown, c.game_id,
                        exists (select 1 from card_holds h where h.league_id = l.id and h.card_id = c.id and h.until is null)
                 from leagues l join cards c on c.game_id = l.game_id join titles t on t.id = c.title_id
                 where l.id = :l order by c.id""")
                 .param("l", leagueId)
-                .query((rs, n) -> {
-                    Rarity rarity = Rarity.ofLevel(rs.getInt(5));
-                    return new CardDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rarity.id(), rs.getLong(6),
-                            rs.getString(7), rs.getString(8), rs.getString(9),
-                            PlayDto.of(powers.getObject().of(rs.getString(10), rs.getString(2))), rs.getBoolean(11));
-                })
+                .query((rs, n) -> new CardDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), Rarity.RARE.id(), rs.getLong(5),
+                        rs.getString(6), rs.getString(7), rs.getString(8),
+                        PlayDto.of(powers.getObject().of(rs.getString(9), rs.getString(2))), rs.getBoolean(10)))
                 .list();
     }
 
@@ -56,11 +53,12 @@ public class CardService {
     @Transactional(readOnly = true)
     public List<MyCardDto> mine(Long leagueId, Long userId) {
         return jdbc.sql("""
-                select h.card_id, h.since, h.tournament_id, ti.name
+                select h.card_id, h.rarity, h.since, h.tournament_id, ti.name
                 from card_holds h left join tournaments x on x.id = h.tournament_id left join titles ti on ti.id = x.title_id
                 where h.league_id = :l and h.user_id = :u and h.until is null order by h.since desc""")
                 .param("l", leagueId).param("u", userId)
-                .query((rs, n) -> new MyCardDto(rs.getLong(1), rs.getTimestamp(2).toInstant(), (Long) rs.getObject(3), rs.getString(4)))
+                .query((rs, n) -> new MyCardDto(rs.getLong(1), Rarity.ofLevel(rs.getInt(2)).id(), rs.getTimestamp(3).toInstant(), (Long) rs.getObject(4),
+                        rs.getString(5)))
                 .list();
     }
 
@@ -117,27 +115,40 @@ public class CardService {
         return hasLogin(championId) ? championId : runnerUp(tournamentId, championId);
     }
 
-    /** A rematch's card goes back to its holder (TitleRematches). */
+    /**
+     * The card is the user's now, in this rarity, taken from whoever held it (a pack opened). One who holds it
+     * already keeps the better of the two copies: defending a title never turns a legendary into a rare.
+     * Returns the rarity they hold it in.
+     */
     @Transactional
-    public void award(Long leagueId, Long tournamentId, Long cardId, Long championId) {
-        if (cardId == null || championId == null) return;
-        Long winner = receiver(tournamentId, championId);
-        if (winner != null) give(leagueId, tournamentId, cardId, winner);
-    }
-
-    /** The card is the user's now, taken from whoever held it (a pack opened, a rematch). */
-    @Transactional
-    public void give(Long leagueId, Long tournamentId, Long cardId, Long userId) {
+    public Rarity give(Long leagueId, Long tournamentId, Long cardId, Long userId, Rarity rarity) {
         // One at a time per card: two packs for it opened together don't both end the same hold.
         jdbc.sql("select id from cards where id = :c for update").param("c", cardId).query(Long.class).single();
         Long current = holder(leagueId, cardId).orElse(null);
-        if (userId.equals(current)) return;
+        if (userId.equals(current)) {
+            return Rarity.ofLevel(jdbc.sql("""
+                    update card_holds set rarity = greatest(rarity, :r)
+                    where league_id = :l and card_id = :c and until is null returning rarity""")
+                    .param("r", rarity.level()).param("l", leagueId).param("c", cardId).query(Integer.class).single());
+        }
         end(leagueId, cardId);
         jdbc.sql("""
-                insert into card_holds (league_id, card_id, user_id, tournament_id, since)
-                values (:l, :c, :u, :t, :at)""")
-                .param("l", leagueId).param("c", cardId).param("u", userId).param("t", tournamentId)
+                insert into card_holds (league_id, card_id, user_id, tournament_id, rarity, since)
+                values (:l, :c, :u, :t, :r, :at)""")
+                .param("l", leagueId).param("c", cardId).param("u", userId).param("t", tournamentId).param("r", rarity.level())
                 .param("at", Timestamp.from(clock.instant())).update();
+        return rarity;
+    }
+
+    /** A card that was used up after all wasn't (a Challenge called off): the user holds the same copy again. */
+    @Transactional
+    public void giveBack(Long leagueId, Long tournamentId, Long cardId, Long userId) {
+        Rarity had = jdbc.sql("""
+                select rarity from card_holds where league_id = :l and card_id = :c and user_id = :u
+                order by since desc, id desc limit 1""")
+                .param("l", leagueId).param("c", cardId).param("u", userId).query(Integer.class).optional()
+                .map(Rarity::ofLevel).orElse(Rarity.RARE);
+        give(leagueId, tournamentId, cardId, userId, had);
     }
 
     private Long runnerUp(Long tournamentId, Long championId) {

@@ -11,7 +11,7 @@ import com.abdaalrana.arena.games.mlbb.tournaments.TournamentHeroes;
 
 /**
  * A card that points, blind, at one of the heroes your opponent hasn't picked (Steal, Sabotage, Copycat,
- * Gauntlet): you choose a face-down position, or one is chosen at random (a Mirror bounces it back with
+ * Forced Hand): you choose a face-down position, or one is chosen at random (a Mirror bounces it back with
  * no position). Never their pick. The line never says which hero.
  */
 public abstract class BlindPickPower extends MlbbGamePower {
@@ -32,7 +32,7 @@ public abstract class BlindPickPower extends MlbbGamePower {
     /** It leaves their hand smaller, so it needs them to hold two heroes. */
     protected abstract boolean needsTwo();
 
-    /** It takes a hero out of their hand (Steal, Sabotage, Gauntlet): what Revive answers. */
+    /** It takes a hero out of their hand (Steal, Sabotage, Forced Hand): what Revive answers. */
     public boolean removes() {
         return needsTwo();
     }

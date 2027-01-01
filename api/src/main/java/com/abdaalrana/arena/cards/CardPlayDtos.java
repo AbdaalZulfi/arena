@@ -35,8 +35,8 @@ public final class CardPlayDtos {
         }
     }
 
-    /** One of your cards in this game: ready to play, or why not (null for an answer that only waits for a card to answer). */
-    public record CardStateDto(Long cardId, String key, boolean ready, @ApiNullable String reason) {
+    /** One of your cards in this game: ready to play, or why not (null for an answer that only waits for a card to answer). rarity: your copy's. */
+    public record CardStateDto(Long cardId, String key, String rarity, boolean ready, @ApiNullable String reason) {
     }
 
     /**
@@ -51,9 +51,9 @@ public final class CardPlayDtos {
      * A card waiting for your answer: one played on you, one your opponent played on their own hand, or
      * one played on the game for both. answerable: your cards that can answer it. declared: what it
      * declared as it was played (a role, a battle spell), for you to see before you answer; null when it
-     * declares nothing.
+     * declares nothing. rarity: of the copy they played.
      */
-    public record IncomingDto(Long playId, Long cardId, String key, String name, Long byUserId, String summary, List<String> answerable,
+    public record IncomingDto(Long playId, Long cardId, String key, String name, String rarity, Long byUserId, String summary, List<String> answerable,
             @ApiNullable String declared) {
     }
 
@@ -61,7 +61,7 @@ public final class CardPlayDtos {
      * The card your opponent played this game, in the words anyone may read (owner 2026-12-18: you see every
      * card they play, also one on themselves).
      */
-    public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String state, String summary) {
+    public record OpponentPlayDto(Long playId, Long cardId, String key, String name, String rarity, String state, String summary) {
     }
 
     /**
@@ -85,8 +85,8 @@ public final class CardPlayDtos {
     public record WatchDto(Long seriesId, int game, List<Long> here, List<Long> choosing, List<GameRuleDto> rules) {
     }
 
-    /** A card played in a tournament, for everyone (the feed). */
-    public record CardPlayDto(Long id, String key, String name, String kind, Long userId, @ApiNullable Long targetUserId,
+    /** A card played in a tournament, for everyone (the feed). rarity: of the copy that was played. */
+    public record CardPlayDto(Long id, String key, String name, String kind, String rarity, Long userId, @ApiNullable Long targetUserId,
             @ApiNullable Long seriesId, @ApiNullable Integer game, String state, @ApiNullable String summary, Instant playedAt) {
     }
 
