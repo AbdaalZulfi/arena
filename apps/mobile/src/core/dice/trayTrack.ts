@@ -8,7 +8,7 @@ import { BANK_RATE, TRAY_BANK } from '@/src/core/dice/trayBank';
 /**
  * What a roll of the dice in their tray sounds like: one track, made for that throw while the dice still hang,
  * from the throw's own knocks and the times its marks are counted (owner 2027-01-01, of a player for each
- * sound, as the neon dice have: "out of place ... not really connecting"). On one track the sounds keep their
+ * sound: "out of place ... not really connecting"). On one track the sounds keep their
  * times to the millisecond, a quick run of knocks rings on instead of cutting itself off, and the phone has one
  * thing to start. What it still cannot help is starting a little late; `late` says by how much, and the scene
  * (tray.ts) waits for it while the dice are in the air.
@@ -16,6 +16,9 @@ import { BANK_RATE, TRAY_BANK } from '@/src/core/dice/trayBank';
 export type TraySound = keyof typeof TRAY_BANK;
 /** The whole roll, a step down from how its sounds were made (owner 2027-01-01: "a little bit more quieter"). */
 const QUIET = 0.7;
+
+// Nobody has rolled for this long once the dice are put away: the player goes.
+const KEEP_MS = 45_000;
 
 /** One sound on the track: when (ms from letting go), which, how loud (1 as made) and how fast it is played (1 as made). */
 export interface Note { at: number; sound: TraySound; loud: number; speed: number }
@@ -49,7 +52,7 @@ async function trackOf(notes: Note[], stale: () => boolean): Promise<Uint8Array<
   return bytes;
 }
 
-let player: AudioPlayer | null = null, wanted = 0, loaded = false, startedAt = -1, address = '', slot = 0, level = 1;
+let player: AudioPlayer | null = null, wanted = 0, loaded = false, startedAt = -1, address = '', slot = 0, level = 1, letGo: ReturnType<typeof setTimeout> | null = null;
 
 const begin = (): void => {
   if (!player) return;
@@ -67,6 +70,7 @@ export const trayTrack = {
   loud(to: number): void { level = to; },
   /** Makes the next roll's track and has it waiting. A newer one takes its place. */
   ready(notes: Note[]): void {
+    if (letGo) { clearTimeout(letGo); letGo = null; }
     const mine = ++wanted, stale = (): boolean => mine !== wanted;
     loaded = false; startedAt = -1;
     void (async () => {
@@ -76,7 +80,7 @@ export const trayTrack = {
       if (Platform.OS === 'web') address = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
       else {
         // Two files in turn, so the one being played is never written to.
-        const file = new File(Paths.cache, `lucky-lives-${(slot = 1 - slot)}.wav`);
+        const file = new File(Paths.cache, `dice-${(slot = 1 - slot)}.wav`);
         await file.write(bytes);
         address = file.uri;
       }
@@ -96,6 +100,10 @@ export const trayTrack = {
   },
   /** The dice are put away. */
   quiet(): void { wanted++; loaded = false; startedAt = -1; try { player?.pause(); } catch { /* quiet already */ } },
-  /** Nobody has rolled for a while. */
-  letGo(): void { trayTrack.quiet(); try { player?.remove(); } catch { /* gone already */ } player = null; },
+  /** The dice are gone from the screen: quiet now, and the player goes unless they come back soon. */
+  rest(): void {
+    trayTrack.quiet();
+    if (letGo) clearTimeout(letGo);
+    letGo = setTimeout(() => { letGo = null; try { player?.remove(); } catch { /* gone already */ } player = null; }, KEEP_MS);
+  },
 };

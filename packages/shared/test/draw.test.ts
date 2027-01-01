@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawSpin, fairWeights, sliceAtPointer, targetAngle, unorderedPairs } from "../src";
+import { dieLetters, drawSpin, fairWeights, unorderedPairs } from "../src";
 
 /** A tiny seeded generator (mulberry32) so the distribution tests are repeatable. */
 function seeded(seed: number) {
@@ -73,42 +73,24 @@ describe("drawSpin", () => {
     expect(seen.ab).toBeGreaterThan(0);
   });
 
-  it("refuses a wheel it can't spin", () => {
+  it("refuses dice it can't roll", () => {
     expect(() => drawSpin([], ["A", "B"])).toThrow(/role/);
     expect(() => drawSpin(ROLES, ["A"])).toThrow(/two players/);
   });
 });
 
-describe("targetAngle", () => {
-  it("lands the chosen slice under the pointer, clockwise and counter-clockwise", () => {
-    for (const count of [1, 2, 3, 6, 7]) {
-      for (let index = 0; index < count; index++) {
-        for (const jitter of [0, 0.5, 0.999]) {
-          const cw = targetAngle(index, count, 123, 5, 1, jitter);
-          expect(sliceAtPointer(cw, count)).toBe(index);
-          const ccw = targetAngle(index, count, -77, 6, -1, jitter);
-          expect(sliceAtPointer(ccw, count)).toBe(index);
-        }
-      }
-    }
+describe("dieLetters", () => {
+  it("is the first two letters of each name", () => {
+    expect(dieLetters(["Abdaal", "Arsalan", "Rauf"])).toEqual(["AB", "AR", "RA"]);
   });
 
-  it("turns at least the requested number of full turns in the right direction", () => {
-    const cw = targetAngle(2, 6, 400, 5, 1);
-    expect(cw - 400).toBeGreaterThanOrEqual(5 * 360);
-    expect(cw - 400).toBeLessThan(6 * 360);
-    const ccw = targetAngle(2, 6, 400, 6, -1);
-    expect(400 - ccw).toBeGreaterThanOrEqual(6 * 360);
-    expect(400 - ccw).toBeLessThan(7 * 360);
+  it("adds the letter that tells them apart only to names that start alike", () => {
+    expect(dieLetters(["Abdaal", "Abbas", "Rauf"])).toEqual(["ABD", "ABB", "RA"]);
+    expect(dieLetters(["Hassan", "Hasan"])).toEqual(["HAS", "HAA"]);
+    expect(dieLetters(["Ali", "Al"])).toEqual(["ALI", "AL"]);
   });
 
-  it("keeps the pointer away from slice edges", () => {
-    const count = 6;
-    for (const jitter of [0, 0.999]) {
-      const angle = targetAngle(0, count, 0, 5, 1, jitter);
-      const into = ((-angle % 360) + 360) % 360; // position inside the 60° slice
-      expect(into).toBeGreaterThanOrEqual(0.15 * 60 - 1e-9);
-      expect(into).toBeLessThanOrEqual(0.85 * 60 + 1e-9);
-    }
+  it("copes with any name", () => {
+    expect(dieLetters(["Élodie", "J", "o'Neil", "\u0639\u0644\u064a"])).toEqual(["EL", "J", "ON", "4"]);
   });
 });

@@ -86,7 +86,7 @@ function glide(x: number): number {
   return x * x * x * (x * (x * 6 - 15) + 10);
 }
 
-/** Loads the smoke ahead of time (on the wheel), so the first reveal has it ready. */
+/** Loads the smoke ahead of time (on the Play tab), so the first reveal has it ready. */
 export function SmokePreload() {
   return (
     <View pointerEvents="none" style={styles.preload} aria-hidden importantForAccessibility="no-hide-descendants">
@@ -99,7 +99,7 @@ export function SmokePreload() {
 /**
  * The moment a match is on (user decisions 2026-12-14/16, 2026-12-17). It starts over the screen you're
  * on: the role's slice sweeps across it and smoke rolls in. The page changes once it's covered; then the
- * match page's two halves, each with its hero's painting (or, off the wheel, its player's name), slide
+ * match page's two halves, each with its hero's painting (or, off the dice, its player's name), slide
  * in from the sides inside the smoke and meet on the diagonal with a ring of light and a tap in the hand,
  * and the smoke clears on the match screen. No cards over it (user decision 2026-12-17: "everything is
  * there right in the screen"). One clock drives all of it and the steps overlap, so something is always

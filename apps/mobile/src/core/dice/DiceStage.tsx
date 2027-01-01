@@ -8,29 +8,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as THREE from 'three';
 
 import { StageButtons } from '@/src/core/cards/CardViewer';
-import { createDice, type DayLook, type Dice, type DiceEvents, type Kind } from '@/src/core/dice/engine';
 import { diceHost, doneDice, failDice, readyDice, type DiceAsk, type DiceTable, type TableRoll } from '@/src/core/dice/host';
-import { LIVES_DUD, LIVES_LUCKY, LIVES_START } from '@/src/core/dice/lives';
-import { loadPictures } from '@/src/core/dice/pictures';
-import { diceSounds, readySounds, restSounds } from '@/src/core/dice/sounds';
-import { countColour, createTrayDice, TRAY_LIFT, type TrayDice } from '@/src/core/dice/tray';
+import { LIVES_DUD, LIVES_LUCKY, LIVES_START, type LivesKind } from '@/src/core/dice/lives';
+import { countColour, createTrayDice, TRAY_LIFT, type DiceEvents, type TrayDice } from '@/src/core/dice/tray';
 import { trayTrack } from '@/src/core/dice/trayTrack';
-import { colors, fonts, palettes, radius, roleLine, space, themeName } from '@/src/theme/tokens';
+import { fonts, palettes, radius, space, themeName } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
 
-// A page's table is the page (owner 2026-12-31: "in light mode the Play tab remains dark"): in the light theme
-// it is drawn by day, in the page's own colours; in the dark theme it is the night.
-const DAY: DayLook | null = themeName === 'light' ? { page: colors.bg, ink: colors.text, line: roleLine } : null;
-const PAGE = DAY ? DAY.page : '#05070D';
-// A Lucky Lives roll is the dice in their tray (tray.ts). They stand on the app's own page, the dark die in the dark theme and the ivory one in
-// the light; the words round them are the page's. How much of the screen the words keep, top and foot, in points.
-const TRAY_TOP = 64, TRAY_FOOT = 250;
+// The dice stand on the page's own colour, the dark die in the dark theme and the ivory one in the light; the words
+// round them are the page's. How much of the screen the words keep, top and foot, in points: for a Lucky Lives
+// roll, and on a page's table (its header, and the role, the pair and the buttons).
+const LIVES_ROOM = { top: 64, foot: 250 }, TABLE_ROOM = { top: 64, foot: 232 };
 type Look = 'dark' | 'light';
+// A phone's drawing surface does not smooth edges, so there the scene does it itself; a browser does.
+const FINE = Platform.OS !== 'web' || (__DEV__ && (globalThis as { __fine?: boolean }).__fine === true);
 /** The theme a roll is shown in: the app's own, or the one a try-out asks for. */
 const lookOf = (ask: DiceAsk): Look => ask.trial?.look ?? themeName;
 /** What three skulls or three swords take or add (LIVES_EXTRA), said under the total. */
-const THREE_ALIKE: Record<Exclude<Kind, 'sum'>, string> = { dud: 'Three skulls: \u22121 more', lucky: 'Three swords: +1 bonus' };
+const THREE_ALIKE: Record<Exclude<LivesKind, 'sum'>, string> = { dud: 'Three skulls: \u22121 more', lucky: 'Three swords: +1 bonus' };
 // While the stage waits out of sight it must not take a tap meant for the app under it. A phone is told so
 // with pointerEvents; a browser's canvas takes clicks regardless, so there the stage is also made hidden.
 // Says how long the dice took to get ready, in the device's log. For measuring a build; off in what ships.
@@ -76,16 +72,15 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const still = useReducedMotion();
   const [phase, setPhase] = useState<'loading' | 'held' | 'rolling' | 'summed' | 'over' | 'failed'>('loading');
   const [tally, setTally] = useState<number[]>([]);
-  const [result, setResult] = useState<{ kind: Kind; lives: number } | null>(null);
+  const [result, setResult] = useState<{ kind: LivesKind; lives: number } | null>(null);
   // What the skull and the swords are worth, behind a button at the top (owner 2026-12-30: nothing but the
   // dice and their words on the stage itself).
   const [info, setInfo] = useState<boolean>(false);
   // The stage's own size, once it has stopped changing: expo-gl never tells a scene that its view has grown.
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const settling = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dice = useRef<Dice | null>(null);
-  // The dice in their tray: a scene of their own for each theme, drawn in the same view, made the first time it is asked for.
-  const trays = useRef<Partial<Record<Look, TrayDice>>>({});
+  // The dice in their tray: a scene for each theme, drawn in the same view. The app's own is made ahead; the other only when a try-out asks for it.
+  const scenes = useRef<Partial<Record<Look, TrayDice>>>({});
   // What the scenes are drawn with.
   const gear = useRef<{ gl: ExpoWebGLRenderingContext; renderer: THREE.WebGLRenderer } | null>(null);
   const draw = useRef<((now: number) => void) | null>(null);
@@ -96,8 +91,8 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const rolled = useRef<TableRoll | null>(roll);
   rolled.current = roll;
   const thrown = useRef<number | null>(null);
-  // The size the tray's scene was last told.
-  const trayed = useRef<string>('');
+  // The size the scene was last told.
+  const sized = useRef<string>('');
   const under = !ask && !!table;
   const points = useRef<number>(0);
   const running = useRef<boolean>(false);
@@ -107,7 +102,6 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   // settling as the app opens) must not go on working, nor have its dying taken for a phone that can't draw.
   const views = useRef<number>(0);
   const lastBuzz = useRef<number>(0);
-  const heard = useRef<DiceEvents | null>(null);
   const phaseNow = useRef<typeof phase>(phase);
   phaseNow.current = phase;
 
@@ -122,6 +116,26 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const resultStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, landed.value * 4), transform: [{ scale: 1.5 - 0.5 * landed.value }] }));
   const sceneStyle = useAnimatedStyle(() => ({ opacity: shown3d.value }));
 
+  // What the roll tells the words and the buzz. Its sound is one track of its own (trayTrack.ts).
+  const events: DiceEvents = {
+    toss: (order) => { if (asked.current) setPhase('rolling'); else rolled.current?.onThrown?.(order); },
+    knock: (strength) => {
+      const now = Date.now();
+      if (strength > 0.5 && now - lastBuzz.current > 90) { lastBuzz.current = now; void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); }
+    },
+    lit: (worths) => { if (asked.current) setTally(worths); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); },
+    total: (kind, total) => {
+      // A table's roll: the page says what landed.
+      if (!asked.current) rolled.current?.onLanded();
+      else {
+        setResult({ kind, lives: total }); setPhase('summed');
+        landed.value = withTiming(1, { duration: kind === 'dud' || still ? 500 : 420, easing: kind === 'dud' || still ? Easing.out(Easing.quad) : Easing.out(Easing.back(2.4)) });
+      }
+      void Haptics.notificationAsync(kind === 'dud' ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    },
+    over: () => { if (asked.current) setPhase('over'); else rolled.current?.onOver?.(); },
+  };
+
   // The dice turn only while the stage is in sight.
   const loop = (): void => {
     if (running.current || !draw.current) return;
@@ -133,29 +147,29 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
     };
     requestAnimationFrame(next);
   };
-  // A roll begins: the dice back in the hand, told what to add up to, and in sight.
-  const begin = (gather = false): void => {
-    if (asked.current && dice.current) void beginTray(asked.current, gather);
+  // The scene for a theme, made the first time it is asked for, a piece each frame so nothing else in the app waits on it for long.
+  const sceneFor = async (look: Look): Promise<TrayDice | null> => {
+    const known = scenes.current[look], with3d = gear.current;
+    if (known || !with3d) return known ?? null;
+    const { gl, renderer } = with3d, made = createTrayDice(renderer, { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, fine: FINE, still, night: look === 'dark', events, track: trayTrack });
+    for (const piece of made.warm) { piece(); await new Promise<void>((done) => requestAnimationFrame(() => done())); if (gone.current || gear.current !== with3d) return null; }
+    scenes.current[look] = made;
+    return made;
   };
-  // The first time, the scene is made, a piece each frame (as on opening).
-  const beginTray = async (now: DiceAsk, gather: boolean): Promise<void> => {
-    const with3d = gear.current;
-    if (!with3d) return;
+  // A roll begins: the dice back in the hand, told what to add up to, and in sight.
+  const begin = async (gather = false): Promise<void> => {
+    const now = asked.current;
+    if (!now || !gear.current) return;
     const look = lookOf(now);
+    let mine: TrayDice | null = null;
     try {
-      if (!trays.current[look]) {
-        shown3d.value = 0;
-        const { gl, renderer } = with3d, { top, foot } = room(gl);
-        const made = createTrayDice(renderer, { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, top, foot, still, night: look === 'dark', events: heard.current!, track: trayTrack });
-        for (const piece of made.warm) { piece(); await new Promise<void>((done) => requestAnimationFrame(() => done())); if (gone.current || gear.current !== with3d) return; }
-        trays.current[look] = made;
-      }
+      if (!scenes.current[look]) shown3d.value = 0;
+      mine = await sceneFor(look);
     } catch (e) {
-      if (__DEV__) console.warn('[dice] the tray could not be drawn: ' + String(e));
+      if (__DEV__) console.warn('[dice] could not be drawn: ' + String(e));
       if (!gone.current && asked.current === now) setPhase('failed');
       return;
     }
-    const mine = trays.current[look];
     if (asked.current !== now || !mine) return;
     trayTrack.loud(now.trial?.loud ?? 1);
     mine.ask(now.lives, now.trial?.mark);
@@ -167,34 +181,35 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
     if (!gone.current && asked.current === now) setPhase('held');
   };
   /** How much of the picture's top and foot the words take, in its own pixels. */
-  const room = (gl: ExpoWebGLRenderingContext): { top: number; foot: number } => {
+  const room = (gl: ExpoWebGLRenderingContext): { top: number; foot: number; shift: number } => {
     const each = points.current ? gl.drawingBufferWidth / points.current : 1;
-    return { top: (insets.top + TRAY_TOP) * each, foot: (insets.bottom + TRAY_FOOT) * each };
+    const { top, foot } = asked.current ? LIVES_ROOM : TABLE_ROOM;
+    // The page's middle, which a side panel moves off the screen's.
+    return { top: (insets.top + top) * each, foot: (insets.bottom + foot) * each, shift: asked.current ? 0 : Math.round((tabled.current?.shiftX ?? 0) * each) };
   };
   // The page's table: the dice dressed for it, in the hand, in sight; and thrown, if the page has already asked.
   const lay = (): void => {
-    const now = tabled.current, made = dice.current;
+    const now = tabled.current, made = scenes.current[themeName];
     if (!now || !made || asked.current) return;
-    made.look(true);
+    trayTrack.loud(1);
     made.table(now.dice);
     made.hold(performance.now());
     thrown.current = null;
     shown3d.value = withTiming(1, { duration: 220 });
     loop();
-    void readySounds();
     cast();
   };
   const cast = (): void => {
-    const now = rolled.current, made = dice.current;
+    const now = rolled.current, made = scenes.current[themeName];
     if (!made || asked.current || !tabled.current) return;
-    if (now && thrown.current !== now.id) { thrown.current = now.id; made.rollTable(now.shows, performance.now()); }
+    if (now && thrown.current !== now.id) { thrown.current = now.id; made.rollTable(now.shows, now.colour, performance.now()); }
     else if (!now && thrown.current !== null) { thrown.current = null; made.hold(performance.now(), true); }
   };
 
   useEffect(() => {
     gone.current = false;
     if (!still) breath.value = withRepeat(withSequence(withTiming(0.45, { duration: 800 }), withTiming(1, { duration: 800 })), -1);
-    return () => { gone.current = true; if (settling.current) clearTimeout(settling.current); restSounds(); };
+    return () => { gone.current = true; if (settling.current) clearTimeout(settling.current); trayTrack.rest(); };
     // Once, when the stage is made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -211,7 +226,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
     setTally([]); setResult(null); setInfo(false); landed.value = 0;
     seen.value = withTiming(1, { duration: 180 });
     if (failed.current) setPhase('failed');
-    else if (dice.current) begin();
+    else if (gear.current) void begin();
     else { setPhase('loading'); shown3d.value = 0; }
     // The Android back button: nothing while the dice are still to be rolled or rolling, then the same as OK.
     if (Platform.OS !== 'android') return;
@@ -244,9 +259,8 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
     // view made for the first would be thrown away half built.
     settling.current = setTimeout(() => { if (!gone.current && width > 0 && height > 0) setSize((was) => (was && was.width === width && was.height === height ? was : { width, height })); }, size ? 150 : 300);
   };
-  // A phone's screen packs three pixels or more to a point. The dice are drawn at two and stretched: far
-  // fewer pixels for the graphics chip to fill, and no softer to the eye.
-  const shrink = Math.max(1, PixelRatio.get() / 2);
+  // Three pixels to a point are as fine as the eye sees; a screen with more has them stretched. (At two the marks went soft.)
+  const shrink = Math.max(1, PixelRatio.get() / 3);
 
   const onContextCreate = async (gl: ExpoWebGLRenderingContext) => {
     const mine = ++views.current, stale = (): boolean => gone.current || mine !== views.current;
@@ -259,63 +273,24 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
       renderer.setPixelRatio(1);
       // Asking the chip whether each program built stops everything until it has; nobody reads the answer in a released app.
       renderer.debug.checkShaderErrors = __DEV__;
-      const pictures = await loadPictures(gl, renderer);
-      lap('pictures');
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      scenes.current = {}; sized.current = '';
+      gear.current = { gl, renderer };
+      await sceneFor(themeName);
       if (stale()) return;
-      trays.current = {};
-      heard.current = {
-        thrown: (order) => rolled.current?.onThrown?.(order),
-        toss: (kind) => { if (!asked.current) diceSounds.toss(kind); if (asked.current) setPhase('rolling'); },
-        knock: (strength) => {
-          // The dice in their tray are heard through one track of their own (trayTrack.ts).
-          if (!asked.current) diceSounds.knock(strength);
-          const now = Date.now();
-          if (strength > (asked.current ? 0.5 : 0.3) && now - lastBuzz.current > 90) { lastBuzz.current = now; void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); }
-        },
-        dark: () => diceSounds.down(),
-        lit: (n, worths) => { const now = asked.current; if (now) setTally(worths); else diceSounds.tick(n); void Haptics.impactAsync(now ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined); },
-        total: (kind, total) => {
-          // A table's roll: the page says what landed.
-          if (!asked.current) { diceSounds.total(kind); rolled.current?.onLanded(); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined); return; }
-          setResult({ kind, lives: total }); setPhase('summed');
-          landed.value = withTiming(1, { duration: kind === 'dud' || still ? 500 : 420, easing: kind === 'dud' || still ? Easing.out(Easing.quad) : Easing.out(Easing.back(2.4)) });
-          void Haptics.notificationAsync(kind === 'dud' ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-        },
-        over: () => { if (asked.current) setPhase('over'); else rolled.current?.onOver?.(); },
-      };
-      const made = createDice(renderer, pictures, { width, height, lives: null, still, day: DAY, events: heard.current });
       lap('built');
-      // Got ready a piece each frame, so nothing else in the app waits on it for long.
-      for (const piece of made.warm) {
-        piece();
-        await new Promise<void>((done) => requestAnimationFrame(() => done()));
-        if (stale()) return;
-      }
       draw.current = (now: number): void => {
-        if (asked.current) {
-          const look = lookOf(asked.current), mine = trays.current[look];
-          if (!mine) return;
-          const { top, foot } = room(gl), sized = look + ' ' + gl.drawingBufferWidth + 'x' + gl.drawingBufferHeight + ' ' + top + ' ' + foot;
-          if (trayed.current !== sized) { trayed.current = sized; mine.resize(gl.drawingBufferWidth, gl.drawingBufferHeight, top, foot); }
-          mine.frame(now);
-          gl.endFrameEXP();
-          return;
-        }
-        trayed.current = '';
-        // On the web the canvas follows the window; on a phone the view is made again when its size changes.
-        if (gl.drawingBufferWidth !== renderer.domElement.width || gl.drawingBufferHeight !== renderer.domElement.height) made.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
-        // The page's middle, which a side panel moves off the screen's.
-        made.shift(!tabled.current || !points.current ? 0 : Math.round(((tabled.current.shiftX ?? 0) * gl.drawingBufferWidth) / points.current));
-        made.frame(now);
+        const look = asked.current ? lookOf(asked.current) : themeName, mine = scenes.current[look];
+        if (!mine) return;
+        const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight, { top, foot, shift } = room(gl), to = [look, width, height, top, foot, shift].join(' ');
+        if (sized.current !== to) { sized.current = to; mine.resize(width, height, top, foot, shift); }
+        mine.frame(now);
         gl.endFrameEXP();
       };
-      dice.current = made;
-      gear.current = { gl, renderer };
-      lap('warm');
       if (__DEV__ || DICE_TIMES) console.log('[dice] ready at ' + Math.round(performance.now()) + ' ms of the app; from the context: ' + took.join(', ') + '; ' + width + 'x' + height);
       readyDice();
       // Asked for while it was being made: show it now. Otherwise it waits, drawn and ready, out of sight.
-      if (asked.current) begin(); else lay();
+      if (asked.current) void begin(); else lay();
     } catch (e) {
       if (stale()) return;
       if (__DEV__) console.warn('[dice] could not be drawn: ' + String(e));
@@ -329,12 +304,12 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const tap = () => {
     setInfo(false);
     if (phase !== 'held') return;
-    if (ask) trays.current[lookOf(ask)]?.roll(performance.now());
+    if (ask) scenes.current[lookOf(ask)]?.roll(performance.now());
   };
   // A try-out is thrown as often as wanted.
   const again = () => {
     setTally([]); setResult(null); landed.value = 0;
-    begin(true);
+    void begin(true);
   };
   points.current = size?.width ?? 0;
   const lives = ask?.lives ?? null, look = ask ? lookOf(ask) : themeName, page = palettes[look];
@@ -342,7 +317,7 @@ function DiceStage({ ask, table, roll }: { ask: DiceAsk | null; table: DiceTable
   const ink = { color: page.text }, faint = { color: page.textMuted };
 
   return (
-    <Animated.View style={[styles.root, { backgroundColor: ask ? page.bg : PAGE }, ask ? styles.over : null, stageStyle, ask || table ? null : OUT_OF_REACH]} onLayout={onLayout} pointerEvents={ask ? 'auto' : 'none'} accessibilityViewIsModal={!!ask} accessibilityElementsHidden={!ask} importantForAccessibility={ask ? 'yes' : 'no-hide-descendants'}>
+    <Animated.View style={[styles.root, { backgroundColor: page.bg }, ask ? styles.over : null, stageStyle, ask || table ? null : OUT_OF_REACH]} onLayout={onLayout} pointerEvents={ask ? 'auto' : 'none'} accessibilityViewIsModal={!!ask} accessibilityElementsHidden={!ask} importantForAccessibility={ask ? 'yes' : 'no-hide-descendants'}>
       {phase !== 'failed' && size && (
         <Animated.View pointerEvents="none" style={[styles.scene, { width: size.width / shrink, height: size.height / shrink, transform: [{ translateX: (size.width - size.width / shrink) / 2 }, { translateY: (size.height - size.height / shrink) / 2 }, { scale: shrink }] }, sceneStyle]}>
           <GLView key={size.width + 'x' + size.height} style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />

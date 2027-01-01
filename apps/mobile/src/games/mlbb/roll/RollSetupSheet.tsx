@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState, type Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { Tonight } from '@/src/games/mlbb/wheel/useTonight';
+import type { Tonight } from '@/src/games/mlbb/roll/useTonight';
 import { colors, iconSize, iconStroke, radius, roleLine, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
 import { IconButton } from '@/src/ui/IconButton';
@@ -42,10 +42,10 @@ interface Props {
 }
 
 /**
- * "Spin setup" (PLAN.md 8.1.1): toggle who's playing and which roles are on the wheel tonight.
+ * "Roll setup" (PLAN.md 8.1.1): toggle who's playing and which roles are on the dice tonight.
  * Changes apply on Done. Done needs at least two players and one role.
  */
-export function SpinSetupSheet({ ref, players, roles, tonight, onDone }: Props) {
+export function RollSetupSheet({ ref, players, roles, tonight, onDone }: Props) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<Tonight>(tonight);
   useEffect(() => setDraft(tonight), [tonight]);

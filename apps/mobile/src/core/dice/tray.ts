@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
 import { bytesOf } from '@/src/core/dice/bytes';
-import type { DiceEvents, Kind } from '@/src/core/dice/engine';
-import { kindOf, LIVES_WORTH, livesOf, marksFor, type LivesMark } from '@/src/core/dice/lives';
+import { dieWith, markOf, SIDES, type FaceArt, type Side } from '@/src/core/dice/faces';
+import { kindOf, LIVES_WORTH, livesOf, marksFor, type LivesKind, type LivesMark } from '@/src/core/dice/lives';
 import type { Note } from '@/src/core/dice/trayTrack';
 import { LUCKY_DIE, TRAY, type PackedShape } from '@/src/core/dice/trayModel';
 import { TRAY_THROWS } from '@/src/core/dice/trayThrows';
 
 /**
- * The Lucky Lives dice modelled in Blender, and their tray (owner 2026-12-31 and 2027-01-01, every part of it
+ * The app's dice, modelled in Blender, and their tray (owner 2026-12-31 and 2027-01-01, every part of it
  * chosen on a preview page; PLAN.md 3.9). Three matte dice with their marks cut into them hang in the air in
  * an uneven triangle, each turning on a corner, and you look at them face to face. Tap and they drop: the
  * camera tips down after them, the round tray comes into view with Arena's mark carved in its floor, and they
@@ -17,10 +17,15 @@ import { TRAY_THROWS } from '@/src/core/dice/trayThrows';
  * (owner 2027-01-01: "one consistent color"). Only three of a kind changes it, all three at once: three skulls
  * to red, three swords to gold.
  *
+ * The Play tab throws the same dice into the same tray (owner 2027-01-01: "we want the same concept"): one
+ * carries tonight's roles, the other two the first two letters of tonight's players' names (faces.ts). There the
+ * role is counted first, then the two names from left to right, all in the role's own colour, and Arena's mark
+ * fills with it at the end. Nobody has a colour of their own.
+ *
  * There is a near-black die for the dark theme and an ivory one for the light. Nothing here has a picture:
  * the shapes come from trayModel.ts and everything is plain paint, so there is nothing to load.
  *
- * As in engine.ts, the throws are real but recorded (trayThrows.ts, by tools/dice/tray.mjs). The marks are
+ * The throws are real but recorded (trayThrows.ts, by tools/dice/tray.mjs). The marks are
  * part of the die's shape, so what a die shows is settled by how it is turned in its recording: a cube turned
  * by quarter turns falls just the same.
  */
@@ -38,22 +43,45 @@ const LOOKS = {
     body: [0.86, 0.8, 0.68], bodyRough: 0.62, mark: [0.05, 0.05, 0.056], markRough: 0.85,
   },
 } as const;
-type Tint = 'count' | 'dud' | 'lucky' | 'amber';
+type Kind = LivesKind;
 /** The colour of the numbers written under the dice: the count's own, or what three of a kind turns it to. */
 export const countColour = (kind: Kind, night: boolean): string => LOOKS[night ? 'dark' : 'light'][kind === 'sum' ? 'count' : kind === 'lucky' ? 'luckyWords' : kind];
+
+/** What happens during a roll, as it happens, for the screen around the dice to buzz and write. */
+export interface DiceEvents {
+  /** They are let go: the dice in the order they will be counted (a page's dice by their place on its table). */
+  toss: (order: number[]) => void;
+  /** A die knocked the tray or another die; 0 to 1. */
+  knock: (strength: number) => void;
+  /** One more die is counted; what each counted die is worth so far. */
+  lit: (worths: number[]) => void;
+  total: (kind: Kind, lives: number) => void;
+  /** The roll is over: time for the buttons. */
+  over: () => void;
+}
+/** A page's table: what each of its three dice can show. The last is counted first and hangs at the top. */
+export type TableFaces = readonly [FaceArt[], FaceArt[], FaceArt[]];
 
 export interface TrayDice {
   /** Draw one frame; `now` in milliseconds. */
   frame: (now: number) => void;
-  /** The picture's size, and how much of its top and foot the words take (in its own pixels). */
-  resize: (width: number, height: number, top: number, foot: number) => void;
+  /** The picture's size, how much of its top and foot the words take, and how far right of its middle the dice go (in its own pixels). */
+  resize: (width: number, height: number, top: number, foot: number, shift?: number) => void;
   /** Let them go. Nothing happens while a roll is running. */
   roll: (now: number) => void;
   /** Hanging in the air. `gather`: lifted from where they lie. */
   hold: (now: number, gather?: boolean) => void;
-  /** What the next roll is to add up to (null: three fair dice), or three of one mark (a try-out). */
+  /** The Lucky Lives dice, and what their next roll is to add up to (null: three fair dice), or three of one mark (a try-out). Follow it with `hold`. */
   ask: (lives: number | null, mark?: LivesMark | null) => void;
-  /** Getting ready, a piece at a time, as in engine.ts. */
+  /** The dice of a page's table. Follow it with `hold`. */
+  table: (faces: TableFaces) => void;
+  /** Let a table's dice go, to end on these three, filling with this colour. */
+  rollTable: (shows: readonly [FaceArt, FaceArt, FaceArt], colour: string, now: number) => void;
+  /**
+   * Getting ready, a piece at a time: each step draws one kind of thing for the first time, which is when the
+   * graphics chip builds what it needs to draw it. Run one a frame, ahead of showing the dice, and the wait is
+   * spread thin and over before anyone looks.
+   */
   warm: (() => void)[];
 }
 /** What the roll is heard through (trayTrack.ts). */
@@ -72,17 +100,24 @@ const HEARD = 9; // how many knocks of a throw are heard
 const LATEST = 220, SLOWER = 0.28, LISTEN = [110, 200, 320, 480];
 /** How long the dice take back up, in ms. */
 export const TRAY_LIFT = 900;
+// How much finer than the screen the dice are drawn on a phone: between these, no more pixels than that in all, and
+// no more than so many ms of each frame spent filling them.
+const COARSEST = 0.67, FINEST = 2, MOST = 6e6, FILL_MS = 7;
+// A table's own colour is mixed less deep than the count's, so that it is still the colour of its name.
+const ROLE_DEEP = 0.86;
 // How a counted mark fills: poured in, with hardly a flash (owner 2027-01-01, of a quick bright one: "the zap effect ... is a bit weird").
 const PULSE = 0.1, POUR = 9, FILL = 0.9;
 // How fast the count's colour turns when it was three of a kind.
 const TURN = 7;
 const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((v) => new THREE.Vector3(v[0], v[1], v[2]));
-// Which way each mark faces on the model, and which way its top points.
-const SIDES: { mark: LivesMark; out: THREE.Vector3; top: THREE.Vector3 }[] = [
+// Which mark is on which side of the Lucky Lives die, and which way its top points.
+const LIVES_SIDES: MarkedSide[] = [
   { mark: 'skull', out: AXES[2]!, top: AXES[5]! }, { mark: 'skull', out: AXES[3]!, top: AXES[4]! },
   { mark: 'zero', out: AXES[4]!, top: AXES[2]! }, { mark: 'zero', out: AXES[5]!, top: AXES[2]! },
   { mark: 'swords', out: AXES[0]!, top: AXES[2]! }, { mark: 'swords', out: AXES[1]!, top: AXES[2]! },
 ];
+// Where a table's dice hang: the last of them (Play's role die) at the top of the triangle.
+const PLACE = [2, 0, 1];
 
 const clamp = (t: number): number => Math.max(0, Math.min(1, t));
 const smooth = (t: number): number => t * t * (3 - 2 * t);
@@ -95,6 +130,7 @@ function shapeOf(packed: PackedShape, size: number): { position: THREE.BufferAtt
   return { position: new THREE.BufferAttribute(position, 3), normal: new THREE.BufferAttribute(normal, 3), shade: bytesOf(packed.shade), index: new THREE.BufferAttribute(new Uint16Array(bytesOf(packed.index).buffer), 1) };
 }
 
+interface MarkedSide extends Side { mark: string }
 interface Hit { at: number; hard: number; die: number; floor: boolean }
 interface Throw { count: number; poses: Float32Array; hits: Hit[] }
 let lastThrow = -1;
@@ -120,6 +156,8 @@ function recorded(): Throw {
 
 interface Die {
   mesh: THREE.Mesh;
+  /** What its six faces show. */
+  sides: MarkedSide[];
   /** Its mark's enamel: which side is lit, its colour, how far it has filled and how much it gives off. */
   lit: { uFace: { value: THREE.Vector3 }; uTint: { value: THREE.Color }; uOn: { value: number }; uShine: { value: number } };
   pool: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -128,7 +166,7 @@ interface Die {
   litAt: number;
 }
 /** A roll settled while the dice still hang, so that its sound can be made ahead. */
-interface Plan { cast: Throw; shows: LivesMark[]; kind: Kind; lives: number; order: number[]; ends: THREE.Vector3[]; lay: THREE.Quaternion[] }
+interface Plan { cast: Throw; shows: string[]; worths: number[]; kind: Kind; lives: number; order: number[]; ends: THREE.Vector3[]; lay: THREE.Quaternion[] }
 interface Roll extends Plan {
   /** When it was let go; moved on while the scene waits for the sound. */
   t0: number; begun: number; heard: number; behind: number;
@@ -142,13 +180,16 @@ const ON_DISC = 'varying vec2 vUv;\nvoid main() {\n\tvUv = uv;\n\tgl_Position = 
 // A grain finer than the eye, so that the slow fades do not show as bands.
 const GRAIN = '\tgl_FragColor.rgb += ( fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5 ) / 255.0;\n';
 
-export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: number; height: number; top: number; foot: number; still: boolean; night: boolean; events: DiceEvents; track: TrayTrack }): TrayDice {
+export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: number; height: number; fine: boolean; still: boolean; night: boolean; events: DiceEvents; track: TrayTrack }): TrayDice {
   const { events, still, night, track } = opts, look = LOOKS[night ? 'dark' : 'light'];
   let asked: number | null = null, alike: LivesMark | null = null;
+  // The page's table the dice are dressed for, by where they hang, and its roll's colour; null: the Lucky Lives dice.
+  let laid: FaceArt[][] | null = null, fill: string | null = null;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(look.stage);
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.5, 600);
+  // Nothing ever comes nearer than this, and the nearer the start the coarser the depth of everything behind it.
+  const camera = new THREE.PerspectiveCamera(34, 1, 4, 400);
   // One lamp high on the left, and the room's own light from all round.
   const sky = new THREE.HemisphereLight(0xffffff, 0x8b93a5, night ? 1.9 : 2.0), key = new THREE.DirectionalLight(0xfff6ea, night ? 3.2 : 2.2);
   key.position.set(-9, 30, 9);
@@ -204,7 +245,7 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
     pool.rotation.x = -Math.PI / 2; pool.visible = false; pool.renderOrder = 1;
     const mesh = new THREE.Mesh(dieBody, [skin, marks]);
     scene.add(mesh, pool);
-    return { mesh, lit, pool, goal: new THREE.Color(), litAt: -1 };
+    return { mesh, sides: LIVES_SIDES, lit, pool, goal: new THREE.Color(), litAt: -1 };
   });
   const bodies = dice.map((d) => d.mesh);
 
@@ -280,14 +321,15 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
   };
 
   // ---- The camera: face to face with the hanging dice, over the tray, and in on the dice that lie ----
-  const size = { width: opts.width, height: opts.height, top: opts.top, foot: opts.foot };
+  const size = { width: opts.width, height: opts.height, top: 0, foot: 0, shift: 0 };
   const aim = new THREE.Vector3(0, 0.6, 0), line = new THREE.Vector3(0, 1, 0.66).normalize();
   const faceFrom = new THREE.Vector3(), faceAt = new THREE.Vector3(), downFrom = new THREE.Vector3(), restFrom = new THREE.Vector3(), restAt = new THREE.Vector3(), lookAt = new THREE.Vector3(), spot = new THREE.Vector3();
   const edge = Array.from({ length: 24 }, (_, n) => new THREE.Vector3(TRAY_EDGE * Math.cos((n / 24) * Math.PI * 2), 0.66, TRAY_EDGE * Math.sin((n / 24) * Math.PI * 2)));
   /** Whether a place is in the part of the picture the words leave free. */
   const held = (x: number, y: number, z: number, side: number): boolean => {
     spot.set(x, y, z).project(camera);
-    return Math.abs(spot.x) < side && spot.y < 1 - (2 * size.top) / size.height && spot.y > -1 + (2 * size.foot) / size.height;
+    const aside = (2 * size.shift) / size.width;
+    return Math.abs(spot.x - aside) < side * (1 - Math.abs(aside)) && spot.y < 1 - (2 * size.top) / size.height && spot.y > -1 + (2 * size.foot) / size.height;
   };
   let tipped = 0, closed = 0, fallen = 0;
   const view = (): void => {
@@ -309,12 +351,13 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
       if (ends.every((e) => [-1.3, 1.3].every((dx) => [-1.3, 1.3].every((dz) => [0, 1.7].every((y) => held(e.x + dx, y, e.z + dz, 0.84)))))) break;
     }
   };
-  const resize = (width: number, height: number, top: number, foot: number): void => {
-    Object.assign(size, { width, height, top, foot });
+  const resize = (width: number, height: number, top: number, foot: number, shift = 0): void => {
+    Object.assign(size, { width, height, top, foot, shift });
     renderer.setSize(width, height, false);
+    sizePicture();
     camera.aspect = width / height;
     // The picture's middle is the middle of what the words leave free.
-    camera.setViewOffset(width, height, 0, (foot - top) / 2, width, height);
+    camera.setViewOffset(width, height, -shift, (foot - top) / 2, width, height);
     camera.updateProjectionMatrix();
     for (let far = 10; far < 140; far += 0.5) {
       camera.position.copy(aim).addScaledVector(line, far); camera.lookAt(aim); camera.updateMatrixWorld();
@@ -323,7 +366,7 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
     downFrom.copy(camera.position);
     // Back until the three fill a good half of the picture's width, and no die more than a quarter of its height.
     // The tray is not to be seen until they are let go, so on a tall screen the camera looks up just enough to leave it out.
-    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), far = Math.max(REACH / (0.82 * half * camera.aspect), (2.9 / 0.27 / (2 * half)) * (height / Math.max(1, height - top - foot)) * 0.8);
+    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), far = Math.max(REACH / (0.82 * half * camera.aspect * (1 - Math.abs(2 * shift) / width)), (2.9 / 0.27 / (2 * half)) * (height / Math.max(1, height - top - foot)) * 0.8);
     faceFrom.set(0, HANG + 0.4, far);
     for (let up = 0; up <= far * 0.2; up += 0.1) {
       faceAt.set(0, HANG + up, 0);
@@ -361,8 +404,8 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
     fallen = 0;
   };
   /** How a die has to be turned in its recording so that it comes to rest with `mark` up and, as near as quarter turns allow, upright to the camera. */
-  const turnFor = (mark: LivesMark, end: THREE.Quaternion): { turn: THREE.Quaternion; out: THREE.Vector3 } => {
-    const side = pick(SIDES.filter((s) => s.mark === mark));
+  const turnFor = (sides: MarkedSide[], mark: string, end: THREE.Quaternion): { turn: THREE.Quaternion; out: THREE.Vector3 } => {
+    const side = pick(sides.filter((s) => s.mark === mark));
     const top = AXES.reduce((a, b) => (va.copy(b).applyQuaternion(end).y > vb.copy(a).applyQuaternion(end).y ? b : a));
     const back = AXES.filter((a) => Math.abs(a.dot(top)) < 0.5).reduce((a, b) => (va.copy(b).applyQuaternion(end).z < vb.copy(a).applyQuaternion(end).z ? b : a));
     basis.makeBasis(side.out, side.top, va.crossVectors(side.out, side.top)).transpose();
@@ -396,39 +439,73 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
   };
   let plan: Plan | null = null;
   const settle = (): void => {
-    const cast = recorded(), shows = alike ? [alike, alike, alike] : marksFor(asked), kind: Kind = kindOf(shows), lives = livesOf(shows);
+    const cast = recorded(), marks = alike ? [alike, alike, alike] : marksFor(asked), kind: Kind = laid ? 'sum' : kindOf(marks);
     const ends = dice.map(() => new THREE.Vector3()), lay = dice.map(() => new THREE.Quaternion());
     dice.forEach((_, i) => pose(cast, i, cast.count - 1, ends[i]!, lay[i]!));
-    plan = { cast, shows, kind, lives, ends, lay, order: [0, 1, 2].sort((a, b) => ends[a]!.x - ends[b]!.x) };
+    // From left to right as they lie; on a table the die at the top, the role, before the other two.
+    const order = [0, 1, 2].sort((a, b) => (laid ? Number(b === 0) - Number(a === 0) : 0) || ends[a]!.x - ends[b]!.x);
+    plan = { cast, shows: marks, worths: marks.map((m) => LIVES_WORTH[m]), kind, lives: livesOf(marks), ends, lay, order };
     track.ready(score(plan));
   };
   const hold = (now: number, gather = false): void => { hang(now, gather); settle(); };
+
+  // ---- What the dice carry ----
+  const wear = (i: number, shape: THREE.BufferGeometry, sides: MarkedSide[]): void => {
+    const d = dice[i]!, was = d.mesh.geometry;
+    d.mesh.geometry = blocks[i]!.geometry = shape; d.sides = sides;
+    if (was !== dieBody && was !== shape) was.dispose();
+  };
+  const carry = (i: number, six: FaceArt[]): void => wear(i, dieWith(six, DIE), SIDES.map((side, n) => ({ ...side, mark: markOf(six[n]!) })));
+  const ask = (lives: number | null, mark: LivesMark | null = null): void => {
+    asked = lives; alike = mark;
+    if (laid) { laid = null; dice.forEach((_, i) => wear(i, dieBody, LIVES_SIDES)); }
+  };
+  const table = (faces: TableFaces): void => {
+    // Each die starts its round at another mark, so that the two with the same names do not hang alike. Of more than six, any six.
+    laid = PLACE.map((from, i) => { const all = faces[from]!, first = all.length > 6 ? Math.floor(Math.random() * all.length) : i % all.length; return SIDES.map((_, n) => all[(first + n) % all.length]!); });
+    laid.forEach((six, i) => carry(i, six));
+  };
+  const rollTable = (shows: readonly [FaceArt, FaceArt, FaceArt], colour: string, now: number): void => {
+    if (live || !plan || !laid) return;
+    const ends = PLACE.map((from) => shows[from]!);
+    ends.forEach((art, i) => {
+      const six = laid![i]!;
+      if (six.some((a) => markOf(a) === markOf(art))) return;
+      // It is not on the die (more than six tonight): it takes the face that looks furthest away from you.
+      const away = SIDES.map(({ out }, n) => ({ n, z: va.copy(out).applyQuaternion(dice[i]!.mesh.quaternion).z })).reduce((a, b) => (b.z < a.z ? b : a)).n;
+      six[away] = art; carry(i, six);
+    });
+    plan.shows = ends.map(markOf); fill = colour;
+    roll(now);
+  };
   const roll = (now: number): void => {
     if (live || !plan) return;
     lifted = -1; fallen = 0;
-    const { cast, shows, kind, ends, lay } = plan;
+    const { cast, shows, order, ends, lay } = plan;
+    if (!laid) fill = null;
+    const counted = fill ?? look.count;
     const from: THREE.Vector3[] = [], turn: THREE.Quaternion[] = [], off: THREE.Quaternion[] = [];
     dice.forEach((d, i) => {
-      const end = ends[i]!, how = turnFor(shows[i]!, lay[i]!);
+      const end = ends[i]!, how = turnFor(d.sides, shows[i]!, lay[i]!);
       pose(cast, i, 0, va, qa);
       from.push(d.mesh.position.clone().sub(va)); turn.push(how.turn);
       // What is between how it hangs and how its recording begins; it is let go of during the fall.
       off.push(qa.multiply(how.turn).invert().multiply(d.mesh.quaternion).normalize().clone());
-      d.lit.uFace.value.copy(how.out); enamel('count', d.goal); d.lit.uTint.value.copy(d.goal); d.lit.uOn.value = 0; d.litAt = -1;
-      d.pool.material.uniforms.uTint!.value.set(look.count); d.pool.position.set(end.x, 0.03, end.z);
+      d.lit.uFace.value.copy(how.out); enamel(counted, d.goal, fill ? ROLE_DEEP : undefined); d.lit.uTint.value.copy(d.goal); d.lit.uOn.value = 0; d.litAt = -1;
+      d.pool.material.uniforms.uTint!.value.set(counted); d.pool.position.set(end.x, 0.03, end.z);
     });
     closeIn(ends); view();
     live = { ...plan, from, turn, off, t0: now - (still ? lengthOf(cast) + TOTAL + 1 : 0), begun: now, heard: still ? LISTEN.length : 0, behind: 0, knocked: 0, lit: 0, summed: false, over: false };
     plan = null;
     if (still) { live.knocked = cast.hits.length; tipped = closed = 1; view(); }
     track.play();
-    events.toss(kind);
+    events.toss(laid ? order.map((i) => PLACE[i]!) : order);
   };
   const tone = { h: 0, s: 0, l: 0 };
   /** The enamel itself. On the dark die the room's light pales a soft colour, so it is mixed deeper than the colour the words are written in. */
-  const enamel = (kind: Tint, into: THREE.Color): THREE.Color => {
-    into.set(look[kind]);
-    if (night) { into.getHSL(tone, THREE.SRGBColorSpace); into.setHSL(tone.h, Math.min(1, tone.s * 1.12), tone.l * 0.74, THREE.SRGBColorSpace); }
+  const enamel = (colour: string, into: THREE.Color, deep = 0.74): THREE.Color => {
+    into.set(colour);
+    if (night) { into.getHSL(tone, THREE.SRGBColorSpace); into.setHSL(tone.h, Math.min(1, tone.s * 1.12), tone.l * deep, THREE.SRGBColorSpace); }
     return into;
   };
 
@@ -471,19 +548,23 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
           const i = L.order[L.lit]!, d = dice[i]!;
           L.lit++;
           d.litAt = now; d.pool.visible = true;
-          ring(now, L.ends[i]!.x, L.ends[i]!.z, 3.2, look.count, night ? 0.26 : 0.22, 900);
-          events.lit(L.lit - 1, L.order.slice(0, L.lit).map((j) => LIVES_WORTH[L.shows[j]!]));
+          ring(now, L.ends[i]!.x, L.ends[i]!.z, 3.2, fill ?? look.count, night ? 0.26 : 0.22, 900);
+          events.lit(L.order.slice(0, L.lit).map((j) => L.worths[j]!));
         }
         const sum = since - TOTAL;
         if (sum >= 0 && !L.summed) {
           L.summed = true;
-          // The tray answers: a wide ring from its middle, and on three of a kind the dice change colour and Arena's mark fills with it.
-          const three = L.kind === 'sum' ? null : L.kind;
-          ring(now, 0, 0, 7, three ? look[three] : look.ripple, three ? 0.6 : 0.4, 1300);
-          if (three) { enamel(three, carveFull); enamel(three === 'lucky' ? 'count' : 'amber', sparkFull); for (const d of dice) { enamel(three, d.goal); d.litAt = now; } }
+          // The tray answers: a wide ring from its middle. On three of a kind the dice change colour and Arena's
+          // mark fills with it; on a table it fills with the roll's own colour.
+          const three = L.kind === 'sum' ? null : L.kind, full = fill ?? (three && look[three]);
+          ring(now, 0, 0, 7, full ?? look.ripple, full ? 0.6 : 0.4, 1300);
+          if (full) enamel(full, carveFull, fill ? ROLE_DEEP : undefined);
+          // The spark is gold, as in Arena's own mark; on a colour near gold it is the count's blue (owner 2027-01-01).
+          if (fill) { spareColour.set(fill).getHSL(tone, THREE.SRGBColorSpace); enamel(look[tone.h > 0.05 && tone.h < 0.19 ? 'count' : 'amber'], sparkFull); }
+          if (three) { enamel(look[three === 'lucky' ? 'count' : 'amber'], sparkFull); for (const d of dice) { enamel(look[three], d.goal); d.litAt = now; } }
           events.total(L.kind, L.lives);
         }
-        if (L.summed && L.kind !== 'sum') filled = FILL;
+        if (L.summed && (fill || L.kind !== 'sum')) filled = FILL;
         if (!L.over && sum >= OVER) { L.over = true; events.over(); }
       }
     }
@@ -512,16 +593,63 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
     draw();
   };
   const spareColour = new THREE.Color();
-  // The renderer is shared with the other dice (engine.ts), which are drawn with a light of their own.
+  // A phone's own surface neither smooths edges nor keeps depth finer than a mark is cut (owner 2027-01-01: "the
+  // etched in skull and the swords ... not high quality"). So with `fine` the scene is drawn into a picture of
+  // ours, `finer` times the screen's pixels each way, and laid on the screen from there, each of its pixels the
+  // middle of the fine ones it covers. A browser smooths by itself and is drawn to directly.
+  let finer = 1;
+  const picture = opts.fine ? new THREE.WebGLRenderTarget(1, 1, { generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }) : null;
+  if (picture) {
+    // Drawn as the screen is, in the screen's own colours (three.js keeps that for this mark), and stored as they are.
+    Object.assign(picture, { isXRRenderTarget: true });
+    picture.texture.colorSpace = THREE.SRGBColorSpace; picture.texture.internalFormat = 'RGBA8';
+  }
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tPicture: { value: picture?.texture ?? null }, uStep: { value: new THREE.Vector2() } },
+    vertexShader: 'varying vec2 vUv;\nvoid main() {\n\tvUv = uv;\n\tgl_Position = vec4( position.xy, 0.0, 1.0 );\n}',
+    fragmentShader: 'uniform sampler2D tPicture;\nuniform vec2 uStep;\nvarying vec2 vUv;\nvoid main() {\n\tgl_FragColor = vec4( 0.25 * ( texture2D( tPicture, vUv + uStep ).rgb + texture2D( tPicture, vUv - uStep ).rgb + texture2D( tPicture, vUv + vec2( uStep.x, - uStep.y ) ).rgb + texture2D( tPicture, vUv + vec2( - uStep.x, uStep.y ) ).rgb ), 1.0 );\n}',
+  }));
+  sheet.frustumCulled = false;
+  const sheetScene = new THREE.Scene(), sheetCam = new THREE.Camera();
+  sheetScene.add(sheet);
+  const sizePicture = (): void => {
+    if (!picture) return;
+    picture.setSize(Math.round(size.width * finer), Math.round(size.height * finer));
+    // Four reads a quarter of a screen pixel out; where the picture is no finer than the screen, one place.
+    const out = finer > 1 ? 0.25 : 0;
+    sheet.material.uniforms.uStep!.value.set(out / size.width, out / size.height);
+  };
+  const expose = (): void => {
+    renderer.setRenderTarget(picture);
+    renderer.render(scene, camera);
+    if (!picture) return;
+    renderer.setRenderTarget(null);
+    renderer.render(sheetScene, sheetCam);
+  };
   const draw = (): void => {
-    const exposure = renderer.toneMappingExposure;
     renderer.toneMappingExposure = night ? 1.15 : 1.1;
     if (tray.visible) shadows();
-    renderer.render(scene, camera);
-    renderer.toneMappingExposure = exposure;
+    expose();
+  };
+  /** How fine this phone can draw in time: the tray, which is most of the work, drawn small and at the screen's size, each waited for. */
+  const tune = (): void => {
+    if (!picture) return;
+    const gl = renderer.getContext(), pixel = new Uint8Array(4), was = [tipped, closed] as const;
+    const took = (at: number): number => {
+      finer = at; sizePicture();
+      let best = Infinity;
+      for (let n = 0; n < 3; n++) { const from = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); best = Math.min(best, performance.now() - from); }
+      return best;
+    };
+    tipped = 1; closed = 0; view();
+    const all = size.width * size.height, each = Math.max(1e-9, (took(1) - took(0.3)) / (all * (1 - 0.09)));
+    finer = Math.max(COARSEST, Math.min(FINEST, Math.sqrt(Math.min(MOST, FILL_MS / each) / all)));
+    if (__DEV__) console.log('[dice] ' + (each * all).toFixed(1) + ' ms to fill the screen once; drawn ' + finer.toFixed(2) + ' times as fine');
+    sizePicture();
+    [tipped, closed] = was; view();
   };
 
-  resize(opts.width, opts.height, opts.top, opts.foot);
+  resize(opts.width, opts.height, 0, 0);
   hang(0, false);
   const things: THREE.Object3D[] = [air, ground, tray, ...bodies, ...dice.map((d) => d.pool), ...rings.map((r) => r.mesh)];
   const only = (seen: THREE.Object3D[]) => (): void => {
@@ -529,10 +657,10 @@ export function createTrayDice(renderer: THREE.WebGLRenderer, opts: { width: num
     for (const t of things) { t.visible = seen.includes(t); }
     const culled = seen.map((t) => t.frustumCulled);
     for (const t of seen) t.frustumCulled = false;
-    renderer.render(scene, camera);
+    expose();
     seen.forEach((t, i) => { t.frustumCulled = culled[i]!; });
     things.forEach((t, i) => { t.visible = were[i]!; });
   };
-  const warm = [shadows, only([air, ground]), only(bodies), only([tray]), only([dice[0]!.pool, rings[0]!.mesh])];
-  return { frame, resize, roll, hold, ask: (lives, mark = null) => { asked = lives; alike = mark; }, warm };
+  const warm = [shadows, only([air, ground]), only(bodies), only([tray]), only([dice[0]!.pool, rings[0]!.mesh]), tune];
+  return { frame, resize, roll, hold, ask, table, rollTable, warm };
 }
