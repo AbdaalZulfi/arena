@@ -1,8 +1,8 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { leader, recordBook, rivalries, standings, winsToMoveUp } from '@arena/shared';
+import { bestInRoles, gameNights, leader, rivalries, standings, winsToMoveUp } from '@arena/shared';
 import { useRouter } from 'expo-router';
 import { Trophy } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { SeasonPicker, seasonLabel } from '@/src/core/league/SeasonPicker';
@@ -13,12 +13,10 @@ import { useTournaments } from '@/src/core/tournaments/api';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
 import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
-import { matchArtInk } from '@/src/games/mlbb/heroes/useArt';
-import { seasonHeroOf } from '@/src/games/mlbb/faces';
-import { Board } from '@/src/games/mlbb/stats/Board';
-import { RecordBook } from '@/src/games/mlbb/stats/RecordBook';
-import { RivalryRow } from '@/src/games/mlbb/stats/RivalryRow';
+import { HeadToHead } from '@/src/games/mlbb/stats/HeadToHead';
+import { RoleCoins } from '@/src/games/mlbb/stats/RoleCoins';
 import { PlayerView, StatsSheet, type SeasonStats } from '@/src/games/mlbb/stats/StatsSheet';
+import { nightOf, Towers } from '@/src/games/mlbb/stats/Towers';
 import type { ModuleScreenProps } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
@@ -30,9 +28,9 @@ import { Text } from '@/src/ui/Text';
 
 
 /**
- * MLBB Stats (PLAN.md 8.4, redone 2026-12-17): the board (the leader, then what it takes each player to
- * move up), every rivalry, and the season's record book. On phones a rivalry or player opens
- * in a sheet; on tablets and desktops in a pane beside the list.
+ * MLBB Stats (PLAN.md 8.4, the coins of 2027-01-02): when the season ends, everyone's wins as towers of coins,
+ * the best player in each role, and who beats who. On phones a player opens in a sheet; on tablets and desktops
+ * in a pane beside the page.
  */
 export function StatsScreen({ leagueId }: ModuleScreenProps) {
   const boot = useMlbbBootstrap(leagueId);
@@ -81,8 +79,10 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
 
   const nameOf = (id: number) => boot.data?.core.members.find((m) => m.userId === id)?.name ?? '?';
   const pairs = useMemo(() => (stats ? rivalries(stats.matches, stats.ids, nameOf) : []), [stats]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The season's own records (owner 2026-12-18: "it is supposed to be per season"), the season picked.
-  const records = useMemo(() => (stats ? recordBook(stats.matches, stats.ids) : []), [stats]);
+  const roleNames = boot.data?.roles.filter((r) => r.active).map((r) => r.name).join();
+  const best = useMemo(() => (stats && roleNames ? bestInRoles(stats.matches, stats.ids, roleNames.split(',')) : []), [stats, roleNames]);
+  // Each match by its own time; the season's list carries it, the stats' copy of a match keeps it too.
+  const nights = useMemo(() => (season.matches ? gameNights(asStats(season.matches), (m) => nightOf(m.createdAt)) : []), [season.matches]);
 
   if (boot.isPending) return <StateView loading />;
   if (!boot.data) return <StateView title="Couldn't load the league" message="Check your connection." action={{ label: 'Try again', onPress: () => void boot.refetch() }} />;
@@ -117,26 +117,16 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
     if (!wide) sheet.current?.present();
   };
 
-  const book = guest ? null : <RecordBook records={records} nameOf={nameOf} columns={size === 'tablet' ? 2 : 1} />;
-  const list = !guest && pairs.length > 0 && (
-    <View>
-      <View style={styles.head}>
-        <Text fixed accessibilityRole="header" style={styles.title}>
-          Rivalries
-        </Text>
-        <Text variant="small" muted>
-          wins against each other
-        </Text>
-      </View>
-      {/* Phones: the strips run to the window's edges, as the board above them does. */}
-      <View style={!wide ? { marginHorizontal: -gutter } : undefined}>
-        {pairs.map((r) => (
-          <RivalryRow key={`${r.aId}-${r.bId}`} r={r} nameOf={nameOf} />
-        ))}
-      </View>
-    </View>
+  const roles = !guest && (
+    <Part title="Best in each role">
+      <RoleCoins best={best} roles={data.roles} nameOf={nameOf} columns={size === 'tablet' ? 6 : 3} />
+    </Part>
   );
-
+  const duels = !guest && pairs.length > 0 && (
+    <Part title="Head to head">
+      <HeadToHead pairs={pairs} nameOf={nameOf} />
+    </Part>
+  );
 
   return (
     <>
@@ -147,36 +137,31 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
         ) : !stats ? (
           <StateView loading />
         ) : stats.matches.length === 0 ? (
-          <>
-            <EmptyState actionLargeOnly icon={Trophy} title={`No matches in ${seasonName} yet`} body="Play a match to start the standings." action={{ label: 'Go to the dice', onPress: () => router.navigate('/') }} />
-            {book}
-          </>
+          <EmptyState actionLargeOnly icon={Trophy} title={`No matches in ${seasonName} yet`} body="Play a match to start the standings." action={{ label: 'Go to the dice', onPress: () => router.navigate('/') }} />
         ) : (
-          <>
-            <Board
-              rows={stats.rows}
-              matches={stats.matches}
-              champion={champion}
-              nameOf={nameOf}
-              faceOf={(userId) => seasonHeroOf(data, stats.matches, userId)}
-              artInk={matchArtInk(data.artStyle)}
-              roles={data.roles}
-              selectedId={shown}
-              onOpen={(userId) => (guest ? undefined : open(userId))}
-            />
-            {guest && <GuestNote text="Sign in for rivalries, the record book and every player's season." />}
-            {desktop ? (
-              <View style={styles.columns}>
-                <View style={styles.flex}>{list}</View>
-                <View style={styles.flex}>{book}</View>
-              </View>
+          <View style={desktop ? styles.columns : styles.stack}>
+            <View style={desktop && styles.flex}>
+              <Towers
+                // Another season starts on its own towers, not on a night of the last one.
+                key={selectedSeason}
+                rows={stats.rows}
+                nights={nights}
+                seasonName={seasonName}
+                champion={champion}
+                nameOf={nameOf}
+                onOpen={guest ? undefined : open}
+                bleed={wide ? 0 : gutter}
+              />
+            </View>
+            {guest ? (
+              <GuestNote text="Sign in for the best in each role, head to head and every player's season." />
             ) : (
-              <>
-                {list}
-                {book}
-              </>
+              <View style={[styles.stack, desktop && styles.flex]}>
+                {roles}
+                {duels}
+              </View>
             )}
-          </>
+          </View>
         )}
       </ScrollView>
       {stats && !wide && !guest && <StatsSheet ref={sheet} userId={playerId} boot={data} stats={stats} seasonName={seasonName} />}
@@ -189,11 +174,22 @@ export function StatsScreen({ leagueId }: ModuleScreenProps) {
   );
 }
 
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View>
+      <Text fixed accessibilityRole="header" style={styles.title}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { paddingBottom: space.section * 2, gap: 28, flexGrow: 1 },
   rootWide: { paddingTop: space.sm, maxWidth: 1360, width: '100%', alignSelf: 'center' },
-  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: space.md },
-  title: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 0.4, color: colors.text },
+  stack: { gap: 32 },
+  title: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, letterSpacing: 0.4, color: colors.text, marginBottom: space.md },
   columns: { flexDirection: 'row', gap: 40, alignItems: 'flex-start' },
   flex: { flex: 1 },
 });

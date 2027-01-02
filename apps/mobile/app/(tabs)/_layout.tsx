@@ -9,6 +9,7 @@ import { Header } from '@/src/core/shell/Header';
 import { HeaderSlotProvider, useHeaderSlotValue } from '@/src/core/shell/HeaderSlot';
 import { LiveNow } from '@/src/core/shell/LiveNow';
 import { APP_TABS, SideNav } from '@/src/core/shell/SideNav';
+import { TabBarMelt } from '@/src/core/shell/TabBarMelt';
 import { tabBarHeight } from '@/src/core/shell/tabBar';
 import { UpdateBanner } from '@/src/core/shell/UpdateBanner';
 import { useLayout } from '@/src/theme/layout';
@@ -73,8 +74,10 @@ function AppTabs() {
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
-          backgroundColor: stage ? 'transparent' : colors.bg,
-          borderTopColor: stage ? 'transparent' : colors.border,
+          // No line and no shadow (Android's own): the page melts into the tabs (TabBarMelt), on a stage it runs under them.
+          backgroundColor: 'transparent',
+          borderTopWidth: 0,
+          elevation: 0,
           height: tabBarHeight(scale, insets.bottom),
           paddingTop: 6,
           paddingBottom: Math.max(insets.bottom, 6),
@@ -82,8 +85,9 @@ function AppTabs() {
           // Stepped out, it must not take the taps meant for what the stage shows in its place.
           // Always this one value, on every tab: a bar that stopped carrying it would keep whatever it was last set to.
           opacity: barSeen,
-          ...(stage ? { position: 'absolute' as const, elevation: 0, pointerEvents: hidden ? ('none' as const) : ('auto' as const) } : null),
+          ...(stage ? { position: 'absolute' as const, pointerEvents: hidden ? ('none' as const) : ('auto' as const) } : null),
         },
+        tabBarBackground: stage ? undefined : () => <TabBarMelt />,
         tabBarShowLabel: !compact,
         tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 },
         // Phones have the tab bar over the system's bar at the bottom; with the tabs at the side, the page

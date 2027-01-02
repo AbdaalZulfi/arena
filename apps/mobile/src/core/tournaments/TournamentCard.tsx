@@ -36,7 +36,7 @@ export function fitted(lines: string[], room: number, most: number): number {
  * standing beside it, the type small in one corner and how many are in in the other, the title they play for in big words, and one row with the
  * faces, who defends and the one action. The power card opens on a tap; the rest opens the tournament.
  */
-export function TournamentCard({ format, live, when, lines, powerUp = null, rival = null, faces, holder = null, who, corner, champion = null, cancelled = false, leagueId, gameId, nameOf, action, error, label, onOpen, width }: {
+export function TournamentCard({ format, live, when, lines, powerUp = null, rival = null, faces, holder = null, who, corner, champion = null, leagueId, gameId, nameOf, action, error, label, onOpen }: {
   format: string;
   live: boolean;
   /** When it starts by itself: "starts in 20m". */
@@ -55,8 +55,6 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, riva
   corner: string;
   /** Once it's won: the champion is the headline, their face beside it, the title tiny under it and a crown on the right (owner 2027-01-02). */
   champion?: number | null;
-  /** Called off: laid out as a won one, so a list of them lines up, with the title as the headline, no face and no crown. */
-  cancelled?: boolean;
   leagueId: number;
   gameId: string | undefined;
   nameOf: (id: number | null | undefined) => string;
@@ -65,36 +63,32 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, riva
   label: string;
   /** None when the card leads nowhere yet. */
   onOpen?: () => void;
-  /** Its width when the page knows it (a list); otherwise the page's, or measured where that isn't it. */
-  width?: number;
 }) {
   const { wide, pageWidth, gutter } = useLayout();
-  const [w, setW] = useState<number>(width !== undefined ? width - 2 : wide ? 0 : pageWidth - gutter * 2);
+  const [w, setW] = useState<number>(wide ? 0 : pageWidth - gutter * 2);
   const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
   const hue = powerUp ? KIND_COLOURS[powerUp.kind]?.mid : undefined;
   const tall = Math.round(wide ? Math.min(w * WIDE_RATIO, WIDE_MAX) : w * PHONE_RATIO);
   const pad = wide ? 24 : space.lg;
   const words = lines.join('\n');
   // Once it's won the champion is the headline, and the title a small line under their name.
-  const won = champion !== null, over = won || cancelled;
+  const won = champion !== null;
   const big = won ? nameOf(champion) : words;
-  const size = useMemo(() => over ? fitted([big], w - pad * 2 - (won ? WON_FACE + CROWN_W + space.md * 2 : 0), wide ? 64 : 48)
-    : fitted(big.split('\n'), w - pad * 2, wide ? 84 : big.includes('\n') ? 44 : 58), [big, w, pad, wide, won, over]);
-  // The same line whatever size the name fits at, so two beside each other are as tall.
-  const overLine = Math.round((wide ? 64 : 48) * 1.06);
+  const size = useMemo(() => won ? fitted([big], w - pad * 2 - WON_FACE - CROWN_W - space.md * 2, wide ? 64 : 48)
+    : fitted(big.split('\n'), w - pad * 2, wide ? 84 : big.includes('\n') ? 44 : 58), [big, w, pad, wide, won]);
   // Small, clear of the picture (owner 2027-01-01: "the card is still huge").
   const cardW = Math.round(tall * 0.305);
   const cardAt = { right: Math.round(w * (wide ? 0.12 : 0.08)), top: Math.round((tall - cardW * CARD_RATIO) * 0.45) };
 
   return (
-    <View style={[styles.card, { borderColor: hue ? `${hue}80` : colors.border }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width) - 2)}>
+    <View style={styles.card} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width) - 2)}>
       {w > 0 && (
         <>
           <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!onOpen} onPress={onOpen} style={({ pressed }) => pressed && styles.pressed}>
             <View style={{ height: tall }}>
               <TypePicture format={format} wide={wide} width={w} height={tall} hue={hue} glow={{ x: w - cardAt.right - cardW / 2, y: cardAt.top + (cardW * CARD_RATIO) / 2, r: cardW * 1.45 }} />
             </View>
-            {!over && <View style={{ paddingHorizontal: pad }}>
+            {!won && <View style={{ paddingHorizontal: pad }}>
               {lines.map((l) => (
                 <Text key={l} fixed accessibilityRole="header" numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{l}</Text>
               ))}
@@ -109,23 +103,17 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, riva
           </Pressable>
           {powerUp && <PowerUp card={powerUp} width={cardW} at={cardAt} />}
           {rival && <PowerUp card={rival} width={cardW} at={{ ...cardAt, right: w - cardAt.right - cardW }} left />}
-          <View style={[styles.foot, { paddingHorizontal: pad, paddingBottom: pad }, over && styles.footWon]}>
+          <View style={[styles.foot, { paddingHorizontal: pad, paddingBottom: pad }, won && styles.footWon]}>
             <Pressable accessible={false} disabled={!onOpen} onPress={onOpen} style={styles.people}>
               {champion !== null && (
                 <>
                   {Avatar ? <Avatar leagueId={leagueId} userId={champion} name={nameOf(champion)} size={WON_FACE} /> : <View style={styles.faceStub} />}
                   <View style={styles.wonWho}>
-                    <Text fixed accessibilityRole="header" numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: overLine }]}>{nameOf(champion)}</Text>
+                    <Text fixed accessibilityRole="header" numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{nameOf(champion)}</Text>
                     <Text variant="small" color={colors.textMuted} numberOfLines={1}>{words}</Text>
                   </View>
                   <Image source={CROWN} style={styles.crownWon} contentFit="contain" />
                 </>
-              )}
-              {cancelled && (
-                <View style={styles.flex}>
-                  <Text fixed accessibilityRole="header" numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: overLine }]} color={colors.textMuted}>{words}</Text>
-                  <Text variant="small" color={colors.textMuted} numberOfLines={1}>{who}</Text>
-                </View>
               )}
               {faces.map((id, i) => (
                 <View key={id} style={[styles.face, i > 0 && styles.overlap]}>
@@ -133,7 +121,7 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, riva
                   {id === holder && <View style={styles.crown}><Crown size={14} strokeWidth={iconStroke} color={STEEL} /></View>}
                 </View>
               ))}
-              {!over && <Text variant="label" color={colors.text} numberOfLines={2} style={[styles.say, faces.length > 0 && styles.beside]}>{who}</Text>}
+              {champion === null && <Text variant="label" color={colors.text} numberOfLines={2} style={[styles.say, faces.length > 0 && styles.beside]}>{who}</Text>}
             </Pressable>
             {action}
           </View>
@@ -248,7 +236,7 @@ const dayFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 's
 const dayAndYear = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** "Won 2h ago", "Won 3d ago"; after a week the day, "28 Dec", with its year once that is over. */
-function wonAgo(iso: string): string {
+export function wonAgo(iso: string): string {
   const h = Math.floor((Date.now() - Date.parse(iso)) / 3_600_000);
   if (h >= 168) {
     const at = new Date(iso);
@@ -257,16 +245,12 @@ function wonAgo(iso: string): string {
   return h < 1 ? 'Just won' : h < 24 ? `Won ${h}h ago` : `Won ${Math.floor(h / 24)}d ago`;
 }
 
-/**
- * A tournament that's over, as its own poster with who won it as the headline: on Events for a few days, and every one
- * of them on Past tournaments. One that was called off keeps its title, and nobody won it.
- */
-export function WonTournament({ tournament: t, leagueId, gameId, nameOf, width }: {
+/** The latest champion, for a few days: the tournament's own poster stays up, with who won it as its headline. */
+export function WonTournament({ tournament: t, leagueId, gameId, nameOf }: {
   tournament: Tournament;
   leagueId: number;
   gameId: string | undefined;
   nameOf: (id: number | null | undefined) => string;
-  width?: number;
 }) {
   const router = useRouter();
   const deck = useCards(leagueId);
@@ -276,14 +260,8 @@ export function WonTournament({ tournament: t, leagueId, gameId, nameOf, width }
   // A Challenge's two names don't fit under the champion's.
   const took = t.stake?.title ? 'Both titles' : t.title;
   const cardOf = (id: number | null | undefined) => deck.data?.find((c) => c.titleId === id) ?? null;
-  if (t.championUserId == null) {
-    return (
-      <TournamentCard format={t.format} live={false} lines={[headline(t, nameOf)]} faces={[]} cancelled who="Nobody won it" corner="Cancelled" leagueId={leagueId}
-        gameId={gameId} nameOf={nameOf} width={width} label={`${headline(t, nameOf)}, cancelled. Open the tournament`} onOpen={() => router.push(`/tournaments/${t.id}`)} />
-    );
-  }
   return (
-    <TournamentCard format={t.format} live={false} width={width} lines={[took]} powerUp={cardOf(t.titleId)} rival={t.stake ? cardOf(t.stake.titleId) : null} faces={[]}
+    <TournamentCard format={t.format} live={false} lines={[took]} powerUp={cardOf(t.titleId)} rival={t.stake ? cardOf(t.stake.titleId) : null} faces={[]}
       champion={t.championUserId} who={how} corner={wonAgo(t.endedAt ?? t.createdAt)} leagueId={leagueId} gameId={gameId} nameOf={nameOf}
       label={`${nameOf(t.championUserId)} is the champion of ${headline(t, nameOf)}. ${how}. Open the tournament`} onOpen={() => router.push(`/tournaments/${t.id}`)} />
   );
@@ -291,7 +269,8 @@ export function WonTournament({ tournament: t, leagueId, gameId, nameOf, width }
 
 const styles = StyleSheet.create({
   // Squarer than the app's other cards (owner 2027-01-01: "a bit too rounded").
-  card: { borderRadius: radius.control, borderWidth: 1, backgroundColor: STAGE, overflow: 'hidden' },
+  // One quiet grey edge, whatever the card on it (owner 2027-01-02: "remove this purple border").
+  card: { borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: STAGE, overflow: 'hidden' },
   pressed: { opacity: 0.8 },
   title: { fontFamily: fonts.display, letterSpacing: 0.5, color: colors.text },
   chip: { position: 'absolute', top: space.md, maxWidth: '68%', height: 26, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, borderRadius: radius.full, backgroundColor: colors.overlay },
@@ -305,7 +284,6 @@ const styles = StyleSheet.create({
   overlap: { marginLeft: -12 },
   faceStub: { width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: colors.surfaceRaised },
   crown: { position: 'absolute', left: 0, right: 0, top: -15, alignItems: 'center' },
-  flex: { flex: 1 },
   say: { flex: 1 },
   crownWon: { width: CROWN_W, height: 62 },
   wonWho: { flex: 1, marginHorizontal: space.md },
