@@ -5,7 +5,7 @@ import { colors, fonts, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
 /** One gold coin per role, by the role's icon: its mark from the die, on its own colour (made in Blender). */
-const COINS: Record<string, number | undefined> = {
+export const COINS: Record<string, number | undefined> = {
   swords: require('@/assets/stats/role-swords.webp') as number,
   shield: require('@/assets/stats/role-shield.webp') as number,
   slice: require('@/assets/stats/role-slice.webp') as number,
