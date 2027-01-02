@@ -76,12 +76,19 @@ export function Prize({ tournament: t, leagueId, nameOf, width, heading }: Omit<
   const tall = Math.round(Math.min(w * PHONE_RATIO, 340));
   const cardW = Math.round(tall * 0.38);
   const at = { right: Math.round(w * 0.07), top: Math.round((tall - cardW * CARD_RATIO) * 0.35) };
-  const hold = holds.data?.find((h) => h.titleId === t.titleId && h.until == null);
+  // A Challenge is for two titles: the challenger's power-up stands on the left.
+  const stake = t.format === 'challenge' ? t.stake : null;
+  const rival = (stake && deck.data?.find((c) => c.titleId === stake.titleId)) || null;
+  const holdOf = (id: number | null | undefined) => holds.data?.find((h) => h.titleId === id && h.until == null);
+  const hold = holdOf(t.titleId);
   const finished = t.status === 'finished';
   const held = !hold ? 'Nobody yet'
     : finished ? nameOf(hold.userId)
       : `${nameOf(hold.userId)}, ${days(hold.since, Date.now())}`;
-  const facts: [string, string][] = [
+  const facts: [string, string][] = stake ? [
+    [stake.title ?? `${nameOf(stake.challengerId)}'s title`, stake.title ? nameOf(holdOf(stake.titleId)?.userId ?? stake.challengerId) : 'Not picked yet'],
+    [t.title, nameOf(hold?.userId ?? t.defenderUserId)],
+  ] : [
     ...(holds.data ? [['Title held by', held] as [string, string]] : []),
     ...(card && !finished && t.status !== 'cancelled' ? [['Winner scratches for', card.name] as [string, string]] : []),
   ];
@@ -93,6 +100,7 @@ export function Prize({ tournament: t, leagueId, nameOf, width, heading }: Omit<
           <TypePicture format={t.format} width={w} height={tall} hue={hue} glow={{ x: w - at.right - cardW / 2, y: at.top + (cardW * CARD_RATIO) / 2, r: cardW * 1.45 }} />
         </View>
         {card && <PowerUp card={card} width={cardW} at={at} />}
+        {rival && <PowerUp card={rival} width={cardW} at={{ ...at, right: w - at.right - cardW }} left />}
         {facts.map(([label, value]) => (
           <View key={label} style={styles.fact} accessible accessibilityLabel={`${label} ${value}`}>
             <Text color={colors.textMuted}>{label}</Text>

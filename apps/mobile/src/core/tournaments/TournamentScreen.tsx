@@ -9,11 +9,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
-import { Challenges } from '@/src/core/tournaments/Challenges';
+import { StakePick } from '@/src/core/tournaments/StakePick';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
-import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, type Tournament } from '@/src/core/tournaments/api';
+import { awaitsStake, entriesOpen, FORMAT_NAMES, headline, useTournamentAction, useTournaments, type Tournament } from '@/src/core/tournaments/api';
 import { Bracket } from '@/src/core/tournaments/Bracket';
 import { HowItWorks } from '@/src/core/tournaments/HowItWorks';
 import { LivesRoll } from '@/src/core/tournaments/LivesRoll';
@@ -152,11 +152,12 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
     crownSheet.current?.dismiss();
     toast.show({ message: `${core.data?.members.find((m) => m.userId === champion)?.name ?? 'They'} wins ${t.title}.` });
   };
+  const nameOf = (uid: number | null | undefined) => core.data?.members.find((m) => m.userId === uid)?.name ?? 'A player';
   const top = (
     <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
       <IconButton icon={ChevronLeft} label="Back" onPress={back} />
       <Animated.View style={[styles.flex, barStyle]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {t && <Text fixed style={styles.barTitle} numberOfLines={1}>{t.title}</Text>}
+        {t && <Text fixed style={styles.barTitle} numberOfLines={1}>{headline(t, nameOf)}</Text>}
       </Animated.View>
       {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
     </View>
@@ -165,10 +166,12 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const Panel = current ? gameModules[current.gameId]?.TournamentPanel : undefined;
   if (!t) return <View style={styles.root}>{top}<StateView message="This tournament isn't in this league." /></View>;
 
-  const nameOf = (uid: number | null | undefined) => core.data?.members.find((m) => m.userId === uid)?.name ?? 'A player';
   const hasRounds = t.series.length > 0;
   // Phones: Overview · Rounds · Bracket (user request 2026-12-17: the Rounds tab back, with each match game by game).
-  const shownTab: Tab = hasRounds ? tab : 'overview';
+  // A Challenge is one match, so it has no Bracket: Overview says it all (owner 2027-01-02).
+  const isChallenge = t.format === 'challenge';
+  const tabs: Tab[] = isChallenge ? ['overview', 'rounds'] : ['overview', 'rounds', 'bracket'];
+  const shownTab: Tab = hasRounds && tabs.includes(tab) ? tab : 'overview';
   const isAdmin = me?.role === 'ADMIN';
   const roles = core.data?.game.definition.defaultRoles ?? [];
 
@@ -184,26 +187,25 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const scoreLabel = core.data?.game.definition.score.label ?? 'points';
   const part = { tournament: t, leagueId, nameOf, myId: me?.id ?? null };
   const finished = t.status === 'finished' && t.championUserId != null;
-  const isChallenge = t.format === 'challenge';
+  // Nobody enters a Challenge: before it's on, its holder is picking.
+  const status = awaitsStake(t) ? 'Not started' : STATUS[t.status] ?? t.status;
+  const defends = !t.defenderUserId ? 'A new title' : `${nameOf(t.defenderUserId)} defends ${isChallenge ? t.title : 'it'}`;
   // Phones: the page less its edges.
   const phoneW = window - space.edge * 2;
   const championBlock = finished && <ChampionPoster {...part} face={Face} />;
   const numbers = finished && <Numbers {...part} gameId={current?.gameId} scoreLabel={scoreLabel} />;
-  const where = hasRounds && !isChallenge && t.status !== 'cancelled' && <Where {...part} face={Face} />;
-  // A Challenge shows its two titles itself.
-  const prize = (width: number) => !isChallenge && <Prize {...part} width={width} heading={t.status === 'live'} />;
+  const where = hasRounds && t.status !== 'cancelled' && <Where {...part} face={Face} />;
+  const prize = (width: number) => <Prize {...part} width={width} heading={t.status === 'live'} />;
   const rounds = (wideAs?: { width: number; parts: Part[]; playedColumns?: 1 | 2; horizontal?: boolean }) => hasRounds && (
     <RoundsView tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} roles={roles}
       myId={me?.id ?? null} isAdmin={isAdmin} {...wideAs} />
   );
   const panel = Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />;
   const how = <HowItWorks tournament={t}>{panel}</HowItWorks>;
-  // A Challenge: who called out whom and the two titles; while it waits, its holder picks the second one here.
-  const challenge = t.format === 'challenge' ? <Challenges tournamentId={t.id} /> : null;
   // With rounds, everyone is under Where it stands.
   const players = !hasRounds && <WhosIn {...part} face={Face} />;
   const actions = (
-    <Actions tournament={t} leagueId={leagueId} myId={me?.id ?? null} isAdmin={isAdmin} onStart={() => void startNow()} starting={menuBusy === 'start'}
+    <Actions tournament={t} leagueId={leagueId} nameOf={nameOf} myId={me?.id ?? null} isAdmin={isAdmin} onStart={() => void startNow()} starting={menuBusy === 'start'}
       isMember={!!me && !!core.data?.members.some((m) => m.userId === me.id && m.active)} />
   );
 
@@ -269,13 +271,12 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const wideBody = !wide ? null : desktop ? (
     <View style={[styles.columns, { gap }]}>
       <View style={[styles.stack, { width: mainW }]}>
-        {hasRounds ? bracket(Math.min(mainW, TOWER_MAX)) : <>{prize(Math.min(mainW, TOWER_MAX))}{players}{actions}</>}
+        {hasRounds && isChallenge ? <>{championBlock}{where}{prize(Math.min(mainW, TOWER_MAX))}</> : hasRounds ? bracket(Math.min(mainW, TOWER_MAX)) : <>{prize(Math.min(mainW, TOWER_MAX))}{players}{actions}</>}
       </View>
       <View style={[styles.stack, { width: sideW }]}>
         {rounds({ width: sideW, parts: ['stage', 'turn', 'others', 'played'] })}
         {numbers}
-        {challenge}
-        {hasRounds && prize(sideW)}
+        {hasRounds && !isChallenge && prize(sideW)}
         {how}
         {hasRounds && actions}
       </View>
@@ -283,10 +284,9 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   ) : (
     <View style={styles.stack}>
       {rounds({ width: pageW, parts: ['turn'], horizontal: true })}
-      {hasRounds && bracket(Math.min(pageW, TOWER_MAX))}
+      {hasRounds && (isChallenge ? <>{championBlock}{where}</> : bracket(Math.min(pageW, TOWER_MAX)))}
       {rounds({ width: pageW, parts: ['stage', 'others', 'played'], playedColumns: 2 })}
       {numbers}
-      {challenge}
       {prize(Math.min(pageW, TOWER_MAX))}
       {players}
       {actions}
@@ -304,18 +304,18 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               <IconButton icon={ChevronLeft} label="Back" onPress={back} />
               <View style={styles.flex}>
                 <Text fixed accessibilityRole="header" style={styles.titleWide} numberOfLines={2}>
-                  {t.title}
+                  {headline(t, nameOf)}
                 </Text>
                 {/* The champion sits on the throne in the bracket beside this, so here it's just how they took it. */}
                 <Text muted numberOfLines={1}>
-                  {[FORMAT_NAMES[t.format] ?? t.format, STATUS[t.status] ?? t.status,
+                  {[FORMAT_NAMES[t.format] ?? t.format, status,
                     t.status === 'finished'
-                      ? t.defenderUserId === t.championUserId
+                      ? isChallenge ? `${nameOf(t.championUserId)} takes both titles` : t.defenderUserId === t.championUserId
                         ? `${nameOf(t.championUserId)} defended it`
                         : t.defenderUserId
                           ? `${nameOf(t.championUserId)} took it from ${nameOf(t.defenderUserId)}`
                           : `${nameOf(t.championUserId)} is the first to hold it`
-                      : t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title'].filter(Boolean).join(' · ')}
+                      : defends].filter(Boolean).join(' · ')}
                 </Text>
               </View>
               {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
@@ -336,15 +336,15 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         contentContainerStyle={{ paddingBottom: insets.bottom + space.section }}>
         <Animated.View style={[styles.hero, heroStyle]} onLayout={(e) => (heroH.value = e.nativeEvent.layout.height)}>
           <Text variant="small" muted>
-            {`${FORMAT_NAMES[t.format] ?? t.format} · ${STATUS[t.status] ?? t.status}`}
+            {`${FORMAT_NAMES[t.format] ?? t.format} · ${status}`}
           </Text>
           <Text fixed accessibilityRole="header" style={styles.title}>
-            {t.title}
+            {headline(t, nameOf)}
           </Text>
           {t.status !== 'finished' && (
             <View style={styles.line}>
               <Crown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-              <Text muted={!t.defenderUserId}>{t.defenderUserId ? `${nameOf(t.defenderUserId)} defends it` : 'A new title'}</Text>
+              <Text muted={!t.defenderUserId}>{defends}</Text>
             </View>
           )}
         </Animated.View>
@@ -352,7 +352,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         {hasRounds && (
           <View style={styles.tabsBar}>
           <View style={styles.tabs} accessibilityRole="tablist">
-            {(['overview', 'rounds', 'bracket'] as const).map((k) => (
+            {tabs.map((k) => (
               <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: shownTab === k }} onPress={() => switchTab(k)}
                 style={[styles.tab, shownTab === k && styles.tabOn]}>
                 <Text variant="label" color={shownTab === k ? colors.text : colors.textMuted}>
@@ -387,7 +387,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
             {championBlock}
             {numbers}
             {where}
-            {challenge}
             {prize(phoneW)}
             {players}
             {actions}
@@ -432,6 +431,7 @@ function MenuRow({ icon: Icon, title, summary, onPress, danger, divider, disable
 function Actions({
   tournament: t,
   leagueId,
+  nameOf,
   myId,
   isMember,
   isAdmin,
@@ -440,6 +440,7 @@ function Actions({
 }: {
   tournament: Tournament;
   leagueId: number;
+  nameOf: (id: number | null | undefined) => string;
   myId: number | null;
   isMember: boolean;
   isAdmin: boolean;
@@ -461,7 +462,11 @@ function Actions({
     else if (done) toast.show({ message: done });
   };
 
-  // A Challenge is between the two of them: nobody joins it or starts it by hand.
+  // A Challenge is between the two of them: nobody joins it or starts it by hand. Its holder picks the other title.
+  if (awaitsStake(t) && myId !== null && myId === t.defenderUserId) {
+    return <StakePick tournament={t} leagueId={leagueId} nameOf={nameOf}>{(pick) => <Button title="Pick" onPress={pick} />}</StakePick>;
+  }
+  if (awaitsStake(t)) return <Text muted>{`${nameOf(t.defenderUserId)} is picking which of ${nameOf(t.stake?.challengerId)}'s titles they play for.`}</Text>;
   if (t.format === 'challenge') return null;
   const buttons: ReactNode[] = [];
   if (isMember && entriesOpen(t) && myId !== null && myId === t.defenderUserId) {
