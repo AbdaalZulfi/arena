@@ -5,7 +5,7 @@
  */
 const HUES: Record<string, string> = {
   // The seven sins, and the one above them.
-  'sin-wrath': '#F0442E', 'sin-greed': '#D97B4A', 'sin-envy': '#4ADE5B', 'sin-pride': '#8B5CF6', 'sin-lust': '#F43F7F', 'sin-gluttony': '#C2703D', 'sin-supreme': '#B91C3C',
+  'sin-wrath': '#F0442E', 'sin-greed': '#D97B4A', 'sin-envy': '#4ADE5B', 'sin-pride': '#8B5CF6', 'sin-lust': '#F43F7F', 'sin-gluttony': '#D4566A', 'sin-supreme': '#B91C3C',
   phoenix: '#F97316', 'phoenix-spirit': '#34D399', 'phoenix-flameshot': '#FB6A3C', 'phoenix-wings': '#DC2647', 'phoenix-shard': '#2DD4BF',
   frost: '#7DD3FC', 'frost-brawl': '#E2694F', 'frost-stand': '#A5B4FC',
   storm: '#38BDF8', 'storm-herald': '#818CF8', 'storm-underdog': '#EC4899', 'storm-shutdown': '#6B8AFD', 'storm-despair': '#7C3AED',

@@ -10,18 +10,15 @@ import { CARD_RATIO, KIND_COLOURS } from '@/src/core/cards/PowerCard';
 import { entriesOpen, FORMAT_NAMES, nextSeries, tookIt, useTournamentAction, wonBy, type Tournament } from '@/src/core/tournaments/api';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
-import { PHONE_RATIO, PowerUp, STAGE, TypePicture } from '@/src/core/tournaments/TypePicture';
+import { PHONE_RATIO, PowerUp, STAGE, STEEL, TypePicture } from '@/src/core/tournaments/TypePicture';
 import { gameModules } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
-import { fonts, iconStroke, palettes, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
 /** A wide picture's height over its width, and how tall it may get on a large screen. */
 const WIDE_RATIO = 860 / 1800, WIDE_MAX = 400;
 
-// The pictures are lit in the dark, so the card is dark in both themes, like a power card.
-const dark = palettes.dark;
-const STEEL = '#E5E7EB';
 const FACE = 32;
 const WON_FACE = 56, CROWN_W = 74;
 // Made in Blender, the one from King of the Hill's peak.
@@ -81,7 +78,7 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
   const cardAt = { right: Math.round(w * (wide ? 0.12 : 0.08)), top: Math.round((tall - cardW * CARD_RATIO) * 0.45) };
 
   return (
-    <View style={[styles.card, { borderColor: hue ? `${hue}80` : dark.border }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width) - 2)}>
+    <View style={[styles.card, { borderColor: hue ? `${hue}80` : colors.border }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width) - 2)}>
       {w > 0 && (
         <>
           <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!onOpen} onPress={onOpen} style={({ pressed }) => pressed && styles.pressed}>
@@ -94,11 +91,11 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
               ))}
             </View>}
             <View style={[styles.chip, styles.atRight]}>
-              <Text variant="small" color={dark.text} numberOfLines={1}>{corner}</Text>
+              <Text variant="small" color={colors.text} numberOfLines={1}>{corner}</Text>
             </View>
             <View style={[styles.chip, styles.atLeft]}>
               {live && <View style={styles.liveDot} />}
-              <Text variant="small" color={dark.text} numberOfLines={1}>{[FORMAT_NAMES[format] ?? format, when].filter(Boolean).join(' · ')}</Text>
+              <Text variant="small" color={colors.text} numberOfLines={1}>{[FORMAT_NAMES[format] ?? format, when].filter(Boolean).join(' · ')}</Text>
             </View>
           </Pressable>
           {powerUp && <PowerUp card={powerUp} width={cardW} at={cardAt} />}
@@ -109,7 +106,7 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
                   {Avatar ? <Avatar leagueId={leagueId} userId={champion} name={nameOf(champion)} size={WON_FACE} /> : <View style={styles.faceStub} />}
                   <View style={styles.wonWho}>
                     <Text fixed accessibilityRole="header" numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{nameOf(champion)}</Text>
-                    <Text variant="small" color={dark.textMuted} numberOfLines={1}>{words}</Text>
+                    <Text variant="small" color={colors.textMuted} numberOfLines={1}>{words}</Text>
                   </View>
                   <Image source={CROWN} style={styles.crownWon} contentFit="contain" />
                 </>
@@ -120,11 +117,11 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
                   {id === holder && <View style={styles.crown}><Crown size={14} strokeWidth={iconStroke} color={STEEL} /></View>}
                 </View>
               ))}
-              {champion === null && <Text variant="label" color={dark.text} numberOfLines={2} style={[styles.say, faces.length > 0 && styles.beside]}>{who}</Text>}
+              {champion === null && <Text variant="label" color={colors.text} numberOfLines={2} style={[styles.say, faces.length > 0 && styles.beside]}>{who}</Text>}
             </Pressable>
             {action}
           </View>
-          {error && <Text variant="small" color={dark.danger} style={[styles.error, { paddingHorizontal: pad }]}>{error}</Text>}
+          {error && <Text variant="small" color={colors.danger} style={[styles.error, { paddingHorizontal: pad }]}>{error}</Text>}
         </>
       )}
     </View>
@@ -136,14 +133,14 @@ export function CardAction({ label, onPress, quiet, busy }: { label: string; onP
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: !!busy }} disabled={busy} onPress={onPress}
       style={({ pressed }) => [styles.pill, quiet ? styles.pillQuiet : styles.pillMain, (pressed || busy) && styles.pressed]}>
-      <Text variant="label" color={quiet ? dark.text : dark.onAccent}>{label}</Text>
+      <Text variant="label" color={quiet ? colors.text : colors.onAccent}>{label}</Text>
     </Pressable>
   );
 }
 
 /** What stands where the action would be when there is nothing to do yet. */
 export function CardNote({ children }: { children: string }) {
-  return <Text variant="small" color={dark.textMuted}>{children}</Text>;
+  return <Text variant="small" color={colors.textMuted}>{children}</Text>;
 }
 
 /** When it starts by itself: "starts in 1d 4h", "starts in 20m", "starting". Null while the admin hasn't set a time (no entry deadline, 2026-12-17). */
@@ -254,24 +251,24 @@ const styles = StyleSheet.create({
   // Squarer than the app's other cards (owner 2027-01-01: "a bit too rounded").
   card: { borderRadius: radius.control, borderWidth: 1, backgroundColor: STAGE, overflow: 'hidden' },
   pressed: { opacity: 0.8 },
-  title: { fontFamily: fonts.display, letterSpacing: 0.5, color: dark.text },
-  chip: { position: 'absolute', top: space.md, maxWidth: '68%', height: 26, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, borderRadius: radius.full, backgroundColor: 'rgba(11,17,32,0.72)' },
+  title: { fontFamily: fonts.display, letterSpacing: 0.5, color: colors.text },
+  chip: { position: 'absolute', top: space.md, maxWidth: '68%', height: 26, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, borderRadius: radius.full, backgroundColor: colors.overlay },
   atLeft: { left: space.md },
   atRight: { right: space.md },
-  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: dark.danger },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
   foot: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.lg },
   footWon: { paddingTop: space.sm },
   people: { flex: 1, minHeight: space.touch, flexDirection: 'row', alignItems: 'center' },
   face: { borderRadius: radius.full, borderWidth: 2, borderColor: STAGE },
   overlap: { marginLeft: -12 },
-  faceStub: { width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: dark.surfaceRaised },
+  faceStub: { width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: colors.surfaceRaised },
   crown: { position: 'absolute', left: 0, right: 0, top: -15, alignItems: 'center' },
   say: { flex: 1 },
   crownWon: { width: CROWN_W, height: 62 },
   wonWho: { flex: 1, marginHorizontal: space.md },
   beside: { marginLeft: space.sm },
   pill: { minWidth: 84, height: space.touch, paddingHorizontal: space.lg, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  pillMain: { backgroundColor: dark.accent },
-  pillQuiet: { backgroundColor: dark.surfaceRaised, borderWidth: 1, borderColor: dark.border },
+  pillMain: { backgroundColor: colors.accent },
+  pillQuiet: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   error: { paddingBottom: space.md },
 });

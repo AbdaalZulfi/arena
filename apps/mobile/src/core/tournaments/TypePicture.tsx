@@ -6,13 +6,14 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 import type { Card } from '@/src/core/cards/api';
 import { CardViewer } from '@/src/core/cards/CardViewer';
 import { PowerCardLite } from '@/src/core/cards/PowerCard';
-import { space } from '@/src/theme/tokens';
+import { colors, space, themeName } from '@/src/theme/tokens';
 
 /**
  * Each type's picture, made in Blender (owner 2027-01-01: "the image should say it all"): one thing, close up on
  * the left, with room on the right for the power card. Twice as wide as tall for tablets and desktops.
  */
-export const ART: Record<string, { phone: number; wide: number } | undefined> = {
+type Art = Record<string, { phone: number; wide: number } | undefined>;
+const NIGHT: Art = {
   lucky_lives: { phone: require('@/assets/tournaments/lucky_lives.webp') as number, wide: require('@/assets/tournaments/lucky_lives-wide.webp') as number },
   climb: { phone: require('@/assets/tournaments/climb.webp') as number, wide: require('@/assets/tournaments/climb-wide.webp') as number },
   round_robin: { phone: require('@/assets/tournaments/round_robin.webp') as number, wide: require('@/assets/tournaments/round_robin-wide.webp') as number },
@@ -20,10 +21,23 @@ export const ART: Record<string, { phone: number; wide: number } | undefined> = 
   king_of_the_hill: { phone: require('@/assets/tournaments/king_of_the_hill.webp') as number, wide: require('@/assets/tournaments/king_of_the_hill-wide.webp') as number },
   challenge: { phone: require('@/assets/tournaments/challenge.webp') as number, wide: require('@/assets/tournaments/challenge-wide.webp') as number },
 };
+/** The same scenes in daylight, for the light theme (owner 2027-01-02: the dark ones there looked "very ugly"). */
+const DAY: Art = {
+  lucky_lives: { phone: require('@/assets/tournaments/lucky_lives-day.webp') as number, wide: require('@/assets/tournaments/lucky_lives-wide-day.webp') as number },
+  climb: { phone: require('@/assets/tournaments/climb-day.webp') as number, wide: require('@/assets/tournaments/climb-wide-day.webp') as number },
+  round_robin: { phone: require('@/assets/tournaments/round_robin-day.webp') as number, wide: require('@/assets/tournaments/round_robin-wide-day.webp') as number },
+  double_elim: { phone: require('@/assets/tournaments/double_elim-day.webp') as number, wide: require('@/assets/tournaments/double_elim-wide-day.webp') as number },
+  king_of_the_hill: { phone: require('@/assets/tournaments/king_of_the_hill-day.webp') as number, wide: require('@/assets/tournaments/king_of_the_hill-wide-day.webp') as number },
+  challenge: { phone: require('@/assets/tournaments/challenge-day.webp') as number, wide: require('@/assets/tournaments/challenge-wide-day.webp') as number },
+};
+const day = themeName === 'light';
+export const ART = day ? DAY : NIGHT;
 /** The phone pictures' height over their width. */
 export const PHONE_RATIO = 780 / 1080;
-/** What the pictures stand on: dark in both themes, they are lit in the dark. */
-export const STAGE = '#0E1524';
+/** What the pictures melt into: the card by day, a stage by night. */
+export const STAGE = day ? colors.surface : '#0E1524';
+/** The holder's crown, and the light behind a card with no colour of its own: steel, never gold. */
+export const STEEL = day ? '#4B5563' : '#E5E7EB';
 
 /** A type's picture, melting into the card under it, with the power-up's colour (`hue`) glowing behind its card. */
 export function TypePicture({ format, width: w, height, wide, hue, glow }: {
@@ -75,6 +89,6 @@ export function PowerUp({ card, width, at }: { card: Card; width: number; at: { 
 }
 
 const styles = StyleSheet.create({
-  power: { position: 'absolute', transform: [{ rotate: '5deg' }], boxShadow: '0 10px 18px rgba(0, 0, 0, 0.5)' },
+  power: { position: 'absolute', transform: [{ rotate: '5deg' }], boxShadow: day ? '0 10px 18px rgba(30, 50, 90, 0.35)' : '0 10px 18px rgba(0, 0, 0, 0.5)' },
   pressed: { opacity: 0.8 },
 });

@@ -27,7 +27,8 @@ const ORNAMENT_FROM = 40;
 export const BORDER_BOX = 1.36;
 /** Faces this big and bigger move; lists of small faces stay still (battery). */
 const MOVES_FROM = 64;
-const BORDERS_VERSION = 1;
+/** One more each time a border's pictures change, or phones keep the old ones. */
+const BORDERS_VERSION = 2;
 const BORDERS =
   Platform.OS === 'web' ? '/borders' : API_URL.endsWith('/api') ? `${API_URL.slice(0, -4)}/borders` : 'https://arena.abdaalrana.com/borders';
 export const borderImage = (id: string, moving: boolean, inner = false) =>

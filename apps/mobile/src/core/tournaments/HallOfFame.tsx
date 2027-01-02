@@ -10,7 +10,7 @@ import { borderHue } from '@/src/core/tournaments/borderHues';
 import { fitted } from '@/src/core/tournaments/TournamentCard';
 import { PHONE_RATIO, STAGE } from '@/src/core/tournaments/TypePicture';
 import { gameModules } from '@/src/games/registry';
-import { colors, fonts, palettes, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, radius, space, themeName } from '@/src/theme/tokens';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
@@ -35,14 +35,21 @@ interface Props {
 /** The hall is as wide as a phone, also on a big screen. */
 const WALL = 560;
 const SPLIT_GAP = 32;
-/** The pictures are dark in both themes, like a tournament's card. */
-const dark = palettes.dark;
-const PICTURES = {
-  throne: require('@/assets/hall/throne.webp') as number,
-  empty: require('@/assets/hall/empty.webp') as number,
-  rafters: require('@/assets/hall/rafters.webp') as number,
-  cloth: require('@/assets/hall/cloth.webp') as number,
-};
+/** The same hall twice: by night for the dark theme, by day for the light one (owner 2027-01-02). */
+const day = themeName === 'light';
+const PICTURES = day
+  ? {
+      throne: require('@/assets/hall/throne-day.webp') as number,
+      empty: require('@/assets/hall/empty-day.webp') as number,
+      rafters: require('@/assets/hall/rafters-day.webp') as number,
+      cloth: require('@/assets/hall/cloth-day.webp') as number,
+    }
+  : {
+      throne: require('@/assets/hall/throne.webp') as number,
+      empty: require('@/assets/hall/empty.webp') as number,
+      rafters: require('@/assets/hall/rafters.webp') as number,
+      cloth: require('@/assets/hall/cloth.webp') as number,
+    };
 
 const and = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? ''));
 
@@ -119,12 +126,12 @@ function Throne({ king, line, width }: { king: { userId: number; name: string; w
           <Rect width={w} height={h + 1} fill="url(#throneFade)" />
         </Svg>
       </View>
-      {titles && <View style={styles.chip}><Text variant="small" color={dark.text}>{titles}</Text></View>}
+      {titles && <View style={styles.chip}><Text variant="small" color={colors.text}>{titles}</Text></View>}
       <View style={styles.foot}>
         {king && <Face id={king.userId} name={king.name} size={56} />}
         <View style={styles.flex}>
           <Text fixed numberOfLines={1} style={[styles.name, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{headline}</Text>
-          <Text variant="small" color={dark.textMuted}>{line}</Text>
+          <Text variant="small" color={colors.textMuted}>{line}</Text>
         </View>
       </View>
     </View>
@@ -152,12 +159,12 @@ function Rafters({ held, nameOf, width, onOpen }: { held: TitleHold[]; nameOf: (
 const EDGE = 'M79 62 V810 L300 711 L521 810 V62';
 const DRAWN = 111;
 
-/** One title: the cloth edged in its colour, its name (a word a line), and who holds it. */
+/** One title: the cloth edged in its colour, its name (the last word on its own line), and who holds it. */
 function Banner({ hold, name, width: w, onPress }: { hold: TitleHold; name: string; width: number; onPress: () => void }) {
   const hue = borderHue(hold.frame?.border);
   const h = Math.round(w * 1.62), k = w / DRAWN;
-  const words = hold.title.replace(' ', '\n');
-  const size = useMemo(() => fitted(words.split('\n'), w * 0.68, (words.includes('\n') ? 20 : 28) * k), [words, w, k]);
+  const words = hold.title.replace(/ (?=\S+$)/, '\n');
+  const size = useMemo(() => fitted(words.split('\n'), w * 0.68, (words.includes('\n') ? 16 : 20) * k), [words, w, k]);
   const id = `cloth${hold.titleId}`;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${hold.title}, held by ${name}. Everyone who held it`}
@@ -182,15 +189,15 @@ function Banner({ hold, name, width: w, onPress }: { hold: TitleHold; name: stri
 const styles = StyleSheet.create({
   hall: { alignSelf: 'center', alignItems: 'center', gap: space.lg },
   split: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: SPLIT_GAP },
-  card: { borderRadius: radius.control, borderWidth: 1, borderColor: dark.border, backgroundColor: STAGE, overflow: 'hidden' },
-  chip: { position: 'absolute', right: space.md, top: space.md, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: 'rgba(14, 21, 36, 0.72)', justifyContent: 'center' },
+  card: { borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: STAGE, overflow: 'hidden' },
+  chip: { position: 'absolute', right: space.md, top: space.md, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: colors.overlay, justifyContent: 'center' },
   foot: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.lg },
-  name: { fontFamily: fonts.display, letterSpacing: 0.5, color: dark.text },
+  name: { fontFamily: fonts.display, letterSpacing: 0.5, color: colors.text },
   centred: { textAlign: 'center' },
   banners: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: space.md, paddingBottom: space.lg },
   cell: { width: '33.33%', alignItems: 'center' },
   onCloth: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  holder: { color: '#C3CAD6', textAlign: 'center' },
+  holder: { color: day ? colors.textMuted : '#C3CAD6', textAlign: 'center' },
   past: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60 },
   rule: { borderTopWidth: 1, borderTopColor: colors.border },
   bold: { fontFamily: fonts.bold },

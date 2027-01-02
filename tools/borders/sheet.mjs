@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const what = process.argv[2] || 'face';
-const all = JSON.parse(readFileSync(join(here, 'borders.json'), 'utf8'));
+const all = JSON.parse(readFileSync(join(here, 'borders.json'), 'utf8')).filter((b) => b.theme !== 'sculpted');
 mkdirSync(join(here, 'out'), { recursive: true });
 const browser = await chromium.launch();
 const tiles = [];

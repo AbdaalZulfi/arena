@@ -12,15 +12,13 @@ import { CARD_RATIO, CardBack, KIND_COLOURS } from '@/src/core/cards/PowerCard';
 import { useApi } from '@/src/core/session/SessionProvider';
 import type { NextTournament } from '@/src/core/tournaments/api';
 import { CardAction, fitted } from '@/src/core/tournaments/TournamentCard';
-import { PowerUp, STAGE } from '@/src/core/tournaments/TypePicture';
+import { PowerUp, STAGE, STEEL } from '@/src/core/tournaments/TypePicture';
 import { gameModules } from '@/src/games/registry';
-import { fonts, iconStroke, palettes, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
 
 // Under the tournament's poster, so smaller than it: the power card stands beside the words.
-const dark = palettes.dark;
-const STEEL = '#E5E7EB';
 const CARD = 66, TOP = 124, CLOCK = 36;
 const CARD_AT = { right: space.lg + 4, top: Math.round((TOP - CARD * CARD_RATIO) / 2) };
 
@@ -80,7 +78,7 @@ export function NextCountdown({ next, leagueId, gameId, nameOf, myId, isAdmin }:
   const who = !fight ? 'What you play for is a surprise' : holder === null ? 'A held title comes back' : holder === myId ? 'You defend it' : `${nameOf(holder)} defends it`;
   const size = useMemo(() => fitted([title], w - space.lg * 3 - CARD, 40), [title, w]);
   return (
-    <View style={[styles.card, { borderColor: hue ? `${hue}80` : dark.border }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width) - 2)}>
+    <View style={[styles.card, { borderColor: hue ? `${hue}80` : colors.border }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width) - 2)}>
       {w > 0 && (
         <>
           <Svg style={StyleSheet.absoluteFill} width={w} height={TOP} pointerEvents="none">
@@ -94,7 +92,7 @@ export function NextCountdown({ next, leagueId, gameId, nameOf, myId, isAdmin }:
           </Svg>
           <View style={styles.top}>
             <View style={styles.what} accessible accessibilityLabel={`Next, ${fight ? 'a title fight for ' : ''}${title}. ${who}`}>
-              <Text variant="small" color={dark.textMuted}>{fight ? 'Next: title fight' : 'Next'}</Text>
+              <Text variant="small" color={colors.textMuted}>{fight ? 'Next: title fight' : 'Next'}</Text>
               <Text fixed numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.08) }]}>{title}</Text>
               <View style={styles.who}>
                 {holder !== null && Avatar && (
@@ -103,7 +101,7 @@ export function NextCountdown({ next, leagueId, gameId, nameOf, myId, isAdmin }:
                     <View style={styles.crown}><Crown size={14} strokeWidth={iconStroke} color={STEEL} /></View>
                   </View>
                 )}
-                <Text variant="label" color={dark.text} numberOfLines={2} style={styles.flex}>{who}</Text>
+                <Text variant="label" color={colors.text} numberOfLines={2} style={styles.flex}>{who}</Text>
               </View>
             </View>
             {powerUp ? <PowerUp card={powerUp} width={CARD} at={CARD_AT} /> : <View style={[styles.back, CARD_AT]}><CardBack width={CARD} /></View>}
@@ -124,7 +122,7 @@ export function NextCountdown({ next, leagueId, gameId, nameOf, myId, isAdmin }:
             </View>
             {isAdmin && <CardAction label="Announce now" quiet busy={busy} onPress={() => void announceNow()} />}
           </View>
-          {error && <Text variant="small" color={dark.danger} style={styles.error}>{error}</Text>}
+          {error && <Text variant="small" color={colors.danger} style={styles.error}>{error}</Text>}
         </>
       )}
     </View>
@@ -145,22 +143,21 @@ function Digits({ value, size }: { value: string; size: number }) {
 }
 
 const styles = StyleSheet.create({
-  // Dark in both themes, like the tournament's own card above it.
   card: { borderRadius: radius.control, borderWidth: 1, backgroundColor: STAGE, overflow: 'hidden' },
   top: { height: TOP, justifyContent: 'center', paddingLeft: space.lg, paddingRight: space.lg * 2 + CARD },
   what: { gap: space.xs },
-  title: { fontFamily: fonts.display, letterSpacing: 0.5, color: dark.text },
+  title: { fontFamily: fonts.display, letterSpacing: 0.5, color: colors.text },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 36, paddingTop: 2 },
   crown: { position: 'absolute', left: 0, right: 0, top: -12, alignItems: 'center' },
   back: { position: 'absolute', transform: [{ rotate: '5deg' }] },
-  foot: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 56, borderTopWidth: 1, borderTopColor: dark.border },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 56, borderTopWidth: 1, borderTopColor: colors.border },
   clock: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   unit: { flexDirection: 'row', alignItems: 'center' },
-  letter: { fontFamily: fonts.display, fontSize: 18, lineHeight: CLOCK, top: 6, color: dark.textMuted },
+  letter: { fontFamily: fonts.display, fontSize: 18, lineHeight: CLOCK, top: 6, color: colors.textMuted },
   digits: { overflow: 'hidden' },
-  digit: { fontFamily: fonts.display, color: dark.text, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  tiny: { fontSize: 11, lineHeight: 14, color: dark.textMuted },
-  due: { fontFamily: fonts.display, fontSize: 26, lineHeight: CLOCK, color: dark.text },
+  digit: { fontFamily: fonts.display, color: colors.text, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  tiny: { fontSize: 11, lineHeight: 14, color: colors.textMuted },
+  due: { fontFamily: fonts.display, fontSize: 26, lineHeight: CLOCK, color: colors.text },
   error: { paddingHorizontal: space.lg, paddingBottom: space.md },
   flex: { flex: 1 },
 });

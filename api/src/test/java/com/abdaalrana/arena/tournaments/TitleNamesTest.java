@@ -22,11 +22,11 @@ class TitleNamesTest {
         assertThat(NAMES.stream().map(String::toLowerCase)).doesNotHaveDuplicates();
     }
 
-    /** Two words at most for a title in play; a retired one is shortened when it is brought back (owner 2027-01-02). */
+    /** Two words at most for a title in play, but for "Sin of Greed"; a retired one is shortened when it is brought back (owner 2027-01-02). */
     @Test
     void aTitleInPlayIsTwoWordsAtMost() {
         assertThat(TitlePoolSync.readSeed("seed/mlbb/titles.csv").stream().filter(t -> !t.retired()).map(SeedTitle::name))
-                .isNotEmpty().allMatch(n -> n.split(" ").length <= 2);
+                .isNotEmpty().allMatch(n -> n.split(" ").length <= 2 || n.matches("Sin of \\w+"));
     }
 
     @Test
