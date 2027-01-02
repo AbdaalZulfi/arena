@@ -18,7 +18,8 @@ import { SvgXml } from 'react-native-svg';
 
 import { type Card } from '@/src/core/cards/api';
 import { BrokenCard } from '@/src/core/cards/BrokenCard';
-import { CARD_RATIO, CardBack, finishOf, PowerCard } from '@/src/core/cards/PowerCard';
+import { CARD_RATIO, CardBack, type Finish, finishOf, PowerCard } from '@/src/core/cards/PowerCard';
+import { RaritySwitch } from '@/src/core/cards/RaritySwitch';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, palettes, radius, space, themeName } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
@@ -44,13 +45,14 @@ export function howToGetIt(card: Card): [string, string] {
  * over it; it stands straight and stays so, the shine passing slowly over it; tap it to flip it over. Nothing
  * swivels it (owner 2026-12-31: not a finger, and then not the phone's tilt either: "just keep it static...
  * it looks ugly"). The info
- * button says how to get it. mine: where you won it (My power cards).
+ * button says how to get it. mine: where you won it (My power cards). onRarity: a switch under it between the
+ * rare and the legendary one (the library).
  */
-export function CardViewer({ card, mine, onClose, action }: { card: Card | null; mine?: string | null; onClose: () => void; action?: StageAction }) {
+export function CardViewer({ card, mine, onClose, action, onRarity }: { card: Card | null; mine?: string | null; onClose: () => void; action?: StageAction; onRarity?: (f: Finish) => void }) {
   return (
     <Modal visible={!!card} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <GestureHandlerRootView style={styles.root}>
-        {card && <CardStage key={card.id} card={card} mine={mine} onClose={onClose} footer={action ? <StageButtons actions={[action]} /> : undefined} />}
+        {card && <CardStage key={card.id} card={card} mine={mine} onClose={onClose} onRarity={onRarity} footer={action ? <StageButtons actions={[action]} /> : undefined} />}
       </GestureHandlerRootView>
     </Modal>
   );
@@ -86,7 +88,7 @@ export function StageButtons({ actions, page }: { actions: StageAction[]; /** Tr
  * card did); footer: buttons in place of the flip hint and the info button. broken: a defence stopped it,
  * so it cracks and comes apart in front of you (any defence, any card).
  */
-export function CardStage({ card, mine, onClose, title, line, footer, broken, big }: {
+export function CardStage({ card, mine, onClose, title, line, footer, broken, big, onRarity }: {
   card: Card;
   mine?: string | null;
   /** Left out: nothing closes it but its footer (a card waiting on you has to be answered or let go). */
@@ -97,13 +99,15 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
   broken?: boolean;
   /** As big as the screen allows (someone watching a match: nothing to press, so the card has the room). */
   big?: boolean;
+  /** Shows the switch between the rare and the legendary one. */
+  onRarity?: (f: Finish) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   // Tablets and desktops have the room for a bigger card (owner 2026-12-19: "it can be made bigger"): less
   // air kept around it and a higher limit; a short window is still what decides.
   const { wide } = useLayout();
-  const room = (wide ? 96 : 170) + (title ? 50 : 0) + (line ? 50 : 0) + (footer ? 70 : 0);
+  const room = (wide ? 96 : 170) + (title ? 50 : 0) + (line ? 50 : 0) + (footer || onRarity ? 70 : 0);
   const cardW = Math.floor(Math.min(width - 56, (height - insets.top - insets.bottom - room) / CARD_RATIO, wide || big ? 560 : 400));
   const [info, setInfo] = useState<boolean>(false);
 
@@ -200,6 +204,7 @@ export function CardStage({ card, mine, onClose, title, line, footer, broken, bi
             <Text fixed style={styles.infoMuted}>{line2}</Text>
           </Pressable>
         )}
+        {onRarity && !info && <RaritySwitch stage on={finishOf(card)} onChange={onRarity} />}
         {/* A broken card can't be flipped or looked up: nothing under it but what's passed in. */}
         {footer ?? (broken ? null : (
           <View style={styles.bottomRow}>
