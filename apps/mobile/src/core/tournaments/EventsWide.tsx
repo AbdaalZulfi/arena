@@ -116,7 +116,7 @@ export function EventsWide(p: Props) {
 
 /**
  * Past tournaments as lines (prototype `past()`): the champion's face, the title, the format and month,
- * the champion in amber. On the Events page on wide screens; the heading opens them all, as posters.
+ * the champion in amber. On the Events page on wide screens; the heading opens them all.
  */
 export function PastRows({ leagueId, gameId, tournaments, nameOf }: {
   leagueId: number;

@@ -2,7 +2,7 @@ import type { StatsMatch } from '@arena/shared';
 
 import type { MlbbMatch } from '@/src/games/mlbb/api';
 
-type Played = StatsMatch & { id: number };
+type Played = StatsMatch & Pick<MlbbMatch, 'id' | 'createdAt'>;
 
 const made = new WeakMap<readonly MlbbMatch[], Played[]>();
 

@@ -78,7 +78,7 @@ export function NextCountdown({ next, leagueId, gameId, nameOf, myId, isAdmin }:
   const who = !fight ? 'What you play for is a surprise' : holder === null ? 'A held title comes back' : holder === myId ? 'You defend it' : `${nameOf(holder)} defends it`;
   const size = useMemo(() => fitted([title], w - space.lg * 3 - CARD, 40), [title, w]);
   return (
-    <View style={[styles.card, { borderColor: hue ? `${hue}80` : colors.border }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width) - 2)}>
+    <View style={styles.card} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width) - 2)}>
       {w > 0 && (
         <>
           <Svg style={StyleSheet.absoluteFill} width={w} height={TOP} pointerEvents="none">
@@ -143,7 +143,7 @@ function Digits({ value, size }: { value: string; size: number }) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.control, borderWidth: 1, backgroundColor: STAGE, overflow: 'hidden' },
+  card: { borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: STAGE, overflow: 'hidden' },
   top: { height: TOP, justifyContent: 'center', paddingLeft: space.lg, paddingRight: space.lg * 2 + CARD },
   what: { gap: space.xs },
   title: { fontFamily: fonts.display, letterSpacing: 0.5, color: colors.text },

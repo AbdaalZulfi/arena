@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { usePastTournaments, type Tournament } from '@/src/core/tournaments/api';
-import { WonTournament } from '@/src/core/tournaments/TournamentCard';
+import { PastTournament } from '@/src/core/tournaments/PastTournament';
 import { useLayout } from '@/src/theme/layout';
 import { colors, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
@@ -17,9 +17,9 @@ import { StateView } from '@/src/ui/StateView';
 import { Text } from '@/src/ui/Text';
 
 /**
- * Past tournaments (user decision 2026-12-14): a page from the history icon on Events. Each is its winner's poster,
- * the one Events shows after a win (owner 2027-01-02: "use the same concept that we have"), the latest first, and
- * more are fetched as you scroll. Two across where there's room.
+ * Past tournaments (user decision 2026-12-14): a page from the history icon on Events. Each is a slim card with
+ * its picture and who won it (owner 2027-01-02: full posters were too heavy for a list), the latest first, and more
+ * are fetched as you scroll. Two across where there's room.
  */
 export function PastTournamentsScreen() {
   const router = useRouter();
@@ -37,12 +37,10 @@ export function PastTournamentsScreen() {
   const columns = wide ? 2 : 1;
   const edge = wide ? gutter : space.edge;
   const width = Math.min(pageWidth - edge * 2, WIDEST);
-  const each = Math.floor((width - (columns - 1) * space.lg) / columns);
+  const each = Math.floor((width - (columns - 1) * space.md) / columns);
 
-  const poster = useCallback(({ item }: { item: Tournament }) => (
-    <View style={{ width: each }}>
-      <WonTournament tournament={item} leagueId={leagueId!} gameId={gameId} nameOf={nameOf} width={each} />
-    </View>
+  const card = useCallback(({ item }: { item: Tournament }) => (
+    <PastTournament tournament={item} leagueId={leagueId!} gameId={gameId} nameOf={nameOf} width={each} />
   ), [each, leagueId, gameId, nameOf]);
   // One fetch at a time; after a failed one it waits for Try again.
   const more = () => {
@@ -63,7 +61,7 @@ export function PastTournamentsScreen() {
           key={columns}
           data={past}
           keyExtractor={(t) => String(t.id)}
-          renderItem={poster}
+          renderItem={card}
           numColumns={columns}
           columnWrapperStyle={columns > 1 ? styles.row : undefined}
           style={styles.root}
@@ -75,9 +73,9 @@ export function PastTournamentsScreen() {
               : list.hasNextPage ? <View style={styles.more}><ActivityIndicator color={colors.textMuted} /></View> : undefined
           }
           onEndReached={more}
-          onEndReachedThreshold={1.5}
-          initialNumToRender={columns * 3}
-          maxToRenderPerBatch={4}
+          onEndReachedThreshold={1}
+          initialNumToRender={columns * 12}
+          maxToRenderPerBatch={10}
           windowSize={5}
         />
       )}
@@ -85,13 +83,13 @@ export function PastTournamentsScreen() {
   );
 }
 
-/** Two posters across and the gap between them. */
+/** Two cards across and the gap between them. */
 const WIDEST = 1080;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   top: { paddingHorizontal: space.sm, minHeight: space.touch },
-  content: { alignSelf: 'center', gap: space.lg },
-  row: { gap: space.lg },
+  content: { alignSelf: 'center', gap: space.md },
+  row: { gap: space.md },
   more: { paddingVertical: space.lg },
 });
