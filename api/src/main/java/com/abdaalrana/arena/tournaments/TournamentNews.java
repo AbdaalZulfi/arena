@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -40,11 +41,11 @@ public class TournamentNews {
         if (!Tournament.LIVE.equals(t.getStatus())) return;
         List<SeriesView> all = engine.view(t.getId());
         SeriesView played = all.stream().filter(v -> v.series().getId().equals(seriesId)).findFirst().orElseThrow();
-        if (played.decided()) result(t, all, played, told);
+        if (played.decided()) result(t, all, entrants, played, told);
         danger(t, all, entrants, told);
     }
 
-    private void result(Tournament t, List<SeriesView> all, SeriesView played, Set<Long> told) {
+    private void result(Tournament t, List<SeriesView> all, List<Long> entrants, SeriesView played, Set<Long> told) {
         Long p1 = played.series().getPlayer1Id();
         Long p2 = played.series().getPlayer2Id();
         Long loser = played.winnerId().equals(p1) ? p2 : p1;
@@ -56,6 +57,9 @@ public class TournamentNews {
         if (TournamentSeries.HILL.equals(played.series().getStage())) {
             // Player 1 is the king: they stay, with one more win of the three, or the hill is the challenger's.
             stage = played.winnerId().equals(p1) ? "Still king, " + winsAsKing(all, p1) + " of " + Bracket.HILL_WINS + " wins." : "Takes the hill.";
+        } else if (TournamentSeries.LADDER.equals(played.series().getStage())) {
+            int step = TournamentEngine.ladder(entrants, all).steps().get(played.winnerId());
+            stage = "Up to step " + step + (step == Bracket.LAST_STEP ? ", one win from the top." : " of " + Bracket.LAST_STEP + ".");
         } else if (played.series().isDependent()) {
             stage = capital(TournamentEngine.stageName(played.series(), series)) + ", "
                     + Math.max(played.wins1(), played.wins2()) + "–" + Math.min(played.wins1(), played.wins2()) + ".";
@@ -66,11 +70,15 @@ public class TournamentNews {
             if (TournamentSeries.LIVES.equals(stageName)) table = table.stream().filter(v -> v.series().getRound() == played.series().getRound()).toList();
             stage = (TournamentSeries.LIVES.equals(stageName) ? capital(TournamentEngine.stageName(played.series(), series)) + ": "
                     : Bracket.KING_OF_THE_HILL.equals(t.getFormat()) ? "First round: "
-                    : TournamentSeries.QUALIFIER.equals(stageName) ? "Qualifier: " : TournamentSeries.GROUP.equals(stageName) ? "Group stage: " : "")
-                    + table.stream().filter(SeriesView::decided).count() + " of " + table.size() + " played.";
+                    : TournamentSeries.GROUP.equals(stageName) ? "Group stage: " : "")
+                    + (TournamentSeries.JOUST.equals(stageName) ? (played.chargedBy() != null ? "With a Charge on it. " : "") + "Last round: " : "")
+                    + table.stream().filter(SeriesView::decided).count() + " of "
+                    + (TournamentSeries.JOUST.equals(stageName) ? Bracket.joustLast(entrants).size() : table.size()) + " played.";
         }
         // Who plays next, once the result has settled it (a rung, the final, a decider).
         SeriesView next = all.stream().filter(v -> v.series().isDependent() && !v.decided() && known(v)).findFirst().orElse(null);
+        // The Joust's very last game, once it's the only one left.
+        if (next == null && TournamentSeries.JOUST.equals(played.series().getStage())) next = onlyJoustLeft(all, entrants);
         pushes.result(t, not, played.winnerId(), loser, stage,
                 next == null ? null : next.series(), next == null ? null : TournamentEngine.stageName(next.series(), series));
     }
@@ -86,6 +94,13 @@ public class TournamentNews {
             if (!player.equals(holder) && firstTime(t, holder, player)) close.add(player);
         }
         if (!close.isEmpty()) pushes.danger(t, holder, close);
+    }
+
+    /** The one game still to play in The Joust's last round, or null while there are more (or one still has to be made). */
+    private static SeriesView onlyJoustLeft(List<SeriesView> all, List<Long> entrants) {
+        List<SeriesView> joust = all.stream().filter(v -> TournamentSeries.JOUST.equals(v.series().getStage())).toList();
+        List<SeriesView> open = joust.stream().filter(v -> !v.decided()).toList();
+        return open.size() == 1 && joust.size() == Bracket.joustLast(entrants).size() ? open.get(0) : null;
     }
 
     /** Who would be champion by winning their next match. */
@@ -104,18 +119,22 @@ public class TournamentNews {
             if (last.series().getWinsNeeded() - last.wins2() == 1) out.add(last.series().getPlayer2Id());
             return out;
         }
+        if (Bracket.CLIMB.equals(t.getFormat())) {
+            // Whoever stands on the last step and still has a game to play.
+            Map<Long, Integer> steps = TournamentEngine.ladder(entrants, all).steps();
+            return entrants.stream().filter(p -> steps.get(p) == Bracket.LAST_STEP && all.stream().anyMatch(v -> !v.decided()
+                    && (p.equals(v.series().getPlayer1Id()) || p.equals(v.series().getPlayer2Id())))).toList();
+        }
         if (!Bracket.ROUND_ROBIN.equals(t.getFormat())) return out;
+        boolean old = TournamentEngine.oldRoundRobin(all.stream().map(SeriesView::series).toList(), entrants);
         List<SeriesView> open = all.stream().filter(v -> !v.decided()).toList();
-        if (open.size() != 1) return out;
+        if (open.size() != 1 || (!old && onlyJoustLeft(all, entrants) == null)) return out;
         TournamentSeries s = open.get(0).series();
         for (Long player : List.of(s.getPlayer1Id(), s.getPlayer2Id())) {
-            List<Result> results = new ArrayList<>();
-            for (SeriesView v : all) {
-                if (v.decided()) results.add(new Result(v.series().getPlayer1Id(), v.series().getPlayer2Id(), v.winnerId()));
-            }
-            results.add(new Result(s.getPlayer1Id(), s.getPlayer2Id(), player));
+            List<Result> results = new ArrayList<>(TournamentEngine.results(all));
+            results.add(new Result(s.getPlayer1Id(), s.getPlayer2Id(), player, 0, 0, Long.MAX_VALUE, open.get(0).chargedBy() != null));
             List<Standing> table = Bracket.standings(entrants, results);
-            if (!Bracket.topTwoTied(table) && Objects.equals(table.get(0).player(), player)) out.add(player);
+            if (!(old ? Bracket.topTwoTied(table) : Bracket.levelOnTop(table)) && Objects.equals(table.get(0).player(), player)) out.add(player);
         }
         return out;
     }

@@ -36,6 +36,23 @@ public interface GameModule {
     default void onTournamentCreated(Long tournamentId) {
     }
 
+    /**
+     * Called in the same transaction when a player moves a step in The Climb: what this game dealt them for
+     * their games still to play (seriesIds) was for the step they stood on, so it starts afresh (MLBB: a hand
+     * as big as the new step allows). True when that undid something they had already chosen.
+     */
+    default boolean onStepChanged(Collection<Long> seriesIds, Long userId) {
+        return false;
+    }
+
+    /**
+     * Called in the same transaction after every result of The Joust: whoever won a charged game takes the loser's
+     * horse on in their next game, and only there (MLBB: the hero the loser played). Works out who has one now,
+     * so a result fixed or deleted takes it back.
+     */
+    default void onChargesSettled(Long tournamentId) {
+    }
+
     /** Called in the same transaction when the admin creates a league for this game. */
     default void onLeagueCreated(League league) {
     }

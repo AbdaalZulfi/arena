@@ -1,11 +1,16 @@
+import { Ban, ChessKnight, Hand } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import type { Tournament } from '@/src/core/tournaments/api';
+import { HowRow } from '@/src/core/tournaments/HowItWorks';
 import { useMlbbBootstrap } from '@/src/games/mlbb/api';
 import { useBans } from '@/src/games/mlbb/tournaments/api';
 import { BannedHeroes } from '@/src/games/mlbb/tournaments/BannedHeroes';
 import { space } from '@/src/theme/tokens';
-import { Text } from '@/src/ui/Text';
+
+/** The Climb: how many heroes you pick from on each step, from the ground up (HAND_BY_STEP in TournamentHeroes on the server). */
+const HEROES_ON = [4, 3, 2, 1, 1];
+export const stepNote = (step: number): string => `${HEROES_ON[step] ?? 1} ${HEROES_ON[step] === 1 || HEROES_ON[step] === undefined ? 'hero' : 'heroes'}`;
 
 /**
  * The MLBB part of a tournament page: how heroes work (user decision 2026-12-14: Arena deals one per
@@ -17,16 +22,22 @@ export function TournamentPanel({ leagueId, tournament: t }: { leagueId: number;
   if (!boot.data) return null;
   const banned = bans.data ?? [];
   return (
-    <View style={styles.root}>
-      <Text variant="label" muted>
-        Heroes
-      </Text>
-      <Text>Pick 1 of your 3 each match. Hidden until both pick.</Text>
-      {banned.length > 0 && <BannedHeroes heroIds={banned} heroes={boot.data.heroes} roles={boot.data.roles} />}
-    </View>
+    <>
+      <HowRow icon={Hand} name="Heroes" says={t.format === 'climb'
+        ? "Every game has its own role and new heroes for you. The higher you are, the fewer you get: 4 on the ground, then 3, 2, 1 and 1. Nobody sees your pick until you've both picked."
+        : "Every game has its own role and 3 new heroes for you. Pick one. Nobody sees it until you've both picked."} />
+      {t.format === 'round_robin' && (t.championUserId == null || t.series.some((s) => s.stage === 'joust')) && (
+        <HowRow icon={ChessKnight} name="Take the horse" says="Win a game with a Charge on it and the loser's hero is yours too, as an extra choice. For your next game only." />
+      )}
+      {banned.length > 0 && (
+        <HowRow icon={Ban} name="Banned" says="Nobody gets these heroes.">
+          <View style={styles.banned}><BannedHeroes heroIds={banned} heroes={boot.data.heroes} roles={boot.data.roles} /></View>
+        </HowRow>
+      )}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { gap: space.sm },
+  banned: { marginTop: space.md },
 });

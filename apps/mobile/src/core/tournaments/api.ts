@@ -197,9 +197,23 @@ export function useRollLives(leagueId: number) {
   );
 }
 
+/** The Joust: calls your Charge on a match before you've seen your heroes; resolves to an error message, or null when it's called. */
+export function useCharge(leagueId: number) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (id: number, seriesId: number): Promise<string | null> => {
+      const r = await api.POST('/v1/leagues/{leagueId}/tournaments/{id}/series/{seriesId}/charge', { params: { path: { leagueId, id, seriesId } } });
+      await queryClient.invalidateQueries({ queryKey: ['tournaments', leagueId] });
+      return r.response.ok ? null : apiMessage(r.error, "Couldn't reach Arena. Try again.");
+    },
+    [api, leagueId, queryClient],
+  );
+}
+
 export type Series = Tournament['series'][number];
 
-export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb', double_elim: 'Double elimination', lucky_lives: 'Lucky Lives', king_of_the_hill: 'King of the Hill', challenge: 'Challenge' };
+export const FORMAT_NAMES: Record<string, string> = { round_robin: 'The Joust', climb: 'The Climb', double_elim: 'Double elimination', lucky_lives: 'Lucky Lives', king_of_the_hill: 'King of the Hill', challenge: 'Challenge' };
 
 /** A series that can be played now: the tournament is live, both players are known and it isn't won. */
 export function playable(t: Tournament, s: Series): boolean {
@@ -259,6 +273,12 @@ export function table(t: Tournament, stages: string[]): TableRow[] {
     two.scored += score2;
     two.conceded += score1;
   }
+  // The Joust: a game with a Charge on it also took a win from the loser.
+  for (const s of stolenIn(t)) {
+    if (!stages.includes(s.stage)) continue;
+    rows.get(s.winnerId!)!.wins += 1;
+    rows.get(other(s, s.winnerId!))!.wins -= 1;
+  }
   const measure = measures(t, decided, rows);
   const order = new Map(t.entries.map((e, i) => [e.userId, i]));
   const seeds = stages.includes('qualifier') ? ladderSeeds(t) : null;
@@ -272,6 +292,43 @@ export function table(t: Tournament, stages: string[]): TableRow[] {
       order.get(a.userId)! - order.get(b.userId)!
     );
   });
+}
+
+/** The Joust's two stages: everyone against everyone, then the last round, where the Charges are. Old round robins only have the first. */
+export const JOUST: string[] = ['round_robin', 'joust'];
+
+const playedAt = (s: Series) => s.matchIds[s.matchIds.length - 1] ?? 0;
+
+/**
+ * The Joust: the games with a Charge on them that took a win from the loser (Bracket.wins on the server).
+ * In the order they were played, since a loser who has none yet has nothing to take.
+ */
+export function stolenIn(t: Tournament): Series[] {
+  if (t.format !== 'round_robin') return [];
+  const wins = new Map(t.entries.map((e) => [e.userId, 0]));
+  const out: Series[] = [];
+  for (const s of decidedIn(t, JOUST).sort((a, b) => playedAt(a) - playedAt(b))) {
+    const loser = other(s, s.winnerId!);
+    wins.set(s.winnerId!, wins.get(s.winnerId!)! + 1);
+    if (s.chargedBy == null || wins.get(loser) === 0) continue;
+    wins.set(loser, wins.get(loser)! - 1);
+    wins.set(s.winnerId!, wins.get(s.winnerId!)! + 1);
+    out.push(s);
+  }
+  return out;
+}
+
+/** The Joust's last round: how many games it has in all (the last one is only made once the others are played). */
+export function lastRoundGames(t: Tournament): number {
+  const n = t.entries.length;
+  const pairs = (n * (n - 1)) / 2;
+  return n <= 4 ? pairs : pairs - t.series.filter((s) => s.stage === 'round_robin').length;
+}
+
+/** The Joust: this player can still call their Charge on this match: nobody has, they haven't seen their heroes, and they have it left. */
+export function canCharge(t: Tournament, s: Series, userId: number | null): boolean {
+  return userId !== null && s.stage === 'joust' && playable(t, s) && (s.player1Id === userId || s.player2Id === userId)
+    && s.chargedBy == null && !s.seenBy.includes(userId) && !t.series.some((x) => x.chargedBy === userId);
 }
 
 /** What the order is decided on, per player, most important first (Bracket.Standing on the server). */
@@ -328,6 +385,36 @@ export function hillOf(t: Tournament): Hill | null {
   return { king, line, wins };
 }
 
+/** The Climb's last step (Bracket.LAST_STEP on the server); a game won from it takes the title. */
+export const LAST_STEP = 4;
+
+/** The Climb: the most rounds it goes, after which the highest wins (Bracket.ladderRounds on the server). */
+export const ladderRounds = (players: number): number => (players <= 2 ? 10 : players === 3 ? 6 : players === 4 ? 4 : players === 5 ? 3 : 2);
+
+/** The Climb as its games leave it: the step everyone stands on, 0 being the ground; above LAST_STEP is the top. */
+export interface Ladder {
+  steps: Map<number, number>;
+}
+
+/**
+ * Where everyone stands on the ladder (Bracket.ladder on the server); null for anything else, also for a
+ * Climb played before 2027-01-02. Up a step for a win, two over somebody two or more steps above, and down
+ * one for a loss, in the order the games were played (match ids only go up).
+ */
+export function ladderOf(t: Tournament): Ladder | null {
+  if (!t.series.some((s) => s.stage === 'ladder')) return null;
+  const steps = new Map(t.entries.map((e) => [e.userId, 0]));
+  const when = (s: Series) => s.matchIds[s.matchIds.length - 1] ?? 0;
+  for (const s of decidedIn(t, ['ladder']).sort((a, b) => when(a) - when(b))) {
+    const loser = other(s, s.winnerId!);
+    const from = steps.get(s.winnerId!) ?? 0;
+    const theirs = steps.get(loser) ?? 0;
+    steps.set(s.winnerId!, from + (theirs - from >= 2 ? 2 : 1));
+    steps.set(loser, Math.max(0, theirs - 1));
+  }
+  return { steps };
+}
+
 /** "+3", "0", "−2". */
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
@@ -335,14 +422,14 @@ export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0'
  * What puts one player ahead of the next in the table (user decision 2026-12-16: you can always see why):
  * wins, else the first thing that separates them. level: they're on the same wins. Null before they've played.
  */
-export function separation(t: Tournament, stage: string, rows: TableRow[], i: number, nameOf: (id: number) => string, scoreLabel: string): { text: string; level: boolean } | null {
+export function separation(t: Tournament, stages: string[], rows: TableRow[], i: number, nameOf: (id: number) => string, scoreLabel: string): { text: string; level: boolean } | null {
   const [a, b] = [rows[i], rows[i + 1]];
   if (!a || !b || a.wins + a.losses === 0 || b.wins + b.losses === 0) return null;
   if (a.wins !== b.wins) {
     const gap = a.wins - b.wins;
     return gap > 0 ? { text: `${gap} ${gap === 1 ? 'win' : 'wins'} behind`, level: false } : null;
   }
-  const decided = decidedIn(t, [stage]);
+  const decided = decidedIn(t, stages);
   const measure = measures(t, decided, new Map(rows.map((r) => [r.userId, r])));
   const [x, y] = [measure(a.userId), measure(b.userId)];
   const met = decided.filter((s) => [s.player1Id, s.player2Id].includes(a.userId) && [s.player1Id, s.player2Id].includes(b.userId));
@@ -360,15 +447,7 @@ export function separation(t: Tournament, stage: string, rows: TableRow[], i: nu
   return because ? { text: because, level: true } : null;
 }
 
-/** Whether a table's first two are level on wins and head to head: a round robin then plays a decider. */
-export function topLevel(t: Tournament, stage: string, rows: TableRow[]): boolean {
-  if (rows.length < 2 || rows[0]!.wins === 0) return false;
-  const measure = measures(t, decidedIn(t, [stage]), new Map(rows.map((r) => [r.userId, r])));
-  const [x, y] = [measure(rows[0]!.userId), measure(rows[1]!.userId)];
-  return x.wins === y.wins && x.h2h === y.h2h;
-}
-
-/** How the champion won: "Beat Rauf 3–1 in the final", "The last one in, 2 lives left", "3 wins as king", "Topped the table". */
+/** How the champion won: "Beat Rauf 3–1 in the final", "Won from step 4", "The last one in, 2 lives left", "3 wins as king", "Most wins, 5". */
 export function wonBy(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
   const champ = t.championUserId;
   const final = [...t.series].reverse().find((s) => ['climb', 'decider', 'grand'].includes(s.stage) && s.winnerId === champ);
@@ -383,7 +462,13 @@ export function wonBy(t: Tournament, nameOf: (id: number | null | undefined) => 
     if (others) return `Most lives, ${mine ?? 0} left`;
     return `The last one in${mine ? `, ${mine} ${mine === 1 ? 'life' : 'lives'} left` : ''}`;
   }
-  return t.format === 'king_of_the_hill' ? `${HILL_WINS} wins as king` : 'Topped the table';
+  const ladder = ladderOf(t);
+  if (ladder && champ != null) {
+    const step = ladder.steps.get(champ) ?? 0;
+    return step > LAST_STEP ? `Won from step ${LAST_STEP}` : `Highest on the ladder, step ${step}`;
+  }
+  if (t.format === 'king_of_the_hill') return `${HILL_WINS} wins as king`;
+  return t.format === 'round_robin' && champ != null ? `Most wins, ${table(t, JOUST).find((r) => r.userId === champ)?.wins ?? 0}` : 'Topped the table';
 }
 
 /** What that did to the title: "Defended it", "Took it from Rauf", "First to hold it". */
@@ -443,13 +528,14 @@ export function placeholders(t: Tournament, s: Series, nameOf: (id: number | nul
   };
 }
 
-/** Where a series sits: "Round 2", "Qualifier round 1", "Rung 1", "The final", "Decider", "Upper final", "Grand final", "Second place". */
+/** Where a series sits: "Round 2", "Qualifier round 1", "Rung 1", "The final", "Decider", "Last round", "Upper final", "Grand final", "Second place". */
 export function seriesLabel(t: Tournament, s: Series): string {
   // A Challenge is its one match.
   if (t.format === 'challenge') return 'Challenge';
   if (s.stage === 'decider') return 'Decider';
-  // Lucky Lives: its rounds are numbered as they're played.
-  if (s.stage === 'lives') return `Round ${s.round}`;
+  if (s.stage === 'joust') return 'Last round';
+  // Lucky Lives and The Climb: their rounds are numbered as they're played.
+  if (s.stage === 'lives' || s.stage === 'ladder') return `Round ${s.round}`;
   // King of the Hill: everyone against everyone for the first king, then its games are numbered as they're played.
   if (s.stage === 'hill') return `Hill game ${t.series.filter((x) => x.stage === 'hill' && x.round <= s.round).length}`;
   if (t.format === 'king_of_the_hill') return 'First round';

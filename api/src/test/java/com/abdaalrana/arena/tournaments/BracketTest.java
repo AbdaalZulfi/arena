@@ -25,12 +25,14 @@ class BracketTest {
         assertThat(Bracket.roundRobinPasses(3)).isEqualTo(3);
         assertThat(Bracket.roundRobinPasses(4)).isEqualTo(2);
         assertThat(Bracket.roundRobinPasses(6)).isEqualTo(1);
-        assertThat(Bracket.qualifierPasses(2)).isZero();
-        assertThat(Bracket.qualifierPasses(3)).isEqualTo(2);
-        assertThat(Bracket.qualifierPasses(5)).isEqualTo(1);
-        assertThat(Bracket.ladderSize(2)).isEqualTo(2);
-        assertThat(Bracket.ladderSize(3)).isEqualTo(3);
-        assertThat(Bracket.ladderSize(8)).isEqualTo(4);
+        assertThat(Bracket.ladderRounds(2)).isEqualTo(10);
+        assertThat(Bracket.ladderRounds(3)).isEqualTo(6);
+        assertThat(Bracket.ladderRounds(4)).isEqualTo(4);
+        assertThat(Bracket.ladderRounds(5)).isEqualTo(3);
+        assertThat(Bracket.ladderRounds(7)).isEqualTo(2);
+        assertThat(Bracket.knockoutSize(2)).isEqualTo(2);
+        assertThat(Bracket.knockoutSize(3)).isEqualTo(3);
+        assertThat(Bracket.knockoutSize(8)).isEqualTo(4);
     }
 
     @Test
@@ -94,6 +96,54 @@ class BracketTest {
         assertThat(t.stream().map(Standing::player)).containsExactly(3L, 2L, 1L); // the last to win first
     }
 
+    // ------------------------------------------------------------------ The Joust (owner 2027-01-02)
+
+    @Test
+    void aChargedGameTakesAWinFromTheLoserIfThereIsOneToTake() {
+        // 1 beats 2 and 3 beats 2 in round 1; then 2 charges at 1 and wins: 2 has two, 1 has none.
+        Result a = new Result(1, 2, 1, 5, 3, 1);
+        Result b = new Result(3, 2, 3, 5, 3, 2);
+        Result charge = new Result(2, 1, 2, 5, 3, 3, true);
+        List<Standing> t = Bracket.standings(List.of(1L, 2L, 3L), List.of(a, b, charge));
+        assertThat(t.stream().map(Standing::player)).containsExactly(2L, 3L, 1L);
+        assertThat(t.stream().map(Standing::wins)).containsExactly(2, 1, 0);
+        // Whoever wins the game takes it, also the one who was charged at.
+        assertThat(Bracket.standings(List.of(1L, 2L, 3L), List.of(a, b, new Result(2, 1, 1, 5, 3, 3, true))).get(0).wins()).isEqualTo(2);
+        // Nothing to take yet: just the win. It counts by when it was played, wherever it is in the list.
+        assertThat(Bracket.standings(List.of(1L, 2L), List.of(new Result(1, 2, 2, 5, 3, 9), new Result(1, 2, 1, 5, 3, 4, true))).stream()
+                .map(Standing::wins)).containsExactlyInAnyOrder(1, 1);
+    }
+
+    @Test
+    void theLastRoundHasTheChargesAndEveryPairOfIt() {
+        assertThat(Bracket.joustFirst(List.of(1L, 2L))).hasSize(2);
+        assertThat(Bracket.joustFirst(List.of(1L, 2L, 3L))).hasSize(2).allSatisfy(r -> assertThat(r).hasSize(3));
+        assertThat(Bracket.joustFirst(List.of(1L, 2L, 3L, 4L))).hasSize(1).allSatisfy(r -> assertThat(r).hasSize(6));
+        assertThat(Bracket.joustLast(List.of(1L, 2L, 3L, 4L))).hasSize(6);
+        // From five on everyone meets once in all, split over the two rounds, as many games each.
+        for (int n = 5; n <= 10; n++) {
+            List<Long> players = java.util.stream.LongStream.rangeClosed(1, n).boxed().toList();
+            List<long[]> first = Bracket.joustFirst(players).get(0);
+            List<long[]> last = Bracket.joustLast(players);
+            assertThat(first.size() + last.size()).isEqualTo(n * (n - 1) / 2);
+            assertThat(last.size()).isGreaterThanOrEqualTo(first.size());
+            for (long p : players) assertThat(first.stream().filter(g -> g[0] == p || g[1] == p).count()).isEqualTo(n < 10 ? 2 : 4);
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (List<long[]> round : List.of(first, last)) for (long[] g : round) assertThat(seen.add(Math.min(g[0], g[1]) + "-" + Math.max(g[0], g[1]))).isTrue();
+        }
+        assertThat(Bracket.joustEndsOnTop(4)).isTrue();
+        assertThat(Bracket.joustEndsOnTop(5)).isFalse();
+    }
+
+    @Test
+    void levelOnWinsAtTheEndOfAJoustIsOneMoreGameWhoeverWonBetweenThem() {
+        // 1 and 2 on two wins each; 1 beat 2, which put 1 in front in a plain round robin.
+        List<Standing> t = Bracket.standings(List.of(1L, 2L, 3L), List.of(new Result(1, 2, 1, 5, 3, 1), new Result(1, 3, 1, 5, 3, 2),
+                new Result(2, 3, 2, 5, 3, 3), new Result(2, 3, 2, 5, 3, 4)));
+        assertThat(Bracket.topTwoTied(t)).isFalse();
+        assertThat(Bracket.levelOnTop(t)).isTrue();
+    }
+
     @Test
     void luckyLivesAreDealtByThreeFairDice() {
         // Every way three dice can land: 216, each as likely as the next.
@@ -115,13 +165,13 @@ class BracketTest {
     void inARoundOfLuckyLivesEveryoneStillInPlaysEveryoneElse() {
         List<Long> three = List.of(1L, 2L, 3L);
         // The same three games every round, each round starting with another pair.
-        assertThat(Bracket.livesPairs(three, 1)).containsExactly(new long[] {1, 2}, new long[] {3, 1}, new long[] {2, 3});
-        assertThat(Bracket.livesPairs(three, 2)).containsExactly(new long[] {3, 1}, new long[] {2, 3}, new long[] {1, 2});
-        assertThat(Bracket.livesPairs(three, 3)).containsExactly(new long[] {2, 3}, new long[] {1, 2}, new long[] {3, 1});
-        assertThat(Bracket.livesPairs(three, 4)).containsExactly(new long[] {1, 2}, new long[] {3, 1}, new long[] {2, 3});
+        assertThat(Bracket.roundPairs(three, 1)).containsExactly(new long[] {1, 2}, new long[] {3, 1}, new long[] {2, 3});
+        assertThat(Bracket.roundPairs(three, 2)).containsExactly(new long[] {3, 1}, new long[] {2, 3}, new long[] {1, 2});
+        assertThat(Bracket.roundPairs(three, 3)).containsExactly(new long[] {2, 3}, new long[] {1, 2}, new long[] {3, 1});
+        assertThat(Bracket.roundPairs(three, 4)).containsExactly(new long[] {1, 2}, new long[] {3, 1}, new long[] {2, 3});
         // The last two left play one game a round.
-        assertThat(Bracket.livesPairs(List.of(1L, 3L), 5)).containsExactly(new long[] {1, 3});
-        assertThat(Bracket.livesPairs(List.of(1L, 2L, 3L, 4L), 1)).hasSize(6);
+        assertThat(Bracket.roundPairs(List.of(1L, 3L), 5)).containsExactly(new long[] {1, 3});
+        assertThat(Bracket.roundPairs(List.of(1L, 2L, 3L, 4L), 1)).hasSize(6);
     }
 
     /** Players 1 and 2 with these lives after one game: kills are player 1's and player 2's. */
@@ -217,7 +267,7 @@ class BracketTest {
             List<Long> in = three;
             for (int round = 1; in.size() > 1; round++) {
                 assertThat(round).isLessThan(43);
-                for (long[] pair : Bracket.livesPairs(in, round)) {
+                for (long[] pair : Bracket.roundPairs(in, round)) {
                     List<Long> still = in;
                     if (!still.contains(pair[0]) || !still.contains(pair[1])) continue;
                     boolean first = random.nextBoolean();
@@ -281,5 +331,99 @@ class BracketTest {
         List<Bracket.HillGame> games = List.of(onHill(1, 2, 2), onHill(2, 1, 2), onHill(2, 1, 2));
         assertThat(Bracket.hill(List.of(1L, 2L), games).line()).containsExactly(1L);
         assertThat(Bracket.hill(List.of(1L, 2L), games).champion()).isNull();
+    }
+
+    // ------------------------------------------------------------------ The Climb (owner 2027-01-02)
+
+    private static final List<Long> THREE = List.of(1L, 2L, 3L);
+
+    /** Games in the order they were played, each as {winner, loser}. */
+    private static List<Bracket.LadderGame> climbed(long[]... wins) {
+        List<Bracket.LadderGame> out = new java.util.ArrayList<>();
+        for (long[] w : wins) {
+            // Who is player 1 makes no difference.
+            boolean first = out.size() % 2 == 0;
+            out.add(new Bracket.LadderGame(first ? w[0] : w[1], first ? w[1] : w[0], w[0], out.size() + 1));
+        }
+        return out;
+    }
+
+    private static long[] beat(long winner, long loser) {
+        return new long[] {winner, loser};
+    }
+
+    private static List<Integer> steps(List<Bracket.LadderGame> games) {
+        Bracket.Ladder l = Bracket.ladder(THREE, games);
+        return THREE.stream().map(l.steps()::get).toList();
+    }
+
+    @Test
+    void aWinIsAStepUpAndALossAStepDownNeverBelowTheGround() {
+        assertThat(steps(List.of())).containsExactly(0, 0, 0);
+        assertThat(steps(climbed(beat(1, 2)))).containsExactly(1, 0, 0);
+        assertThat(steps(climbed(beat(1, 2), beat(1, 3)))).containsExactly(2, 0, 0);
+        assertThat(steps(climbed(beat(1, 2), beat(3, 1)))).containsExactly(0, 0, 1);
+    }
+
+    @Test
+    void beatingSomebodyTwoStepsAboveYouTakesYouUpTwo() {
+        // 1 stands on step 2: 3, on the ground, jumps to 2 and 1 falls to 1.
+        assertThat(steps(climbed(beat(1, 2), beat(1, 3), beat(3, 1)))).containsExactly(1, 0, 2);
+        // One step above is no jump.
+        assertThat(steps(climbed(beat(1, 2), beat(3, 1)))).containsExactly(0, 0, 1);
+        // From step 2 over step 4 is step 4, never the top.
+        List<Bracket.LadderGame> games = climbed(beat(2, 3), beat(2, 3), beat(1, 3), beat(1, 3), beat(1, 3), beat(1, 3), beat(2, 1));
+        assertThat(steps(games)).containsExactly(3, 4, 0);
+        assertThat(Bracket.ladder(THREE, games).champion()).isNull();
+    }
+
+    @Test
+    void aWinFromStepFourTakesItAll() {
+        List<Bracket.LadderGame> four = climbed(beat(1, 2), beat(1, 3), beat(1, 2), beat(1, 3));
+        assertThat(steps(four)).containsExactly(4, 0, 0);
+        assertThat(Bracket.ladder(THREE, four).champion()).isNull();
+        List<Bracket.LadderGame> five = climbed(beat(1, 2), beat(1, 3), beat(1, 2), beat(1, 3), beat(1, 2));
+        assertThat(Bracket.ladder(THREE, five).champion()).isEqualTo(1);
+    }
+
+    @Test
+    void theLadderGoesByWhenTheGamesWerePlayedNotByTheirPlaceInTheList() {
+        List<Bracket.LadderGame> games = climbed(beat(1, 2), beat(1, 3), beat(3, 1));
+        List<Bracket.LadderGame> mixed = List.of(games.get(2), games.get(0), games.get(1));
+        assertThat(steps(mixed)).isEqualTo(steps(games)).containsExactly(1, 0, 2);
+    }
+
+    @Test
+    void theHighestIsOnTopAndTwoWhoAreLevelAreSplitOnWinsThenTheLastWin() {
+        List<Bracket.LadderGame> alone = climbed(beat(1, 2), beat(1, 3), beat(2, 3));
+        assertThat(Bracket.ladderTop(Bracket.ladder(THREE, alone), THREE, alone)).containsExactly(1L);
+        // All on the ground but 2 and 3, each on step 1 with one win: 3 won last.
+        List<Bracket.LadderGame> level = climbed(beat(1, 2), beat(2, 3), beat(3, 1));
+        assertThat(steps(level)).containsExactly(0, 1, 1);
+        assertThat(Bracket.ladderTop(Bracket.ladder(THREE, level), THREE, level)).containsExactly(3L, 2L);
+    }
+
+    @Test
+    void withThreePlayersTheLadderIsOverInNineteenGamesAndNearlyAlwaysAtTheTop() {
+        java.util.Random random = new java.util.Random(7);
+        int reached = 0;
+        int runs = 2000;
+        for (int run = 0; run < runs; run++) {
+            List<Bracket.LadderGame> games = new java.util.ArrayList<>();
+            Long champion = null;
+            for (int round = 1; round <= Bracket.ladderRounds(3) && champion == null; round++) {
+                for (long[] pair : Bracket.roundPairs(THREE, round)) {
+                    games.add(new Bracket.LadderGame(pair[0], pair[1], pair[random.nextInt(2)], games.size() + 1));
+                    Bracket.Ladder now = Bracket.ladder(THREE, games);
+                    assertThat(now.steps().values()).allMatch(step -> step >= 0 && step <= Bracket.TOP);
+                    champion = now.champion();
+                    if (champion != null) break;
+                }
+            }
+            assertThat(games).hasSizeLessThanOrEqualTo(18);
+            if (champion != null) reached++;
+            else assertThat(Bracket.ladderTop(Bracket.ladder(THREE, games), THREE, games)).hasSizeBetween(1, 2);
+        }
+        assertThat(reached).isGreaterThan(runs / 2);
     }
 }

@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/leagues/{leagueId}/tournaments/{id}/series/{seriesId}/charge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["charge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/leagues/{leagueId}/tournaments/{id}/stake": {
         parameters: {
             query?: never;
@@ -1692,6 +1708,8 @@ export interface components {
             /** Format: int32 */
             game: number;
             heroIds: number[];
+            /** Format: int64 */
+            horseHeroId?: number | null;
             opponentHeroIds: number[];
             /** Format: int64 */
             opponentPickId?: number | null;
@@ -2037,6 +2055,8 @@ export interface components {
             rules: components["schemas"]["GameRuleDto"][];
         };
         SeriesDto: {
+            /** Format: int64 */
+            chargedBy?: number | null;
             games: components["schemas"]["SeriesGameDto"][];
             /** Format: int32 */
             headStart1: number;
@@ -2056,6 +2076,7 @@ export interface components {
             score1: number;
             /** Format: int32 */
             score2: number;
+            seenBy: number[];
             /** Format: int32 */
             slot: number;
             stage: string;
@@ -3047,6 +3068,30 @@ export interface operations {
             path: {
                 leagueId: number;
                 id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TournamentDto"];
+                };
+            };
+        };
+    };
+    charge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+                id: number;
+                seriesId: number;
             };
             cookie?: never;
         };

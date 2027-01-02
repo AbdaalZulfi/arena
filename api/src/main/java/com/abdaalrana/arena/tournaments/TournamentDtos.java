@@ -22,7 +22,9 @@ public final class TournamentDtos {
     /**
      * One series: first to winsNeeded between two players. stage: round_robin, qualifier, climb or
      * decider. Players are null until known (a ladder rung). wins include head starts; score1
-     * and score2 are each player's total over its matches (MLBB: kills).
+     * and score2 are each player's total over its matches (MLBB: kills). The Joust's last round (stage joust):
+     * chargedBy, who called their Charge on this game (its winner takes a win from the loser too); seenBy, who
+     * can't call it here any more, having looked at their heroes first (or called it).
      */
     public record SeriesDto(
             Long id,
@@ -41,7 +43,9 @@ public final class TournamentDtos {
             int score2,
             @ApiNullable Long winnerId,
             List<Long> matchIds,
-            List<SeriesGameDto> games) {
+            List<SeriesGameDto> games,
+            @ApiNullable Long chargedBy,
+            List<Long> seenBy) {
     }
 
     /**

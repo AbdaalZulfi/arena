@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useSession } from '@/src/core/session/SessionProvider';
-import type { Series } from '@/src/core/tournaments/api';
+import { canCharge, useTournaments, type Series } from '@/src/core/tournaments/api';
 import { useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroTile } from '@/src/games/mlbb/heroes/HeroTile';
 import { useHand, usePickHero } from '@/src/games/mlbb/tournaments/api';
@@ -34,7 +34,10 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
   onPlay: () => void;
 }) {
   const boot = useMlbbBootstrap(leagueId);
-  const hand = useHand(leagueId, series.id, myId, true);
+  // The Joust: while your Charge can still be called here your heroes stay unseen, so they aren't asked for.
+  const tournament = useTournaments(leagueId).data?.find((t) => t.series.some((x) => x.id === series.id));
+  const charging = !!tournament && canCharge(tournament, series, myId);
+  const hand = useHand(leagueId, series.id, myId, !!tournament && !charging);
   const { me } = useSession();
   // The admin plays someone without a login: their hand stays hidden, and Arena picks one of it for them.
   const opponentId = series.player1Id === myId ? series.player2Id : series.player1Id;
@@ -42,6 +45,18 @@ export function SeriesPanel({ leagueId, series, myId, opponentName, onPlay }: {
   const opponentHand = useHand(leagueId, series.id, opponentId ?? null, askOpponent);
   const pick = usePickHero(leagueId);
   const [blindBusy, setBlindBusy] = useState<boolean>(false);
+  if (charging) {
+    return (
+      <View style={styles.panel}>
+        <Text variant="small" muted style={styles.flex} numberOfLines={2}>Your Charge is ready.</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Play against ${opponentName}. Your Charge is ready`} onPress={onPlay}
+          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
+          <Text variant="label" color={colors.onAccent} numberOfLines={1}>Play</Text>
+          <ChevronRight size={16} strokeWidth={2.5} color={colors.onAccent} />
+        </Pressable>
+      </View>
+    );
+  }
   const data = hand.data?.hand;
   if (!boot.data || !data) return <View style={styles.panel} />;
   const b = boot.data;

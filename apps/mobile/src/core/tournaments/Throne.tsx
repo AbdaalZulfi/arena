@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 
 import type { Tournament } from '@/src/core/tournaments/api';
-import type { FaceOf } from '@/src/core/tournaments/Poster';
+import type { FaceOf } from '@/src/core/tournaments/Step';
 import { colors, fonts } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 

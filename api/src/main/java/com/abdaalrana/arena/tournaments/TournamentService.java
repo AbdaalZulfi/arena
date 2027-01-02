@@ -309,6 +309,33 @@ public class TournamentService {
     }
 
     /**
+     * The Joust (owner 2027-01-02): a player calls their one Charge on a game of the last round, before they have
+     * seen their heroes for it. Whoever wins that game takes a win from the loser too. Both players know.
+     */
+    @Transactional
+    public TournamentDto charge(Long leagueId, Long id, Long seriesId, AuthUser user) {
+        Tournament t = lock(leagueId, id);
+        requireStatus(t, Tournament.LIVE, "This tournament isn't being played right now.");
+        List<SeriesView> all = engine.view(id);
+        SeriesView v = all.stream().filter(x -> x.series().getId().equals(seriesId)).findFirst()
+                .orElseThrow(() -> ApiException.notFound("Tournament match"));
+        TournamentSeries s = v.series();
+        if (!user.id().equals(s.getPlayer1Id()) && !user.id().equals(s.getPlayer2Id())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_YOUR_MATCH", "Only its two players can charge.");
+        }
+        if (!TournamentSeries.JOUST.equals(s.getStage())) throw ApiException.conflict("NO_CHARGE_HERE", "You can only charge in the last round of The Joust.");
+        if (v.decided()) throw ApiException.conflict("SERIES_DECIDED", "This one is already decided.");
+        // Asked again (the answer got lost): it's on already.
+        if (user.id().equals(v.chargedBy())) return dto(t);
+        if (v.chargedBy() != null) throw ApiException.conflict("ALREADY_CHARGED", "This game has a Charge on it already.");
+        if (all.stream().anyMatch(x -> user.id().equals(x.chargedBy()))) throw ApiException.conflict("CHARGE_USED", "You've used your Charge.");
+        if (!engine.charge(seriesId, user.id())) throw ApiException.conflict("HEROES_SEEN", "You've seen your heroes for this one, so it's too late to charge.");
+        record(t, user, "tournament.charged");
+        pushes.charged(t, user.id(), user.id().equals(s.getPlayer1Id()) ? s.getPlayer2Id() : s.getPlayer1Id());
+        return dto(t);
+    }
+
+    /**
      * An announced tournament's start time came (the job TournamentEngine.scheduleStart set up): it starts
      * with whoever is in. Fewer than two, started or cancelled meanwhile, or its time moved: nothing; the
      * admin can still start or cancel it.
@@ -737,7 +764,7 @@ public class TournamentService {
                 String role = v.decided() ? (v.roles().isEmpty() ? s.getRole() : v.roles().get(Math.min(v.roles().size(), Math.max(1, v.matchIds().size())) - 1)) : v.currentRole();
                 return new SeriesDto(s.getId(), s.getStage(), s.getRound(), s.getSlot(), role, s.getPlayer1Id(),
                         s.getPlayer2Id(), s.getWinsNeeded(), s.getHeadStart1(), s.getHeadStart2(), v.wins1(), v.wins2(),
-                        v.score1(), v.score2(), v.winnerId(), v.matchIds(), games);
+                        v.score1(), v.score2(), v.winnerId(), v.matchIds(), games, v.chargedBy(), v.seenBy());
             }).toList();
             return new TournamentDto(t.getId(), t.getLeagueId(), t.getSeasonId(), t.getTitleId(),
                     titleNames.getOrDefault(t.getTitleId(), ""), t.getDefenderUserId(), t.getFormat(), t.getStatus(),

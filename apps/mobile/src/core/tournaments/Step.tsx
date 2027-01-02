@@ -1,12 +1,15 @@
 import { ChevronRight } from 'lucide-react-native';
+import type { ComponentType } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { bestOf, ladderPlaces, playable, seriesLabel, type Place, type Series, type TableRow, type Tournament } from '@/src/core/tournaments/api';
 import { stakes } from '@/src/core/tournaments/knockout';
-import type { FaceOf } from '@/src/core/tournaments/Poster';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { PulseDot } from '@/src/ui/PulseDot';
 import { Text } from '@/src/ui/Text';
+
+/** A player's picture, from the game's module. */
+export type FaceOf = ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
 
 /** What every bracket picture is given. */
 export interface PictureProps {

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { Check, ChevronDown, ChevronLeft, ChevronUp, CircleX, Crown, EllipsisVertical, Play, RotateCcw, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronLeft, CircleX, Crown, EllipsisVertical, Play, RotateCcw, type LucideIcon } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -15,8 +15,9 @@ import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, type Tournament } from '@/src/core/tournaments/api';
 import { Bracket } from '@/src/core/tournaments/Bracket';
+import { HowItWorks } from '@/src/core/tournaments/HowItWorks';
 import { LivesRoll } from '@/src/core/tournaments/LivesRoll';
-import { ChampionPoster, NowCard, Numbers, Prize, Where, WhosIn } from '@/src/core/tournaments/OverviewParts';
+import { ChampionPoster, Numbers, Prize, Where, WhosIn } from '@/src/core/tournaments/OverviewParts';
 import { MatchCards } from '@/src/core/cards/MatchCards';
 import { RoundsView, type Part } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
@@ -188,9 +189,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const phoneW = window - space.edge * 2;
   const championBlock = finished && <ChampionPoster {...part} face={Face} />;
   const numbers = finished && <Numbers {...part} gameId={current?.gameId} scoreLabel={scoreLabel} />;
-  const now = t.status === 'live' && (
-    <NowCard {...part} gameId={current?.gameId} isAdmin={isAdmin} scoreLabel={scoreLabel} roles={roles} width={phoneW} onRounds={() => switchTab('rounds')} />
-  );
   const where = hasRounds && !isChallenge && t.status !== 'cancelled' && <Where {...part} face={Face} />;
   // A Challenge shows its two titles itself.
   const prize = (width: number) => !isChallenge && <Prize {...part} width={width} heading={t.status === 'live'} />;
@@ -199,7 +197,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       myId={me?.id ?? null} isAdmin={isAdmin} {...wideAs} />
   );
   const panel = Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />;
-  const how = <HowItWorks key={hasRounds ? 'on' : 'before'} format={t.format} players={t.entries.length} openAtFirst={!hasRounds}>{panel}</HowItWorks>;
+  const how = <HowItWorks tournament={t}>{panel}</HowItWorks>;
   // A Challenge: who called out whom and the two titles; while it waits, its holder picks the second one here.
   const challenge = t.format === 'challenge' ? <Challenges tournamentId={t.id} /> : null;
   // With rounds, everyone is under Where it stands.
@@ -358,7 +356,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: shownTab === k }} onPress={() => switchTab(k)}
                 style={[styles.tab, shownTab === k && styles.tabOn]}>
                 <Text variant="label" color={shownTab === k ? colors.text : colors.textMuted}>
-                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : t.format === 'lucky_lives' ? 'Lives' : t.format === 'king_of_the_hill' ? 'The hill' : 'Bracket'}
+                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : t.format === 'lucky_lives' ? 'Lives' : t.format === 'king_of_the_hill' ? 'The hill' : t.format === 'climb' ? 'Ladder' : 'Bracket'}
                 </Text>
               </Pressable>
             ))}
@@ -388,7 +386,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
           <>
             {championBlock}
             {numbers}
-            {now}
             {where}
             {challenge}
             {prize(phoneW)}
@@ -401,107 +398,6 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       </Animated.ScrollView>
 
       {sheets}
-    </View>
-  );
-}
-
-const STEPS: Record<string, string[]> = {
-  climb: [
-    'Qualifier: everyone plays everyone, one game each.',
-    'The table sets the seeds.',
-    'The lowest seed climbs: best of 3 a rung.',
-    'Seed 1 waits at the top, 1–0 up. The final is best of 5.',
-    'Every game has its own role and new hands.',
-  ],
-  challenge: [
-    'Called out with the Challenge card: the holder has to defend.',
-    'Both put a title on the line. The holder picks which of the challenger\'s.',
-    'One match, best of 5. Every game has its own role and new hands.',
-    'No power cards in it. The winner takes the other\'s title and its power-up.',
-  ],
-  double_elim: [
-    'Group stage: everyone plays everyone once. It sets the seeds.',
-    'Upper bracket: seed 2 vs seed 3, the winner meets seed 1. Best of 3.',
-    'Lose once and you drop to the lower bracket. Lose twice and you\'re out.',
-    'Grand final: upper winner vs lower winner, best of 5, from 0–0.',
-    'Every game has its own role and new hands.',
-  ],
-  lucky_lives: [
-    'Everyone starts at 10 lives and rolls three dice: a skull is one less, swords one more, a 0 nothing.',
-    'Three skulls: 6. Three swords: 14.',
-    'Each round everyone plays everyone, one game each.',
-    'Every death costs a life, even if you win. Lose without dying and it still costs one.',
-    'From round 4, every loss costs at least 2 lives.',
-    'You only lose your last life by losing a game. Win and you stay in.',
-    'Out of lives, you\'re out. The last one in takes the title.',
-    'Round 5 is the last: the most lives wins. Level? One game decides it.',
-  ],
-  king_of_the_hill: [
-    'Everyone plays everyone once. Most wins is the first king.',
-    'The others line up in the order they finished.',
-    'First in line plays the king. Whoever loses goes to the back.',
-    'Win as king and it counts. Taking the hill doesn\'t.',
-    'Lose the hill and you keep your wins. First to 3 wins as king takes the title.',
-    'Every game has a random role and new hands.',
-  ],
-  round_robin: [
-    'Everyone plays everyone, one game each.',
-    'Every round has its own role.',
-    'Most wins takes the title.',
-    'Level at the top? One game decides it.',
-  ],
-};
-
-/** The format's gist, one line, when How it works is closed. */
-const GIST: Record<string, string> = {
-  climb: 'Qualifier, then climb the ladder to the title.',
-  round_robin: 'Everyone plays everyone. Most wins takes it.',
-  lucky_lives: 'Every death costs a life. 5 rounds at most.',
-  king_of_the_hill: 'Take the hill and hold it. 3 wins as king takes it.',
-  double_elim: 'Lose twice and you\'re out. Grand final best of 5.',
-  challenge: 'Best of 5, title against title, no cards.',
-};
-
-/**
- * How it works as a panel (user decision 2026-12-14): closed it's one row with the format's gist;
- * a tap opens the numbered one-liners, with the module's part under them (how heroes work, the bans). Open
- * from the start while the tournament hasn't begun (owner 2027-01-02).
- */
-function HowItWorks({ format, players, openAtFirst, children }: { format: string; players: number; openAtFirst?: boolean; children?: ReactNode }) {
-  const [open, setOpen] = useState<boolean>(!!openAtFirst);
-  // With exactly 3 players The Climb's qualifier goes round twice (PLAN.md 3.9).
-  const steps = (STEPS[format] ?? []).map((step, i) =>
-    format === 'climb' && i === 0 && players === 3 ? 'Qualifier: everyone plays everyone twice, one game each.' : step,
-  );
-  if (steps.length === 0) return null;
-  return (
-    <View style={styles.menu}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`How it works. ${GIST[format] ?? ''}`}
-        onPress={() => setOpen((o) => !o)} style={({ pressed }) => [styles.howHead, pressed && styles.pressed]}>
-        <View style={styles.flex}>
-          <Text variant="label">How it works</Text>
-          {!open && (
-            <Text variant="small" muted numberOfLines={1}>
-              {GIST[format]}
-            </Text>
-          )}
-        </View>
-        {open ? (
-          <ChevronUp size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-        ) : (
-          <ChevronDown size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-        )}
-      </Pressable>
-      {open &&
-        steps.map((step, i) => (
-          <View key={step} style={styles.howRow} accessible accessibilityLabel={`${i + 1}. ${step}`}>
-            <Text fixed style={styles.step}>
-              {i + 1}
-            </Text>
-            <Text style={styles.flex}>{step}</Text>
-          </View>
-        ))}
-      {open && children && <View style={styles.howMore}>{children}</View>}
     </View>
   );
 }
@@ -589,11 +485,10 @@ function Actions({
     );
   }
 
+  if (buttons.length === 0 && !error) return null;
   return (
     <View style={styles.actions}>
       {buttons}
-
-
       {error && <Text color={colors.danger}>{error}</Text>}
     </View>
   );
@@ -614,7 +509,6 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.control },
   tabOn: { backgroundColor: colors.surfaceRaised },
   nextCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  step: { width: 18, fontFamily: fonts.display, fontSize: 22, color: colors.textMuted },
   actions: { gap: space.sm },
   row: { flexDirection: 'row', gap: space.sm },
   choice: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: space.lg },
@@ -623,9 +517,6 @@ const styles = StyleSheet.create({
   menu: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm },
   dim: { opacity: 0.5 },
-  howHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  howRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
-  howMore: { paddingHorizontal: space.lg, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.border },
   page: { alignSelf: 'center', gap: space.section },
   topWide: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, marginLeft: -10 },
   titleWide: { fontFamily: fonts.display, fontSize: 68, lineHeight: 64, paddingTop: 4, color: colors.text, letterSpacing: 0.5 },
