@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
+import { Worn } from '@/src/core/tags/Worn';
 import type { PictureProps } from '@/src/core/tournaments/Step';
 import { isOut, livesLeft, livesOrder } from '@/src/core/tournaments/story';
 import { colors, fonts, radius, space } from '@/src/theme/tokens';
@@ -45,7 +46,7 @@ export function LivesStacks({ tournament: t, leagueId, nameOf, face: Face, width
             <View key={e.userId} style={[styles.who, { width: col }, isOut(e) && !won && styles.out]} accessible
               accessibilityLabel={`${nameOf(e.userId)}, ${!dealt ? 'still to roll' : isOut(e) ? `out in round ${e.outInRound ?? 1}` : `${livesLeft(e)} of ${e.lives} lives left`}`}>
               <Text fixed style={styles.figure} color={won ? colors.winner : undefined}>{dealt ? livesLeft(e) : '–'}</Text>
-              <Text variant="small" color={won ? colors.winner : undefined} numberOfLines={1}>{nameOf(e.userId)}</Text>
+              <Worn userId={e.userId} size={18} middle><Text variant="small" color={won ? colors.winner : undefined} numberOfLines={1}>{nameOf(e.userId)}</Text></Worn>
               <Text variant="small" muted numberOfLines={1}>{!dealt ? 'Not rolled' : isOut(e) ? 'Out' : livesLeft(e) === 1 ? 'life' : 'lives'}</Text>
             </View>
           );

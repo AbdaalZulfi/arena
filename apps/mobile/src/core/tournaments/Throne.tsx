@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 
+import { Worn } from '@/src/core/tags/Worn';
 import type { Tournament } from '@/src/core/tournaments/api';
 import type { FaceOf } from '@/src/core/tournaments/Step';
 import { colors, fonts } from '@/src/theme/tokens';
@@ -31,7 +32,7 @@ export function Throne({ t, width: W, leagueId, nameOf, face: Face }: {
       </Svg>
       <Text fixed style={styles.crown}>♛</Text>
       {Face && <View style={styles.face}><Face leagueId={leagueId} userId={champion} name={nameOf(champion)} size={88} /></View>}
-      <Text fixed style={styles.champion} numberOfLines={1}>{nameOf(champion)}</Text>
+      <Worn userId={champion} size={40} middle><Text fixed style={styles.champion} numberOfLines={1}>{nameOf(champion)}</Text></Worn>
     </View>
   );
 }

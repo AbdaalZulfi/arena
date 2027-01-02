@@ -4,6 +4,7 @@ import { useId } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { Worn } from '@/src/core/tags/Worn';
 import { FORMAT_NAMES, headline, type Tournament } from '@/src/core/tournaments/api';
 import { fitted, wonAgo } from '@/src/core/tournaments/TournamentCard';
 import { ART, STAGE } from '@/src/core/tournaments/TypePicture';
@@ -54,7 +55,7 @@ export function PastTournament({ tournament: t, leagueId, gameId, nameOf, width:
       </Svg>
       <View style={styles.row}>
         <View style={styles.flex}>
-          <Text fixed numberOfLines={1} style={[styles.name, { fontSize: size }]}>{name}</Text>
+          <Worn userId={won ? champion : null} size={Math.round(size * 0.9)}><Text fixed numberOfLines={1} style={[styles.name, { fontSize: size }]}>{name}</Text></Worn>
           <Text variant="small" muted numberOfLines={1}>{`${title} · ${won ? wonAgo(t.endedAt ?? t.createdAt).replace('Won ', '') : 'Cancelled'}`}</Text>
         </View>
         {won && Avatar && <Avatar leagueId={leagueId} userId={champion} name={name} size={FACE} />}

@@ -64,7 +64,7 @@ export function BorderSwatch({ frame, size }: { frame: Frame; size: number }) {
 }
 
 /** A player's photo for signed-in users (PLAN.md 9.3d); null for guests or players without one. */
-function usePhoto(userId: number, version: number | null | undefined) {
+export function usePhoto(userId: number, version: number | null | undefined) {
   const { session, me } = useSession();
   const [token, setToken] = useState<string | null>(null);
   useEffect(() => {

@@ -28,7 +28,10 @@ function coreKeys(kind: string, leagueId: number): QueryKey[] {
     case 'match.updated':
     case 'match.deleted':
     case 'match.undone':
-      return tournaments;
+      return [['league', leagueId], ...tournaments];
+    // A game played can earn somebody a tag.
+    case 'match.created':
+      return [['league', leagueId]];
     case 'tournament.reminded':
       return [];
     // A card used outside a game (Recharge, Challenge), or a pack scratched open (a card may have changed
@@ -38,8 +41,9 @@ function coreKeys(kind: string, leagueId: number): QueryKey[] {
     // A pack scratched open: the deck too, since it says which cards are taken.
     case 'card.pack':
       return [...tournaments, ['cards']];
+    // A tournament won changes the winner's border, and maybe their tag.
     default:
-      return kind.startsWith('tournament.') ? tournaments : [];
+      return kind.startsWith('tournament.') ? [['league', leagueId], ...tournaments] : [];
   }
 }
 

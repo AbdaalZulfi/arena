@@ -3,6 +3,7 @@ import { Fragment, useState, type ComponentType, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
+import { Worn } from '@/src/core/tags/Worn';
 import { bestOf, gameOn, HILL_WINS, hillOf, lastRoundGames, placeholders, seriesLabel, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
@@ -243,7 +244,7 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
           {picked ? <Check size={13} strokeWidth={3} color={colors.onAccent} /> : <Lock size={12} strokeWidth={2.5} color={colors.textMuted} />}
         </View>
       </View>
-      <Text fixed style={styles.sideName} numberOfLines={1}>{p.nameOf(uid)}</Text>
+      <Worn userId={uid} size={24} middle><Text fixed style={styles.sideName} numberOfLines={1}>{p.nameOf(uid)}</Text></Worn>
       {!you && !picked && p.myId != null && (s.player1Id === p.myId || s.player2Id === p.myId) && p.t.status === 'live'
         ? <OpponentChoosing leagueId={p.leagueId} seriesId={s.id} fallback="Not yet" />
         : <Text variant="small" muted>{you ? 'You' : picked ? 'Picked' : 'Not yet'}</Text>}

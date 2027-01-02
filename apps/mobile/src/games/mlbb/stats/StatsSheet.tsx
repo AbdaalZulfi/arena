@@ -18,6 +18,7 @@ import { useCallback, useState, type ReactNode, type Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Worn } from '@/src/core/tags/Worn';
 import type { MlbbBootstrap } from '@/src/games/mlbb/api';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { RoleRadar } from '@/src/games/mlbb/stats/RoleRadar';
@@ -79,10 +80,14 @@ export function StatsSheet({ ref, userId, boot, stats, seasonName }: Props) {
             <PlayerFace userId={userId} name={nameOf(userId)} size={40} crowned={userId === stats.leaderId} />
           </View>
         )}
-        <Text variant="heading" style={styles.flex} numberOfLines={1}>
-          {userId !== null ? nameOf(userId) : ''}
-          {userId !== null && userId === stats.leaderId ? <Text variant="heading" color={colors.winner}> ♛</Text> : null}
-        </Text>
+        <View style={styles.flex}>
+          <Worn userId={userId} size={30}>
+            <Text variant="heading" numberOfLines={1}>
+              {userId !== null ? nameOf(userId) : ''}
+              {userId !== null && userId === stats.leaderId ? <Text variant="heading" color={colors.winner}> ♛</Text> : null}
+            </Text>
+          </Worn>
+        </View>
         <IconButton icon={X} label="Close" onPress={close} />
       </View>
       <BottomSheetScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.section }]}>

@@ -28,7 +28,11 @@ public final class ReadDtos {
      * version (GET /v1/photos/{userId}?v=), null when they have none (initials).
      */
     public record MemberDto(Long userId, String name, int sortOrder, boolean active, @ApiNullable Integer photo,
-            @ApiNullable FrameDto frame) {
+            @ApiNullable FrameDto frame, @ApiNullable WornTagDto tag) {
+    }
+
+    /** The tag a player wears after their name (PLAN.md 9.3e); the app has the emblem for each key. */
+    public record WornTagDto(String key, String name, String rarity) {
     }
 
     /**

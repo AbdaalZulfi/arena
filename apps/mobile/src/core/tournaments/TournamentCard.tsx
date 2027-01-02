@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useCards, type Card } from '@/src/core/cards/api';
 import { outline } from '@/src/core/cards/outline';
 import { CARD_RATIO, KIND_COLOURS } from '@/src/core/cards/PowerCard';
+import { Worn } from '@/src/core/tags/Worn';
 import { awaitsStake, entriesOpen, FORMAT_NAMES, headline, nextSeries, tookIt, useTournamentAction, wonBy, type Tournament } from '@/src/core/tournaments/api';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
@@ -109,7 +110,7 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, riva
                 <>
                   {Avatar ? <Avatar leagueId={leagueId} userId={champion} name={nameOf(champion)} size={WON_FACE} /> : <View style={styles.faceStub} />}
                   <View style={styles.wonWho}>
-                    <Text fixed accessibilityRole="header" numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{nameOf(champion)}</Text>
+                    <Worn userId={champion} size={Math.round(size * 0.9)}><Text fixed accessibilityRole="header" numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{nameOf(champion)}</Text></Worn>
                     <Text variant="small" color={colors.textMuted} numberOfLines={1}>{words}</Text>
                   </View>
                   <Image source={CROWN} style={styles.crownWon} contentFit="contain" />

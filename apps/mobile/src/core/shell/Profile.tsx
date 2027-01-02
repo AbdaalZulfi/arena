@@ -1,21 +1,27 @@
-import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter, type Href } from 'expo-router';
-import { Check, ChevronRight, CircleUserRound } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Award, Camera, Check, ChevronLeft, ChevronRight, CircleDashed, CircleUserRound, Clapperboard, ImageOff, KeyRound, Pencil, type LucideIcon } from 'lucide-react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { apiMessage } from '@/src/core/apiError';
-import { useBorderPicker, usePhotoActions } from '@/src/core/faces/FaceActions';
+import { BorderSwatch, Face } from '@/src/core/faces/Face';
+import { useBorders, usePhotoActions } from '@/src/core/faces/FaceActions';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
-import { AppearancePicker } from '@/src/core/settings/AppearancePicker';
+import { AppearanceRows } from '@/src/core/settings/AppearancePicker';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
+import { useWorn } from '@/src/core/tags/api';
+import { Emblem, INK } from '@/src/core/tags/Tag';
+import { Worn } from '@/src/core/tags/Worn';
 import { gameModules } from '@/src/games/registry';
+import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
-import { Sheet } from '@/src/ui/Sheet';
+import { IconButton } from '@/src/ui/IconButton';
 import { SheetTextInput } from '@/src/ui/SheetTextInput';
+import { Spotlight } from '@/src/ui/Spotlight';
 import { Text } from '@/src/ui/Text';
 
 /** Your avatar: the league's game draws it (MLBB: your hero face); else your initials. */
@@ -39,92 +45,88 @@ const initialsOf = (name: string) => {
   return (words.length > 1 ? words[0]![0]! + words[words.length - 1]![0]! : name.slice(0, 2)).toUpperCase();
 };
 
-/**
- * The profile card at the top of Settings (user decision 2026-12-12: not a header button). Your
- * face (MLBB: your hero), name and role; tapping it opens the profile sheet: your face and season,
- * your name, change password, appearance. Sign out sits at the bottom of Settings; a guest's sheet
- * has Sign in too.
- */
+/** The profile card at the top of Settings (user decision 2026-12-12: not a header button): it opens your profile. */
 export function ProfileCard() {
   const { me, state } = useSession();
-  const sheet = useRef<BottomSheetModal>(null);
+  const router = useRouter();
   const subtitle = me
     ? `${me.role === 'ADMIN' ? 'Admin' : 'Player'}${state.status === 'offline' ? ', offline' : ''}`
     : 'Not signed in';
   return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={me ? `Your profile, ${me.name}` : 'Guest profile and appearance'}
-        onPress={() => sheet.current?.present()}
-        style={({ pressed }) => [styles.profileCard, pressed && styles.rowPressed]}>
-        {me ? (
-          <MyAvatar size={40} />
-        ) : (
-          <View style={[styles.avatar, styles.avatarCard]}>
-            <CircleUserRound size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
-          </View>
-        )}
-        <View style={styles.flex}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={me ? `Your profile, ${me.name}` : 'Guest profile and appearance'}
+      onPress={() => router.push('/profile')}
+      style={({ pressed }) => [styles.profileCard, pressed && styles.rowPressed]}>
+      {me ? (
+        <MyAvatar size={40} />
+      ) : (
+        <View style={[styles.avatar, styles.avatarCard]}>
+          <CircleUserRound size={iconSize.lg} strokeWidth={iconStroke} color={colors.textMuted} />
+        </View>
+      )}
+      <View style={styles.flex}>
+        <Worn userId={me?.id} size={24}>
           <Text variant="subheading" numberOfLines={1}>
             {me ? me.name : 'Guest'}
           </Text>
-          <Text variant="small" muted numberOfLines={1}>
-            {subtitle}
-          </Text>
-        </View>
-        <ChevronRight size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
-      </Pressable>
-      <ProfileSheet sheetRef={sheet} />
-    </>
-  );
-}
-
-function ProfileSheet({ sheetRef }: { sheetRef: React.RefObject<BottomSheetModal | null> }) {
-  const { me } = useSession();
-  const router = useRouter();
-  const go = (path: Href) => {
-    sheetRef.current?.dismiss();
-    router.push(path);
-  };
-  return (
-    <Sheet ref={sheetRef} title={me ? me.name : 'Profile'} closable={false} hideHeader tallWhenSmall>
-      <ProfileBody go={go} />
-    </Sheet>
-  );
-}
-
-/**
- * "You" in Settings on tablets and desktops (PLAN.md 8, user decision 2026-12-17): the profile
- * sheet's content in the pane beside the list. A guest gets Sign in here.
- */
-export function ProfilePane() {
-  const router = useRouter();
-  return (
-    <View style={styles.pane}>
-      <View style={styles.paneMain}>
-        <ProfileBody go={(path) => router.push(path)} signIn />
+        </Worn>
+        <Text variant="small" muted numberOfLines={1}>
+          {subtitle}
+        </Text>
       </View>
+      <ChevronRight size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
+/** Your profile, a page of its own (owner 2027-01-02: "this needs to be a page and not a bottom sheet"). */
+export function ProfileScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { gutter } = useLayout();
+  return (
+    <ScrollView style={styles.screen} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.section * 2, paddingHorizontal: gutter }}>
+      <View style={styles.page}>
+        <ProfileBody bleed={gutter} />
+        <View style={styles.back}>
+          <IconButton icon={ChevronLeft} label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings'))} />
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+/** "You" in Settings on tablets and desktops (PLAN.md 8, user decision 2026-12-17): the same, beside the list. */
+export function ProfilePane() {
+  return (
+    <View style={styles.page}>
+      <ProfileBody bleed={0} signIn />
     </View>
   );
 }
 
+const STAGE = 268;
+const FACE = 148;
+
 /**
- * What the profile shows (the sheet on phones, Settings' pane on big screens): your face and season,
- * your recaps (with your poster), your name, change password, appearance. `signIn`: a guest gets the
- * Sign in button here (the pane).
+ * Your profile (redone 2027-01-02; owner: "I'm managing the name that I want, my tag, the border I want to
+ * keep"): your face in the spotlight with your name and tag, then one list: your tags and borders (each a page
+ * of its own; plain rows, "huge cards look very ugly") and the rest. No season numbers: those are on Stats. `bleed`: how far the
+ * light reaches past the page's padding. `signIn`: a guest gets the Sign in button here (the pane).
  */
-function ProfileBody({ go, signIn }: { go: (path: Href) => void; signIn?: boolean }) {
-  const { me, state, session } = useSession();
+function ProfileBody({ bleed, signIn }: { bleed: number; signIn?: boolean }) {
+  const { me, session } = useSession();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { current } = useLeague();
   const module = current ? gameModules[current.gameId] : undefined;
-  const Hero = module?.ProfileHero;
   const core = useLeagueCore(current?.id ?? null);
   const member = !!me && !!core.data?.members.some((m) => m.userId === me.id);
-  const border = useBorderPicker(current?.id ?? null);
+  const { borders, worn } = useBorders(current?.id ?? null);
   const photo = usePhotoActions(current?.id ?? null);
+  const [w, setW] = useState<number>(0);
+  const tag = useWorn(me?.id);
 
   const saveName = async (name: string): Promise<string | null> => {
     const { data, error } = await session.client.PUT('/v1/me/name', { body: { name } });
@@ -133,26 +135,32 @@ function ProfileBody({ go, signIn }: { go: (path: Href) => void; signIn?: boolea
     await queryClient.invalidateQueries();
     return null;
   };
-  const subtitle = me
-    ? [me.role === 'ADMIN' ? 'Admin' : 'Player', current?.name, state.status === 'offline' ? 'offline' : null].filter(Boolean).join(' · ')
-    : '';
+  // Your poster and every recap, in one place (owner 2026-12-18): nowhere else.
+  const recaps = member && !!(module?.SeasonPoster || module?.SeasonRecap);
+  const border = borders.find((b) => b.label === worn);
 
   return (
-    <>
+    <View style={styles.body} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
       {me ? (
-        Hero && current ? (
-          <Hero leagueId={current.id} userId={me.id} name={me.name} subtitle={subtitle} />
-        ) : (
-          <View style={styles.plainHero}>
-            <MyAvatar size={96} />
-            <Text variant="title" numberOfLines={1}>
-              {me.name}
-            </Text>
-            <Text variant="label" muted>
-              {subtitle}
-            </Text>
+        <View style={[styles.hero, { marginHorizontal: -bleed }]}>
+          <View style={styles.stage}>
+            {w > 0 && <Spotlight width={w + bleed * 2} height={STAGE} />}
+            <Pressable accessibilityRole="button" accessibilityLabel="Change photo" onPress={photo.change}
+              style={({ pressed }) => [styles.faceWrap, pressed && styles.pressed]}>
+              <Face userId={me.id} name={me.name} size={FACE} />
+              <View style={styles.camera}>
+                <Camera size={16} strokeWidth={2} color={colors.onAccent} />
+              </View>
+            </Pressable>
           </View>
-        )
+          <NameField userId={me.id} current={me.name} onSave={saveName} />
+          {tag && (
+            <Pressable onPress={() => router.push('/profile/tags')} hitSlop={8} style={({ pressed }) => [styles.wornTag, pressed && styles.pressed]}>
+              <Text fixed style={styles.wornWord} color={INK[tag.rarity]}>{tag.name}</Text>
+            </Pressable>
+          )}
+          {photo.cropper}
+        </View>
       ) : (
         <View style={styles.plainHero}>
           <View style={[styles.avatar, styles.guestAvatar]}>
@@ -170,69 +178,71 @@ function ProfileBody({ go, signIn }: { go: (path: Href) => void; signIn?: boolea
         </View>
       )}
 
-      {/* Your poster and every recap, in one place (owner 2026-12-18): nowhere else. */}
-      {me && member && (module?.SeasonPoster || module?.SeasonRecap) && (
-        <View style={styles.section}>
-          <View style={styles.card}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Recaps, and your poster to share" onPress={() => go('/recaps')}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-              <Text style={styles.flex}>Recaps</Text>
-              <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      {me && (
-        <View style={styles.section}>
-          <Text variant="label" muted>
-            Account
-          </Text>
-          <View style={styles.card}>
-            <NameField current={me.name} onSave={saveName} />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Change password"
-              onPress={() => go('/change-password')}
-              style={({ pressed }) => [styles.row, styles.divider, pressed && styles.rowPressed]}>
-              <Text style={styles.flex}>Change password</Text>
-              <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
-            </Pressable>
-            {/* Your face's two other actions, here instead of a sheet of their own (owner 2026-12-18). */}
-            {border.has && (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Change border. ${border.worn ?? 'None'}`} onPress={border.open}
-                style={({ pressed }) => [styles.row, styles.divider, pressed && styles.rowPressed]}>
-                <Text>Change border</Text>
-                <Text muted numberOfLines={1} style={styles.worn}>{border.worn ?? 'None'}</Text>
+      <View style={styles.card}>
+        {me && (
+          <>
+            {member && (
+              <>
+                <WearRow icon={Award} title="Tags" wearing={tag?.name} onPress={() => router.push('/profile/tags')}>
+                  {tag && <Emblem tag={tag.key} size={32} />}
+                </WearRow>
+                <WearRow icon={CircleDashed} title="Borders" wearing={border?.label} divider onPress={() => router.push('/profile/borders')}>
+                  {border && <BorderSwatch frame={border.frame} size={32} />}
+                </WearRow>
+              </>
+            )}
+            {recaps && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Recaps, and your poster to share" onPress={() => router.push('/recaps')}
+                style={({ pressed }) => [styles.row, member && styles.divider, pressed && styles.rowPressed]}>
+                <Clapperboard size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+                <Text style={styles.flex}>Recaps</Text>
                 <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
               </Pressable>
             )}
             {photo.remove && (
               <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" onPress={photo.remove}
-                style={({ pressed }) => [styles.row, styles.divider, pressed && styles.rowPressed]}>
+                style={({ pressed }) => [styles.row, (member || recaps) && styles.divider, pressed && styles.rowPressed]}>
+                <ImageOff size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
                 <Text style={styles.flex}>Remove photo</Text>
               </Pressable>
             )}
-          </View>
-          {border.sheet}
-        </View>
-      )}
+            <Pressable accessibilityRole="button" accessibilityLabel="Change password" onPress={() => router.push('/change-password')}
+              style={({ pressed }) => [styles.row, (member || recaps || !!photo.remove) && styles.divider, pressed && styles.rowPressed]}>
+              <KeyRound size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+              <Text style={styles.flex}>Change password</Text>
+              <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+            </Pressable>
+          </>
+        )}
+        <AppearanceRows divider={!!me} />
+      </View>
+    </View>
+  );
+}
 
-      <AppearancePicker />
-    </>
+/** The way to your tags or borders: what you wear now, small, at the row's end. */
+function WearRow({ icon: Icon, title, wearing, divider, onPress, children }: { icon: LucideIcon; title: string; wearing?: string; divider?: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={wearing ? `${title}, wearing ${wearing}` : title} onPress={onPress}
+      style={({ pressed }) => [styles.row, divider && styles.divider, pressed && styles.rowPressed]}>
+      <Icon size={iconSize.md} strokeWidth={iconStroke} color={colors.textMuted} />
+      <Text style={styles.flex}>{title}</Text>
+      {children}
+      <ChevronRight size={iconSize.sm} strokeWidth={iconStroke} color={colors.textMuted} />
+    </Pressable>
   );
 }
 
 /**
- * Your name, edited in place (user decision 2026-12-12: no sheet for it). Type and press done, or
- * tap away: it saves when it changed; the rules are the API's (1-40 letters, digits, spaces and
+ * Your name, big, edited in place (user decision 2026-12-12: no sheet for it): tap it and type, then press
+ * done or tap away. It saves when it changed; the rules are the API's (1-40 letters, digits, spaces and
  * .'_-, nobody else may have it). A tick shows it saved; an error shows under it.
  */
-function NameField({ current, onSave }: { current: string; onSave: (name: string) => Promise<string | null> }) {
+function NameField({ userId, current, onSave }: { userId: number; current: string; onSave: (name: string) => Promise<string | null> }) {
   const [name, setName] = useState<string>(current);
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [focused, setFocused] = useState<boolean>(false);
+  const [editing, setEditing] = useState<boolean>(false);
   useEffect(() => setName(current), [current]);
 
   const commit = async () => {
@@ -254,84 +264,85 @@ function NameField({ current, onSave }: { current: string; onSave: (name: string
   };
 
   return (
-    <>
-      <View style={[styles.row, styles.nameRow, focused && styles.nameFocused]}>
-        <Text style={styles.nameLabel}>Your name</Text>
+    <View style={styles.name}>
+      {editing ? (
         <SheetTextInput
+          autoFocus
+          selectTextOnFocus
           value={name}
           onChangeText={(t: string) => {
             setName(t);
             if (error) setError(null);
           }}
-          onFocus={() => setFocused(true)}
           onBlur={() => {
-            setFocused(false);
+            setEditing(false);
             void commit();
           }}
-          onSubmitEditing={() => void commit()}
+          submitBehavior="blurAndSubmit"
           maxLength={40}
           autoCapitalize="words"
           autoCorrect={false}
           returnKeyType="done"
           accessibilityLabel="Your name"
-          style={styles.nameInput}
+          style={[styles.nameText, styles.nameInput]}
         />
-        {state === 'saving' ? (
-          <ActivityIndicator size="small" color={colors.textMuted} />
-        ) : state === 'saved' ? (
-          <Check size={iconSize.sm} strokeWidth={2.25} color={colors.ok} accessibilityLabel="Saved" />
-        ) : null}
-      </View>
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Change your name, ${name}`} onPress={() => setEditing(true)}
+          style={({ pressed }) => [styles.nameRow, pressed && styles.pressed]}>
+          <View style={styles.nameSide} />
+          <Worn userId={userId} size={42}>
+            <Text fixed style={styles.nameText} numberOfLines={1} adjustsFontSizeToFit>
+              {name}
+            </Text>
+          </Worn>
+          <View style={styles.nameSide}>
+            {state === 'saving' ? (
+              <ActivityIndicator size="small" color={colors.textMuted} />
+            ) : state === 'saved' ? (
+              <Check size={iconSize.sm} strokeWidth={2.25} color={colors.ok} accessibilityLabel="Saved" />
+            ) : (
+              <Pencil size={16} strokeWidth={iconStroke} color={colors.textMuted} />
+            )}
+          </View>
+        </Pressable>
+      )}
       {error && (
-        <Text variant="small" color={colors.danger} style={styles.nameError}>
+        <Text variant="small" color={colors.danger} style={styles.center}>
           {error}
         </Text>
       )}
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.lg,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
+  profileCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  avatar: { width: 32, height: 32, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   avatarCard: { width: 40, height: 40 },
   guestAvatar: { width: 96, height: 96 },
-  plainHero: { alignItems: 'center', gap: space.sm, paddingTop: space.sm },
-  center: { textAlign: 'center' },
-  section: { gap: space.sm, marginTop: space.sm },
-  nameRow: { gap: space.sm },
-  nameFocused: { backgroundColor: colors.surfaceRaised },
-  nameLabel: { minWidth: 92 },
-  nameInput: { flex: 1, minHeight: 44, textAlign: 'right', color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as object,
-  nameError: { paddingHorizontal: space.lg, paddingBottom: space.sm },
   initials: { fontFamily: fonts.bold, color: colors.text },
   flex: { flex: 1 },
-  worn: { flex: 1, textAlign: 'right' },
-  card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
+  center: { textAlign: 'center' },
+  pressed: { opacity: 0.8 },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  page: { width: '100%', maxWidth: 640, alignSelf: 'center' },
+  back: { position: 'absolute', top: 0, left: -10 },
+  body: { gap: 32 },
+  plainHero: { alignItems: 'center', gap: space.sm, paddingTop: space.section },
+  signIn: { alignSelf: 'stretch', marginVertical: space.sm },
+  hero: { alignItems: 'center', overflow: 'hidden' },
+  stage: { alignSelf: 'stretch', height: STAGE, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 34 },
+  faceWrap: { borderRadius: radius.full },
+  camera: { position: 'absolute', right: 4, bottom: 4, width: 36, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.bg },
+  name: { alignSelf: 'stretch', paddingHorizontal: space.edge },
+  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 48 },
+  nameSide: { width: 30, alignItems: 'flex-end' },
+  nameText: { flexShrink: 1, fontFamily: fonts.display, fontSize: 44, lineHeight: 46, letterSpacing: 0.5, paddingTop: 4, color: colors.text, textAlign: 'center' },
+  nameInput: { minHeight: 48, borderBottomWidth: 1, borderBottomColor: colors.border, outlineStyle: 'none' } as object,
+  wornTag: { marginTop: 2 },
+  wornWord: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, letterSpacing: 0.8 },
+  card: { borderRadius: radius.surface, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: space.lg },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   rowPressed: { backgroundColor: colors.surfaceRaised },
-  value: { maxWidth: '50%' },
-  signIn: { alignSelf: 'stretch', marginVertical: space.sm },
-  // Settings' pane on big screens: the profile, and on a desktop the poster beside it.
-  pane: { gap: space.md },
-  paneMain: { flex: 1, minWidth: 0, maxWidth: 640, gap: space.md },
 });

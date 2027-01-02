@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { useLeague } from '@/src/core/league/LeagueProvider';
+import { Worn } from '@/src/core/tags/Worn';
 import { month, type TitleHold, type Tournament } from '@/src/core/tournaments/api';
 import { borderHue } from '@/src/core/tournaments/borderHues';
 import { fitted } from '@/src/core/tournaments/TournamentCard';
@@ -130,7 +131,7 @@ function Throne({ king, line, width }: { king: { userId: number; name: string; w
       <View style={styles.foot}>
         {king && <Face id={king.userId} name={king.name} size={56} />}
         <View style={styles.flex}>
-          <Text fixed numberOfLines={1} style={[styles.name, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{headline}</Text>
+          <Worn userId={king?.userId} size={Math.round(size * 0.86)}><Text fixed numberOfLines={1} style={[styles.name, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{headline}</Text></Worn>
           <Text variant="small" color={colors.textMuted}>{line}</Text>
         </View>
       </View>

@@ -1,5 +1,6 @@
 package com.abdaalrana.arena.leagues;
 
+import com.abdaalrana.arena.tags.TagService;
 import com.abdaalrana.arena.users.photos.PhotoService;
 import java.util.List;
 import java.util.Map;
@@ -40,10 +41,11 @@ public class LeagueReadService {
 
     private final PhotoService photos;
     private final FrameService frames;
+    private final TagService tags;
 
     public LeagueReadService(LeagueRepository leagues, LeagueMemberRepository members, SeasonRepository seasons,
             UserRepository users, GameAccountRepository gameAccounts, EventsLogRepository events, GameRegistry games,
-            GamesController gamesController, PhotoService photos, FrameService frames) {
+            GamesController gamesController, PhotoService photos, FrameService frames, TagService tags) {
         this.leagues = leagues;
         this.members = members;
         this.seasons = seasons;
@@ -54,6 +56,7 @@ public class LeagueReadService {
         this.gamesController = gamesController;
         this.photos = photos;
         this.frames = frames;
+        this.tags = tags;
     }
 
     public long version() {
@@ -83,9 +86,10 @@ public class LeagueReadService {
                 .collect(Collectors.toMap(UserAccount::getId, Function.identity()));
         Map<Long, Integer> photoVersions = photos.versions();
         Map<Long, ReadDtos.FrameDto> frameOf = frames.frames(leagueId);
+        Map<Long, ReadDtos.WornTagDto> tagOf = tags.worn(leagueId);
         return members.findByLeagueIdOrderByActiveDescSortOrderAsc(leagueId).stream()
                 .map(m -> new MemberDto(m.getUserId(), byId.get(m.getUserId()).getName(), m.getSortOrder(), m.isActive(),
-                        photoVersions.get(m.getUserId()), frameOf.get(m.getUserId())))
+                        photoVersions.get(m.getUserId()), frameOf.get(m.getUserId()), tagOf.get(m.getUserId())))
                 .toList();
     }
 

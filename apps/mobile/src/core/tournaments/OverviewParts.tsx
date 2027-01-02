@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useCards } from '@/src/core/cards/api';
 import { CARD_RATIO, KIND_COLOURS } from '@/src/core/cards/PowerCard';
+import { Worn } from '@/src/core/tags/Worn';
 import { tookIt, useTitleHolds, wonBy, type Tournament } from '@/src/core/tournaments/api';
 import { HillPips } from '@/src/core/tournaments/HillPips';
 import type { FaceOf } from '@/src/core/tournaments/Step';
@@ -48,7 +49,7 @@ export function Where({ tournament: t, leagueId, nameOf, myId, face: Face }: Bas
             {done && <Text fixed style={styles.place} color={tone ?? colors.textMuted}>{i + 1}</Text>}
             {Face && <View style={won && [styles.ring, styles.ringWon, styles.ringRow]}><Face leagueId={leagueId} userId={r.userId} name={nameOf(r.userId)} size={40} /></View>}
             <View style={styles.flex}>
-              <Text fixed style={styles.name} color={tone} numberOfLines={1}>{name}</Text>
+              <Worn userId={r.userId} size={24}><Text fixed style={styles.name} color={tone} numberOfLines={1}>{name}</Text></Worn>
               <Text variant="small" muted>{r.text}</Text>
             </View>
             {r.pips !== undefined ? <HillPips wins={r.pips} won={won} /> : r.figure && !done ? <Text fixed style={[styles.figure, r.figure.length > 3 && styles.figureSmall]}>{r.figure}</Text> : null}
@@ -121,7 +122,7 @@ export function WhosIn({ tournament: t, leagueId, nameOf, myId, face: Face }: Ba
         {t.entries.map(({ userId: id }) => (
           <View key={id} style={styles.person} accessible accessibilityLabel={`${nameOf(id)}${id === t.defenderUserId ? ', defends the title' : ''}`}>
             {Face && <Face leagueId={leagueId} userId={id} name={nameOf(id)} size={56} />}
-            <Text variant="small" numberOfLines={1}>{id === myId ? 'You' : nameOf(id)}</Text>
+            <Worn userId={id} size={18} middle><Text variant="small" numberOfLines={1}>{id === myId ? 'You' : nameOf(id)}</Text></Worn>
             {id === t.defenderUserId && <Crown size={14} strokeWidth={iconStroke} color={colors.textMuted} />}
           </View>
         ))}
@@ -137,7 +138,7 @@ export function ChampionPoster({ tournament: t, leagueId, nameOf, face: Face }: 
     <View style={styles.champion} accessible accessibilityLabel={`${nameOf(t.championUserId)} is the champion. ${how}. ${tookIt(t, nameOf)}`}>
       <Text fixed style={styles.crown}>♛</Text>
       {Face && t.championUserId != null && <View style={[styles.ring, styles.ringWon]}><Face leagueId={leagueId} userId={t.championUserId} name={nameOf(t.championUserId)} size={92} /></View>}
-      <Text fixed style={styles.championName} numberOfLines={1}>{nameOf(t.championUserId)}</Text>
+      <Worn userId={t.championUserId} size={40} middle><Text fixed style={styles.championName} numberOfLines={1}>{nameOf(t.championUserId)}</Text></Worn>
       <Text>{how}</Text>
       <Text variant="small" muted>{tookIt(t, nameOf)}</Text>
     </View>
