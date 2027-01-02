@@ -19,6 +19,12 @@ const FIRST = ['qualifier', 'group', 'round_robin'];
 /** The games where everyone plays everyone: the whole of a round robin, the first round of the others. */
 export const firstRound = (t: Tournament): Series[] => t.series.filter((s) => FIRST.includes(s.stage));
 
+/** Lucky Lives: from this round a loss costs at least two lives, and after the last one the most lives wins (the server's Bracket). */
+const HARD_ROUND = 4;
+export const LIVES_ROUNDS = 5;
+/** Lucky Lives: what a game costs in this round, in words. */
+export const livesRule = (round: number): string => (round >= HARD_ROUND ? 'Every loss costs at least 2 lives now' : 'Every death costs a life');
+
 /** Lucky Lives: the lives a player has left; 0 before they roll. */
 export const livesLeft = (e: Entry): number => e.livesLeft ?? e.lives ?? 0;
 /** They rolled, and have run out. */
@@ -48,14 +54,17 @@ export function story(t: Tournament, nameOf: NameOf): Story {
   const left = first.filter((s) => s.winnerId == null).length;
   const open = t.series.filter((s) => playable(t, s));
 
+  const level = open.find((s) => s.stage === 'decider');
+  if (level) return { now: `${nameOf(level.player1Id)} and ${nameOf(level.player2Id)} finished level.`, then: 'One game decides it.' };
+
   if (t.format === 'lucky_lives') {
     const games = t.series.filter((s) => s.stage === 'lives');
     const round = games.reduce((n, s) => Math.max(n, s.round), 0);
     const toPlay = games.filter((s) => s.round === round && s.winnerId == null).length;
     const toRoll = t.entries.filter((e) => e.lives == null).map((e) => nameOf(e.userId));
     return {
-      now: toRoll.length > 0 ? `${list(toRoll)} still ${toRoll.length === 1 ? 'has' : 'have'} to roll.` : `Round ${round}, ${count(toPlay, 'game')} left.`,
-      then: 'Every death costs a life. The last one in takes the title.',
+      now: toRoll.length > 0 ? `${list(toRoll)} still ${toRoll.length === 1 ? 'has' : 'have'} to roll.` : `${round >= LIVES_ROUNDS ? 'Last round' : `Round ${round}`}, ${count(toPlay, 'game')} left.`,
+      then: `${livesRule(round)}. ${round >= LIVES_ROUNDS ? 'After it, the most lives takes the title.' : 'The last one in takes the title.'}`,
     };
   }
 
@@ -88,7 +97,6 @@ export function story(t: Tournament, nameOf: NameOf): Story {
   const on = open[0];
   if (!on) return { now: 'Waiting for the next match.', then: '' };
   const pair = (s: Series) => `${nameOf(s.player1Id)} and ${nameOf(s.player2Id)}`;
-  if (on.stage === 'decider') return { now: `${pair(on)} finished level.`, then: 'One game decides it.' };
   if (open.length === 1) return { now: `${pair(on)} play ${inWords(t, on)}.`, then: stakes(t, on, nameOf) };
   const same = open.every((s) => s.stage === on.stage);
   return {
@@ -119,7 +127,7 @@ export function standing(t: Tournament): Stand[] {
       userId: e.userId,
       figure: e.lives == null ? '–' : String(livesLeft(e)),
       out: isOut(e),
-      text: e.lives == null ? 'Still to roll' : isOut(e) ? `Out in round ${e.outInRound ?? 1}` : livesLeft(e) === e.lives ? 'No lives lost yet' : `Lost ${e.lives - livesLeft(e)} of ${e.lives}`,
+      text: e.lives == null ? 'Still to roll' : isOut(e) ? `Out in round ${e.outInRound ?? 1}` : done ? `${count(livesLeft(e), 'life', 'lives')} left` : livesLeft(e) === e.lives ? 'No lives lost yet' : `Lost ${e.lives - livesLeft(e)} of ${e.lives}`,
     }));
   }
 

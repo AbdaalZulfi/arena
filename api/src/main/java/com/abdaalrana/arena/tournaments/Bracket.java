@@ -17,7 +17,7 @@ public final class Bracket {
     public static final String CLIMB = "climb";
     /** The MLBB World Championship's knockout scaled down (user decision 2026-12-17): out after two series lost. */
     public static final String DOUBLE_ELIM = "double_elim";
-    /** Lucky Lives (Rauf's format, owner 2026-12-30): lives are dealt, every death costs one, the last player in wins. */
+    /** Lucky Lives (Rauf's format, owner 2026-12-30): lives are dealt, every death costs one, the last player in wins (or the most lives after LIVES_ROUNDS). */
     public static final String LUCKY_LIVES = "lucky_lives";
     /** King of the Hill (owner 2027-01-01): the king takes on the line, one game at a time; three wins as king take the title. */
     public static final String KING_OF_THE_HILL = "king_of_the_hill";
@@ -116,6 +116,16 @@ public final class Bracket {
     static final int LIVES_LUCKY = 14;
     static final int DIE_FACES = 6;
 
+    /** From this round of Lucky Lives a loss costs at least two lives (owner 2027-01-02), so careful games don't drag it on. */
+    static final int LIVES_HARD_ROUND = 4;
+    /** The last round of Lucky Lives (owner 2027-01-02): after it the most lives left wins. */
+    static final int LIVES_ROUNDS = 5;
+
+    /** The least a loss costs in this round. */
+    private static int leastLost(int round) {
+        return round >= LIVES_HARD_ROUND ? 2 : 1;
+    }
+
     /** What three dice showing these faces (0 to 5 each: skull, skull, 0, 0, swords, swords) come to in lives. */
     static int livesOf(int a, int b, int c) {
         if (a < 2 && b < 2 && c < 2) return LIVES_DUD;
@@ -153,7 +163,8 @@ public final class Bracket {
      * Everyone's lives after the games played, in the order they were played (owner 2027-01-01). A game is
      * always played to its end and counted after it: every death costs a life, the winner's too. You only go
      * out by losing a game: whoever wins keeps at least one life, so two players can never run out together.
-     * Losing without a single death costs one life all the same. players in the order they joined; a player
+     * Losing without a single death costs one life all the same, and from round 4 a loss costs at least two
+     * (more deaths cost what they are; the winner still pays only for their own). players in the order they joined; a player
      * with nothing dealt has none.
      */
     public static List<Lives> lives(List<Long> players, Map<Long, Integer> dealt, List<LivesGame> games) {
@@ -171,12 +182,31 @@ public final class Bracket {
             // Somebody already out stays out (a result fixed later can put them out before a game they went on to win).
             if (winnerHad > 0) left.put(g.winner(), Math.max(1, winnerHad - onWinner));
             int loserHad = left.getOrDefault(loser, 0);
-            left.put(loser, Math.max(0, loserHad - Math.max(1, onLoser)));
+            left.put(loser, Math.max(0, loserHad - Math.max(leastLost(g.round()), onLoser)));
             if (loserHad > 0 && left.get(loser) == 0) out.put(loser, g.round());
         }
         List<Lives> table = new ArrayList<>();
         for (Long p : players) table.add(new Lives(p, dealt.getOrDefault(p, 0), left.get(p), out.get(p)));
         return table;
+    }
+
+    /**
+     * Who is on top once the last round is played: the one with the most lives left, or, level on lives, the
+     * two who play one game for the title: of those level the ones with the most kills, then who won last.
+     */
+    static List<Long> livesTop(List<Lives> table, List<LivesGame> games) {
+        int most = table.stream().mapToInt(Lives::left).max().orElseThrow();
+        List<Long> level = new ArrayList<>(table.stream().filter(l -> l.left() == most).map(Lives::player).toList());
+        Map<Long, Integer> kills = new HashMap<>();
+        Map<Long, Long> won = new HashMap<>();
+        for (LivesGame g : games) {
+            kills.merge(g.player1(), g.kills1(), Integer::sum);
+            kills.merge(g.player2(), g.kills2(), Integer::sum);
+            won.merge(g.winner(), g.when(), Math::max);
+        }
+        level.sort(Comparator.<Long>comparingInt(p -> kills.getOrDefault(p, 0)).reversed()
+                .thenComparing(Comparator.<Long>comparingLong(p -> won.getOrDefault(p, 0L)).reversed()));
+        return List.copyOf(level.subList(0, Math.min(2, level.size())));
     }
 
     /** Times through for a round-robin tournament: 3 with 3 players, twice with 4, once with 5+. */

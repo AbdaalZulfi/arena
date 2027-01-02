@@ -644,23 +644,59 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         assertThat(round(league, id, 1).stream().filter(s -> s.get("winnerId").isNull()).count()).isEqualTo(2);
     }
 
-    @Test
-    void luckyLivesHasNoLimitOnRounds() {
-        League league = newLeague();
-        long id = startWithThree(league, "lucky_lives").get("id").asLong();
+    /** Five rounds in which everybody wins one game and loses one, 1 to 0: 3 lives each in rounds 1 to 3, 4 each in 4 and 5. Returns the last match. */
+    private long fiveEvenRounds(League league, long id) {
         long a = league.a().userId();
         long b = league.b().userId();
         long c = league.c().userId();
-        deal(league, id, 12, 12, 12);
+        long last = 0;
         for (int round = 1; round <= 5; round++) {
             beat(league, id, round, a, b, 1, 0);
             beat(league, id, round, b, c, 1, 0);
-            beat(league, id, round, c, a, 1, 0);
+            last = beat(league, id, round, c, a, 1, 0);
         }
+        return last;
+    }
+
+    @Test
+    void afterFiveRoundsOfLuckyLivesTheMostLivesWins() {
+        League league = newLeague();
+        long id = startWithThree(league, "lucky_lives").get("id").asLong();
+        deal(league, id, 14, 13, 12);
+        fiveEvenRounds(league, id);
         JsonNode t = tournament(league, id);
-        assertThat(List.of(left(t, a), left(t, b), left(t, c))).containsExactly(7, 7, 7);
+        assertThat(List.of(left(t, league.a().userId()), left(t, league.b().userId()), left(t, league.c().userId()))).containsExactly(7, 6, 5);
+        assertThat(t.get("status").asString()).isEqualTo("finished");
+        assertThat(t.get("championUserId").asLong()).isEqualTo(league.a().userId());
+        assertThat(series(t, null)).hasSize(15);
+    }
+
+    @Test
+    void levelAfterFiveRoundsOfLuckyLivesOneGameDecidesIt() {
+        League league = newLeague();
+        long id = startWithThree(league, "lucky_lives").get("id").asLong();
+        long a = league.a().userId();
+        long c = league.c().userId();
+        deal(league, id, 14, 12, 14);
+        long last = fiveEvenRounds(league, id);
+        JsonNode t = tournament(league, id);
         assertThat(t.get("status").asString()).isEqualTo("live");
-        assertThat(round(league, id, 6)).hasSize(3);
+        assertThat(round(league, id, 6)).isEmpty();
+        // Level on kills too: who won last is named first.
+        assertThat(series(t, "decider")).hasSize(1);
+        JsonNode decider = series(t, "decider").get(0);
+        assertThat(List.of(decider.get("player1Id").asLong(), decider.get("player2Id").asLong())).containsExactly(c, a);
+        // The last game is deleted: it is to be played again, and there is no decider until it is.
+        assertThat(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + last, league.adminToken())).hasStatus2xxSuccessful();
+        assertThat(series(tournament(league, id), "decider")).isEmpty();
+        beat(league, id, 5, c, a, 1, 0);
+        JsonNode again = series(tournament(league, id), "decider").get(0);
+        // The decider costs no lives: its winner takes the title, whatever the kills.
+        playKills(league, again, a, 2, 3);
+        JsonNode done = tournament(league, id);
+        assertThat(done.get("status").asString()).isEqualTo("finished");
+        assertThat(done.get("championUserId").asLong()).isEqualTo(a);
+        assertThat(List.of(left(done, a), left(done, c))).containsExactly(7, 7);
     }
 
     @Test

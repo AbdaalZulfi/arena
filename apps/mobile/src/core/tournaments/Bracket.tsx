@@ -7,6 +7,7 @@ import { ClimbLadder } from '@/src/core/tournaments/ClimbLadder';
 import { DoubleElimTree } from '@/src/core/tournaments/DoubleElimTree';
 import { HillPicture } from '@/src/core/tournaments/HillPicture';
 import { LivesStacks } from '@/src/core/tournaments/LivesStacks';
+import { StepCard } from '@/src/core/tournaments/Step';
 import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { RobinGrid } from '@/src/core/tournaments/RobinGrid';
@@ -81,6 +82,7 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, m
           {says.then !== '' && (rungs.length === 0 || t.status !== 'live' || group.some((s) => s.winnerId == null)) && <Text muted>{says.then}</Text>}
         </View>
       </View>
+      {t.format === 'lucky_lives' && decider && <StepCard {...on} series={decider} />}
       {t.format === 'lucky_lives' ? <LivesStacks {...on} />
         : hill ? <HillPicture {...on} hill={hill} />
           : t.format === 'double_elim' ? <DoubleElimTree {...on} games={group} rows={rows} />

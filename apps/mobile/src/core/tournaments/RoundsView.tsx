@@ -7,6 +7,7 @@ import { bestOf, gameOn, HILL_WINS, hillOf, placeholders, seriesLabel, table, ty
 import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
+import { livesRule } from '@/src/core/tournaments/story';
 import { readinessLine, seriesAction, useReadiness, type Readiness } from '@/src/core/tournaments/readiness';
 import { colors, fonts, iconStroke, radius, space, onFill } from '@/src/theme/tokens';
 import { OpponentChoosing } from '@/src/core/cards/MatchCards';
@@ -362,7 +363,7 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
       name: `Round ${round}`,
       meta: games.length === 1 ? 'One game' : `${played(games)} of ${games.length} played`,
       series: games,
-      summary: out_.length > 0 ? `${out_.join(' and ')} ran out of lives` : 'Every death costs a life',
+      summary: out_.length > 0 ? `${out_.join(' and ')} ran out of lives` : livesRule(round),
     });
   });
   // King of the Hill: one game after another until somebody has three wins as king; the bar is how near the nearest is.

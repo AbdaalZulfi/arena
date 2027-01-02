@@ -237,7 +237,7 @@ export function tournamentPoster(view: TournamentView, userId: number): Poster {
   const inFinal = !!final && road.some((r) => r.seriesId === final.series.id);
   const score = final ? `${Math.max(final.series.wins1, final.series.wins2)}–${Math.min(final.series.wins1, final.series.wins2)}` : '';
   const brags = [
-    mine ? (final ? `Won the final ${score}` : t.format === 'king_of_the_hill' ? `${HILL_WINS} wins as king` : t.format === 'lucky_lives' ? 'The last one in' : 'Topped the table') : inFinal ? 'Reached the final' : won > 0 ? `${won} ${won === 1 ? 'match' : 'matches'} won` : null,
+    mine ? (final ? `Won the final ${score}` : t.format === 'king_of_the_hill' ? `${HILL_WINS} wins as king` : t.format === 'lucky_lives' ? (t.entries.some((e) => e.userId !== userId && (e.livesLeft ?? 0) > 0) ? 'Most lives left' : 'The last one in') : 'Topped the table') : inFinal ? 'Reached the final' : won > 0 ? `${won} ${won === 1 ? 'match' : 'matches'} won` : null,
     carry ? `Carried by ${heroName(carry.characterId)}` : null,
   ].filter((s): s is string => !!s);
   const name = nameOf(userId);
