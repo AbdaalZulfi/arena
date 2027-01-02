@@ -19,9 +19,15 @@ import lombok.Setter;
 @NoArgsConstructor
 public class TournamentSeries {
 
+    /** The Joust's rounds before its last, and every game of a round robin played before 2027-01-02. */
     public static final String ROUND_ROBIN = "round_robin";
+    /** The Joust's last round (owner 2027-01-02): a game in which a player can call their Charge. */
+    public static final String JOUST = "joust";
     public static final String QUALIFIER = "qualifier";
+    /** A Challenge's one match, and a rung of the ladders played before 2027-01-02. */
     public static final String CLIMB = "climb";
+    /** The Climb (owner 2027-01-02): a round's game. */
+    public static final String LADDER = "ladder";
     public static final String DECIDER = "decider";
     /** Double elimination (user decision 2026-12-17): everyone plays everyone once, which sets the seeds. */
     public static final String GROUP = "group";
@@ -75,7 +81,7 @@ public class TournamentSeries {
         this.winsNeeded = winsNeeded;
     }
 
-    /** Series whose players depend on earlier results: the ladder, the decider, the knockout and the hill. */
+    /** Series whose players depend on earlier results: the old ladder's rungs, the decider, the knockout and the hill. */
     public boolean isDependent() {
         return CLIMB.equals(stage) || DECIDER.equals(stage) || UPPER.equals(stage) || LOWER.equals(stage) || GRAND.equals(stage)
                 || HILL.equals(stage);

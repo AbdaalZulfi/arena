@@ -2,7 +2,7 @@ import { tournamentStory, type StoryMatch } from '@arena/shared';
 import { useMemo } from 'react';
 
 import { useCardFeed } from '@/src/core/cards/api';
-import { HILL_WINS, useTournament, type Tournament } from '@/src/core/tournaments/api';
+import { HILL_WINS, ladderOf, useTournament, wonBy, type Tournament } from '@/src/core/tournaments/api';
 import { asStats } from '@/src/games/mlbb/asStats';
 import { useMlbbBootstrap, useSeasonMatches } from '@/src/games/mlbb/api';
 import type { Item, Page } from '@/src/games/mlbb/season/pages';
@@ -105,9 +105,9 @@ export function tournamentPages(view: TournamentView, userId: number): Page[] {
       { kind: 'gap', height: 16 },
       line(`♛ ${nameOf(champ)}`, gold, { bar: true, maxHeight: 90 }),
       line(how),
-      ...(final ? [line(`${score} in the final against ${nameOf(loserOf(final.series))}`, faint)] : t.format === 'king_of_the_hill' ? [line(`${HILL_WINS} wins as king`, faint)] : []),
-      // On the hill nobody is put out: losing there only sends you to the back of the line.
-      say(mine ? "It's yours. Until somebody beats you for it." : last && !last.won && last.stage !== 'hill' ? `${nameOf(last.opponentId)} put you out.` : 'Not this time.'),
+      ...(final ? [line(`${score} in the final against ${nameOf(loserOf(final.series))}`, faint)] : t.format === 'king_of_the_hill' ? [line(`${HILL_WINS} wins as king`, faint)] : ladderOf(t) ? [line(wonBy(t, nameOf), faint)] : []),
+      // On the hill and the ladder nobody is put out: losing there only sends you back.
+      say(mine ? "It's yours. Until somebody beats you for it." : last && !last.won && last.stage !== 'hill' && last.stage !== 'ladder' ? `${nameOf(last.opponentId)} put you out.` : 'Not this time.'),
     ],
   });
   if (road.length === 0) return pages;
@@ -140,17 +140,17 @@ export function tournamentPages(view: TournamentView, userId: number): Page[] {
   // Your road.
   const yourFinal = !!final && road.some((r) => r.seriesId === final.series.id);
   if (road.length > 1 || !yourFinal) {
-    // A table played before a knockout (the Climb's qualifier, a group stage) is one line; a round robin lists its matches.
-    // King of the Hill is three: the first round, as king and as the one taking them on.
-    const TABLES = new Set(['qualifier', 'group', 'round_robin', 'hill']);
+    // A table played before a knockout (the Climb's qualifier, a group stage) is one line; The Joust lists its matches.
+    // King of the Hill is three: the first round, as king and as the one taking them on. The Climb is one for each opponent.
+    const TABLES = new Set(['qualifier', 'group', 'round_robin', 'joust', 'hill', 'ladder']);
     const hillGames = t.format === 'king_of_the_hill';
-    const knockout = hillGames || road.some((r) => !TABLES.has(r.stage));
+    const knockout = hillGames || !!ladderOf(t) || road.some((r) => !TABLES.has(r.stage));
     const steps: { text: string; won: boolean }[] = [];
     const tables = new Map<string, { wins: number; losses: number; at: number }>();
     for (const r of road) {
       if (knockout && TABLES.has(r.stage)) {
         const asKing = t.series.find((s) => s.id === r.seriesId)?.player1Id === userId;
-        const name = r.stage === 'hill' ? (asKing ? 'As king' : 'As challenger') : r.stage === 'group' ? 'Group stage' : hillGames ? 'First round' : 'Qualifier';
+        const name = r.stage === 'ladder' ? `Against ${nameOf(r.opponentId)}` : r.stage === 'hill' ? (asKing ? 'As king' : 'As challenger') : r.stage === 'group' ? 'Group stage' : hillGames ? 'First round' : 'Qualifier';
         const tally = tables.get(name) ?? { wins: 0, losses: 0, at: steps.push({ text: '', won: false }) - 1 };
         tables.set(name, { ...tally, wins: tally.wins + (r.won ? 1 : 0), losses: tally.losses + (r.won ? 0 : 1) });
       } else {
@@ -237,7 +237,7 @@ export function tournamentPoster(view: TournamentView, userId: number): Poster {
   const inFinal = !!final && road.some((r) => r.seriesId === final.series.id);
   const score = final ? `${Math.max(final.series.wins1, final.series.wins2)}–${Math.min(final.series.wins1, final.series.wins2)}` : '';
   const brags = [
-    mine ? (final ? `Won the final ${score}` : t.format === 'king_of_the_hill' ? `${HILL_WINS} wins as king` : t.format === 'lucky_lives' ? (t.entries.some((e) => e.userId !== userId && (e.livesLeft ?? 0) > 0) ? 'Most lives left' : 'The last one in') : 'Topped the table') : inFinal ? 'Reached the final' : won > 0 ? `${won} ${won === 1 ? 'match' : 'matches'} won` : null,
+    mine ? (final ? `Won the final ${score}` : t.format === 'king_of_the_hill' ? `${HILL_WINS} wins as king` : t.format === 'lucky_lives' ? (t.entries.some((e) => e.userId !== userId && (e.livesLeft ?? 0) > 0) ? 'Most lives left' : 'The last one in') : wonBy(t, nameOf)) : inFinal ? 'Reached the final' : won > 0 ? `${won} ${won === 1 ? 'match' : 'matches'} won` : null,
     carry ? `Carried by ${heroName(carry.characterId)}` : null,
   ].filter((s): s is string => !!s);
   const name = nameOf(userId);

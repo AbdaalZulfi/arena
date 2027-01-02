@@ -64,9 +64,25 @@ public class TournamentPushes {
         notifier.toUsers(without(entrants, actorId), title(t) + " starts over", Bracket.LUCKY_LIVES.equals(t.getFormat()) ? "Roll your lives, then pick your hero." : "New draw, new hands. Pick your hero for your first match.", path(t));
     }
 
-    /** Lucky Lives: a new round's games are on. Each of its players once, however many games they have in it. */
-    void livesRound(Tournament t, int round, Collection<Long> players) {
+    /** The Climb: they moved a step, and a hero they had picked for a game still to play went back. */
+    void pickAgain(Tournament t, Long player, int step) {
+        notifier.toUsers(List.of(player), step == 0 ? "You're back on the ground" : "You're on step " + step + " now",
+                "New heroes for your next game. Pick again.", path(t));
+    }
+
+    /** Lucky Lives and The Climb: a new round's games are on. Each of its players once, however many games they have in it. */
+    void round(Tournament t, int round, Collection<Long> players) {
         notifier.toUsers(List.copyOf(players), "Round " + round + " is on", "Your games for " + title(t) + " are up. Pick your heroes.", path(t));
+    }
+
+    /** The Joust: its last round is on, where everyone has their Charge. Each of its players once. */
+    void charges(Tournament t, Collection<Long> players) {
+        notifier.toUsers(List.copyOf(players), "Last round", "Everyone has one Charge now. Call it before you see your heroes.", path(t));
+    }
+
+    /** The Joust: a player called their Charge on a game. The one they play hears it, also when they have picked already. */
+    void charged(Tournament t, Long player, Long opponent) {
+        notifier.toUsers(List.of(opponent), name(player) + " charges at you", "Whoever wins this one takes a win from the other.", path(t));
     }
 
     /** Cancelled by the admin: its players. */

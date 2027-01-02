@@ -1,6 +1,6 @@
 import { ordinal } from '@arena/shared';
 
-import { HILL_WINS, hillOf, playable, table, wonBy, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { canCharge, HILL_WINS, hillOf, JOUST, ladderOf, ladderRounds, LAST_STEP, lastRoundGames, playable, stolenIn, table, wonBy, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { inWords, stakes } from '@/src/core/tournaments/knockout';
 
 /**
@@ -14,9 +14,9 @@ type Entry = Tournament['entries'][number];
 const count = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const plays = (s: Series, id: number) => s.player1Id === id || s.player2Id === id;
-const FIRST = ['qualifier', 'group', 'round_robin'];
+const FIRST = ['qualifier', 'group', ...JOUST];
 
-/** The games where everyone plays everyone: the whole of a round robin, the first round of the others. */
+/** The games where everyone plays everyone: the whole of The Joust, the first round of the others. */
 export const firstRound = (t: Tournament): Series[] => t.series.filter((s) => FIRST.includes(s.stage));
 
 /** Lucky Lives: from this round a loss costs at least two lives, and after the last one the most lives wins (the server's Bracket). */
@@ -68,20 +68,37 @@ export function story(t: Tournament, nameOf: NameOf): Story {
     };
   }
 
+  const ladder = ladderOf(t);
+  if (ladder) {
+    const games = t.series.filter((s) => s.stage === 'ladder');
+    const round = games.reduce((n, s) => Math.max(n, s.round), 0);
+    const toPlay = games.filter((s) => s.winnerId == null).length;
+    const close = t.entries.filter((e) => ladder.steps.get(e.userId) === LAST_STEP).map((e) => nameOf(e.userId));
+    const last = round >= ladderRounds(t.entries.length);
+    return {
+      now: close.length > 0 ? `${list(close)} ${close.length === 1 ? 'is' : 'are'} one win from the title.` : `${last ? 'Last round' : `Round ${round}`}, ${count(toPlay, 'game')} left.`,
+      then: last ? 'After it, the highest player takes the title.' : 'A win takes you up a step, a loss down one.',
+    };
+  }
+
+  // The Joust: who is in front and how far it is, then what this round is about.
+  if (t.format === 'round_robin' && left > 0) {
+    const last = t.series.filter((s) => s.stage === 'joust');
+    const rows = table(t, JOUST);
+    const level = rows.filter((r) => r.wins === rows[0]!.wins);
+    const front = rows[0]!.wins === 0 || level.length === rows.length ? null
+      : `${list(level.map((r) => nameOf(r.userId)))} ${level.length === 1 ? 'is' : 'are level'} in front`;
+    const open = left + lastRoundGames(t) - last.length;
+    if (last.length === 0) return { now: `${front ?? 'Everyone plays everyone'}, ${count(open, 'game')} left.`, then: 'Most wins takes the title. The Charges come in the last round.' };
+    if (open === 1) return { now: `The last game: ${nameOf(last.find((s) => s.winnerId == null)?.player1Id)} v ${nameOf(last.find((s) => s.winnerId == null)?.player2Id)}.`, then: 'After it, most wins takes the title.' };
+    return { now: `${front ?? 'The last round'}, ${count(open, 'game')} left.`, then: 'One Charge each. Win a game with a Charge on it and you take a win from the loser too.' };
+  }
+
   if (left > 0) {
     const all = `Everyone plays everyone, ${count(left, 'game')} left.`;
     if (t.format === 'king_of_the_hill') return { now: all, then: 'Most wins is the first king.' };
-    if (t.format !== 'round_robin') {
-      const through = t.entries.length > 4 ? 'The top 4 go through. ' : '';
-      return { now: all, then: `${through}${t.format === 'climb' ? 'First place waits in the final. Last place starts at the bottom.' : 'It decides who starts where in the bracket.'}` };
-    }
-    const rows = table(t, ['round_robin']);
-    const level = rows.filter((r) => r.wins === rows[0]!.wins);
-    if (rows[0]!.wins === 0 || level.length === rows.length) return { now: all, then: 'Most wins takes the title.' };
-    return {
-      now: level.length === 1 ? `${nameOf(rows[0]!.userId)} is in front, ${count(left, 'game')} left.` : `${list(level.map((r) => nameOf(r.userId)))} are level in front, ${count(left, 'game')} left.`,
-      then: 'Most wins takes the title.',
-    };
+    const through = t.entries.length > 4 ? 'The top 4 go through. ' : '';
+    return { now: all, then: `${through}It decides who starts where in the bracket.` };
   }
 
   const hill = t.format === 'king_of_the_hill' ? hillOf(t) : null;
@@ -127,11 +144,43 @@ export function standing(t: Tournament): Stand[] {
       userId: e.userId,
       figure: e.lives == null ? '–' : String(livesLeft(e)),
       out: isOut(e),
-      text: e.lives == null ? 'Still to roll' : isOut(e) ? `Out in round ${e.outInRound ?? 1}` : done ? `${count(livesLeft(e), 'life', 'lives')} left` : livesLeft(e) === e.lives ? 'No lives lost yet' : `Lost ${e.lives - livesLeft(e)} of ${e.lives}`,
+      text: e.lives == null ? 'Still to roll' : isOut(e) ? `Out in round ${e.outInRound ?? 1}` : done ? `${count(livesLeft(e), 'life', 'lives')} left` : livesLeft(e) === e.lives ? 'No lives lost yet' : `Lost ${e.lives - livesLeft(e)} of ${e.lives} lives`,
     }));
   }
 
+  const steps = ladderOf(t)?.steps;
+  if (steps) {
+    const games = t.series.filter((s) => s.stage === 'ladder' && s.winnerId != null);
+    const rows = t.entries.map(({ userId: id }) => {
+      const step = steps.get(id) ?? 0;
+      const won = games.filter((s) => s.winnerId === id).length;
+      const played = games.filter((s) => plays(s, id)).length;
+      const tally = `${count(won, 'win')}, ${count(played - won, 'loss', 'losses')}`;
+      const where = step === 0 ? 'Ground' : `Step ${Math.min(step, LAST_STEP)}`;
+      const text = done ? `${where}, ${tally}` : step === LAST_STEP ? 'One win from the title' : played === 0 ? 'No games yet' : tally;
+      return { userId: id, text, figure: where, step, won };
+    });
+    return champFirst(rows.sort((a, b) => b.step - a.step || b.won - a.won).map(({ step: _step, won: _won, ...r }) => r));
+  }
+
   const first = firstRound(t);
+  if (t.format === 'round_robin') {
+    const stolen = stolenIn(t);
+    const decider = t.series.find((s) => s.stage === 'decider');
+    const last = first.some((s) => s.stage === 'joust');
+    return champFirst(table(t, JOUST).map((r) => {
+      const id = r.userId;
+      const mine = first.filter((s) => plays(s, id));
+      const won = mine.filter((s) => s.winnerId === id).length;
+      const played = mine.filter((s) => s.winnerId != null).length;
+      const took = stolen.filter((s) => s.winnerId === id).length;
+      const gave = stolen.filter((s) => plays(s, id) && s.winnerId !== id).length;
+      const tally = [`Won ${won} of ${count(played, 'game')}`, took > 0 && `took ${took} more`, gave > 0 && `lost ${gave} to a Charge`].filter(Boolean).join(', ');
+      const ready = last && !done && mine.some((s) => canCharge(t, s, id));
+      const text = !done && decider && plays(decider, id) ? 'In the decider' : played === 0 ? 'No games yet' : `${tally}${ready ? '. Charge ready' : ''}`;
+      return { userId: id, text, figure: count(r.wins, 'win') };
+    }));
+  }
   const hill = t.format === 'king_of_the_hill' ? hillOf(t) : null;
   if (hill) {
     const wins = (id: number) => hill.wins.get(id) ?? 0;
@@ -143,16 +192,16 @@ export function standing(t: Tournament): Stand[] {
     });
   }
 
-  const ladder = t.series.filter((s) => s.stage === 'climb');
-  const knockout = ladder.length > 0 ? ladder : t.series.filter((s) => ['upper', 'lower', 'grand'].includes(s.stage));
+  // A Challenge's match, and the rungs of a Climb played before 2027-01-02.
+  const rungs = t.series.filter((s) => s.stage === 'climb');
+  const knockout = rungs.length > 0 ? rungs : t.series.filter((s) => ['upper', 'lower', 'grand'].includes(s.stage));
   const firstDone = first.every((s) => s.winnerId != null);
   if (knockout.length === 0 || !firstDone) {
     const rows = table(t, FIRST);
-    const decider = t.series.find((s) => s.stage === 'decider');
     return champFirst(rows.map((r, i) => {
       const left = first.filter((s) => plays(s, r.userId) && s.winnerId == null).length;
       const ahead = i === 0 && r.wins > (rows[1]?.wins ?? 0) && !done;
-      const say = decider && !done && plays(decider, r.userId) ? 'In the decider' : left > 0 ? `${count(left, 'game')} left` : 'All games played';
+      const say = done ? `${count(r.wins, 'win')}, ${count(r.losses, 'loss', 'losses')}` : left > 0 ? `${count(left, 'game')} left` : 'All games played';
       return { userId: r.userId, text: ahead ? `In front, ${say.toLowerCase()}` : say, figure: `${r.wins}–${r.losses}` };
     }));
   }
@@ -173,14 +222,14 @@ export function standing(t: Tournament): Stand[] {
     const isReady = playable(t, at);
     const isOne = at.player1Id === id;
     const [w, l] = isOne ? [at.wins1, at.wins2] : [at.wins2, at.wins1];
-    if (ladder.length > 0) {
-      const final = at === ladder[ladder.length - 1];
-      const up = ladder[ladder.indexOf(at) + 1];
+    if (rungs.length > 0) {
+      const final = at === rungs[rungs.length - 1];
+      const up = rungs[rungs.indexOf(at) + 1];
       const text = !isReady ? `Waits in ${inWords(t, at)}${at.headStart2 > 0 && !isOne ? ', 1–0 up' : ''}` : `${count(at.winsNeeded - w, 'win')} from ${final ? 'the title' : inWords(t, up!)}`;
       return { userId: id, text, figure: isReady ? `${w}–${l}` : final ? 'Final' : inWords(t, at), rank: 100 + level(at) + (isReady ? (w - l) / 10 : 0), seed };
     }
     const where = `${isReady ? 'In' : 'Waits for'} ${inWords(t, at)}`;
-    return { userId: id, text: lost.length > 0 && at.stage !== 'grand' ? `${where}, one more loss is out` : where, figure: `${lost.length} lost`, rank: 100 + (at.stage === 'grand' ? 50 : 0) - lost.length * 10, seed };
+    return { userId: id, text: where, figure: `${lost.length} lost`, rank: 100 + (at.stage === 'grand' ? 50 : 0) - lost.length * 10, seed };
   });
   return rows.sort((a, b) => b.rank - a.rank || a.seed - b.seed).map(({ rank: _rank, seed: _seed, ...r }) => r);
 }

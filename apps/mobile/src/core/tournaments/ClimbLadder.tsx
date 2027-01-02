@@ -5,7 +5,7 @@ import { FirstRoundCard, StepCard, type PictureProps } from '@/src/core/tourname
 import { colors, space } from '@/src/theme/tokens';
 
 /**
- * The Climb as a real ladder (owner 2027-01-02): the final on top, a card for each match below it, the
+ * A Challenge's one match, and a Climb played before 2027-01-02 (the new one is LadderPicture): the final on top, a card for each match below it, the
  * qualifier at its foot, and one rung between two of them ("too many steps" looked weird).
  */
 export function ClimbLadder({ rungs, games, rows, width, ...p }: PictureProps & {

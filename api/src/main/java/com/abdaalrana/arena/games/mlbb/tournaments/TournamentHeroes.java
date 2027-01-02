@@ -41,7 +41,7 @@ import com.abdaalrana.arena.tournaments.TournamentSeriesRepository;
 
 /**
  * Heroes in an MLBB tournament (PLAN.md milestone 15, slice 2b): the admin's bans, each player's
- * private hand of three for a match, the blind pick (user decision 2026-12-14: everyone sees who has
+ * private hand for a match (three heroes; in The Climb as many as their step allows), the blind pick (user decision 2026-12-14: everyone sees who has
  * picked, never what), Face-off's reveal once both have, and the check on saved matches.
  */
 @Service
@@ -49,6 +49,8 @@ public class TournamentHeroes {
 
     /** Three heroes to pick from, private to the player (user decision 2026-12-14). */
     public static final int HAND_SIZE = 3;
+    /** The Climb (owner 2027-01-02): the higher you stand, the fewer heroes. From the ground to step 4. */
+    private static final int[] HAND_BY_STEP = {4, 3, 2, 1, 1};
 
     private final MlbbModule module;
     private final TournamentRepository tournaments;
@@ -62,11 +64,13 @@ public class TournamentHeroes {
     private final TournamentEngine engine;
     /** Asked before a hero is locked in (a card may be waiting for an answer); lazy, since the cards know the hands. */
     private final CardPlays cards;
+    private final Horses horses;
     private final java.util.Map<String, HandRule> handRules = new java.util.HashMap<>();
 
     public TournamentHeroes(MlbbModule module, TournamentRepository tournaments, TournamentSeriesRepository series,
             CharacterRepository characters, EventLog events, JdbcClient jdbc, RandomGenerator random, Clock clock, Notifier notifier,
-            TournamentEngine engine, List<HandRule> handRules, @Lazy CardPlays cards) {
+            TournamentEngine engine, List<HandRule> handRules, @Lazy CardPlays cards, Horses horses) {
+        this.horses = horses;
         this.cards = cards;
         for (HandRule r : handRules) this.handRules.put(r.key(), r);
         this.notifier = notifier;
@@ -129,6 +133,8 @@ public class TournamentHeroes {
         SeriesView v = now(s);
         int game = v.game();
         List<Long> mine = ensureHand(s, player, game, v.currentRole());
+        // The Joust: a Charge is called before you see your heroes, so from here it's too late.
+        if (player.equals(user.id()) && !v.decided()) engine.looked(s, player);
         Long opponentPick = pick(seriesId, opponent, game);
         // Power cards that keep acting on this game (PLAN.md 3.9): what they let the player see.
         HandRule.HandView view = handView(s, player, opponent, game, v.currentRole(), opponentPick);
@@ -149,7 +155,8 @@ public class TournamentHeroes {
                 .param("s", seriesId).param("g", game).param("u", player)
                 .query(Long.class).list().stream().filter(mine::contains).toList();
         return new HandDto(seriesId, player, mine, pick(seriesId, player, game), opponentPick != null, game, v.currentRole(),
-                view.opponentHeroIds(), view.shownPick(), view.waiting(), taken, copied);
+                view.opponentHeroIds(), view.shownPick(), view.waiting(), taken, copied,
+                horses.in(seriesId, player).filter(mine::contains).orElse(null));
     }
 
     /**
@@ -162,7 +169,7 @@ public class TournamentHeroes {
         TournamentSeries s = playableSeries(leagueId, seriesId);
         Long player = playerId == null ? user.id() : playerId;
         boolean blind = heroId == null;
-        if (blind && player.equals(user.id())) throw ApiException.badRequest("PICK_A_HERO", "Pick one of your three.");
+        if (blind && player.equals(user.id())) throw ApiException.badRequest("PICK_A_HERO", "Pick one of your heroes.");
         requireHandOwner(s, player, user, blind);
         SeriesView v = now(s);
         if (v.decided()) throw ApiException.conflict("SERIES_DECIDED", "This one is already decided.");
@@ -185,6 +192,9 @@ public class TournamentHeroes {
         if (!ensureHand(s, player, game, v.currentRole()).contains(heroId)) {
             throw ApiException.badRequest("NOT_IN_HAND", "That hero isn't in your hand.");
         }
+        if (horses.in(seriesId, player).filter(heroId::equals).isPresent() && horses.riddenElsewhere(s.getTournamentId(), seriesId, player, heroId)) {
+            throw ApiException.conflict("HORSE_TAKEN", "You can play the hero you took in one game only. You've picked it in the other one.");
+        }
         boolean firstPick = pick(seriesId, player, game) == null;
         jdbc.sql("""
                 insert into mlbb_hand_picks (series_id, user_id, game, character_id, locked_at) values (:s, :u, :g, :c, :at)
@@ -205,7 +215,7 @@ public class TournamentHeroes {
         }
         if (blind) {
             // Never the hand or the pick back: the admin may be this player's opponent.
-            return new HandDto(seriesId, player, List.of(), null, pick(seriesId, opponent, game) != null, game, v.currentRole(), List.of(), null, false, List.of(), List.of());
+            return new HandDto(seriesId, player, List.of(), null, pick(seriesId, opponent, game) != null, game, v.currentRole(), List.of(), null, false, List.of(), List.of(), null);
         }
         return hand(leagueId, seriesId, player, user);
     }
@@ -412,9 +422,15 @@ public class TournamentHeroes {
         jdbc.sql("select id from tournament_series where id = :s for update").param("s", s.getId()).query(Long.class).single();
         hand = handOf(s.getId(), userId, game);
         if (!hand.isEmpty()) return hand;
-        List<Long> dealt = new ArrayList<>(deal(s, userId, game, role));
+        // The Joust: the hero of the one they beat in a charged game comes on top, in their next game only.
+        Long horse = horses.due(s.getTournamentId(), userId).orElse(null);
+        List<Long> dealt = new ArrayList<>(deal(s, userId, game, role, handSize(s.getTournamentId(), userId), horse == null ? Set.of() : Set.of(horse)));
         if (dealt.isEmpty()) throw ApiException.conflict("NO_HEROES", "There are no heroes left to deal.");
         if (underdog(s, userId, game)) dealt.addAll(deal(s, userId, game, role, 1, dealt));
+        if (horse != null) {
+            dealt.add(horse);
+            horses.mark(s.getId(), userId, horse);
+        }
         for (int i = 0; i < dealt.size(); i++) {
             jdbc.sql("insert into mlbb_hands (series_id, user_id, game, position, character_id) values (:s, :u, :g, :p, :c)")
                     .param("s", s.getId()).param("u", userId).param("g", game).param("p", i + 1).param("c", dealt.get(i)).update();
@@ -435,11 +451,20 @@ public class TournamentHeroes {
     }
 
     /**
-     * Three heroes of the game's role that this player hasn't played in the tournament (earlier games of
+     * How many heroes a player picks from: three, or in The Climb as many as the step they stand on allows.
+     * Asked with the series row locked, so a hand is never dealt for a step they have just left.
+     */
+    public int handSize(Long tournamentId, Long userId) {
+        Integer step = engine.stepOf(tournamentId, userId);
+        return step == null ? HAND_SIZE : HAND_BY_STEP[Math.min(step, HAND_BY_STEP.length - 1)];
+    }
+
+    /**
+     * A hand of heroes of the game's role that this player hasn't played in the tournament (earlier games of
      * this series included) or picked for another game, never a banned one.
      */
     private List<Long> deal(TournamentSeries s, Long userId, int game, String role) {
-        return deal(s, userId, game, role, HAND_SIZE, Set.of());
+        return deal(s, userId, game, role, handSize(s.getTournamentId(), userId), Set.of());
     }
 
     /** count heroes for a hand, as deal does, never one in exclude. */

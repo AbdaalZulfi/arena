@@ -79,6 +79,15 @@ class ReminderIntegrationTest extends IntegrationTest {
         throw new IllegalArgumentException();
     }
 
+    /** The game between these two in the Joust's last round, as it is now. */
+    private JsonNode lastRound(League league, JsonNode t, Player x, Player y) {
+        for (JsonNode s : read(get(base(league) + "/" + t.get("id").asLong(), null)).get("series")) {
+            List<Long> pair = List.of(s.get("player1Id").asLong(), s.get("player2Id").asLong());
+            if (s.get("stage").asString().equals("joust") && pair.contains(x.userId()) && pair.contains(y.userId())) return s;
+        }
+        throw new IllegalArgumentException();
+    }
+
     private long pick(League league, JsonNode s, Player p) {
         String path = "/v1/mlbb/leagues/" + league.id() + "/series/" + s.get("id").asLong() + "/hand";
         long hero = read(get(path, p.token())).get("heroIds").get(0).asLong();
@@ -305,16 +314,25 @@ class ReminderIntegrationTest extends IntegrationTest {
         assertThat(got(league.b())).noneMatch(h -> h.contains(" beat "));
         assertThat(got(league.c())).noneMatch(h -> h.contains(" beat ") || h.contains("your title"));
 
-        // a beats c: only a vs b is left, and whoever wins it (a or b) takes c's title.
-        pushes.clear();
         play(league, ac, league.a(), league.c());
+        play(league, ab, league.a(), league.b());
+
+        // The last round of the Joust: c beats a, so a stays on 2 wins.
+        pushes.clear();
+        play(league, lastRound(league, t, league.a(), league.c()), league.c(), league.a());
+        assertThat(pushes.to(league.b().userId()).stream().map(PushMessage::body)).contains("Last round: 1 of 3 played.");
+        assertThat(got(league.c())).noneMatch(h -> h.contains("your title"));
+
+        // b beats c and is on 2 as well: only a vs b is left, and whoever wins it (a or b) takes c's title.
+        pushes.clear();
+        play(league, lastRound(league, t, league.b(), league.c()), league.b(), league.c());
         assertThat(got(league.c())).filteredOn(h -> h.contains("your title")).singleElement().satisfies(h -> assertThat(h)
                 .contains(name(league.a())).contains(name(league.b())).endsWith("are one win from your title"));
         assertThat(got(league.a())).noneMatch(h -> h.contains("your title"));
 
         // The last one crowns the champion: that has its own pushes, not a result.
         pushes.clear();
-        play(league, ab, league.a(), league.b());
+        play(league, lastRound(league, t, league.a(), league.b()), league.a(), league.b());
         assertThat(got(league.c())).contains(name(league.a()) + " took " + t.get("title").asString() + " from you")
                 .noneMatch(h -> h.contains(" beat "));
     }

@@ -1009,6 +1009,10 @@
             },
             "type" : "array"
           },
+          "horseHeroId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "opponentHeroIds" : {
             "items" : {
               "format" : "int64",
@@ -1960,6 +1964,10 @@
       },
       "SeriesDto" : {
         "properties" : {
+          "chargedBy" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "games" : {
             "items" : {
               "$ref" : "#/components/schemas/SeriesGameDto"
@@ -2008,6 +2016,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "seenBy" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
           "slot" : {
             "format" : "int32",
             "type" : "integer"
@@ -2032,7 +2047,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "games", "headStart1", "headStart2", "id", "matchIds", "round", "score1", "score2", "slot", "stage", "wins1", "wins2", "winsNeeded" ],
+        "required" : [ "games", "headStart1", "headStart2", "id", "matchIds", "round", "score1", "score2", "seenBy", "slot", "stage", "wins1", "wins2", "winsNeeded" ],
         "type" : "object"
       },
       "SeriesGameDto" : {
@@ -3570,6 +3585,49 @@
         }, {
           "in" : "path",
           "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments/{id}/series/{seriesId}/charge" : {
+      "post" : {
+        "operationId" : "charge",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "seriesId",
           "required" : true,
           "schema" : {
             "format" : "int64",

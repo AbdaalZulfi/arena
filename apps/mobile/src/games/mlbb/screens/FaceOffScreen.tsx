@@ -3,7 +3,7 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Redirect, useRouter } from 'expo-router';
-import { ArrowLeftRight, ChevronLeft, Dices, Eye, ListOrdered, Minus, Play, Plus, Save } from 'lucide-react-native';
+import { ArrowLeftRight, ChessKnight, ChevronLeft, Dices, Eye, ListOrdered, Minus, Play, Plus, Save } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -21,7 +21,7 @@ import { useCardActions, useCards, useSeriesCards, useWatch } from '@/src/core/c
 import { MatchCardPlays } from '@/src/core/cards/CardFeed';
 import { CardChoiceSheet } from '@/src/core/cards/CardChoiceSheet';
 import { Choosing, MatchCards, OpponentChoosing } from '@/src/core/cards/MatchCards';
-import { gameOn, seriesLabel, useAtMatch, useTournaments } from '@/src/core/tournaments/api';
+import { canCharge, gameOn, seriesLabel, useAtMatch, useCharge, useTournaments } from '@/src/core/tournaments/api';
 import { useFaceOffHeroes, useHand, usePickHero } from '@/src/games/mlbb/tournaments/api';
 import { SpellIcon, SpellRule } from '@/src/games/mlbb/spells/SpellIcon';
 import { HandRankSheet, HeroTabsSheet } from '@/src/games/mlbb/guide/MatchSheets';
@@ -134,7 +134,17 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const launched = useLaunched();
   const reduce = useReducedMotion();
   // Your hand for this game, only yours: tap one and it stands in your half; Lock in at the bottom.
-  const hand = useHand(leagueId, seriesId, me?.id ?? null, playing);
+  // The Joust: while your Charge can still be called, it comes first. Asking for your heroes is seeing them, so
+  // they're only asked for once you've charged or said you want to see them.
+  const [looked, setLooked] = useState<boolean>(false);
+  const charging = playing && !looked && canCharge(tournament!, series!, me!.id);
+  const callCharge = useCharge(leagueId);
+  const hand = useHand(leagueId, seriesId, me?.id ?? null, playing && !charging);
+  const sawHand = looked && !!hand.data?.hand;
+  useEffect(() => {
+    // From here it's too late to charge, on every page that offers it.
+    if (sawHand) void queryClient.invalidateQueries({ queryKey: ['tournaments', leagueId] });
+  }, [sawHand, queryClient, leagueId]);
   const mySide: Side = me?.id === rightId ? 'right' : 'left';
   const opponentId = mySide === 'left' ? rightId : leftId;
   // The admin plays someone without a login: their hand stays hidden, and Arena picks one of it for them.
@@ -389,7 +399,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
 
   // The pick, on this page: your hand under the fight, the one you tap standing in your half.
   const pickStage = pickingHero || (playing && revealed && !parted);
-  const myHand = pickStage ? (hand.data?.hand ?? null) : null;
+  const myHand = pickStage && !charging ? (hand.data?.hand ?? null) : null;
   const heroOf = (id: number | null | undefined) => boot.heroes.find((h) => h.id === id) ?? null;
   const handHeroes = (myHand?.heroIds ?? []).map(heroOf).filter((h): h is Hero => !!h);
   const locked = heroOf(myHand?.pickedHeroId);
@@ -421,7 +431,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
   const fanCard = Math.round(Math.min(width * 0.235, height * 0.145, 140));
   const copied = myHand?.copiedHeroIds ?? [];
   const mineFan: FanCard[] = [
-    ...handHeroes.map((hero) => ({ key: `h${hero.id}`, hero, copied: copied.includes(hero.id) })),
+    ...handHeroes.map((hero) => ({ key: `h${hero.id}`, hero, copied: copied.includes(hero.id), horse: hero.id === myHand?.horseHeroId })),
     // Heroes a card took out of your hand: still in sight, faded, with what happened to them (owner 2026-12-18).
     ...(myHand?.taken ?? []).flatMap((t) => {
       const hero = handHeroes.some((h) => h.id === t.heroId) ? null : heroOf(t.heroId);
@@ -436,6 +446,14 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     if (!choice || seriesId === null || !me) return;
     setPickBusy(true);
     const e = await pickHero(seriesId, choice.id, me.id);
+    setPickBusy(false);
+    setError(e);
+    if (!e) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  };
+  const charge = async () => {
+    if (!tournament || seriesId === null) return;
+    setPickBusy(true);
+    const e = await callCharge(tournament.id, seriesId);
     setPickBusy(false);
     setError(e);
     if (!e) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
@@ -467,6 +485,8 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
     ? pickedBy(leftId) !== pickedBy(rightId) ? `Waiting for ${nameOf(pickedBy(leftId) ? rightId : leftId)}.` : here(leftId) || here(rightId) ? 'Picking heroes.' : "Nobody's here yet."
     : readOnly
     ? !liveNow ? 'Both in.' : liveNow.minutes === 0 ? 'Playing now.' : `Playing now, ${liveNow.minutes} min.`
+    : pickStage && charging
+    ? 'Charge, or see your heroes first.'
     : pickStage
     ? awaiting ? `Waiting for ${nameOf(opponentId)}'s answer.` : pointing ? `Pick one of ${nameOf(opponentId)}'s heroes.` : choosing ? `Choose for your ${choosingCard}.` : mustWait ? `${nameOf(opponentId)} picks first.` : !locked ? 'Pick your hero.' : theyPicked ? 'Both in.' : `Waiting for ${nameOf(opponentId)}.`
     : !heroes.left || !heroes.right
@@ -478,6 +498,10 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
       : !winner
         ? 'Tap a hero per kill, a name to win.'
         : 'Ready to save.';
+
+  // The Joust: who put a Charge on this game. Under the VS, or on the line at the bottom where there's no room for it.
+  const chargedBy = series?.chargedBy == null ? null : series.chargedBy === me?.id ? 'You' : nameOf(series.chargedBy);
+  const tight = box.height < 380;
 
   // Someone else's match, opened too early: its page says who has picked.
   // A match you were watching is over: its tournament has the result.
@@ -579,7 +603,7 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
           <View style={[styles.empty, { paddingTop: box.height * (wide ? 0.08 : 0.3) }]} pointerEvents="none">
             {/* The whole half is the button (user decision 2026-12-17): just the words, big. */}
             <Text fixed style={[styles.emptyText, { fontSize: emptySize, lineHeight: Math.round(emptySize * 0.92) }]}>
-              {watchPick ? (pickedBy(id) ? 'Locked\nin' : here(id) ? 'Picking' : 'Not\nhere') : !pickStage ? 'Choose\nhero' : side === mySide ? 'Your\npick' : theyPicked ? 'Locked\nin' : 'Not\nyet'}
+              {watchPick ? (pickedBy(id) ? 'Locked\nin' : here(id) ? 'Picking' : 'Not\nhere') : !pickStage ? 'Choose\nhero' : side === mySide ? (charging ? 'Charge?' : 'Your\npick') : theyPicked ? 'Locked\nin' : 'Not\nyet'}
             </Text>
           </View>
         )}
@@ -784,6 +808,15 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
             <Text variant="label" numeric style={[styles.bold, styles.lit]} accessibilityLabel={`${gameNow.score} so far`}>
               {series.player1Id === leftId ? `${series.wins1}–${series.wins2}` : `${series.wins2}–${series.wins1}`}
             </Text>
+          ) : chargedBy !== null && !tight ? (
+            // The Joust: this game has a Charge on it, for everyone to see.
+            <View style={styles.charged} accessible accessibilityLabel={`${chargedBy} charged. The winner takes a win from the loser`}>
+              <View style={styles.chargedBy}>
+                <ChessKnight size={18} strokeWidth={iconStroke} color={colors.text} />
+                <Text fixed style={styles.chargedName}>{`${chargedBy} charged`}</Text>
+              </View>
+              <Text variant="small" style={styles.lit}>The winner takes a win</Text>
+            </View>
           ) : null}
           </View>
         </View>
@@ -824,9 +857,15 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
       <View style={[styles.foot, { paddingBottom: insets.bottom + (compact ? space.sm : space.lg) }]}>
         {/* The next step, changing as you go (errors in red). */}
         <Text variant="label" numberOfLines={1} muted={!error} color={error ? colors.danger : undefined} style={styles.center} accessibilityLiveRegion="polite">
-          {error ?? status}
+          {error ?? (chargedBy !== null && tight ? `${chargedBy} charged. ${status}` : status)}
         </Text>
-        {pickStage && seriesId !== null ? (
+        {pickStage && charging ? (
+          // The Joust: your one Charge, called before your heroes are dealt.
+          <View style={[styles.pickRow, wide && styles.footButton]}>
+            <View style={styles.flex}><Button title="See heroes" kind="quiet" disabled={pickBusy} onPress={() => setLooked(true)} /></View>
+            <View style={styles.flex}><Button title="Charge" busy={pickBusy} onPress={() => void charge()} /></View>
+          </View>
+        ) : pickStage && seriesId !== null ? (
           // Your power cards beside Lock in (owner 2026-12-18), as spin again sits beside Face-off.
           <View style={[styles.pickRow, wide && styles.footButton]}>
             {/* A Challenge is played without cards (owner 2026-12-18): no cards button in it. */}
@@ -943,4 +982,7 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   pressed: { opacity: 0.75 },
   flex: { flex: 1 },
+  charged: { alignItems: 'center' },
+  chargedBy: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chargedName: { fontFamily: fonts.display, fontSize: 24, lineHeight: 28, letterSpacing: 0.4, color: colors.text },
 });

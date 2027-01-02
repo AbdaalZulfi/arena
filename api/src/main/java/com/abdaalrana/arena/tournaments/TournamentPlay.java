@@ -134,6 +134,8 @@ public class TournamentPlay {
 
     /** Whether later depends on earlier: the ladder and the decider depend on the table; a rung on the rungs below. */
     private static boolean dependsOn(TournamentSeries later, TournamentSeries earlier) {
+        // The Joust's last round follows from the rounds before it: who is in front, and the wins there are to take.
+        if (TournamentSeries.JOUST.equals(later.getStage())) return TournamentSeries.ROUND_ROBIN.equals(earlier.getStage());
         if (later.getId().equals(earlier.getId()) || !later.isDependent()) return false;
         if (!earlier.isDependent()) return true;
         return later.getRound() > earlier.getRound();

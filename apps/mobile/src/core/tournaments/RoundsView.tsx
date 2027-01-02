@@ -3,7 +3,7 @@ import { Fragment, useState, type ComponentType, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
-import { bestOf, gameOn, HILL_WINS, hillOf, placeholders, seriesLabel, table, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { bestOf, gameOn, HILL_WINS, hillOf, lastRoundGames, placeholders, seriesLabel, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { useSeriesOn } from '@/src/core/tournaments/live';
 import { useOpenMatch, type MatchRevealProps } from '@/src/core/tournaments/openMatch';
 import { gameModules } from '@/src/games/registry';
@@ -258,7 +258,7 @@ function MatchCard({ series: s, width, panel, snap, horizontal, avatar: Face, ..
         <Icon size={13} strokeWidth={2.5} color={onFill(fill)} />
       </View>
       <Text variant="small" numberOfLines={1} style={styles.flex}>
-        {[seriesLabel(p.t, s), bestOf(s), on ? `Game ${on.game}` : null, s.role].filter(Boolean).join(' · ')}
+        {[seriesLabel(p.t, s), bestOf(s), on ? `Game ${on.game}` : null, s.role, s.chargedBy != null ? `${s.chargedBy === p.myId ? 'You' : p.nameOf(s.chargedBy)} charged` : null].filter(Boolean).join(' · ')}
       </Text>
       {on && (
         <Text variant="label" numeric style={styles.bold} accessibilityLabel={`${on.score} so far`}>
@@ -306,24 +306,36 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
   const out: Stage[] = [];
   const played = (list: Series[]) => list.filter((s) => s.winnerId != null).length;
   const forKing = t.format === 'king_of_the_hill';
-  const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'round_robin' || s.stage === 'group');
+  // The Joust: the rounds before the last one, then the last, where the Charges are.
+  const early = t.series.filter((s) => s.stage === 'round_robin');
+  if (early.length > 0) {
+    const rounds = new Set(early.map((s) => s.round)).size;
+    out.push({
+      key: 'round_robin',
+      name: rounds === 1 ? 'Round 1' : rounds === 2 ? 'Rounds 1 and 2' : `Rounds 1 to ${rounds}`,
+      meta: `${played(early)} of ${early.length} played`,
+      series: early,
+      summary: 'Most wins takes the title.',
+    });
+  }
+  const last = t.series.filter((s) => s.stage === 'joust');
+  if (last.length > 0) {
+    const all = Math.max(last.length, lastRoundGames(t));
+    out.push({ key: 'joust', name: 'Last round', meta: `${played(last)} of ${all} played`, series: last, filled: played(last) / all, summary: 'Everyone has one Charge.' });
+  }
+  const group = t.series.filter((s) => s.stage === 'qualifier' || s.stage === 'group');
   if (group.length > 0) {
     const stage = group[0].stage;
-    const seeds = stage !== 'round_robin';
     const top = table(t, [stage]);
     const done = played(group) === group.length;
     out.push({
       key: stage,
-      name: forKing ? 'First round' : stage === 'qualifier' ? 'Qualifier' : stage === 'group' ? 'Group stage' : 'Round robin',
+      name: forKing ? 'First round' : stage === 'qualifier' ? 'Qualifier' : 'Group stage',
       meta: `${played(group)} of ${group.length} played`,
       series: group,
       summary: done
-        ? forKing ? `${nameOf(top[0]?.userId)} was the first king` : seeds
-          ? `Seeds: ${top.map((r) => nameOf(r.userId)).join(', ')}`
-          : `${nameOf(top[0]?.userId)} topped the table`
-        : forKing ? 'Everyone plays everyone. Most wins is the first king.' : seeds
-          ? 'Everyone plays everyone. It sets the seeds.'
-          : 'Everyone plays everyone. Top of the table wins.',
+        ? forKing ? `${nameOf(top[0]?.userId)} was the first king` : `Seeds: ${top.map((r) => nameOf(r.userId)).join(', ')}`
+        : forKing ? 'Everyone plays everyone. Most wins is the first king.' : 'Everyone plays everyone. It sets the seeds.',
     });
   }
   // Double elimination's knockout, in the order it's played: the upper semis, the upper final, the lower
@@ -365,6 +377,12 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
       series: games,
       summary: out_.length > 0 ? `${out_.join(' and ')} ran out of lives` : livesRule(round),
     });
+  });
+  // The Climb: a round at a time, everyone against everyone.
+  const climbs = t.series.filter((s) => s.stage === 'ladder');
+  [...new Set(climbs.map((s) => s.round))].sort((a, b) => a - b).forEach((round) => {
+    const games = climbs.filter((s) => s.round === round);
+    out.push({ key: `ladder-${round}`, name: `Round ${round}`, meta: `${played(games)} of ${games.length} played`, series: games, summary: 'A win is a step up, a loss a step down' });
   });
   // King of the Hill: one game after another until somebody has three wins as king; the bar is how near the nearest is.
   const hill = hillOf(t);
@@ -449,9 +467,11 @@ function SeriesRow({ series: s, divider, placeholder, onReadyFor, ...p }: ItemPr
   // pick for a player without a login, watches one that's being played.
   const others = p.myId !== null && s.player1Id != null && s.player2Id != null && s.player1Id !== p.myId && s.player2Id !== p.myId;
   const watch = canOpen && others && (action === null || (action === 'open' && isOn));
-  const line = result
+  const charged = s.chargedBy != null ? `${s.chargedBy === p.myId ? 'You' : p.nameOf(s.chargedBy)} charged` : null;
+  const said = result
     ?? (!canOpen || !p.done ? null : yourTurn ? 'Your turn to pick' : action === 'play' ? 'Both picked. Tap to play.' : readinessLine(s, p.ready, p.done, p.nameOf))
     ?? (isOn ? 'Playing now' : null);
+  const line = [said, charged].filter(Boolean).join(' · ') || null;
   const tappable = action !== null || watch;
   const body = (
     <>
@@ -491,7 +511,7 @@ function SeriesRow({ series: s, divider, placeholder, onReadyFor, ...p }: ItemPr
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${placeholder.a} vs ${placeholder.b}${line ? `, ${line}` : ''}${isOn && line !== 'Playing now' ? ', playing now' : ''}. ${watch ? 'Watch it' : action === 'play' ? 'Play it' : 'Open'}`}
+      accessibilityLabel={`${placeholder.a} vs ${placeholder.b}${line ? `, ${line}` : ''}${isOn && said !== 'Playing now' ? ', playing now' : ''}. ${watch ? 'Watch it' : action === 'play' ? 'Play it' : 'Open'}`}
       onPress={!watch && action === 'open' && onReadyFor ? onReadyFor : open}
       style={({ pressed }) => [styles.row, divider && styles.divider, pressed && styles.rowPressed]}>
       {body}

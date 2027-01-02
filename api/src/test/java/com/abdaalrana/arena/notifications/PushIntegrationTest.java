@@ -149,9 +149,9 @@ class PushIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void theClimbTellsTheNextPlayersTheyreUpAndTheChampionTakesItFromTheHolder() {
+    void aKnockoutTellsTheNextPlayersTheyreUpAndTheChampionTakesItFromTheHolder() {
         League league = newLeague();
-        JsonNode t = announce(league, "climb");
+        JsonNode t = announce(league, "double_elim");
         long id = t.get("id").asLong();
         for (Player p : List.of(league.a(), league.b(), league.c())) act(league, t, "join", p.token());
         act(league, t, "start", league.adminToken());
@@ -160,23 +160,27 @@ class PushIntegrationTest extends IntegrationTest {
                 .param("l", league.id()).param("title", t.get("titleId").asLong()).param("u", league.b().userId()).param("t", id).update();
 
         for (JsonNode s : tournament(league, id).get("series")) {
-            if (s.get("stage").asString().equals("qualifier")) playOut(league, id, s);
+            if (s.get("stage").asString().equals("group")) playOut(league, id, s);
         }
         JsonNode rung = null;
-        for (JsonNode s : tournament(league, id).get("series")) if (s.get("stage").asString().equals("climb")) { rung = s; break; }
+        for (JsonNode s : tournament(league, id).get("series")) if (s.get("stage").asString().equals("upper")) { rung = s; break; }
         assertThat(rung.hasNonNull("player1Id")).isTrue();
         for (String side : List.of("player1Id", "player2Id")) {
-            assertThat(headings(pushes.to(rung.get(side).asLong()))).contains("You're up: Rung 1");
+            assertThat(headings(pushes.to(rung.get(side).asLong()))).contains("You're up: the upper semi");
         }
 
         pushes.clear();
         playOut(league, id, rung);
         // Between games both hear the next one is on, with its own role (every game is its own round).
         assertThat(headings(pushes.to(rung.get("player1Id").asLong()))).anyMatch(h -> h.startsWith("Game 2"));
-        JsonNode fin = null;
-        for (JsonNode s : tournament(league, id).get("series")) if (s.get("stage").asString().equals("climb")) fin = s;
-        assertThat(headings(pushes.to(fin.get("player1Id").asLong()))).contains("You're up: the final");
-        playOut(league, id, fin);
+        for (String stage : List.of("upper", "lower", "grand")) {
+            for (JsonNode s : tournament(league, id).get("series")) {
+                if (!s.get("stage").asString().equals(stage) || s.hasNonNull("winnerId")) continue;
+                String called = "You're up: the " + (stage.equals("grand") ? "grand" : stage) + " final";
+                assertThat(headings(pushes.to(s.get("player1Id").asLong()))).contains(called);
+                playOut(league, id, s);
+            }
+        }
 
         JsonNode done = tournament(league, id);
         assertThat(done.get("status").asString()).isEqualTo("finished");
@@ -189,6 +193,29 @@ class PushIntegrationTest extends IntegrationTest {
             Player third = List.of(league.a(), league.c()).stream().filter(p -> p.userId() != champ).findFirst().orElseThrow();
             assertThat(headings(pushes.to(third.userId()))).contains("♛ " + champName + " took " + title);
         }
+    }
+
+    @Test
+    void theClimbTellsWhoMustPickAgainAndWhenTheNextRoundIsOn() {
+        League league = newLeague();
+        JsonNode t = announce(league, "climb");
+        long id = t.get("id").asLong();
+        for (Player p : List.of(league.a(), league.b(), league.c())) act(league, t, "join", p.token());
+        act(league, t, "start", league.adminToken());
+        List<JsonNode> games = new ArrayList<>();
+        tournament(league, id).get("series").forEach(games::add);
+        // Player 1 of the first game picks for their other game too, then wins the first: a step up, so they pick again.
+        JsonNode first = games.get(0);
+        Player winner = player(league, first.get("player1Id").asLong());
+        JsonNode other = games.stream().skip(1).filter(s -> s.get("player1Id").asLong() == winner.userId() || s.get("player2Id").asLong() == winner.userId())
+                .findFirst().orElseThrow();
+        pickFirst(league, other, winner);
+        pushes.clear();
+        playOut(league, id, first);
+        assertThat(headings(pushes.to(winner.userId()))).contains("You're on step 1 now");
+        assertThat(headings(pushes.to(first.get("player2Id").asLong()))).noneMatch(h -> h.startsWith("You're "));
+        for (JsonNode s : games.subList(1, 3)) playOut(league, id, s);
+        for (Player p : List.of(league.a(), league.b(), league.c())) assertThat(headings(pushes.to(p.userId()))).containsOnlyOnce("Round 2 is on");
     }
 
     @Test

@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { Ban, Copy, HandGrab, type LucideIcon } from 'lucide-react-native';
+import { Ban, ChessKnight, Copy, HandGrab, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -19,6 +19,8 @@ export interface FanCard {
   gone?: 'taken' | 'thrown';
   /** A power card copied it into the other hand: yours still. */
   copied?: boolean;
+  /** The Joust: the hero you took in your last game, for this one only. */
+  horse?: boolean;
 }
 
 /** How far the chosen card comes up out of the hand. */
@@ -111,13 +113,13 @@ function Card({ card, spot, hidden, cardW, width, index, count, enter, roleColor
 
   const style = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${lean.value}deg` }] }));
   const name = card.hero ? card.hero.name : `Hero ${index + 1}, face down`;
-  const Mark: LucideIcon | null = card.gone === 'taken' ? HandGrab : card.gone === 'thrown' ? Ban : card.copied ? Copy : null;
+  const Mark: LucideIcon | null = card.gone === 'taken' ? HandGrab : card.gone === 'thrown' ? Ban : card.horse ? ChessKnight : card.copied ? Copy : null;
   return (
     <Animated.View exiting={FadeOut.duration(220)} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       style={[styles.card, { width: cardW, height: cardH, zIndex: card.gone ? 1 : 2 + index }]}>
       <Animated.View style={style}>
         <Pressable accessibilityRole={card.gone ? 'image' : 'radio'} aria-checked={card.gone ? undefined : chosen} aria-disabled={card.gone ? undefined : disabled}
-          accessibilityLabel={card.gone ? `${name}: gone` : card.copied ? `${name}, copied` : name} accessibilityHint={onHold ? 'Hold for details' : undefined}
+          accessibilityLabel={card.gone ? `${name}: gone` : card.horse ? `${name}, taken with your last win` : card.copied ? `${name}, copied` : name} accessibilityHint={onHold ? 'Hold for details' : undefined}
           disabled={hidden || !!card.gone}
           onPress={disabled ? undefined : () => {
             onPress();

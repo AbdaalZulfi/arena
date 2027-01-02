@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import type { Series, TableRow } from '@/src/core/tournaments/api';
+import { stolenIn, type Series, type TableRow } from '@/src/core/tournaments/api';
 import { StepCard, type PictureProps } from '@/src/core/tournaments/Step';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -10,12 +10,13 @@ const WHO = 104;
 const WINS = 46;
 
 /**
- * A round robin as who beat who (owner 2027-01-02): a row for each player, a column for each opponent, and
- * in every box a letter for each game between them: W won, L lost, a dot still to play. First on top. A
- * decider stands over it. King of the Hill's first round looks the same.
+ * The Joust as who beat who (owner 2027-01-02): a row for each player, a column for each opponent, and in
+ * every box a letter for each game between them: W won, L lost, a dot still to play; W+ also took a win from
+ * the loser (L−), with a Charge. First on top. A decider stands over it.
  */
-export function RobinGrid({ games, rows, decider, ...p }: PictureProps & { games: Series[]; rows: TableRow[]; decider?: Series }) {
+export function RobinGrid({ games, rows, decider, total, ...p }: PictureProps & { games: Series[]; rows: TableRow[]; decider?: Series; total: number }) {
   const { tournament: t, leagueId, nameOf, face: Face, width: W, onTable } = p;
+  const stolen = stolenIn(t).map((s) => s.id);
   const played = games.filter((s) => s.winnerId != null).length;
   const between = (a: number, b: number) => games.filter((s) => (s.player1Id === a && s.player2Id === b) || (s.player1Id === b && s.player2Id === a));
   const box = (W - 2 - WHO - WINS) / rows.length;
@@ -47,7 +48,7 @@ export function RobinGrid({ games, rows, decider, ...p }: PictureProps & { games
                 <View key={c.userId} style={[styles.box, { width: box }, c === r && styles.self]}>
                   {c !== r && between(r.userId, c.userId).map((s) => (
                     s.winnerId == null ? <View key={s.id} style={styles.dot} />
-                      : <Text key={s.id} fixed style={styles.letter} color={s.winnerId === r.userId ? (tone ?? colors.text) : colors.textMuted}>{s.winnerId === r.userId ? 'W' : 'L'}</Text>
+                      : <Text key={s.id} fixed style={styles.letter} color={s.winnerId === r.userId ? (tone ?? colors.text) : colors.textMuted}>{`${s.winnerId === r.userId ? 'W' : 'L'}${!stolen.includes(s.id) ? '' : s.winnerId === r.userId ? '+' : '−'}`}</Text>
                   ))}
                 </View>
               ))}
@@ -56,8 +57,8 @@ export function RobinGrid({ games, rows, decider, ...p }: PictureProps & { games
           );
         })}
       </View>
-      <Pressable accessibilityRole="button" onPress={onTable} style={({ pressed }) => [styles.foot, pressed && styles.pressed]} accessibilityLabel={`${played} of ${games.length} played. See the table`}>
-        <Text variant="small" muted style={styles.flex}>{`${played} of ${games.length} played. Read across: W won, L lost.`}</Text>
+      <Pressable accessibilityRole="button" onPress={onTable} style={({ pressed }) => [styles.foot, pressed && styles.pressed]} accessibilityLabel={`${played} of ${total} played. See the table`}>
+        <Text variant="small" muted style={styles.flex}>{`${played} of ${total} played. Read across: W won, L lost.${stolen.length > 0 ? ' W+ also took a win from the loser.' : ''}`}</Text>
         <Text variant="small" muted>Table</Text>
         <ChevronRight size={16} strokeWidth={iconStroke} color={colors.textMuted} />
       </Pressable>

@@ -13,7 +13,9 @@ import java.util.Map;
  */
 public final class Bracket {
 
+    /** The Joust (owner 2027-01-02; a plain round robin before): everyone plays everyone, and in the last round everyone has one Charge. */
     public static final String ROUND_ROBIN = "round_robin";
+    /** The ladder (owner 2027-01-02): a win takes you a step up, a loss a step down; the higher, the fewer heroes. */
     public static final String CLIMB = "climb";
     /** The MLBB World Championship's knockout scaled down (user decision 2026-12-17): out after two series lost. */
     public static final String DOUBLE_ELIM = "double_elim";
@@ -25,14 +27,21 @@ public final class Bracket {
     /** A Challenge card's one-off best of 3 for a held title (phase 5): never drawn, so not in FORMATS. */
     public static final String CHALLENGE = "challenge";
 
-    /** How many players reach the ladder at most. */
-    static final int LADDER_SIZE = 4;
+    /** How many players reach the double elimination's knockout at most. */
+    static final int KNOCKOUT_SIZE = 4;
 
     private Bracket() {
     }
 
-    /** One decided game in a stage: who played, who won, each side's score (MLBB: kills), and when (later is higher). */
-    public record Result(long player1, long player2, long winner, int score1, int score2, long when) {
+    /**
+     * One decided game in a stage: who played, who won, each side's score (MLBB: kills), and when (later is
+     * higher). charged: The Joust, somebody called their Charge on it, so its winner takes a win from the loser too.
+     */
+    public record Result(long player1, long player2, long winner, int score1, int score2, long when, boolean charged) {
+
+        public Result(long player1, long player2, long winner, int score1, int score2, long when) {
+            this(player1, player2, winner, score1, score2, when, false);
+        }
 
         public Result(long player1, long player2, long winner) {
             this(player1, player2, winner, 0, 0, 0);
@@ -102,6 +111,75 @@ public final class Bracket {
         return List.copyOf(order);
     }
 
+    // ------------------------------------------------------------------ The Climb
+
+    /** The last step before the top (owner 2027-01-02). Everyone starts on the ground, step 0. */
+    public static final int LAST_STEP = 4;
+    /** The top: who gets here has won. */
+    static final int TOP = LAST_STEP + 1;
+    /** Beating somebody at least this many steps above you takes you up two steps instead of one. */
+    static final int JUMP_OVER = 2;
+
+    /** A played game of the ladder: who, who won it, and when (later is higher). */
+    public record LadderGame(long player1, long player2, long winner, long when) {
+    }
+
+    /** The ladder as its games leave it. steps: where everyone stands. champion: who reached the top, null while it is on. */
+    public record Ladder(Map<Long, Integer> steps, Long champion) {
+    }
+
+    /**
+     * Where everyone stands after the games played, in the order they were played. The winner goes up a step,
+     * or two when the loser stood two or more above them; the loser goes down one, never below the ground.
+     * A game won from the last step reaches the top and wins it all. A jump never does: who can jump stands
+     * two steps down at least. Only who won counts, never the kills.
+     */
+    public static Ladder ladder(List<Long> players, List<LadderGame> games) {
+        Map<Long, Integer> steps = new HashMap<>();
+        for (Long p : players) steps.put(p, 0);
+        List<LadderGame> inOrder = new ArrayList<>(games);
+        inOrder.sort(Comparator.comparingLong(LadderGame::when));
+        for (LadderGame g : inOrder) {
+            long loser = g.winner() == g.player1() ? g.player2() : g.player1();
+            int from = steps.getOrDefault(g.winner(), 0);
+            int theirs = steps.getOrDefault(loser, 0);
+            int to = from + (theirs - from >= JUMP_OVER ? 2 : 1);
+            steps.put(g.winner(), to);
+            steps.put(loser, Math.max(0, theirs - 1));
+            if (to >= TOP) return new Ladder(steps, g.winner());
+        }
+        return new Ladder(steps, null);
+    }
+
+    /** The most rounds of everyone against everyone: after the last one the highest wins. About a dozen games each. */
+    static int ladderRounds(int players) {
+        return switch (players) {
+            case 0, 1, 2 -> 10;
+            case 3 -> 6;
+            case 4 -> 4;
+            case 5 -> 3;
+            default -> 2;
+        };
+    }
+
+    /**
+     * Who is highest once the last round is played: one player, or, level, the two who play one game for the
+     * title: of those level the ones with the most games won, then who won last.
+     */
+    static List<Long> ladderTop(Ladder ladder, List<Long> players, List<LadderGame> games) {
+        int highest = ladder.steps().values().stream().mapToInt(Integer::intValue).max().orElseThrow();
+        List<Long> level = new ArrayList<>(players.stream().filter(p -> ladder.steps().get(p) == highest).toList());
+        Map<Long, Integer> wins = new HashMap<>();
+        Map<Long, Long> won = new HashMap<>();
+        for (LadderGame g : games) {
+            wins.merge(g.winner(), 1, Integer::sum);
+            won.merge(g.winner(), g.when(), Math::max);
+        }
+        level.sort(Comparator.<Long>comparingInt(p -> wins.getOrDefault(p, 0)).reversed()
+                .thenComparing(Comparator.<Long>comparingLong(p -> won.getOrDefault(p, 0L)).reversed()));
+        return List.copyOf(level.subList(0, Math.min(2, level.size())));
+    }
+
     // ------------------------------------------------------------------ Lucky Lives
 
     /**
@@ -150,10 +228,10 @@ public final class Bracket {
 
     /**
      * Who plays in a round of Lucky Lives (owner 2027-01-01, in place of one game a round with somebody
-     * sitting out): everyone still in against everyone else still in, one game each. Each round starts with
-     * another pair, so nobody has the same seat every time.
+     * sitting out) or of The Climb: everyone still in against everyone else still in, one game each. Each
+     * round starts with another pair, so nobody has the same seat every time.
      */
-    static List<long[]> livesPairs(List<Long> in, int round) {
+    static List<long[]> roundPairs(List<Long> in, int round) {
         List<long[]> out = pairs(in);
         Collections.rotate(out, -(round - 1));
         return out;
@@ -209,23 +287,69 @@ public final class Bracket {
         return List.copyOf(level.subList(0, Math.min(2, level.size())));
     }
 
+    // ------------------------------------------------------------------ The Joust
+
+    /**
+     * The rounds of The Joust before its last (owner 2027-01-02): plain games, everyone against everyone. From
+     * five players everyone meets once in all, so there is one such round and it has only part of the pairs: each
+     * player against their neighbours in the order they joined. The last round has the other pairs.
+     */
+    static List<List<long[]>> joustFirst(List<Long> players) {
+        int passes = roundRobinPasses(players.size());
+        if (passes > 1) return Collections.nCopies(passes - 1, pairs(players));
+        return List.of(pairs(players).stream().filter(p -> near(players, p)).toList());
+    }
+
+    /** The pairs of The Joust's last round, where the Charges are. */
+    static List<long[]> joustLast(List<Long> players) {
+        if (roundRobinPasses(players.size()) > 1) return pairs(players);
+        return pairs(players).stream().filter(p -> !near(players, p)).toList();
+    }
+
+    private static boolean near(List<Long> players, long[] pair) {
+        int n = players.size();
+        int apart = Math.abs(players.indexOf(pair[0]) - players.indexOf(pair[1]));
+        return Math.min(apart, n - apart) <= Math.max(1, n / 5);
+    }
+
+    /** Whether the two in front play the very last game: when everyone meets everyone in the last round. */
+    static boolean joustEndsOnTop(int players) {
+        return roundRobinPasses(players) > 1;
+    }
+
+    /** The Joust's last round is over and the two in front have as many wins: one more game between them, whoever won between them before. */
+    static boolean levelOnTop(List<Standing> table) {
+        return table.size() > 1 && table.get(0).wins() == table.get(1).wins();
+    }
+
+    /** Everyone's wins. A charged game is worth two to who wins it: theirs, and one the loser had, if they had any by then. */
+    private static Map<Long, Integer> wins(List<Long> players, List<Result> results) {
+        Map<Long, Integer> wins = new HashMap<>();
+        for (Long p : players) wins.put(p, 0);
+        List<Result> inOrder = new ArrayList<>(results);
+        inOrder.sort(Comparator.comparingLong(Result::when));
+        for (Result r : inOrder) {
+            wins.merge(r.winner(), 1, Integer::sum);
+            long loser = r.winner() == r.player1() ? r.player2() : r.player1();
+            if (!r.charged() || wins.getOrDefault(loser, 0) == 0) continue;
+            wins.merge(loser, -1, Integer::sum);
+            wins.merge(r.winner(), 1, Integer::sum);
+        }
+        return wins;
+    }
+
     /** Times through for a round-robin tournament: 3 with 3 players, twice with 4, once with 5+. */
     static int roundRobinPasses(int players) {
         return players <= 3 ? 3 : players == 4 ? 2 : 1;
     }
 
-    /** Times through for The Climb's qualifier: twice with 3 players, once with 4+ (none with 2). */
-    static int qualifierPasses(int players) {
-        return players <= 2 ? 0 : players == 3 ? 2 : 1;
-    }
-
-    /** Best of 3 for the Climb's rungs and the double elimination's brackets; best of 5 for a final (user decision 2026-12-17). */
+    /** Best of 3 for the double elimination's brackets; best of 5 for a final and for a Challenge (user decision 2026-12-17). */
     static final int BRACKET_WINS = 2;
     static final int FINAL_WINS = 3;
 
-    /** How many seeds climb the ladder: the top three or four (two with two players). */
-    static int ladderSize(int players) {
-        return Math.min(LADDER_SIZE, players);
+    /** How many seeds play the double elimination's knockout: the top three or four (two with two players). */
+    static int knockoutSize(int players) {
+        return Math.min(KNOCKOUT_SIZE, players);
     }
 
     /**
@@ -259,9 +383,7 @@ public final class Bracket {
      * has one winner, so this always separates them (user decision 2026-12-16: never by who joined first).
      */
     static List<Standing> standings(List<Long> players, List<Result> results) {
-        Map<Long, Integer> wins = new HashMap<>();
-        for (Long p : players) wins.put(p, 0);
-        for (Result r : results) wins.merge(r.winner(), 1, Integer::sum);
+        Map<Long, Integer> wins = wins(players, results);
         Map<Long, Integer> headToHead = new HashMap<>();
         for (int i = 0; i < players.size(); i++) {
             long p = players.get(i);

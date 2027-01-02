@@ -121,6 +121,12 @@ public class TournamentController {
         return service.rollLives(leagueId, id, user);
     }
 
+    /** The Joust: calls your one Charge on a game of the last round, before you have seen your heroes for it. */
+    @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/series/{seriesId}/charge")
+    public TournamentDto charge(@PathVariable Long leagueId, @PathVariable Long id, @PathVariable Long seriesId, @AuthenticationPrincipal AuthUser user) {
+        return service.charge(leagueId, id, seriesId, user);
+    }
+
     @PostMapping("/v1/leagues/{leagueId}/tournaments/{id}/crown")
     @PreAuthorize("hasRole('ADMIN')")
     public TournamentDto crown(@PathVariable Long leagueId, @PathVariable Long id, @Valid @RequestBody CrownRequest body,

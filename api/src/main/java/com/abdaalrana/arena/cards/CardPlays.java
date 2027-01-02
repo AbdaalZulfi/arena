@@ -561,6 +561,8 @@ public class CardPlays {
         if (g.v().decided()) return "This match is over.";
         // A Challenge is played raw (owner 2026-12-18): the Challenge card is the only power-up in it.
         if (Bracket.CHALLENGE.equals(g.t().getFormat())) return "A Challenge is played without cards.";
+        // The Climb (owner 2027-01-02): on the last step you play raw. Whoever you meet there still has their cards.
+        if (Objects.equals(engine.stepOf(g.t().getId(), g.me()), Bracket.LAST_STEP)) return "No power cards on step " + Bracket.LAST_STEP + ".";
         // Cards are open until both heroes are in; then they're set and the game is on (owner 2026-12-18).
         CardGameState picks = state(g.t().getLeagueId());
         if (picks.lockedIn(g.s().getId(), g.me(), game) && picks.lockedIn(g.s().getId(), g.opponent(), game)) return "Both heroes are in.";

@@ -17,6 +17,7 @@ import com.abdaalrana.arena.games.GameRegistry;
 import com.abdaalrana.arena.games.mlbb.matches.SeasonChampion;
 import com.abdaalrana.arena.games.mlbb.roles.LeagueRole;
 import com.abdaalrana.arena.games.mlbb.roles.LeagueRoleRepository;
+import com.abdaalrana.arena.games.mlbb.tournaments.Horses;
 import com.abdaalrana.arena.leagues.League;
 import com.abdaalrana.arena.leagues.LeagueRepository;
 
@@ -33,8 +34,10 @@ public class MlbbModule implements GameModule {
     private final LeagueRoleRepository roles;
     private final LeagueRepository leagues;
     private final JdbcClient jdbc;
+    private final Horses horses;
 
-    public MlbbModule(GameRegistry games, LeagueRoleRepository roles, LeagueRepository leagues, JdbcClient jdbc) {
+    public MlbbModule(GameRegistry games, LeagueRoleRepository roles, LeagueRepository leagues, JdbcClient jdbc, Horses horses) {
+        this.horses = horses;
         this.jdbc = jdbc;
         this.games = games;
         this.roles = roles;
@@ -74,6 +77,31 @@ public class MlbbModule implements GameModule {
             jdbc.sql("insert into mlbb_tournament_bans (tournament_id, character_id) values (:t, :c) on conflict do nothing")
                     .param("t", tournamentId).param("c", hero).update();
         }
+    }
+
+    /**
+     * A new step in The Climb is another number of heroes, so the hands dealt for the old one go back, the
+     * pick too. Not where both heroes are in (they have been shown, the game is on) or a power card was
+     * played: those games stay as they are.
+     */
+    @Override
+    public boolean onStepChanged(Collection<Long> seriesIds, Long userId) {
+        List<Long> fresh = jdbc.sql("select id from tournament_series where id in (:ids) order by id for update")
+                .param("ids", seriesIds).query(Long.class).list().stream()
+                .filter(id -> jdbc.sql("""
+                        select (select count(*) from mlbb_hand_picks where series_id = :s) < 2
+                           and not exists (select 1 from card_plays where series_id = :s and state <> 'cancelled')""")
+                        .param("s", id).query(Boolean.class).single())
+                .toList();
+        if (fresh.isEmpty()) return false;
+        jdbc.sql("delete from mlbb_hands where series_id in (:ids) and user_id = :u").param("ids", fresh).param("u", userId).update();
+        return jdbc.sql("delete from mlbb_hand_picks where series_id in (:ids) and user_id = :u").param("ids", fresh).param("u", userId).update() > 0;
+    }
+
+    /** The Joust: the hero the loser of a charged game played is the winner's to ride in their next game. */
+    @Override
+    public void onChargesSettled(Long tournamentId) {
+        horses.settle(tournamentId);
     }
 
     /** Who has picked their hero, and when (never which). */
