@@ -2,9 +2,10 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { hillOf, JOUST, ladderOf, lastRoundGames, playable, separation, table, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { bountyOf, hillOf, JOUST, ladderOf, lastRoundGames, playable, separation, table, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { ClimbLadder } from '@/src/core/tournaments/ClimbLadder';
 import { DoubleElimTree } from '@/src/core/tournaments/DoubleElimTree';
+import { BountyPicture } from '@/src/core/tournaments/BountyPicture';
 import { HillPicture } from '@/src/core/tournaments/HillPicture';
 import { LadderPicture } from '@/src/core/tournaments/LadderPicture';
 import { LivesStacks } from '@/src/core/tournaments/LivesStacks';
@@ -58,7 +59,8 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, m
   const rows = stage ? table(t, stages) : [];
   const hill = t.format === 'king_of_the_hill' ? hillOf(t) : null;
   const ladder = ladderOf(t);
-  const inPicture = !!hill || !!ladder;
+  const bounty = bountyOf(t);
+  const inPicture = !!hill || !!ladder || !!bounty;
 
   // Why each player is ahead of the next one on the same wins.
   const reasons = rows.flatMap((x, i) => {
@@ -80,7 +82,7 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, m
   return (
     <View style={[styles.root, { width, alignSelf: 'center' }]}>
       <View style={styles.top}>
-        {/* The hill has its champion under the crown, the ladder at its top. */}
+        {/* The hill has its champion under the crown, the ladder at its top, Bounty on their poster. */}
         {!inPicture && <Throne t={t} width={width} leagueId={leagueId} nameOf={nameOf} face={module?.ProfileAvatar} />}
         <View style={t.championUserId != null && styles.middle}>
           {(t.championUserId == null || inPicture) && <Text variant="subheading">{says.now}</Text>}
@@ -88,9 +90,10 @@ export function Bracket({ tournament: t, leagueId, gameId, nameOf, scoreLabel, m
           {says.then !== '' && (rungs.length === 0 || t.status !== 'live' || group.some((s) => s.winnerId == null)) && <Text muted>{says.then}</Text>}
         </View>
       </View>
-      {(t.format === 'lucky_lives' || ladder) && decider && <StepCard {...on} series={decider} />}
+      {(t.format === 'lucky_lives' || ladder || bounty) && decider && <StepCard {...on} series={decider} />}
       {t.format === 'lucky_lives' ? <LivesStacks {...on} />
         : ladder ? <LadderPicture {...on} ladder={ladder} note={module?.tournamentSeries?.stepNote} />
+        : bounty ? <BountyPicture {...on} bounty={bounty} />
         : hill ? <HillPicture {...on} hill={hill} />
           : t.format === 'double_elim' ? <DoubleElimTree {...on} games={group} rows={rows} />
             : rungs.length > 0 ? <ClimbLadder {...on} rungs={rungs} games={group} rows={rows} />

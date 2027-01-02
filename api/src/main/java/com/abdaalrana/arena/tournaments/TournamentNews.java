@@ -60,6 +60,11 @@ public class TournamentNews {
         } else if (TournamentSeries.LADDER.equals(played.series().getStage())) {
             int step = TournamentEngine.ladder(entrants, all).steps().get(played.winnerId());
             stage = "Up to step " + step + (step == Bracket.LAST_STEP ? ", one win from the top." : " of " + Bracket.LAST_STEP + ".");
+        } else if (TournamentSeries.BOUNTY.equals(played.series().getStage())) {
+            List<SeriesView> before = all.stream().filter(v -> !v.series().getId().equals(played.series().getId())).toList();
+            int had = Bracket.bounties(entrants, TournamentEngine.bountyGames(before)).gold().get(played.winnerId());
+            int has = Bracket.bounties(entrants, TournamentEngine.bountyGames(all)).gold().get(played.winnerId());
+            stage = "Collects " + (has - had) + " gold" + (had == 0 ? "." : ", " + has + " in all.");
         } else if (played.series().isDependent()) {
             stage = capital(TournamentEngine.stageName(played.series(), series)) + ", "
                     + Math.max(played.wins1(), played.wins2()) + "–" + Math.min(played.wins1(), played.wins2()) + ".";
@@ -124,6 +129,12 @@ public class TournamentNews {
             Map<Long, Integer> steps = TournamentEngine.ladder(entrants, all).steps();
             return entrants.stream().filter(p -> steps.get(p) == Bracket.LAST_STEP && all.stream().anyMatch(v -> !v.decided()
                     && (p.equals(v.series().getPlayer1Id()) || p.equals(v.series().getPlayer2Id())))).toList();
+        }
+        if (Bracket.BOUNTY.equals(t.getFormat())) {
+            // Only the last game of the last round can settle it.
+            List<SeriesView> left = all.stream().filter(v -> !v.decided()).toList();
+            if (left.size() != 1 || left.get(0).series().getRound() < Bracket.bountyRounds(entrants.size())) return out;
+            return Bracket.bountyWinsWith(entrants, TournamentEngine.bountyGames(all), left.get(0).series().getPlayer1Id(), left.get(0).series().getPlayer2Id());
         }
         if (!Bracket.ROUND_ROBIN.equals(t.getFormat())) return out;
         boolean old = TournamentEngine.oldRoundRobin(all.stream().map(SeriesView::series).toList(), entrants);

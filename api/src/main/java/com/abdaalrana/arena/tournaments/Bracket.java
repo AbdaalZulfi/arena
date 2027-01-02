@@ -23,7 +23,9 @@ public final class Bracket {
     public static final String LUCKY_LIVES = "lucky_lives";
     /** King of the Hill (owner 2027-01-01): the king takes on the line, one game at a time; three wins as king take the title. */
     public static final String KING_OF_THE_HILL = "king_of_the_hill";
-    public static final List<String> FORMATS = List.of(ROUND_ROBIN, CLIMB, DOUBLE_ELIM, LUCKY_LIVES, KING_OF_THE_HILL);
+    /** Bounty (owner 2027-01-02): everyone has a price on their head in gold; beat them and it is yours. Most gold wins. */
+    public static final String BOUNTY = "bounty";
+    public static final List<String> FORMATS = List.of(ROUND_ROBIN, CLIMB, DOUBLE_ELIM, LUCKY_LIVES, KING_OF_THE_HILL, BOUNTY);
     /** A Challenge card's one-off best of 3 for a held title (phase 5): never drawn, so not in FORMATS. */
     public static final String CHALLENGE = "challenge";
 
@@ -120,7 +122,7 @@ public final class Bracket {
     /** Beating somebody at least this many steps above you takes you up two steps instead of one. */
     static final int JUMP_OVER = 2;
 
-    /** A played game of the ladder: who, who won it, and when (later is higher). */
+    /** A played game of the ladder, or of Bounty: who, who won it, and when (later is higher). */
     public record LadderGame(long player1, long player2, long winner, long when) {
     }
 
@@ -168,7 +170,12 @@ public final class Bracket {
      */
     static List<Long> ladderTop(Ladder ladder, List<Long> players, List<LadderGame> games) {
         int highest = ladder.steps().values().stream().mapToInt(Integer::intValue).max().orElseThrow();
-        List<Long> level = new ArrayList<>(players.stream().filter(p -> ladder.steps().get(p) == highest).toList());
+        return topTwo(players.stream().filter(p -> ladder.steps().get(p) == highest).toList(), games);
+    }
+
+    /** The one player left on top, or the two of those level who play for it: the most games won, then who won last. */
+    private static List<Long> topTwo(List<Long> onTop, List<LadderGame> games) {
+        List<Long> level = new ArrayList<>(onTop);
         Map<Long, Integer> wins = new HashMap<>();
         Map<Long, Long> won = new HashMap<>();
         for (LadderGame g : games) {
@@ -178,6 +185,66 @@ public final class Bracket {
         level.sort(Comparator.<Long>comparingInt(p -> wins.getOrDefault(p, 0)).reversed()
                 .thenComparing(Comparator.<Long>comparingLong(p -> won.getOrDefault(p, 0L)).reversed()));
         return List.copyOf(level.subList(0, Math.min(2, level.size())));
+    }
+
+    // ------------------------------------------------------------------ Bounty
+
+    /** What everyone is worth at the start, in gold, and what every win in a row adds to it. */
+    static final int BOUNTY_START = 100;
+
+    /** Bounty as its games leave it. prices: the gold for beating each player right now. gold: what everyone has collected. */
+    public record Bounties(Map<Long, Integer> prices, Map<Long, Integer> gold) {
+    }
+
+    /**
+     * The gold after the games played, in the order they were played (owner 2027-01-02). Who wins collects what
+     * the loser was worth, and is worth 100 more; the loser is worth 100 again, and keeps what they have. Only
+     * who won counts, never the kills.
+     */
+    public static Bounties bounties(List<Long> players, List<LadderGame> games) {
+        Map<Long, Integer> prices = new HashMap<>();
+        Map<Long, Integer> gold = new HashMap<>();
+        for (Long p : players) {
+            prices.put(p, BOUNTY_START);
+            gold.put(p, 0);
+        }
+        List<LadderGame> inOrder = new ArrayList<>(games);
+        inOrder.sort(Comparator.comparingLong(LadderGame::when));
+        for (LadderGame g : inOrder) {
+            long loser = g.winner() == g.player1() ? g.player2() : g.player1();
+            gold.merge(g.winner(), prices.getOrDefault(loser, BOUNTY_START), Integer::sum);
+            prices.merge(g.winner(), BOUNTY_START, Integer::sum);
+            prices.put(loser, BOUNTY_START);
+        }
+        return new Bounties(prices, gold);
+    }
+
+    /** How many times everyone plays everyone in Bounty: long enough for a price to climb again after a loss. */
+    static int bountyRounds(int players) {
+        return switch (players) {
+            case 0, 1, 2 -> 9;
+            case 3 -> 5;
+            case 4 -> 3;
+            default -> 2;
+        };
+    }
+
+    /** Who has the most gold: one player, or, level, the two who play one game for the title. */
+    static List<Long> bountyTop(List<Long> players, List<LadderGame> games) {
+        Map<Long, Integer> gold = bounties(players, games).gold();
+        int most = gold.values().stream().mapToInt(Integer::intValue).max().orElseThrow();
+        return topTwo(players.stream().filter(p -> gold.get(p) == most).toList(), games);
+    }
+
+    /** Which of the two in Bounty's very last game take the title by winning it. games: all the others, played. */
+    static List<Long> bountyWinsWith(List<Long> players, List<LadderGame> games, long player1, long player2) {
+        List<Long> out = new ArrayList<>();
+        for (long winner : new long[] {player1, player2}) {
+            List<LadderGame> then = new ArrayList<>(games);
+            then.add(new LadderGame(player1, player2, winner, Long.MAX_VALUE));
+            if (bountyTop(players, then).equals(List.of(winner))) out.add(winner);
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------ Lucky Lives

@@ -384,6 +384,12 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
     const games = climbs.filter((s) => s.round === round);
     out.push({ key: `ladder-${round}`, name: `Round ${round}`, meta: `${played(games)} of ${games.length} played`, series: games, summary: 'A win is a step up, a loss a step down' });
   });
+  // Bounty: a round at a time, everyone against everyone.
+  const hunts = t.series.filter((s) => s.stage === 'bounty');
+  [...new Set(hunts.map((s) => s.round))].sort((a, b) => a - b).forEach((round) => {
+    const games = hunts.filter((s) => s.round === round);
+    out.push({ key: `bounty-${round}`, name: `Round ${round}`, meta: `${played(games)} of ${games.length} played`, series: games, summary: 'Beat someone and you get their bounty' });
+  });
   // King of the Hill: one game after another until somebody has three wins as king; the bar is how near the nearest is.
   const hill = hillOf(t);
   if (hill) {

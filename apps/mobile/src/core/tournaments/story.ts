@@ -1,6 +1,6 @@
 import { ordinal } from '@arena/shared';
 
-import { canCharge, HILL_WINS, hillOf, JOUST, ladderOf, ladderRounds, LAST_STEP, lastRoundGames, playable, stolenIn, table, wonBy, type Series, type Tournament } from '@/src/core/tournaments/api';
+import { BOUNTY, bountyOf, bountyRounds, canCharge, HILL_WINS, hillOf, JOUST, ladderOf, ladderRounds, LAST_STEP, lastRoundGames, playable, stolenIn, table, wonBy, type Series, type Tournament } from '@/src/core/tournaments/api';
 import { inWords, stakes } from '@/src/core/tournaments/knockout';
 
 /**
@@ -78,6 +78,20 @@ export function story(t: Tournament, nameOf: NameOf): Story {
     return {
       now: close.length > 0 ? `${list(close)} ${close.length === 1 ? 'is' : 'are'} one win from the title.` : `${last ? 'Last round' : `Round ${round}`}, ${count(toPlay, 'game')} left.`,
       then: last ? 'After it, the highest player takes the title.' : 'A win takes you up a step, a loss down one.',
+    };
+  }
+
+  const bounty = bountyOf(t);
+  if (bounty) {
+    const games = t.series.filter((s) => s.stage === 'bounty');
+    const round = games.reduce((n, s) => Math.max(n, s.round), 0);
+    const toPlay = games.filter((s) => s.winnerId == null).length;
+    const last = round >= bountyRounds(t.entries.length);
+    const top = Math.max(BOUNTY, ...bounty.prices.values());
+    const wanted = [...bounty.prices].filter(([, p]) => p === top).map(([id]) => nameOf(id));
+    return {
+      now: top === BOUNTY ? `Everyone is worth ${BOUNTY} gold.` : `${list(wanted)} ${wanted.length === 1 ? 'is' : 'are'} the most wanted.`,
+      then: `${last ? 'Last round' : `Round ${round} of ${bountyRounds(t.entries.length)}`}, ${count(toPlay, 'game')} left.`,
     };
   }
 
@@ -162,6 +176,12 @@ export function standing(t: Tournament): Stand[] {
       return { userId: id, text, figure: where, step, won };
     });
     return champFirst(rows.sort((a, b) => b.step - a.step || b.won - a.won).map(({ step: _step, won: _won, ...r }) => r));
+  }
+
+  const bounty = bountyOf(t);
+  if (bounty) {
+    const rows = t.entries.map(({ userId: id }) => ({ userId: id, price: bounty.prices.get(id) ?? BOUNTY, gold: bounty.gold.get(id) ?? 0 }));
+    return champFirst(rows.sort((a, b) => b.gold - a.gold || b.price - a.price).map((r) => ({ userId: r.userId, text: done ? '' : `Bounty ${r.price}`, figure: `${r.gold} gold` })));
   }
 
   const first = firstRound(t);

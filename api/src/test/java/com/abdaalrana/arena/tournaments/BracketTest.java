@@ -426,4 +426,63 @@ class BracketTest {
         }
         assertThat(reached).isGreaterThan(runs / 2);
     }
+
+    // ------------------------------------------------------------------ Bounty (owner 2027-01-02)
+
+    private static List<Integer> gold(List<Bracket.LadderGame> games) {
+        return THREE.stream().map(Bracket.bounties(THREE, games).gold()::get).toList();
+    }
+
+    private static List<Integer> prices(List<Bracket.LadderGame> games) {
+        return THREE.stream().map(Bracket.bounties(THREE, games).prices()::get).toList();
+    }
+
+    @Test
+    void beatingSomebodyCollectsWhatTheyAreWorthAndALossPutsThePriceBackButKeepsTheGold() {
+        assertThat(prices(List.of())).containsExactly(100, 100, 100);
+        assertThat(gold(List.of())).containsExactly(0, 0, 0);
+        List<Bracket.LadderGame> two = climbed(beat(1, 2), beat(1, 3));
+        assertThat(prices(two)).containsExactly(300, 100, 100);
+        assertThat(gold(two)).containsExactly(200, 0, 0);
+        List<Bracket.LadderGame> three = climbed(beat(1, 2), beat(1, 3), beat(2, 1));
+        assertThat(prices(three)).containsExactly(100, 200, 100);
+        assertThat(gold(three)).containsExactly(200, 300, 0);
+    }
+
+    @Test
+    void bountyGoesByWhenTheGamesWerePlayedNotByTheirPlaceInTheList() {
+        List<Bracket.LadderGame> games = climbed(beat(1, 2), beat(1, 3), beat(2, 1));
+        assertThat(gold(List.of(games.get(2), games.get(0), games.get(1)))).containsExactly(200, 300, 0);
+    }
+
+    @Test
+    void theMostGoldWinsEvenWithFewerGamesWon() {
+        // 3 won three games and 1 only two, but 1 beat them when they were worth the most.
+        List<Bracket.LadderGame> games = climbed(beat(2, 1), beat(3, 2), beat(3, 1), beat(1, 2), beat(3, 2), beat(1, 3));
+        assertThat(gold(games)).containsExactly(500, 100, 400);
+        assertThat(Bracket.bountyTop(THREE, games)).containsExactly(1L);
+    }
+
+    @Test
+    void levelOnGoldTheTwoWithTheMostWinsPlayForItThenWhoWonLast() {
+        assertThat(Bracket.bountyTop(THREE, climbed(beat(1, 2), beat(3, 2)))).containsExactly(3L, 1L);
+    }
+
+    @Test
+    void whoTakesItWithTheLastGameOfBounty() {
+        // 1 has 200 and is worth 300: 2, with nothing, goes past them by beating them.
+        List<Bracket.LadderGame> games = climbed(beat(1, 2), beat(1, 3));
+        assertThat(Bracket.bountyWinsWith(THREE, games, 1, 2)).containsExactly(1L, 2L);
+        // 2 and 3 play each other for 100: 1 stays ahead whoever wins.
+        assertThat(Bracket.bountyWinsWith(THREE, games, 2, 3)).isEmpty();
+    }
+
+    @Test
+    void howLongBountyGoesDependsOnHowManyPlay() {
+        assertThat(Bracket.bountyRounds(2)).isEqualTo(9);
+        assertThat(Bracket.bountyRounds(3)).isEqualTo(5);
+        assertThat(Bracket.bountyRounds(4)).isEqualTo(3);
+        assertThat(Bracket.bountyRounds(5)).isEqualTo(2);
+        assertThat(Bracket.bountyRounds(8)).isEqualTo(2);
+    }
 }

@@ -24,8 +24,8 @@ export function TournamentPanel({ leagueId, tournament: t }: { leagueId: number;
   return (
     <>
       <HowRow icon={Hand} name="Heroes" says={t.format === 'climb'
-        ? "Every game has its own role and new heroes for you. The higher you are, the fewer you get: 4 on the ground, then 3, 2, 1 and 1. Nobody sees your pick until you've both picked."
-        : "Every game has its own role and 3 new heroes for you. Pick one. Nobody sees it until you've both picked."} />
+        ? 'You pick from 4 heroes on the ground, then 3, 2, 1 and 1.'
+        : '3 new heroes every game, pick one.'} />
       {t.format === 'round_robin' && (t.championUserId == null || t.series.some((s) => s.stage === 'joust')) && (
         <HowRow icon={ChessKnight} name="Take the horse" says="Win a game with a Charge on it and the loser's hero is yours too, as an extra choice. For your next game only." />
       )}

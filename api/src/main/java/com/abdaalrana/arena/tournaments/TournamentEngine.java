@@ -127,6 +127,11 @@ public class TournamentEngine {
             addPass(t, TournamentSeries.QUALIFIER, 1, drawRoles(t.getLeagueId(), each, Set.of()), entrants);
             return;
         }
+        if (Bracket.BOUNTY.equals(t.getFormat())) {
+            // Round 1, everyone against everyone. Later rounds are made as each one ends.
+            addRoundGames(t, TournamentSeries.BOUNTY, 1, 0, Bracket.roundPairs(entrants, 1), Set.of());
+            return;
+        }
         if (Bracket.CHALLENGE.equals(t.getFormat())) {
             // One match, best of 5 (owner 2026-12-18).
             String role = drawRoles(t.getLeagueId(), 1, Set.of()).get(0);
@@ -169,7 +174,7 @@ public class TournamentEngine {
         seriesRepo.save(new TournamentSeries(t.getId(), TournamentSeries.GRAND, 5, 1, roles.get(r), null, null, Bracket.FINAL_WINS));
     }
 
-    /** Games of a round of Lucky Lives or The Climb, one for each of these pairs, each with its own role. after: the last slot taken. */
+    /** Games of a round of Lucky Lives, The Climb or Bounty, one for each of these pairs, each with its own role. after: the last slot taken. */
     private void addRoundGames(Tournament t, String stage, int round, int after, List<long[]> pairs, Set<String> usedRoles) {
         List<String> roles = drawRoles(t.getLeagueId(), pairs.size(), usedRoles);
         for (int i = 0; i < pairs.size(); i++) {
@@ -278,7 +283,7 @@ public class TournamentEngine {
         }
     }
 
-    /** After the last round of Lucky Lives or The Climb: whoever is on top, or the winner of a decider between two who are level. */
+    /** After the last round of Lucky Lives, The Climb or Bounty: whoever is on top, or the winner of a decider between two who are level. */
     private Long onTop(Tournament t, int last, List<Long> top, List<SeriesView> decider, Set<String> usedRoles) {
         if (top.size() == 1) {
             callOff(decider, v -> true);
@@ -300,7 +305,16 @@ public class TournamentEngine {
 
     /** The Climb's games that were played; its decider moves nobody. */
     private static List<Bracket.LadderGame> ladderGames(List<SeriesView> views) {
-        return views.stream().filter(v -> TournamentSeries.LADDER.equals(v.series().getStage()) && v.decided())
+        return gamesOf(TournamentSeries.LADDER, views);
+    }
+
+    /** Bounty's games that were played; its decider is for the title, not for gold. */
+    static List<Bracket.LadderGame> bountyGames(List<SeriesView> views) {
+        return gamesOf(TournamentSeries.BOUNTY, views);
+    }
+
+    private static List<Bracket.LadderGame> gamesOf(String stage, List<SeriesView> views) {
+        return views.stream().filter(v -> stage.equals(v.series().getStage()) && v.decided())
                 .map(v -> new Bracket.LadderGame(v.series().getPlayer1Id(), v.series().getPlayer2Id(), v.winnerId(),
                         v.matchIds().get(v.matchIds().size() - 1)))
                 .toList();
@@ -352,6 +366,34 @@ public class TournamentEngine {
             return onTop(t, now, Bracket.ladderTop(ladder, entrants, ladderGames(games)), decider, roles);
         }
         addRoundGames(t, TournamentSeries.LADDER, now + 1, 0, Bracket.roundPairs(entrants, now + 1), roles);
+        return null;
+    }
+
+    /**
+     * Bounty (owner 2027-01-02). A round is everyone against everyone, in any order, and the next one is made
+     * when it is all played. After the last round (Bracket.bountyRounds) the most gold wins, and two who are
+     * level play one decider. The gold is worked out from the recorded games every time (Bracket.bounties), so a
+     * result fixed or deleted puts it where it belongs.
+     */
+    private Long progressBounty(Tournament t, List<TournamentSeries> all, Map<Long, List<long[]>> played, List<Long> entrants) {
+        List<SeriesView> games = new ArrayList<>();
+        List<SeriesView> decider = new ArrayList<>();
+        for (TournamentSeries s : all) {
+            (TournamentSeries.DECIDER.equals(s.getStage()) ? decider : games).add(score(s, played.getOrDefault(s.getId(), List.of())));
+        }
+        if (games.isEmpty()) return null;
+        int now = openRound(games);
+        if (!games.stream().allMatch(SeriesView::decided)) {
+            // A result was deleted after the last round: a decider nobody has played isn't due yet.
+            callOff(decider, v -> true);
+            return null;
+        }
+        Set<String> roles = new HashSet<>(games.stream().map(SeriesView::series).filter(s -> s.getRound() == now)
+                .map(TournamentSeries::getRole).filter(Objects::nonNull).toList());
+        if (now >= Bracket.bountyRounds(entrants.size())) {
+            return onTop(t, now, Bracket.bountyTop(entrants, bountyGames(games)), decider, roles);
+        }
+        addRoundGames(t, TournamentSeries.BOUNTY, now + 1, 0, Bracket.roundPairs(entrants, now + 1), roles);
         return null;
     }
 
@@ -514,6 +556,8 @@ public class TournamentEngine {
                 ? progressHill(t, all, played, entrants)
                 : Bracket.CLIMB.equals(t.getFormat())
                 ? progressLadder(t, all, played, entrants)
+                : Bracket.BOUNTY.equals(t.getFormat())
+                ? progressBounty(t, all, played, entrants)
                 : Bracket.ROUND_ROBIN.equals(t.getFormat())
                 ? progressRoundRobin(t, all, played, entrants)
                 : Bracket.DOUBLE_ELIM.equals(t.getFormat())
@@ -536,9 +580,9 @@ public class TournamentEngine {
         for (TournamentSeries s : now) {
             if (s.getPlayer1Id() == null || s.getPlayer2Id() == null || readyBefore.contains(s.getId())) continue;
             if (!played.getOrDefault(s.getId(), List.of()).isEmpty()) continue;
-            if (TournamentSeries.LIVES.equals(s.getStage()) || TournamentSeries.LADDER.equals(s.getStage())
+            if (TournamentSeries.LIVES.equals(s.getStage()) || TournamentSeries.LADDER.equals(s.getStage()) || TournamentSeries.BOUNTY.equals(s.getStage())
                     || (TournamentSeries.JOUST.equals(s.getStage()) && several)) {
-                // A round of Lucky Lives, The Climb or The Joust is several games at once: each player is told once, below.
+                // A round of Lucky Lives, The Climb, Bounty or The Joust is several games at once: each player is told once, below.
                 round = s;
                 told.add(s.getPlayer1Id());
                 told.add(s.getPlayer2Id());
@@ -556,7 +600,8 @@ public class TournamentEngine {
     /** What a later match is called: "round 2", "the final", "the decider". all: the tournament's series in order. */
     static String stageName(TournamentSeries s, List<TournamentSeries> all) {
         if (TournamentSeries.DECIDER.equals(s.getStage())) return "the decider";
-        if (TournamentSeries.LIVES.equals(s.getStage()) || TournamentSeries.LADDER.equals(s.getStage())) return "round " + s.getRound();
+        if (TournamentSeries.LIVES.equals(s.getStage()) || TournamentSeries.LADDER.equals(s.getStage())
+                || TournamentSeries.BOUNTY.equals(s.getStage())) return "round " + s.getRound();
         if (TournamentSeries.HILL.equals(s.getStage())) return "the hill";
         if (TournamentSeries.JOUST.equals(s.getStage())) return "the last game";
         if (TournamentSeries.GRAND.equals(s.getStage())) return "the grand final";

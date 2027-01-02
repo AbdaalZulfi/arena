@@ -95,7 +95,7 @@ export function Prize({ tournament: t, leagueId, nameOf, width, heading }: Omit<
   return (
     <View>
       {heading && <Heading>What they play for</Heading>}
-      <View style={[styles.prize, { borderColor: hue ? `${hue}80` : colors.border }]}>
+      <View style={[styles.prize, { borderColor: colors.border }]}>
         <View style={{ height: tall }}>
           <TypePicture format={t.format} width={w} height={tall} hue={hue} glow={{ x: w - at.right - cardW / 2, y: at.top + (cardW * CARD_RATIO) / 2, r: cardW * 1.45 }} />
         </View>

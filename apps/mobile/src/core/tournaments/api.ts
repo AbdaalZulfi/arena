@@ -235,7 +235,7 @@ export function useCharge(leagueId: number) {
 
 export type Series = Tournament['series'][number];
 
-export const FORMAT_NAMES: Record<string, string> = { round_robin: 'The Joust', climb: 'The Climb', double_elim: 'Double elimination', lucky_lives: 'Lucky Lives', king_of_the_hill: 'King of the Hill', challenge: 'Challenge' };
+export const FORMAT_NAMES: Record<string, string> = { round_robin: 'The Joust', climb: 'The Climb', double_elim: 'Double elimination', lucky_lives: 'Lucky Lives', king_of_the_hill: 'King of the Hill', bounty: 'Bounty', challenge: 'Challenge' };
 
 /** A series that can be played now: the tournament is live, both players are known and it isn't won. */
 export function playable(t: Tournament, s: Series): boolean {
@@ -437,6 +437,35 @@ export function ladderOf(t: Tournament): Ladder | null {
   return { steps };
 }
 
+/** Bounty: how many times everyone plays everyone (Bracket.bountyRounds on the server). Long enough for a price to climb again after a loss. */
+export const bountyRounds = (players: number): number => (players <= 2 ? 9 : players === 3 ? 5 : players === 4 ? 3 : 2);
+
+/** Bounty is played for gold: what everyone is worth at the start, and what each win in a row adds (Bracket.BOUNTY_START on the server). */
+export const BOUNTY = 100;
+
+/** Bounty as its games leave it: the gold you get for beating each player, and the gold everyone has. */
+export interface Bounty {
+  prices: Map<number, number>;
+  gold: Map<number, number>;
+}
+
+/**
+ * Bounty: everyone starts worth 100 gold. Beat somebody and you get what they are worth, they fall back to 100,
+ * and you are worth 100 more. The same as Bracket.bounties on the server, which decides the title. Worked out from the games in the order they were played.
+ */
+export function bountyOf(t: Tournament): Bounty | null {
+  if (t.format !== 'bounty') return null;
+  const prices = new Map(t.entries.map((e) => [e.userId, BOUNTY]));
+  const gold = new Map(t.entries.map((e) => [e.userId, 0]));
+  for (const s of decidedIn(t, ['bounty', 'decider']).filter((x) => x.stage === 'bounty').sort((a, b) => playedAt(a) - playedAt(b))) {
+    const loser = other(s, s.winnerId!);
+    gold.set(s.winnerId!, (gold.get(s.winnerId!) ?? 0) + (prices.get(loser) ?? BOUNTY));
+    prices.set(s.winnerId!, (prices.get(s.winnerId!) ?? BOUNTY) + BOUNTY);
+    prices.set(loser, BOUNTY);
+  }
+  return { prices, gold };
+}
+
 /** "+3", "0", "−2". */
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
@@ -498,6 +527,7 @@ export function wonBy(t: Tournament, nameOf: (id: number | null | undefined) => 
     return step > LAST_STEP ? `Won from step ${LAST_STEP}` : `Highest on the ladder, step ${step}`;
   }
   if (t.format === 'king_of_the_hill') return `${HILL_WINS} wins as king`;
+  if (t.format === 'bounty') return `Most gold, ${bountyOf(t)?.gold.get(champ ?? 0) ?? 0}`;
   return t.format === 'round_robin' && champ != null ? `Most wins, ${table(t, JOUST).find((r) => r.userId === champ)?.wins ?? 0}` : 'Topped the table';
 }
 
@@ -564,8 +594,8 @@ export function seriesLabel(t: Tournament, s: Series): string {
   if (t.format === 'challenge') return 'Challenge';
   if (s.stage === 'decider') return 'Decider';
   if (s.stage === 'joust') return 'Last round';
-  // Lucky Lives and The Climb: their rounds are numbered as they're played.
-  if (s.stage === 'lives' || s.stage === 'ladder') return `Round ${s.round}`;
+  // Lucky Lives, The Climb and Bounty: their rounds are numbered as they're played.
+  if (s.stage === 'lives' || s.stage === 'ladder' || s.stage === 'bounty') return `Round ${s.round}`;
   // King of the Hill: everyone against everyone for the first king, then its games are numbered as they're played.
   if (s.stage === 'hill') return `Hill game ${t.series.filter((x) => x.stage === 'hill' && x.round <= s.round).length}`;
   if (t.format === 'king_of_the_hill') return 'First round';
