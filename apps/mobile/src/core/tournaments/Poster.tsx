@@ -1,5 +1,5 @@
-import type { ComponentType } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { ComponentType, ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 
 import { bestOf, ladderPlaces, seriesLabel, type Place, type Series, type Tournament } from '@/src/core/tournaments/api';
@@ -11,16 +11,18 @@ import { Text } from '@/src/ui/Text';
 
 export type FaceOf = ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
 
-export const POSTER_H = 176;
-/** Where the two faces stand, as a share of the width: the lines into a poster aim for them. */
-export const FACE_AT = { left: 0.21, right: 0.79 } as const;
+const POSTER_H = 176;
+/** Room under the fight for a button. */
+const FOOT_H = 64;
+/** Where the two faces stand, as a share of the width. */
+const FACE_AT = { left: 0.21, right: 0.79 } as const;
 
 /**
  * A match as a fight poster, in the Your turn cards' language: the role's colour cut across, both faces,
  * and VS, or the score once it's on. The winner is amber with ♛. A side that isn't settled is faint, with
  * both players who could still get there.
  */
-export function Poster({ t, series: s, width: w, leagueId, nameOf, scoreLabel, roles, face: Face, live, onPress }: {
+export function Poster({ t, series: s, width: w, leagueId, nameOf, scoreLabel, roles, face: Face, live, tag, foot }: {
   t: Tournament;
   series: Series;
   width: number;
@@ -31,8 +33,12 @@ export function Poster({ t, series: s, width: w, leagueId, nameOf, scoreLabel, r
   face?: FaceOf;
   /** It's being played right now. */
   live?: boolean;
-  onPress?: () => void;
+  /** In the corner while it isn't being played: "Your match". */
+  tag?: string;
+  /** A button under the fight. */
+  foot?: ReactNode;
 }) {
+  const tall = POSTER_H + (foot ? FOOT_H : 0);
   const known = (id: number | null | undefined): Place => ({ label: id != null ? nameOf(id) : 'To come', ids: id != null ? [id] : [], tag: null, firm: id != null });
   const [a, b] = s.stage === 'climb' ? ladderPlaces(t, s, nameOf) : [known(s.player1Id), known(s.player2Id)];
   const played = s.matchIds.length > 0;
@@ -68,11 +74,11 @@ export function Poster({ t, series: s, width: w, leagueId, nameOf, scoreLabel, r
   };
 
   return (
-    <Pressable disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityLabel={`${seriesLabel(t, s)}: ${a.label}${a.tag ? ` (${a.tag})` : ''}${played ? ` ${s.wins1} wins, ${s.score1} ${scoreLabel}` : ''} vs ${b.label}${b.tag ? ` (${b.tag})` : ''}${played ? ` ${s.wins2} wins, ${s.score2} ${scoreLabel}` : ''}${decided ? `. ${nameOf(s.winnerId)} won` : ''}`}
-      style={({ pressed }) => [styles.box, { width: w, borderColor: now ? colors.text : fill }, pressed && styles.pressed]}>
-      <Svg style={StyleSheet.absoluteFill} width={w} height={POSTER_H} pointerEvents="none">
-        <Polygon points={`0,0 ${w * 0.62},0 ${w * 0.38},${POSTER_H} 0,${POSTER_H}`} fill={fill} fillOpacity={a.firm && b.firm ? 0.36 : 0.18} />
+    <View style={[styles.box, { width: w, height: tall, borderColor: now ? colors.text : fill }]}>
+    <View accessible
+      accessibilityLabel={`${seriesLabel(t, s)}: ${a.label}${a.tag ? ` (${a.tag})` : ''}${played ? ` ${s.wins1} wins, ${s.score1} ${scoreLabel}` : ''} vs ${b.label}${b.tag ? ` (${b.tag})` : ''}${played ? ` ${s.wins2} wins, ${s.score2} ${scoreLabel}` : ''}${decided ? `. ${nameOf(s.winnerId)} won` : ''}`} style={styles.fight}>
+      <Svg style={StyleSheet.absoluteFill} width={w} height={tall} pointerEvents="none">
+        <Polygon points={`0,0 ${w * 0.62},0 ${w * 0.38},${tall} 0,${tall}`} fill={fill} fillOpacity={a.firm && b.firm ? 0.36 : 0.18} />
       </Svg>
       <View style={styles.head}>
         <View style={[styles.roleDot, { backgroundColor: fill }]}><Icon size={12} strokeWidth={2.5} color={onFill(fill)} /></View>
@@ -83,6 +89,7 @@ export function Poster({ t, series: s, width: w, leagueId, nameOf, scoreLabel, r
             <Text variant="small">Playing now</Text>
           </>
         )}
+        {!live && tag && <Text variant="small">{tag}</Text>}
       </View>
       {side(a, s.player1Id, 'left')}
       {side(b, s.player2Id, 'right')}
@@ -100,15 +107,18 @@ export function Poster({ t, series: s, width: w, leagueId, nameOf, scoreLabel, r
           <Text fixed style={styles.vs}>VS</Text>
         )}
       </View>
-    </Pressable>
+    </View>
+    {foot && <View style={styles.foot}>{foot}</View>}
+    </View>
   );
 }
 
 const SIDE_W = 124;
 
 const styles = StyleSheet.create({
-  box: { height: POSTER_H, borderRadius: radius.card, borderWidth: 1, backgroundColor: colors.surface, overflow: 'hidden' },
-  pressed: { opacity: 0.85 },
+  fight: { height: POSTER_H },
+  foot: { height: FOOT_H - 2, paddingHorizontal: space.md },
+  box: { borderRadius: radius.card, borderWidth: 1, backgroundColor: colors.surface, overflow: 'hidden' },
   flex: { flex: 1 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingTop: 10 },
   roleDot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

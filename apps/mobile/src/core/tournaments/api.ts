@@ -368,6 +368,27 @@ export function topLevel(t: Tournament, stage: string, rows: TableRow[]): boolea
   return x.wins === y.wins && x.h2h === y.h2h;
 }
 
+/** How the champion won: "Beat Rauf 3–1 in the final", "The last one in, 2 lives left", "3 wins as king", "Topped the table". */
+export function wonBy(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
+  const champ = t.championUserId;
+  const final = [...t.series].reverse().find((s) => ['climb', 'decider', 'grand'].includes(s.stage) && s.winnerId === champ);
+  if (final) {
+    const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
+    return `Beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the ${t.format === 'challenge' ? 'Challenge' : final.stage === 'decider' ? 'decider' : 'final'}`;
+  }
+  // Lucky Lives has no table: it goes to the last one in.
+  if (t.format === 'lucky_lives') {
+    const mine = t.entries.find((e) => e.userId === champ)?.livesLeft;
+    return `The last one in${mine ? `, ${mine} ${mine === 1 ? 'life' : 'lives'} left` : ''}`;
+  }
+  return t.format === 'king_of_the_hill' ? `${HILL_WINS} wins as king` : 'Topped the table';
+}
+
+/** What that did to the title: "Defended it", "Took it from Rauf", "First to hold it". */
+export function tookIt(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
+  return t.defenderUserId === t.championUserId ? 'Defended it' : t.defenderUserId ? `Took it from ${nameOf(t.defenderUserId)}` : 'First to hold it';
+}
+
 /** One side of a ladder match as things stand. */
 export interface Place {
   label: string;
