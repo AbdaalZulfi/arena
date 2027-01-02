@@ -126,8 +126,12 @@ class BracketTest {
 
     /** Players 1 and 2 with these lives after one game: kills are player 1's and player 2's. */
     private static List<Integer> after(int lives1, int lives2, long winner, int kills1, int kills2) {
+        return afterIn(1, lives1, lives2, winner, kills1, kills2);
+    }
+
+    private static List<Integer> afterIn(int round, int lives1, int lives2, long winner, int kills1, int kills2) {
         return Bracket.lives(List.of(1L, 2L), java.util.Map.of(1L, lives1, 2L, lives2),
-                List.of(new Bracket.LivesGame(1, 1, 2, winner, kills1, kills2, 1))).stream().map(Bracket.Lives::left).toList();
+                List.of(new Bracket.LivesGame(round, 1, 2, winner, kills1, kills2, 1))).stream().map(Bracket.Lives::left).toList();
     }
 
     @Test
@@ -156,6 +160,32 @@ class BracketTest {
         // The winner is who was recorded, whatever the kills say.
         assertThat(after(8, 9, 2, 2, 1)).containsExactly(7, 7);
         assertThat(after(8, 9, 2, 2, 0)).containsExactly(7, 7);
+    }
+
+    @Test
+    void fromRoundFourALossCostsAtLeastTwoLives() {
+        // Round 3 is still as before.
+        assertThat(afterIn(3, 8, 9, 1, 1, 0)).containsExactly(8, 8);
+        // No deaths or one: two lives. Two are two, and more cost what they are.
+        assertThat(afterIn(4, 8, 9, 1, 0, 0)).containsExactly(8, 7);
+        assertThat(afterIn(4, 8, 9, 1, 1, 0)).containsExactly(8, 7);
+        assertThat(afterIn(4, 8, 9, 1, 2, 0)).containsExactly(8, 7);
+        assertThat(afterIn(5, 8, 9, 2, 1, 4)).containsExactly(4, 8);
+        // The winner pays only for their own deaths, and a loser on one life goes out at zero.
+        assertThat(afterIn(4, 8, 1, 1, 1, 1)).containsExactly(7, 0);
+    }
+
+    @Test
+    void afterTheLastRoundTheMostLivesWinsAndTwoLevelPlayForIt() {
+        List<Bracket.LivesGame> games = List.of(new Bracket.LivesGame(1, 1, 2, 1, 1, 0, 10),
+                new Bracket.LivesGame(1, 2, 3, 2, 3, 1, 20), new Bracket.LivesGame(1, 3, 1, 3, 1, 0, 30));
+        assertThat(Bracket.livesTop(List.of(new Bracket.Lives(1, 9, 3, null), new Bracket.Lives(2, 9, 2, null), new Bracket.Lives(3, 9, 0, 4)), games)).containsExactly(1L);
+        assertThat(Bracket.livesTop(List.of(new Bracket.Lives(1, 9, 3, null), new Bracket.Lives(2, 9, 2, null), new Bracket.Lives(3, 9, 3, null)), games)).containsExactly(3L, 1L);
+        // All three level: 2 has the most kills (3), then 3 over 1 (2 to 1).
+        assertThat(Bracket.livesTop(List.of(new Bracket.Lives(1, 9, 3, null), new Bracket.Lives(2, 9, 3, null), new Bracket.Lives(3, 9, 3, null)), games)).containsExactly(2L, 3L);
+        // Level on kills as well: who won last.
+        assertThat(Bracket.livesTop(List.of(new Bracket.Lives(1, 9, 3, null), new Bracket.Lives(2, 9, 3, null)),
+                List.of(new Bracket.LivesGame(1, 1, 2, 1, 1, 0, 10), new Bracket.LivesGame(2, 1, 2, 2, 0, 1, 20)))).containsExactly(2L, 1L);
     }
 
     @Test

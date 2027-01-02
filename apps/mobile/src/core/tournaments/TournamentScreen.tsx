@@ -431,8 +431,10 @@ const STEPS: Record<string, string[]> = {
     'Three skulls: 6. Three swords: 14.',
     'Each round everyone plays everyone, one game each.',
     'Every death costs a life, even if you win. Lose without dying and it still costs one.',
+    'From round 4, every loss costs at least 2 lives.',
     'You only lose your last life by losing a game. Win and you stay in.',
-    'Out of lives, you\'re out. The others play on, and the last one in takes the title.',
+    'Out of lives, you\'re out. The last one in takes the title.',
+    'Round 5 is the last: the most lives wins. Level? One game decides it.',
   ],
   king_of_the_hill: [
     'Everyone plays everyone once. Most wins is the first king.',
@@ -454,7 +456,7 @@ const STEPS: Record<string, string[]> = {
 const GIST: Record<string, string> = {
   climb: 'Qualifier, then climb the ladder to the title.',
   round_robin: 'Everyone plays everyone. Most wins takes it.',
-  lucky_lives: 'Every death costs a life. Last one in takes it.',
+  lucky_lives: 'Every death costs a life. 5 rounds at most.',
   king_of_the_hill: 'Take the hill and hold it. 3 wins as king takes it.',
   double_elim: 'Lose twice and you\'re out. Grand final best of 5.',
   challenge: 'Best of 5, title against title, no cards.',

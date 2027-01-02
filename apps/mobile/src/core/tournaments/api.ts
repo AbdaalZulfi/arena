@@ -376,9 +376,11 @@ export function wonBy(t: Tournament, nameOf: (id: number | null | undefined) => 
     const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
     return `Beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the ${t.format === 'challenge' ? 'Challenge' : final.stage === 'decider' ? 'decider' : 'final'}`;
   }
-  // Lucky Lives has no table: it goes to the last one in.
+  // Lucky Lives has no table: it goes to the last one in, or the most lives after the last round.
   if (t.format === 'lucky_lives') {
+    const others = t.entries.some((e) => e.userId !== champ && (e.livesLeft ?? 0) > 0);
     const mine = t.entries.find((e) => e.userId === champ)?.livesLeft;
+    if (others) return `Most lives, ${mine ?? 0} left`;
     return `The last one in${mine ? `, ${mine} ${mine === 1 ? 'life' : 'lives'} left` : ''}`;
   }
   return t.format === 'king_of_the_hill' ? `${HILL_WINS} wins as king` : 'Topped the table';
