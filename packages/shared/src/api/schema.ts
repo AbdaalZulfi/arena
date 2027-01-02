@@ -1899,6 +1899,8 @@ export interface components {
             score2: number;
             source: string;
             /** Format: int64 */
+            tournamentId?: number | null;
+            /** Format: int64 */
             winnerId: number;
         };
         MatchRef: {

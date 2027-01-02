@@ -1,6 +1,8 @@
 package com.abdaalrana.arena.tournaments;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.http.HttpStatus;
@@ -90,6 +92,27 @@ public class TournamentPlay {
     public Long seriesOfMatch(Long matchId) {
         return jdbc.sql("select series_id from tournament_series_matches where match_id = :m")
                 .param("m", matchId).query(Long.class).optional().orElse(null);
+    }
+
+    /** The tournament a series belongs to; null for a game with no series. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long tournamentOfSeries(Long seriesId) {
+        if (seriesId == null) return null;
+        return jdbc.sql("select tournament_id from tournament_series where id = :s")
+                .param("s", seriesId).query(Long.class).optional().orElse(null);
+    }
+
+    /** A season's tournament games: match id to the tournament it was played for. */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> tournamentsOfSeason(Long seasonId) {
+        Map<Long, Long> of = new HashMap<>();
+        jdbc.sql("""
+                select sm.match_id, s.tournament_id from tournament_series_matches sm
+                join tournament_series s on s.id = sm.series_id
+                join matches m on m.id = sm.match_id
+                where m.season_id = :season""")
+                .param("season", seasonId).query(rs -> { of.put(rs.getLong(1), rs.getLong(2)); });
+        return of;
     }
 
     /** The tournament a match was played for, or null. */

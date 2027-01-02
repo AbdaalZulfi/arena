@@ -66,7 +66,8 @@ public class RedoRule implements MatchRule {
             boolean counts = jdbc.sql("select deleted_at is null from matches where id = :m").param("m", redo.wiped()).query(Boolean.class).single();
             if (lost && !counts) {
                 jdbc.sql("update matches set deleted_at = null where id = :m").param("m", redo.wiped()).update();
-                matches.findById(redo.wiped()).ifPresent(m -> events.record(leagueId, actorId, "match.created", MatchDto.of(m)));
+                matches.findById(redo.wiped()).ifPresent(m -> events.record(leagueId, actorId, "match.created", MatchDto.of(m,
+                        jdbc.sql("select tournament_id from tournament_series where id = :s").param("s", seriesId).query(Long.class).single())));
             } else if (!lost && counts) {
                 jdbc.sql("update matches set deleted_at = :now where id = :m").param("now", Timestamp.from(clock.instant())).param("m", redo.wiped()).update();
                 events.record(leagueId, actorId, "match.deleted", jdbc.sql("select id, match_no, season_id from matches where id = :m")

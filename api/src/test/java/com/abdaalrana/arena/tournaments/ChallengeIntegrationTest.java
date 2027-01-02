@@ -120,7 +120,14 @@ class ChallengeIntegrationTest extends IntegrationTest {
         body.put("score1", 3);
         body.put("score2", 1);
         body.put("seriesId", series);
-        assertThat(saveMatch(league, body, league.adminToken(), UUID.randomUUID())).hasStatus(201);
+        MvcTestResult saved = saveMatch(league, body, league.adminToken(), UUID.randomUUID());
+        assertThat(saved).hasStatus(201);
+        // History tells a tournament's game from one of the dice: the save and the season's list both say it.
+        assertThat(read(saved).get("tournamentId").asLong()).isEqualTo(t);
+        long id = read(saved).get("id").asLong();
+        for (JsonNode m : bootstrap(league.id()).get("matches")) {
+            if (m.get("id").asLong() == id) assertThat(m.get("tournamentId").asLong()).isEqualTo(t);
+        }
     }
 
     private static Player player(League league, long id) {
@@ -137,6 +144,15 @@ class ChallengeIntegrationTest extends IntegrationTest {
     /** The match of a challenge is won by winner, three games to none. */
     private void sweep(League league, long t, Player winner) {
         for (int i = 0; i < 3; i++) playGame(league, t, winner);
+    }
+
+    @Test
+    void aGameFromTheDiceNamesNoTournament() {
+        League league = newLeague();
+        assertThat(saveOk(league, league.a()).path("tournamentId").isNumber()).isFalse();
+        JsonNode listed = bootstrap(league.id()).get("matches");
+        assertThat(listed).hasSize(1);
+        assertThat(listed.get(0).path("tournamentId").isNumber()).isFalse();
     }
 
     @Test

@@ -174,6 +174,7 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
                   key={p.key}
                   boot={data}
                   label="Unsent match"
+                  tournament={p.body.seriesId != null}
                   status={p.error ? 'Not saved' : 'Waiting'}
                   note={p.error?.message ?? null}
                   match={{ ...p.body, character1Id: p.body.character1Id ?? null, character2Id: p.body.character2Id ?? null }}
@@ -203,6 +204,7 @@ export function HistoryScreen({ leagueId }: ModuleScreenProps) {
           <MatchLine
             boot={data}
             label={`Match ${m.matchNo}`}
+            tournament={m.tournamentId != null}
             time={m.source === 'seed' ? undefined : timeFormat.format(new Date(m.createdAt))}
             match={m}
             nameOf={nameOf}
@@ -316,6 +318,8 @@ interface LineProps {
   label: string;
   match: LineMatch;
   nameOf: (id: number) => string;
+  /** Played for a tournament: said above the score, where other games say their round's role. */
+  tournament?: boolean;
   /** Under the score: the time a match was saved, or "Waiting" / "Not saved" for queued ones. */
   time?: string;
   status?: string;
@@ -332,9 +336,9 @@ interface LineProps {
 /**
  * One History row as a scoreboard (PLAN.md 8.5): each player with their hero beside them, the score
  * in a fixed centre column so scores line up down the list, the winner amber with the crown and the
- * loser muted. The round's role is the coloured edge (read out, and filterable). Small screens drop the avatars.
+ * loser muted. Above the score: Tournament, or the round's role (owner 2027-01-02). The role is also the coloured edge (read out, and filterable). Small screens drop the avatars.
  */
-function MatchLine({ boot, label, match: m, nameOf, time, status, note, actions, onAction, wide, roomy, selected }: LineProps) {
+function MatchLine({ boot, label, match: m, tournament, nameOf, time, status, note, actions, onAction, wide, roomy, selected }: LineProps) {
   const scale = useUiScale();
   const compact = scale < 0.9 && !wide;
   const role = boot.roles.find((r) => r.name === m.role);
@@ -345,6 +349,7 @@ function MatchLine({ boot, label, match: m, nameOf, time, status, note, actions,
   const h2 = heroOf(m.character2Id);
   const summary = [
     label,
+    tournament ? 'Tournament' : null,
     m.role ? `${m.role} round` : null,
     `${nameOf(m.player1Id)}${h1 ? ` as ${h1.name}` : ''} ${m.score1}, ${nameOf(m.player2Id)}${h2 ? ` as ${h2.name}` : ''} ${m.score2}`,
     `${nameOf(m.winnerId)} won`,
@@ -355,6 +360,7 @@ function MatchLine({ boot, label, match: m, nameOf, time, status, note, actions,
     .join('. ');
   const tile = roomy ? 44 : 36;
   const score = wide ? styles.scoreWide : styles.score;
+  const kind = tournament ? 'Tournament' : m.role;
   return (
     <View
       style={[styles.row, compact && styles.rowCompact, wide && styles.rowWide, selected && styles.rowSelected]}
@@ -366,6 +372,11 @@ function MatchLine({ boot, label, match: m, nameOf, time, status, note, actions,
       <View style={[styles.edge, wide && styles.edgeWide, { backgroundColor: edge }]} />
       <Side boot={boot} name={nameOf(m.player1Id)} hero={h1} won={p1Won} tile={tile} compact={compact} />
       <View style={[styles.center, (compact || (wide && !roomy)) && styles.centerCompact]}>
+        {!!kind && (
+          <Text variant="small" numberOfLines={1} style={styles.kind} color={tournament ? colors.text : colors.textMuted}>
+            {kind}
+          </Text>
+        )}
         <Text numeric style={score}>
           <Text numeric style={score} color={p1Won ? colors.winner : colors.textMuted}>
             {m.score1}
@@ -480,6 +491,8 @@ const styles = StyleSheet.create({
   edge: { position: 'absolute', left: 0, top: space.sm, bottom: space.sm, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2 },
   center: { width: 76, alignItems: 'center' },
   centerCompact: { width: 60 },
+  // Wider than the score's column, so "Tournament" is never cut.
+  kind: { width: 84, maxWidth: 84, textAlign: 'center' },
   activeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingTop: space.sm },
   filterDot: { position: 'absolute', top: 9, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.winner },
   score: { fontFamily: fonts.extraBold, fontSize: 18, lineHeight: 22 },

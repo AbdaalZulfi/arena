@@ -127,7 +127,7 @@ public class MatchWriteService {
         // Saved: it isn't being played any more, on any screen that has it up.
         for (LiveMatchDto down : live.finished(leagueId, m.getPlayer1Id(), m.getPlayer2Id())) stopped(leagueId, user, down, true);
 
-        MatchDto dto = MatchDto.of(m);
+        MatchDto dto = MatchDto.of(m, play.tournamentOfSeries(req.seriesId()));
         events.record(leagueId, user.id(), "match.created", dto);
         if (req.seriesId() != null) {
             // A replay after a Redo: lost, and the wiped game counts again (before the bracket is brought up to date).
@@ -296,7 +296,7 @@ public class MatchWriteService {
         }
         requireWinner(m.getWinnerId(), m.getPlayer1Id(), m.getPlayer2Id());
         matches.saveAndFlush(m);
-        MatchDto dto = MatchDto.of(m);
+        MatchDto dto = MatchDto.of(m, play.tournamentOfMatch(m.getId()));
         events.record(leagueId, user.id(), "match.updated", dto);
         if (resultChanges || killsChange) {
             if (seriesId != null && resultChanges) settleCards(leagueId, seriesId, null, user.id());
@@ -326,7 +326,7 @@ public class MatchWriteService {
         if (!existing.getLeagueId().equals(leagueId) || existing.getDeletedAt() != null) {
             throw ApiException.conflict("IDEMPOTENCY_KEY_REUSED", "That Idempotency-Key was already used.");
         }
-        return new Saved(MatchDto.of(existing), false);
+        return new Saved(MatchDto.of(existing, play.tournamentOfMatch(existing.getId())), false);
     }
 
     /** Two active players, real heroes, a role on the wheel and, in a tournament, the series as drawn. The role. */
