@@ -1,24 +1,21 @@
 import { useRouter } from 'expo-router';
-import { Crown, History, Plus, Trophy } from 'lucide-react-native';
+import { History, Plus, Trophy } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useCards } from '@/src/core/cards/api';
-import { KIND_COLOURS } from '@/src/core/cards/PowerCard';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
-import { isOpen, nextUpLine, tookIt, useNextTournament, useTitleHolds, useTournaments, wonBy, type Tournament } from '@/src/core/tournaments/api';
+import { isOpen, nextUpLine, useNextTournament, useTitleHolds, useTournaments } from '@/src/core/tournaments/api';
 import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
 import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
-import { OpenTournament } from '@/src/core/tournaments/TournamentCard';
-import { gameModules } from '@/src/games/registry';
+import { OpenTournament, WonTournament } from '@/src/core/tournaments/TournamentCard';
 import { Challenges } from '@/src/core/tournaments/Challenges';
 import { useLayout } from '@/src/theme/layout';
-import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, radius, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { IconButton } from '@/src/ui/IconButton';
 import { StateView } from '@/src/ui/StateView';
@@ -62,7 +59,7 @@ export function EventsScreen() {
   const open = list.data.find((t) => isOpen(t) && t.format !== 'challenge') ?? null;
   const nextUp = open ? null : nextUpLine(next.data?.kind);
   // While none is on: a clock to when Arena announces the next one.
-  const countdown = !open && next.data?.at ? <NextCountdown kind={next.data.kind} at={next.data.at} adminOf={admin ? leagueId : null} /> : null;
+  const countdown = !open && next.data?.at ? <NextCountdown next={next.data} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} myId={me?.id ?? null} isAdmin={admin} /> : null;
   // For a few days after it ends, Events celebrates the champion (user decision 2026-12-14).
   const champion =
     list.data
@@ -74,8 +71,8 @@ export function EventsScreen() {
   if (wide) {
     return (
       <EventsWide leagueId={leagueId} gameId={current?.gameId} tournaments={list.data} holds={holds.data ?? []} members={core.data?.members ?? []}
-        open={open} champion={champion} nextUp={nextUp} next={!open && next.data?.at ? { kind: next.data.kind, at: next.data.at } : null} myId={me?.id ?? null} isAdmin={admin}
-        canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} howWon={(t) => howWon(t, nameOf)} refresh={refresh} />
+        open={open} champion={champion} nextUp={nextUp} next={!open && next.data?.at ? next.data : null} myId={me?.id ?? null} isAdmin={admin}
+        canJoin={!!me && memberIds.has(me.id)} nameOf={nameOf} refresh={refresh} />
     );
   }
 
@@ -98,14 +95,13 @@ export function EventsScreen() {
       {tab === 'tournament' && <Challenges style={styles.challenges} />}
       {tab === 'hall' ? (
         <HallOfFame members={core.data?.members ?? []} holds={holds.data ?? []}
-          tournaments={list.data} myId={me?.id ?? null} />
+          tournaments={list.data} />
       ) : open ? (
         <OpenTournament tournament={open} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} canJoin={!!me && memberIds.has(me.id)}
           myId={me?.id ?? null} isAdmin={admin} />
       ) : champion ? (
         <View style={styles.stack}>
-          <ChampionCard tournament={champion} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf}
-            onOpen={() => router.push(`/tournaments/${champion.id}`)} />
+          <WonTournament tournament={champion} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} />
           {countdown ?? (nextUp && <Text variant="small" muted style={styles.nextUp}>{nextUp}</Text>)}
         </View>
       ) : countdown ? (
@@ -128,72 +124,6 @@ export function EventsScreen() {
 
 const CHAMPION_DAYS = 3;
 
-/** After the champion's name, how they won: " beat Rauf 2–1 in the final.", " defended it.", " is the first to hold it." */
-function wonLine(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
-  const champ = t.championUserId;
-  const final = [...t.series].reverse().find((s) => ['climb', 'decider', 'grand'].includes(s.stage) && s.winnerId === champ);
-  if (final) {
-    const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
-    return ` beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the final.`;
-  }
-  return t.defenderUserId === champ ? ' defended it.' : t.defenderUserId ? ` took it from ${nameOf(t.defenderUserId)}.` : ' is the first to hold it.';
-}
-
-/** One line on how the champion won: a final's score says it all (owner 2026-12-18), else what it did to the title first. */
-function howWon(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
-  const how = wonBy(t, nameOf);
-  return how.startsWith('Beat') ? `${how}.` : `${tookIt(t, nameOf)}. ${how}.`;
-}
-
-/** The latest champion, for a few days after the tournament ends: amber, theirs to enjoy. */
-/**
- * The latest champion, for a few days after the tournament ends (owner 2026-12-18: no button, a better
- * design): a poster in amber, their framed face, their name and the title. Tap it for the tournament.
- */
-function ChampionCard({
-  tournament: t,
-  leagueId,
-  gameId,
-  nameOf,
-  onOpen,
-}: {
-  tournament: Tournament;
-  leagueId: number;
-  gameId: string | undefined;
-  nameOf: (id: number | null | undefined) => string;
-  onOpen: () => void;
-}) {
-  const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
-  const name = nameOf(t.championUserId);
-  // The card takes the colour of the title that was won: its power-up's kind (owner 2026-12-18: gold is
-  // the season champion's alone). A title without a power-up: plain.
-  const deck = useCards(leagueId);
-  const kind = deck.data?.find((x) => x.titleId === t.titleId)?.kind;
-  const hue = kind ? KIND_COLOURS[kind] : undefined;
-  const edge = hue?.mid ?? colors.border;
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${name} is the champion of ${t.title}. ${howWon(t, nameOf)} Open the tournament`} onPress={onOpen}
-      style={({ pressed }) => [styles.champCard, { borderColor: edge, backgroundColor: hue ? `${hue.mid}24` : colors.surface }, pressed && styles.openPressed]}>
-      <View style={styles.watermark} pointerEvents="none">
-        <Crown size={200} strokeWidth={0.8} color={hue ? `${hue.mid}33` : colors.border} />
-      </View>
-      {/* A small face on the left; the title, and under it one sentence that starts with their name (owner 2026-12-18). */}
-      <View style={styles.champRow}>
-        {Avatar ? <Avatar leagueId={leagueId} userId={t.championUserId!} name={name} size={72} /> : <View style={styles.faceStub} />}
-        <View style={styles.champWhat}>
-          <Text fixed style={styles.champTitle} numberOfLines={2} adjustsFontSizeToFit>
-            {t.title}
-          </Text>
-          <Text variant="small" muted numberOfLines={2}>
-            <Text variant="small" style={styles.champName} color={hue?.ink ?? colors.text}>{name}</Text>
-            {wonLine(t, nameOf)}
-          </Text>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   challenges: { marginBottom: space.lg },
   nextUp: { textAlign: 'center', marginTop: space.md },
@@ -202,20 +132,5 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', gap: space.xs, padding: space.xs, borderRadius: radius.surface, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.control },
   tabOn: { backgroundColor: colors.surfaceRaised },
-  watermark: { position: 'absolute', right: -28, top: -12, opacity: 0.6, transform: [{ rotate: '12deg' }] },
-  open: { gap: space.sm },
   stack: { gap: space.lg },
-  champCard: {
-    borderRadius: radius.surface,
-    borderWidth: 1,
-    overflow: 'hidden',
-    padding: space.lg,
-    gap: space.md,
-  },
-  champRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  champWhat: { flex: 1, gap: space.xs },
-  champTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, letterSpacing: 0.5 },
-  champName: { fontFamily: fonts.bold },
-  openPressed: { opacity: 0.7 },
-  faceStub: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceRaised },
 });

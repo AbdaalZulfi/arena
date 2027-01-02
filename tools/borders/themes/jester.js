@@ -1,4 +1,4 @@
-// Jester: "Have a Nice Day". A harlequin ring in glossy magenta and violet enamel with rosy chrome trim,
+// Jester: "Nice Day". A harlequin ring in glossy magenta and violet enamel with rosy chrome trim,
 // a jester's collar of enamel points and bells hanging off its lower half, and at the top a winking,
 // grinning face in a two-tailed cap. Confetti diamonds tumble round it, four-point sparkles pop in turn.
 // Pinks, magenta, violet and a little cyan: no yellow, no gold.

@@ -13,3 +13,11 @@ Designs Arena's animated borders and exports them as images the app shows over a
   - `phoenix-preview.mp4`, `phoenix-initials-preview.mp4`: over a face, to judge on a phone
 
 Setup: `npm install` here, then `npx playwright install chromium` (headless Chrome). ffmpeg comes with `ffmpeg-static`.
+
+## Sculpted borders (`sculpted/`)
+
+The seven sins (owner 2027-01-02: each border shows its own sin, none is another in a new colour). `sins.py` sculpts a loop of 64 frames in Blender, `fx.html` adds what moves over it (fire, lightning, petals, glints) and the circle behind initials, and `export.mjs` writes the app's files. It needs Blender and Chrome, nothing to install:
+
+1. `blender -b -P sculpted/sins.py -- <frames dir> 400 64 wrath greed envy pride lust gluttony original`
+2. `node sculpted/export.mjs <frames dir> [names...]`
+3. Raise `BORDERS_VERSION` in `Face.tsx`, or phones keep the old files.

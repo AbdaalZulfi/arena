@@ -9,6 +9,8 @@ import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useWhileHere } from '@/src/core/session/useWhileHere';
 
 export type Tournament = components['schemas']['TournamentDto'];
+/** What comes next: a title fight says which title comes back and who defends it. */
+export type NextTournament = components['schemas']['NextTournamentDto'];
 export type TitleHold = components['schemas']['TitleHoldDto'];
 export type LiveSeries = components['schemas']['LiveSeriesDto'];
 export type TournamentAction = 'join' | 'leave' | 'start' | 'restart' | 'cancel';

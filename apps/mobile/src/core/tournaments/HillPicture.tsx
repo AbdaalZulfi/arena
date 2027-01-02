@@ -7,12 +7,10 @@ import { HILL_WINS, type Hill } from '@/src/core/tournaments/api';
 import { HillPips } from '@/src/core/tournaments/HillPips';
 import type { PictureProps } from '@/src/core/tournaments/Step';
 import { ART, PHONE_RATIO, STAGE } from '@/src/core/tournaments/TypePicture';
-import { colors, fonts, palettes, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, radius, space } from '@/src/theme/tokens';
 import { PulseDot } from '@/src/ui/PulseDot';
 import { Text } from '@/src/ui/Text';
 
-/** The picture is lit in the dark, so its words are the dark theme's in both. */
-const dark = palettes.dark;
 const MAX = 520;
 
 /**
@@ -37,12 +35,12 @@ export function HillPicture({ tournament: t, hill, leagueId, nameOf, face: Face,
     const won = id === champion;
     return (
       <View style={[styles.spot, { left: W * x - 60, top: H * y }]} accessible accessibilityLabel={`${nameOf(id)}, ${says}, ${winsOf(id)} of ${HILL_WINS} wins as king`}>
-        {Face && <View style={[styles.ring, { borderColor: won ? dark.winner : dark.text }]}><Face leagueId={leagueId} userId={id} name={nameOf(id)} size={size} /></View>}
-        <Text fixed style={styles.name} color={won ? dark.winner : dark.text} numberOfLines={1}>{nameOf(id)}</Text>
-        <HillPips wins={winsOf(id)} won={won} on={dark.text} />
+        {Face && <View style={[styles.ring, { borderColor: won ? colors.winner : colors.text }]}><Face leagueId={leagueId} userId={id} name={nameOf(id)} size={size} /></View>}
+        <Text fixed style={styles.name} color={won ? colors.winner : colors.text} numberOfLines={1}>{nameOf(id)}</Text>
+        <HillPips wins={winsOf(id)} won={won} on={colors.text} />
         <View style={styles.says}>
           {id === next && on && <PulseDot />}
-          <Text variant="small" color={dark.text}>{says}</Text>
+          <Text variant="small" color={colors.text}>{says}</Text>
         </View>
       </View>
     );
@@ -86,7 +84,7 @@ export function HillPicture({ tournament: t, hill, leagueId, nameOf, face: Face,
 const styles = StyleSheet.create({
   root: { alignItems: 'center', gap: space.md },
   flex: { flex: 1, minWidth: 0 },
-  stage: { borderRadius: radius.card, borderWidth: 1, borderColor: dark.border, backgroundColor: STAGE, overflow: 'hidden' },
+  stage: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, backgroundColor: STAGE, overflow: 'hidden' },
   spot: { position: 'absolute', width: 120, alignItems: 'center', gap: 3 },
   ring: { borderRadius: radius.full, borderWidth: 2 },
   name: { fontFamily: fonts.display, fontSize: 22, lineHeight: 25, letterSpacing: 0.4 },

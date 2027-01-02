@@ -23,7 +23,8 @@ const BOX = 1.36;
 const all = JSON.parse(readFileSync(join(here, 'borders.json'), 'utf8'));
 const preview = process.argv.includes('--preview');
 const asked = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const list = asked[0] === 'all' ? all : all.filter((b) => asked.includes(b.id));
+// The sculpted ones have their own way out: sculpted/export.mjs.
+const list = all.filter((b) => b.theme !== 'sculpted' && (asked[0] === 'all' || asked.includes(b.id)));
 if (list.length === 0) throw new Error('Which border? "all" or ids from borders.json');
 const dest = join(here, '..', '..', 'apps', 'mobile', 'public', 'borders');
 mkdirSync(dest, { recursive: true });

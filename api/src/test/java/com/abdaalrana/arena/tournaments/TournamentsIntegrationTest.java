@@ -367,12 +367,21 @@ class TournamentsIntegrationTest extends IntegrationTest {
     void theNextKindIsAFightAfterThreeNewTitles() {
         League league = newLeague();
         for (Player winner : List.of(league.a(), league.b(), league.a())) {
-            assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("new");
+            JsonNode next = read(get(base(league) + "/next", null));
+            assertThat(next.get("kind").asString()).isEqualTo("new");
+            // A new title stays a surprise.
+            for (String field : List.of("titleId", "title", "defenderUserId")) assertThat(next.get(field).isNull()).isTrue();
             playOut(league, announce(league), winner);
         }
-        assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("fight");
+        JsonNode next = read(get(base(league) + "/next", null));
+        assertThat(next.get("kind").asString()).isEqualTo("fight");
+        // It names the title and its defender early, and that's the one Arena then announces.
+        JsonNode fight = announce(league);
+        assertThat(next.get("titleId").asLong()).isEqualTo(fight.get("titleId").asLong());
+        assertThat(next.get("title").asString()).isEqualTo(fight.get("title").asString());
+        assertThat(next.get("defenderUserId").asLong()).isEqualTo(fight.get("defenderUserId").asLong());
         // And after the fight, a new title again.
-        playOut(league, announce(league), league.b());
+        playOut(league, fight, league.b());
         assertThat(read(get(base(league) + "/next", null)).get("kind").asString()).isEqualTo("new");
     }
 }

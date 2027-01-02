@@ -1,16 +1,26 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Sparkles, Swords } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { Crown } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
+import { useCards } from '@/src/core/cards/api';
+import { CARD_RATIO, CardBack, KIND_COLOURS } from '@/src/core/cards/PowerCard';
 import { useApi } from '@/src/core/session/SessionProvider';
+import type { NextTournament } from '@/src/core/tournaments/api';
+import { CardAction, fitted } from '@/src/core/tournaments/TournamentCard';
+import { PowerUp, STAGE, STEEL } from '@/src/core/tournaments/TypePicture';
+import { gameModules } from '@/src/games/registry';
 import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
-import { Button } from '@/src/ui/Button';
 import { Text } from '@/src/ui/Text';
 import { useToast } from '@/src/ui/Toast';
+
+// Under the tournament's poster, so smaller than it: the power card stands beside the words.
+const CARD = 66, TOP = 124, CLOCK = 36;
+const CARD_AT = { right: space.lg + 4, top: Math.round((TOP - CARD * CARD_RATIO) / 2) };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -23,19 +33,27 @@ function left(at: string, now: number): [string, string, string] | null {
 }
 
 /**
- * What comes next while no tournament is on (owner 2026-12-18: "give me the countdown"): a title fight or
- * a new title, and a clock ticking down to when Arena announces it (a day after the last one ended). Each
- * number that changes drops in. It announces itself; the admin can announce it now instead (owner
- * 2026-12-30), exactly as Arena would have: the same players in, starting by itself an hour later.
+ * What comes next while no tournament is on (owner 2026-12-18: "give me the countdown"). A title fight is
+ * already a fight: the title coming back, its power-up and who defends it. A new title is a card face down.
+ * Under it the clock to its start, and the admin's Announce now (owner 2026-12-30).
  */
-export function NextCountdown({ kind, at, large, adminOf }: { kind: string; at: string; large?: boolean; adminOf?: number | null }) {
+export function NextCountdown({ next, leagueId, gameId, nameOf, myId, isAdmin }: {
+  next: NextTournament;
+  leagueId: number;
+  gameId: string | undefined;
+  nameOf: (id: number | null | undefined) => string;
+  myId: number | null;
+  isAdmin: boolean;
+}) {
   const router = useRouter();
   const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const deck = useCards(leagueId);
+  const [w, setW] = useState<number>(0);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const announceNow = async (leagueId: number) => {
+  const announceNow = async () => {
     setBusy(true);
     setError(null);
     const { data, error: e, response } = await api.POST('/v1/leagues/{leagueId}/tournaments/next', { params: { path: { leagueId } } });
@@ -50,42 +68,62 @@ export function NextCountdown({ kind, at, large, adminOf }: { kind: string; at: 
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
   }, []);
-  const clock = left(at, now);
-  const fight = kind === 'fight';
-  const Icon = fight ? Swords : Sparkles;
-  const size = large ? 92 : 72;
+  const clock = next.at ? left(next.at, now) : null;
+  const fight = next.kind === 'fight';
+  const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
+  const title = (fight && next.title) || (fight ? 'A held title' : 'New title');
+  const powerUp = (fight && deck.data?.find((c) => c.titleId === next.titleId)) || null;
+  const hue = powerUp ? KIND_COLOURS[powerUp.kind]?.mid : undefined;
+  const holder = fight ? (next.defenderUserId ?? null) : null;
+  const who = !fight ? 'What you play for is a surprise' : holder === null ? 'A held title comes back' : holder === myId ? 'You defend it' : `${nameOf(holder)} defends it`;
+  const size = useMemo(() => fitted([title], w - space.lg * 3 - CARD, 40), [title, w]);
   return (
-    <View style={styles.card}>
-    <View style={styles.what} accessible
-      accessibilityLabel={`${fight ? 'Title fight' : 'New title'}. ${clock ? `Starts in ${Number(clock[0])} hours, ${Number(clock[1])} minutes` : 'Starting any moment now'}`}>
-      <View style={styles.head}>
-        <Icon size={22} strokeWidth={iconStroke} color={colors.text} />
-        <Text fixed style={styles.kind}>{fight ? 'Title fight' : 'New title'}</Text>
-      </View>
-      {clock ? (
-        <View style={styles.clock}>
-          {(['hours', 'min', 'sec'] as const).map((unit, i) => (
-            <View key={unit} style={styles.unitRow}>
-              {i > 0 && <Text fixed style={[styles.colon, { fontSize: size * 0.7, lineHeight: size }]}>:</Text>}
-              <View style={styles.unit}>
-                <Digits value={clock[i]!} size={size} />
-                <Text variant="small" muted>{unit}</Text>
+    <View style={[styles.card, { borderColor: hue ? `${hue}80` : colors.border }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width) - 2)}>
+      {w > 0 && (
+        <>
+          <Svg style={StyleSheet.absoluteFill} width={w} height={TOP} pointerEvents="none">
+            <Defs>
+              <RadialGradient id="nextGlow" gradientUnits="userSpaceOnUse" cx={w - space.lg - CARD / 2} cy={TOP / 2} r={130}>
+                <Stop offset="0" stopColor={hue ?? STEEL} stopOpacity={hue ? 0.42 : 0.16} />
+                <Stop offset="1" stopColor={hue ?? STEEL} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect width={w} height={TOP} fill="url(#nextGlow)" />
+          </Svg>
+          <View style={styles.top}>
+            <View style={styles.what} accessible accessibilityLabel={`Next, ${fight ? 'a title fight for ' : ''}${title}. ${who}`}>
+              <Text variant="small" color={colors.textMuted}>{fight ? 'Next: title fight' : 'Next'}</Text>
+              <Text fixed numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.08) }]}>{title}</Text>
+              <View style={styles.who}>
+                {holder !== null && Avatar && (
+                  <View>
+                    <Avatar leagueId={leagueId} userId={holder} name={nameOf(holder)} size={28} />
+                    <View style={styles.crown}><Crown size={14} strokeWidth={iconStroke} color={STEEL} /></View>
+                  </View>
+                )}
+                <Text variant="label" color={colors.text} numberOfLines={2} style={styles.flex}>{who}</Text>
               </View>
             </View>
-          ))}
-        </View>
-      ) : (
-        <Text fixed style={[styles.due, { fontSize: size * 0.6, lineHeight: size * 0.66 }]}>Any moment now</Text>
-      )}
-      <Text variant="small" muted numberOfLines={1}>
-        {fight ? 'A held title comes back. It starts by itself.' : 'A new title. It starts by itself.'}
-      </Text>
-    </View>
-      {adminOf != null && (
-        <View style={styles.now}>
-          {error && <Text variant="small" color={colors.danger}>{error}</Text>}
-          <Button kind="quiet" title="Announce now" busy={busy} onPress={() => void announceNow(adminOf)} />
-        </View>
+            {powerUp ? <PowerUp card={powerUp} width={CARD} at={CARD_AT} /> : <View style={[styles.back, CARD_AT]}><CardBack width={CARD} /></View>}
+          </View>
+          <View style={styles.foot}>
+            <View style={styles.flex} accessible accessibilityLabel={clock ? `Starts in ${Number(clock[0])} hours, ${Number(clock[1])} minutes` : 'Starting any moment now'}>
+              {clock && <Text style={styles.tiny}>Starts in</Text>}
+              {clock ? (
+                <View style={styles.clock}>
+                  {(['h', 'm', 's'] as const).map((unit, i) => (
+                    <View key={unit} style={styles.unit}>
+                      <Digits value={clock[i]!} size={CLOCK} />
+                      <Text fixed style={styles.letter}>{unit}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : <Text fixed style={styles.due}>Any moment now</Text>}
+            </View>
+            {isAdmin && <CardAction label="Announce now" quiet busy={busy} onPress={() => void announceNow()} />}
+          </View>
+          {error && <Text variant="small" color={colors.danger} style={styles.error}>{error}</Text>}
+        </>
       )}
     </View>
   );
@@ -95,7 +133,7 @@ export function NextCountdown({ kind, at, large, adminOf }: { kind: string; at: 
 function Digits({ value, size }: { value: string; size: number }) {
   const still = useReducedMotion();
   return (
-    <View style={[styles.digits, { height: size, width: size * 1.02 }]}>
+    <View style={[styles.digits, { height: size, width: size * 0.84 }]}>
       <Animated.View key={value} entering={still ? undefined : FadeInDown.duration(260)} exiting={still ? undefined : FadeOutUp.duration(200)}
         style={StyleSheet.absoluteFill}>
         <Text fixed style={[styles.digit, { fontSize: size, lineHeight: size }]}>{value}</Text>
@@ -105,23 +143,21 @@ function Digits({ value, size }: { value: string; size: number }) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: radius.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    padding: space.lg,
-    gap: space.md,
-  },
-  what: { gap: space.md, alignItems: 'center' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  kind: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.text, letterSpacing: 0.6 },
-  clock: { flexDirection: 'row', alignItems: 'flex-start' },
-  unitRow: { flexDirection: 'row', alignItems: 'flex-start' },
-  unit: { alignItems: 'center', gap: 2 },
+  card: { borderRadius: radius.control, borderWidth: 1, backgroundColor: STAGE, overflow: 'hidden' },
+  top: { height: TOP, justifyContent: 'center', paddingLeft: space.lg, paddingRight: space.lg * 2 + CARD },
+  what: { gap: space.xs },
+  title: { fontFamily: fonts.display, letterSpacing: 0.5, color: colors.text },
+  who: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 36, paddingTop: 2 },
+  crown: { position: 'absolute', left: 0, right: 0, top: -12, alignItems: 'center' },
+  back: { position: 'absolute', transform: [{ rotate: '5deg' }] },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 56, borderTopWidth: 1, borderTopColor: colors.border },
+  clock: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  unit: { flexDirection: 'row', alignItems: 'center' },
+  letter: { fontFamily: fonts.display, fontSize: 18, lineHeight: CLOCK, top: 6, color: colors.textMuted },
   digits: { overflow: 'hidden' },
   digit: { fontFamily: fonts.display, color: colors.text, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  colon: { fontFamily: fonts.display, color: colors.textMuted, marginHorizontal: 2 },
-  due: { fontFamily: fonts.display, color: colors.text, letterSpacing: 0.5 },
-  now: { gap: space.sm },
+  tiny: { fontSize: 11, lineHeight: 14, color: colors.textMuted },
+  due: { fontFamily: fonts.display, fontSize: 26, lineHeight: CLOCK, color: colors.text },
+  error: { paddingHorizontal: space.lg, paddingBottom: space.md },
+  flex: { flex: 1 },
 });

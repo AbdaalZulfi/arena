@@ -10,7 +10,7 @@ import type { FaceOf } from '@/src/core/tournaments/Step';
 import { standing, story, totals } from '@/src/core/tournaments/story';
 import { PHONE_RATIO, PowerUp, STAGE, TypePicture } from '@/src/core/tournaments/TypePicture';
 import { gameModules } from '@/src/games/registry';
-import { colors, fonts, iconStroke, palettes, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
 import { IconButton } from '@/src/ui/IconButton';
 import { Text } from '@/src/ui/Text';
 
@@ -88,15 +88,15 @@ export function Prize({ tournament: t, leagueId, nameOf, width, heading }: Omit<
   return (
     <View>
       {heading && <Heading>What they play for</Heading>}
-      <View style={[styles.prize, { borderColor: hue ? `${hue}80` : dark.border }]}>
+      <View style={[styles.prize, { borderColor: hue ? `${hue}80` : colors.border }]}>
         <View style={{ height: tall }}>
           <TypePicture format={t.format} width={w} height={tall} hue={hue} glow={{ x: w - at.right - cardW / 2, y: at.top + (cardW * CARD_RATIO) / 2, r: cardW * 1.45 }} />
         </View>
         {card && <PowerUp card={card} width={cardW} at={at} />}
         {facts.map(([label, value]) => (
           <View key={label} style={styles.fact} accessible accessibilityLabel={`${label} ${value}`}>
-            <Text color={dark.textMuted}>{label}</Text>
-            <Text color={dark.text} style={styles.value} numberOfLines={1}>{value}</Text>
+            <Text color={colors.textMuted}>{label}</Text>
+            <Text color={colors.text} style={styles.value} numberOfLines={1}>{value}</Text>
           </View>
         ))}
       </View>
@@ -161,7 +161,6 @@ export function Numbers({ tournament: t, gameId, nameOf, myId, scoreLabel }: Omi
   );
 }
 
-const dark = palettes.dark;
 
 const styles = StyleSheet.create({
   heading: { marginBottom: space.sm, fontFamily: fonts.display, fontSize: 24, lineHeight: 28, letterSpacing: 0.5 },
@@ -181,7 +180,7 @@ const styles = StyleSheet.create({
   figure: { fontFamily: fonts.display, fontSize: 34, lineHeight: 38 },
   figureSmall: { fontSize: 22, lineHeight: 26, letterSpacing: 0.4 },
   prize: { borderRadius: radius.surface, borderWidth: 1, backgroundColor: STAGE, overflow: 'hidden' },
-  fact: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md, minHeight: 44, marginHorizontal: space.lg, borderTopWidth: 1, borderTopColor: dark.surfaceRaised },
+  fact: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md, minHeight: 44, marginHorizontal: space.lg, borderTopWidth: 1, borderTopColor: colors.surfaceRaised },
   value: { flexShrink: 1, fontFamily: fonts.medium },
   faces: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg, paddingVertical: space.lg },
   person: { width: 64, alignItems: 'center', gap: space.xs },

@@ -23,8 +23,8 @@ import com.abdaalrana.arena.games.GameRegistry;
 /**
  * Adds every title in each game's seed file (seedTitles: a CSV with a "name" column and an optional
  * "retired" one) that the database doesn't have yet, and retires or brings back titles as the file
- * says (titles.retired_at: never drawn again, still shown in history). Never removes or renames one, and
- * never retires a title that is held or was played for: those keep their history and stay in the draw.
+ * says (titles.retired_at: never drawn again, still shown in history). Never removes or renames one (a
+ * rename is a migration, like V47), and never retires a title that is held or was played for: those keep their history and stay in the draw.
  * Runs after the games table is in step (GameCatalogSync is order 0).
  */
 @Component

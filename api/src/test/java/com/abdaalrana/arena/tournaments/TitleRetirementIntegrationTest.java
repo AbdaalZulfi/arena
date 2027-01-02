@@ -31,7 +31,7 @@ class TitleRetirementIntegrationTest extends IntegrationTest {
     @Test
     void retiringNeverTouchesATitleThatWasPlayedFor() {
         // The shipped seed retires 50 titles, and none that a tournament was played for.
-        assertThat(retiredAt("The Wolf King")).isNotNull();
+        assertThat(retiredAt("Wolf King")).isNotNull();
         assertThat(retiredAt("Maniac Monarch")).isNull();
 
         League league = newLeague();

@@ -77,9 +77,11 @@ public final class TournamentDtos {
     /**
      * The next tournament's kind: "fight" (a held title comes back) or "new" (a new title). at: when it
      * starts by itself (a day after the last one ended; Arena announces it an hour before); null while one
-     * is open or before the first.
+     * is open or before the first. A title fight says early which title comes back and who defends it
+     * (owner 2027-01-02); titleId, title and defenderUserId are null for a new title, which stays a surprise.
      */
-    public record NextTournamentDto(String kind, @ApiNullable Instant at) {
+    public record NextTournamentDto(String kind, @ApiNullable Instant at, @ApiNullable Long titleId, @ApiNullable String title,
+            @ApiNullable Long defenderUserId) {
     }
 
     public record TournamentDto(

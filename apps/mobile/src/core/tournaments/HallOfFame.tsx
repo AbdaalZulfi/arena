@@ -1,13 +1,16 @@
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { Trophy } from 'lucide-react-native';
-import { useRef, useState, type ReactNode } from 'react';
+import { Image } from 'expo-image';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
+import { useLeague } from '@/src/core/league/LeagueProvider';
 import { month, type TitleHold, type Tournament } from '@/src/core/tournaments/api';
-import { colors, fonts, space } from '@/src/theme/tokens';
-import { EmptyState } from '@/src/ui/EmptyState';
-import { settable } from '@/src/ui/press/press';
-import { WoodType } from '@/src/ui/press/WoodType';
+import { borderHue } from '@/src/core/tournaments/borderHues';
+import { fitted } from '@/src/core/tournaments/TournamentCard';
+import { PHONE_RATIO, STAGE } from '@/src/core/tournaments/TypePicture';
+import { gameModules } from '@/src/games/registry';
+import { colors, fonts, radius, space, themeName } from '@/src/theme/tokens';
 import { Sheet } from '@/src/ui/Sheet';
 import { Text } from '@/src/ui/Text';
 
@@ -21,88 +24,58 @@ interface Props {
   members: Member[];
   holds: TitleHold[];
   tournaments: Tournament[];
-  myId: number | null;
   /**
-   * Tablets and desktops (PLAN.md 8, 2026-12-17): how wide the wall is (a desktop's column), and split:
-   * the King's print on the left, the rest beside it (tablets, under the tournament card).
+   * Tablets and desktops (PLAN.md 8, 2026-12-17): how wide the hall is (a desktop's column), and split:
+   * the throne on the left, the rafters beside it (tablets, under the tournament card).
    */
   width?: number;
   split?: boolean;
 }
 
-interface Legend extends Member {
-  wins: number;
-  holding: number;
-  /** When they last won one (0: never). */
-  lastWin: number;
-  played: number;
-  /** Who took the last title this player lost. */
-  lostTo: number | null;
-}
-
 /** The hall is as wide as a phone, also on a big screen. */
 const WALL = 560;
 const SPLIT_GAP = 32;
+/** The same hall twice: by night for the dark theme, by day for the light one (owner 2027-01-02). */
+const day = themeName === 'light';
+const PICTURES = day
+  ? {
+      throne: require('@/assets/hall/throne-day.webp') as number,
+      empty: require('@/assets/hall/empty-day.webp') as number,
+      rafters: require('@/assets/hall/rafters-day.webp') as number,
+      cloth: require('@/assets/hall/cloth-day.webp') as number,
+    }
+  : {
+      throne: require('@/assets/hall/throne.webp') as number,
+      empty: require('@/assets/hall/empty.webp') as number,
+      rafters: require('@/assets/hall/rafters.webp') as number,
+      cloth: require('@/assets/hall/cloth.webp') as number,
+    };
+
+const and = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? ''));
 
 /**
- * The Hall of Fame (redesigned 2026-12-16, user: "messy, too much space"): a wall, not a stack of
- * cards. The King's name in gold across the page and nothing else (owner 2026-12-19: no hero's face, since
- * nobody plays one hero, and no photo either: "just the name is fine"); every title with who holds it (tap:
- * everyone who ever did); and one line for each player with empty hands. Everyone has one place on it.
+ * The Hall of Fame (owner 2027-01-02: "the top segment is showing man who's king, and below it we have the rafters"):
+ * the throne with the King's crown on it, and under it every title as a banner in its own colour with its name and
+ * who holds it (tap: everyone who ever did). Only titles: a season isn't an event, its champion is in Stats.
  * **There is a King only when one player has won more titles than everyone else** (owner 2026-12-19: "how
  * is somebody a king if he has one title and another player also has one?"): level at the top, the throne
- * is empty and the page says who is level.
- * Only titles: a season isn't an event, its champion is in Stats (user decision 2026-12-16).
+ * is empty and unlit and it says who is level.
  */
-export function HallOfFame({ members, holds, tournaments, myId, width: fixed, split }: Props) {
+export function HallOfFame({ members, holds, tournaments, width: fixed, split }: Props) {
   const { width: screen } = useWindowDimensions();
   const sheet = useRef<BottomSheetModal>(null);
   const [titleId, setTitleId] = useState<number | null>(null);
   const width = fixed ?? Math.min(screen - space.edge * 2, WALL);
-  // Split: two columns with a gutter between; the King's print is as wide as one.
-  const print = split ? (width - SPLIT_GAP) / 2 : width;
+  const held = holds.filter((h) => !h.until).sort((a, b) => Date.parse(b.since) - Date.parse(a.since));
+  // Split: two columns with a gutter between.
+  const column = split && held.length > 0 ? (width - SPLIT_GAP) / 2 : Math.min(width, WALL);
   const nameOf = (id: number | null | undefined) => members.find((m) => m.userId === id)?.name ?? 'A player';
 
-  const finished = tournaments.filter((t) => t.status === 'finished');
-  const held = holds.filter((h) => !h.until);
-
-  const legends: Legend[] = members
-    .filter((m) => m.active)
-    .map((m) => {
-      const lost = holds
-        .filter((h) => h.userId === m.userId && h.until)
-        .sort((a, b) => Date.parse(b.until!) - Date.parse(a.until!))[0];
-      return {
-        ...m,
-        wins: finished.filter((t) => t.championUserId === m.userId).length,
-        holding: held.filter((h) => h.userId === m.userId).length,
-        lastWin: Math.max(0, ...finished.filter((t) => t.championUserId === m.userId).map((t) => Date.parse(t.endedAt ?? t.createdAt))),
-        played: finished.filter((t) => t.entries.some((e) => e.userId === m.userId)).length,
-        lostTo: (lost && holds.find((h) => h.titleId === lost.titleId && h.since === lost.until && h.userId !== m.userId)?.userId) ?? null,
-      };
-    })
-    // Most titles won first; on the same number, most held now, then the last one to win (the order of the lists).
-    .sort((a, b) => b.wins - a.wins || b.holding - a.holding || b.lastWin - a.lastWin);
-
-  const most = legends[0]?.wins ?? 0;
-  if (most === 0) return <EmptyState icon={Trophy} title="The hall is empty" body="Win a tournament and you're the first King." />;
-  // The King has won more than anyone else. Level at the top: nobody is, and the throne is empty.
-  const level = legends.filter((l) => l.wins === most);
-  const king = level.length === 1 ? level[0]! : null;
-  const empty = legends.filter((l) => l !== king && l.holding === 0);
-  const titles = (n: number) => `${n} ${n === 1 ? 'title' : 'titles'}`;
-  const names = level.map((l) => l.name);
-  const levelNames = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? '');
-
-  const reign = king
-    ? [`${titles(king.wins)} won`, king.holding > 0 && king.holding !== king.wins && `${king.holding} held now`].filter(Boolean).join(', ')
-    : `${levelNames}: ${titles(most)} each`;
-
-  // Only you see how far the throne is.
-  const me = legends.find((l) => l.userId === myId);
-  const away = me ? most - me.wins + 1 : 0;
-  const chase = !me ? null : me === king ? 'Yours until somebody wins more.' : `${away} more ${away === 1 ? 'title' : 'titles'} and the throne is yours.`;
-  const headline = king ? king.name : 'No King';
+  const wins = (id: number) => tournaments.filter((t) => t.status === 'finished' && t.championUserId === id).length;
+  const players = members.filter((m) => m.active).map((m) => ({ ...m, wins: wins(m.userId) }));
+  const most = Math.max(0, ...players.map((p) => p.wins));
+  const top = players.filter((p) => p.wins === most);
+  const king = most > 0 && top.length === 1 ? top[0]! : null;
 
   const open = (id: number) => {
     setTitleId(id);
@@ -110,28 +83,10 @@ export function HallOfFame({ members, holds, tournaments, myId, width: fixed, sp
   };
   const lineage = holds.filter((h) => h.titleId === titleId).sort((a, b) => Date.parse(b.since) - Date.parse(a.since));
 
-  const walls = (
-    <>
-      {held.length > 0 && (
-        <Wall title="Titles">
-          {held.map((h) => (
-            <Line key={h.titleId} left={h.title} right={nameOf(h.userId)} onPress={() => open(h.titleId)}
-              label={`${h.title}, held by ${nameOf(h.userId)}. Everyone who held it`} />
-          ))}
-        </Wall>
-      )}
-
-      {empty.length > 0 && (
-        <Wall title="Empty-handed">
-          {empty.map((l) => (
-            <View key={l.userId} style={styles.line} accessible accessibilityLabel={`${l.name}. ${roast(l, nameOf)}`}>
-              <Text fixed style={[styles.entry, styles.nobody]} numberOfLines={1}>{l.name}</Text>
-              <Text variant="label" muted style={styles.roast} numberOfLines={1}>{roast(l, nameOf)}</Text>
-            </View>
-          ))}
-        </Wall>
-      )}
-
+  return (
+    <View style={[split ? styles.split : styles.hall, { width }]}>
+      <Throne king={king} width={column} line={king ? 'The King' : most === 0 ? 'Win a tournament and the throne is yours.' : `${and(top.map((p) => p.name))} are level`} />
+      {held.length > 0 && <Rafters held={held} nameOf={nameOf} width={column} onOpen={open} />}
       <Sheet ref={sheet} title={lineage[0]?.title ?? 'Title'}>
         <View>
           {lineage.map((h, i) => (
@@ -145,101 +100,107 @@ export function HallOfFame({ members, holds, tournaments, myId, width: fixed, sp
           ))}
         </View>
       </Sheet>
-    </>
+    </View>
   );
-  // Gold is the King's; an empty throne is set in the page's own ink.
-  const portrait = settable(headline) ? <WoodType text={headline} width={print} ink={king ? colors.winner : colors.textMuted} maxHeight={220} /> : (
-    <Text fixed style={[styles.plainName, !king && styles.nobody]}>{headline}</Text>
-  );
-  const crown = (
-    <>
-      <View style={styles.reign}>
-        {king ? <Text style={styles.bold} color={colors.winner}>♛ The King</Text> : <Text style={styles.bold}>The throne is empty</Text>}
-        <Text muted style={styles.reignLine} numberOfLines={1}>{reign}</Text>
-      </View>
-      {chase && <Text style={styles.chase}>{chase}</Text>}
-    </>
-  );
+}
 
-  // Tablets: the print on the left, the King's line, the titles and the empty-handed on the right.
-  if (split) {
-    return (
-      <View style={[styles.split, { width }]}>
-        <View style={{ width: print }} accessible accessibilityLabel={king ? `The King: ${king.name}` : 'No King'}>{portrait}</View>
-        <View style={[styles.wallSide, { width: print }]}>
-          <View accessible accessibilityLabel={`${reign}. ${chase ?? ''}`}>{crown}</View>
-          {walls}
+function Face({ id, name, size }: { id: number; name: string; size: number }) {
+  const { current } = useLeague();
+  const Avatar = current ? gameModules[current.gameId]?.ProfileAvatar : undefined;
+  return Avatar && current ? <Avatar leagueId={current.id} userId={id} name={name} size={size} /> : null;
+}
+
+/** The throne, with the crown on it while there is a King. */
+function Throne({ king, line, width }: { king: { userId: number; name: string; wins: number } | null; line: string; width: number }) {
+  const w = width - 2, h = Math.round(w * PHONE_RATIO);
+  const headline = king?.name ?? 'No King';
+  const room = w - space.lg * 2 - (king ? 56 + space.md : 0);
+  const size = useMemo(() => fitted([headline], room, 48), [headline, room]);
+  const titles = king ? `${king.wins} ${king.wins === 1 ? 'title' : 'titles'}` : null;
+  return (
+    <View style={[styles.card, { width }]} accessible accessibilityLabel={king ? `The King: ${king.name}, ${titles}` : `No King. ${line}`}>
+      <View style={{ height: h }}>
+        <Image source={king ? PICTURES.throne : PICTURES.empty} style={StyleSheet.absoluteFill} contentFit="cover" />
+        <Svg style={StyleSheet.absoluteFill} width={w} height={h + 1}>
+          <Defs><LinearGradient id="throneFade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0.7" stopColor={STAGE} stopOpacity={0} /><Stop offset="0.99" stopColor={STAGE} stopOpacity={1} /></LinearGradient></Defs>
+          <Rect width={w} height={h + 1} fill="url(#throneFade)" />
+        </Svg>
+      </View>
+      {titles && <View style={styles.chip}><Text variant="small" color={colors.text}>{titles}</Text></View>}
+      <View style={styles.foot}>
+        {king && <Face id={king.userId} name={king.name} size={56} />}
+        <View style={styles.flex}>
+          <Text fixed numberOfLines={1} style={[styles.name, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{headline}</Text>
+          <Text variant="small" color={colors.textMuted}>{line}</Text>
         </View>
       </View>
-    );
-  }
+    </View>
+  );
+}
 
+/** Every title that is held, hanging from the rafters, the newest first. */
+function Rafters({ held, nameOf, width, onOpen }: { held: TitleHold[]; nameOf: (id: number) => string; width: number; onOpen: (titleId: number) => void }) {
+  const w = width - 2;
   return (
-    <View style={[styles.wall, { width }]}>
-      <View accessible accessibilityLabel={`${king ? `The King: ${king.name}` : 'No King, the throne is empty'}. ${reign}. ${chase ?? ''}`}>
-        {portrait}
-        {crown}
+    <View style={[styles.card, { width }]}>
+      <Image source={PICTURES.rafters} style={{ position: 'absolute', left: 0, top: -Math.round(w * 0.1), width: w, height: Math.round((w * 1900) / 1080) }} contentFit="fill" />
+      <Svg style={{ position: 'absolute', left: 0, top: w * 1.3 }} width={w} height={w * 0.37}>
+        <Defs><LinearGradient id="rafterFade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={STAGE} stopOpacity={0} /><Stop offset="0.95" stopColor={STAGE} stopOpacity={1} /></LinearGradient></Defs>
+        <Rect width={w} height={w * 0.37} fill="url(#rafterFade)" />
+      </Svg>
+      <View style={[styles.banners, { paddingTop: Math.round(w * 0.16) }]}>
+        {held.map((h) => <View key={h.titleId} style={styles.cell}><Banner hold={h} name={nameOf(h.userId)} width={Math.floor(w / 3) - 5} onPress={() => onOpen(h.titleId)} /></View>)}
       </View>
-      {walls}
     </View>
   );
 }
 
-/**
- * One line from the record, so people go and take a title (user decision 2026-12-14). Picked by player,
- * so it stays the same between visits.
- */
-function roast(l: Legend, nameOf: (id: number) => string): string {
-  const pick = (lines: string[]) => lines[l.userId % lines.length]!;
-  if (l.lostTo) return pick([`Dethroned by ${nameOf(l.lostTo)}.`, `${nameOf(l.lostTo)} took the crown.`, `Lost it to ${nameOf(l.lostTo)}.`]);
-  if (l.wins > 0) return pick(['Used to be somebody.', 'Washed former champ.', 'Former champ, now nobody.']);
-  if (l.played > 0) return pick([`${l.played} played, 0 crowns.`, 'Participation award winner.', 'Shows up, loses, goes home.']);
-  return pick(['Zero titles. Zero excuses.', "Hasn't even tried.", 'Professional spectator.']);
-}
+// The banner's edge, on its picture's own 600 by 880, and the width its sizes are drawn for.
+const EDGE = 'M79 62 V810 L300 711 L521 810 V62';
+const DRAWN = 111;
 
-function Wall({ title, children }: { title: string; children: ReactNode }) {
+/** One title: the cloth edged in its colour, its name (the last word on its own line), and who holds it. */
+function Banner({ hold, name, width: w, onPress }: { hold: TitleHold; name: string; width: number; onPress: () => void }) {
+  const hue = borderHue(hold.frame?.border);
+  const h = Math.round(w * 1.62), k = w / DRAWN;
+  const words = hold.title.replace(/ (?=\S+$)/, '\n');
+  const size = useMemo(() => fitted(words.split('\n'), w * 0.68, (words.includes('\n') ? 16 : 20) * k), [words, w, k]);
+  const id = `cloth${hold.titleId}`;
   return (
-    <View>
-      <Text variant="label" muted accessibilityRole="header" style={styles.head}>
-        {title}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
-/** What was won on the left, who won it on the right, like names cut into a wall. */
-function Line({ left, right, label, onPress }: { left: string; right: string; label: string; onPress?: () => void }) {
-  return (
-    <Pressable accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={label} disabled={!onPress} onPress={onPress}
-      style={({ pressed }) => [styles.line, pressed && styles.pressed]}>
-      <Text fixed style={[styles.entry, styles.flex]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-        {left}
-      </Text>
-      <Text fixed style={[styles.entry, styles.winner]} numberOfLines={1}>
-        {right}
-      </Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${hold.title}, held by ${name}. Everyone who held it`}
+      style={({ pressed }) => [{ width: w, height: h }, pressed && styles.pressed]}>
+      <Image source={PICTURES.cloth} style={StyleSheet.absoluteFill} contentFit="fill" />
+      <Svg style={StyleSheet.absoluteFill} width={w} height={h} viewBox="0 0 600 880" preserveAspectRatio="none">
+        <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={hue} stopOpacity={0.34} /><Stop offset="0.75" stopColor={hue} stopOpacity={0.04} /></LinearGradient></Defs>
+        <Path d={`${EDGE} Z`} fill={`url(#${id})`} />
+        <Path d={EDGE} fill="none" stroke={hue} strokeWidth={13} strokeLinejoin="miter" />
+      </Svg>
+      <View style={[styles.onCloth, { top: h * 0.12 }]}>
+        <View style={{ height: 44 * k, justifyContent: 'center' }}>
+          <Text fixed style={[styles.name, styles.centred, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{words}</Text>
+        </View>
+        <View style={{ marginTop: 8 * k }}><Face id={hold.userId} name={name} size={Math.round(38 * k)} /></View>
+        <Text fixed numberOfLines={1} style={[styles.holder, { fontSize: 12 * k, lineHeight: 16 * k, marginTop: 3 * k, maxWidth: w * 0.66 }]}>{name}</Text>
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  wall: { alignSelf: 'center', gap: 36 },
-  split: { flexDirection: 'row', alignItems: 'flex-start', gap: SPLIT_GAP },
-  wallSide: { gap: 36 },
-  plainName: { fontFamily: fonts.extraBold, fontSize: 56, lineHeight: 64, color: colors.winner },
-  reign: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingTop: space.md },
-  reignLine: { flexShrink: 1 },
-  chase: { paddingTop: space.xs },
-  bold: { fontFamily: fonts.bold },
-  head: { paddingBottom: space.sm },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 52, borderTopWidth: 1, borderTopColor: colors.border },
-  rule: { borderTopWidth: 1, borderTopColor: colors.border },
-  entry: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30, color: colors.text, letterSpacing: 0.5 },
-  winner: { color: colors.winner },
-  nobody: { color: colors.textMuted },
-  roast: { flex: 1, textAlign: 'right' },
+  hall: { alignSelf: 'center', alignItems: 'center', gap: space.lg },
+  split: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: SPLIT_GAP },
+  card: { borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: STAGE, overflow: 'hidden' },
+  chip: { position: 'absolute', right: space.md, top: space.md, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: colors.overlay, justifyContent: 'center' },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.lg },
+  name: { fontFamily: fonts.display, letterSpacing: 0.5, color: colors.text },
+  centred: { textAlign: 'center' },
+  banners: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: space.md, paddingBottom: space.lg },
+  cell: { width: '33.33%', alignItems: 'center' },
+  onCloth: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  holder: { color: day ? colors.textMuted : '#C3CAD6', textAlign: 'center' },
   past: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60 },
+  rule: { borderTopWidth: 1, borderTopColor: colors.border },
+  bold: { fontFamily: fonts.bold },
   pressed: { opacity: 0.6 },
   flex: { flex: 1 },
 });
