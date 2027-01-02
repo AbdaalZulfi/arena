@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { Worn } from '@/src/core/tags/Worn';
 import type { MlbbBootstrap, MlbbMatch } from '@/src/games/mlbb/api';
 import { HeroArt } from '@/src/games/mlbb/HeroArt';
 import { initials } from '@/src/games/mlbb/heroes/HeroTile';
@@ -67,11 +68,13 @@ export function MatchDetail({ boot, match: m, season, nameOf, height, onOptions 
   const who = (userId: number, hero: Hero | null, kills: number, won: boolean, right?: boolean) => (
     <View style={[styles.who, right ? styles.whoRight : styles.whoLeft]} accessible
       accessibilityLabel={`${nameOf(userId)}${hero ? ` as ${hero.name}` : ''}, ${kills} kills${won ? ', won' : ''}`}>
-      <Text fixed numberOfLines={1} style={styles.name} color={won ? colors.winner : colors.text}>
-        {won && right ? '♛ ' : ''}
-        {nameOf(userId)}
-        {won && !right ? ' ♛' : ''}
-      </Text>
+      <Worn userId={userId} size={24} before={right}>
+        <Text fixed numberOfLines={1} style={styles.name} color={won ? colors.winner : colors.text}>
+          {won && right ? '♛ ' : ''}
+          {nameOf(userId)}
+          {won && !right ? ' ♛' : ''}
+        </Text>
+      </Worn>
       <Text variant="small" muted numberOfLines={1}>
         {hero?.name ?? 'No hero'}
       </Text>

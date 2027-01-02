@@ -14,12 +14,14 @@ import com.abdaalrana.arena.common.ApiException;
 import com.abdaalrana.arena.games.GameDefinition;
 import com.abdaalrana.arena.games.GameModule;
 import com.abdaalrana.arena.games.GameRegistry;
+import com.abdaalrana.arena.games.mlbb.matches.MatchTags;
 import com.abdaalrana.arena.games.mlbb.matches.SeasonChampion;
 import com.abdaalrana.arena.games.mlbb.roles.LeagueRole;
 import com.abdaalrana.arena.games.mlbb.roles.LeagueRoleRepository;
 import com.abdaalrana.arena.games.mlbb.tournaments.Horses;
 import com.abdaalrana.arena.leagues.League;
 import com.abdaalrana.arena.leagues.LeagueRepository;
+import com.abdaalrana.arena.tags.TagCount;
 
 /**
  * Mobile Legends, game module #1 (PLAN.md 1.1): 1v1 matches with heroes, kills and a wheel of roles.
@@ -125,6 +127,17 @@ public class MlbbModule implements GameModule {
                 where season_id = :s and deleted_at is null order by match_no""")
                 .param("s", seasonId)
                 .query((rs, n) -> new SeasonChampion.Played(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getInt(4), rs.getInt(5)))
+                .list());
+    }
+
+    @Override
+    public List<TagCount> tags(Long leagueId) {
+        return MatchTags.of(jdbc.sql("""
+                select player1_id, player2_id, winner_id, score1, score2, character1_id, character2_id, role from matches
+                where league_id = :l and deleted_at is null order by created_at, id""")
+                .param("l", leagueId)
+                .query((rs, n) -> new MatchTags.Played(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getInt(4), rs.getInt(5),
+                        rs.getLong(6), rs.getLong(7), rs.getString(8)))
                 .list());
     }
 

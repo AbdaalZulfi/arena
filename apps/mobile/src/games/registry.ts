@@ -12,7 +12,7 @@ import { PlayScreen } from '@/src/games/mlbb/screens/PlayScreen';
 import { useLiveSeries } from '@/src/games/mlbb/live';
 import { applyLiveEvent } from '@/src/games/mlbb/liveCache';
 import { StatsScreen } from '@/src/games/mlbb/screens/StatsScreen';
-import { ProfileAvatar, ProfileHero } from '@/src/games/mlbb/faces';
+import { ProfileAvatar } from '@/src/games/mlbb/faces';
 import { SeasonPoster, SeasonPosterPreview } from '@/src/games/mlbb/season/SeasonPoster';
 import { SeasonRecap } from '@/src/games/mlbb/season/SeasonRecap';
 import { TournamentRecap } from '@/src/games/mlbb/tournaments/TournamentRecap';
@@ -80,8 +80,6 @@ export interface GameModuleScreens {
   ProfileAvatar?: ComponentType<{ leagueId: number; userId: number; name: string; size: number }>;
   /** A player's face printed in ink, filling a width × height box (MLBB: their hero in halftone): the Events card on wide screens. */
   PlayerInk?: ComponentType<{ leagueId: number; userId: number; width: number; height: number; ink: string; fadeSides?: number; style?: StyleProp<ViewStyle> }>;
-  /** The top of the profile sheet: the big face (MLBB: tap to pick any hero), name, the season at a glance. */
-  ProfileHero?: ComponentType<{ leagueId: number; userId: number; name: string; subtitle: string }>;
   /** Extra choices on the new-tournament page (MLBB: banned heroes), saved after it's announced. */
   tournamentSetup?: {
     Picker: ComponentType<{ leagueId: number; value: number[]; onChange: (ids: number[]) => void }>;
@@ -124,7 +122,6 @@ export const gameModules: Record<string, GameModuleScreens> = {
   mlbb: { AdminRows: ArtStyleRow, LiveBar, LiveIcon, eventKeys: mlbbEventKeys, onEvent: applyLiveEvent, forget: forgetArt, Guide, Play: PlayScreen, Stats: StatsScreen, History: HistoryScreen, FaceOff: FaceOffScreen, MatchReveal, SeasonRecap, TournamentRecap, SeasonPoster,
     PosterPreview: SeasonPosterPreview,
     ProfileAvatar,
-    ProfileHero,
     PlayerInk,
     tournamentSetup: { Picker: BanPicker, save: saveBans },
     TournamentPanel,

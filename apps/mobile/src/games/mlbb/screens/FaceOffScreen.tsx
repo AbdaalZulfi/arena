@@ -14,6 +14,7 @@ import { useSession } from '@/src/core/session/SessionProvider';
 import { useLaunched } from '@/src/core/shell/launched';
 import { useStage } from '@/src/core/shell/Stage';
 import { kv } from '@/src/core/storage/kv';
+import { Worn } from '@/src/core/tags/Worn';
 import { useAllMatches, useMlbbBootstrap, type MlbbBootstrap } from '@/src/games/mlbb/api';
 import { HeroPickerPanel } from '@/src/games/mlbb/heroes/HeroPickerPanel';
 import { HeroPickerSheet } from '@/src/games/mlbb/heroes/HeroPickerSheet';
@@ -618,10 +619,12 @@ function FaceOff({ leagueId, boot, roleParam, leftId, rightId, seriesId }: FaceO
             disabled={readOnly || watchPick}
             onPress={() => score.setWinner(isWinner ? null : side)}
             hitSlop={8}>
-            <Text fixed numberOfLines={1} style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.02) }]} color={tone}>
-              {isWinner ? '♛ ' : ''}
-              {nameOf(id)}
-            </Text>
+            <Worn userId={id} size={Math.round(nameSize * 0.8)}>
+              <Text fixed numberOfLines={1} style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.02) }]} color={tone}>
+                {isWinner ? '♛ ' : ''}
+                {nameOf(id)}
+              </Text>
+            </Worn>
           </Pressable>
         </View>
 

@@ -4,8 +4,10 @@ import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 
+import { Worn } from '@/src/core/tags/Worn';
 import { PlayerFace } from '@/src/games/mlbb/stats/PlayerFace';
 import { colors, fonts, radius, space, themeName } from '@/src/theme/tokens';
+import { LIGHT_W, Spotlight } from '@/src/ui/Spotlight';
 import { Text } from '@/src/ui/Text';
 
 const day = themeName === 'light';
@@ -13,22 +15,12 @@ const COINS = {
   gold: [require('@/assets/stats/coin-gold.webp') as number, require('@/assets/stats/coin-gold-ten.webp') as number],
   steel: [require('@/assets/stats/coin-steel.webp') as number, require('@/assets/stats/coin-steel-ten.webp') as number],
 } as const;
-/**
- * Behind the towers there is no picture, only the page (owner 2027-01-02: "right now it clearly looks like an
- * image"): soft light and sparkles, see-through and without an edge, each in the theme's own tone.
- */
-const LIGHT = require('@/assets/stats/light.webp') as number;
-const SPARKLES = require('@/assets/stats/sparkles.webp') as number;
-const LIGHT_TONE = day ? '#AFC3E8' : '#8FB0EE';
-const SPARKLE_TONE = day ? '#7F97C6' : '#DCE7FF';
-
 /** A coin picture's height over its width, and how much of the width one coin's edge is tall. */
 const COIN_RATIO = 132 / 320;
 const COIN_STEP = 1 / 15;
-/** The towers' room on a phone. The light is twice as wide, so a big screen sees more of it at the same size. */
+/** The towers' room on a phone. */
 const ROOM_W = 390;
 const ROOM_H = 440;
-const LIGHT_W = 780;
 /** From the room's bottom to where the towers stand. */
 const FLOOR = 36;
 /** As tall as a tower gets: a longer season packs its coins tighter. */
@@ -189,12 +181,7 @@ export function Towers({ rows, nights, seasonName, champion, nameOf, onOpen, ble
         {w > 0 && (
           <>
             <View style={{ height, overflow: 'hidden' }}>
-              {[
-                { source: LIGHT, tone: LIGHT_TONE },
-                { source: SPARKLES, tone: SPARKLE_TONE },
-              ].map((x) => (
-                <Image key={x.tone} source={x.source} fadeDuration={0} tintColor={x.tone} style={{ position: 'absolute', width: LIGHT_W * scale, height, left: (w - LIGHT_W * scale) / 2 }} />
-              ))}
+              <Spotlight width={w} height={height} />
               <Text fixed accessibilityRole="header" style={styles.title} numberOfLines={1} adjustsFontSizeToFit>
                 {title}
               </Text>
@@ -223,9 +210,11 @@ export function Towers({ rows, nights, seasonName, champion, nameOf, onOpen, ble
                   <Text fixed style={styles.wins} color={gold === r.userId ? colors.winner : colors.text}>
                     {winsOf(r.userId)}
                   </Text>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {nameOf(r.userId)}
-                  </Text>
+                  <Worn userId={r.userId} size={22} middle>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {nameOf(r.userId)}
+                    </Text>
+                  </Worn>
                 </View>
               ))}
             </View>

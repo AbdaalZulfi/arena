@@ -1450,6 +1450,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "tag" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/WornTagDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "userId" : {
             "format" : "int64",
             "type" : "integer"
@@ -2217,6 +2224,48 @@
         "required" : [ "character1Id", "character2Id", "player1Id", "player2Id", "role" ],
         "type" : "object"
       },
+      "TagBestDto" : {
+        "properties" : {
+          "best" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "userId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "best", "userId" ],
+        "type" : "object"
+      },
+      "TagDto" : {
+        "properties" : {
+          "bests" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TagBestDto"
+            },
+            "type" : "array"
+          },
+          "how" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "need" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rarity" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bests", "how", "key", "name", "need", "rarity" ],
+        "type" : "object"
+      },
       "TakenHeroDto" : {
         "properties" : {
           "by" : {
@@ -2540,6 +2589,14 @@
         "required" : [ "wears" ],
         "type" : "object"
       },
+      "WearTagRequest" : {
+        "properties" : {
+          "key" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "WinnerRequest" : {
         "properties" : {
           "winnerId" : {
@@ -2547,6 +2604,21 @@
             "type" : [ "integer", "null" ]
           }
         },
+        "type" : "object"
+      },
+      "WornTagDto" : {
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "rarity" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "key", "name", "rarity" ],
         "type" : "object"
       }
     },
@@ -3094,6 +3166,43 @@
         "tags" : [ "events-controller" ]
       }
     },
+    "/v1/leagues/{leagueId}/me/tag" : {
+      "put" : {
+        "operationId" : "wearTag",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WearTagRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemberDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tag-controller" ]
+      }
+    },
     "/v1/leagues/{leagueId}/me/wears" : {
       "put" : {
         "operationId" : "wear",
@@ -3239,6 +3348,36 @@
           }
         },
         "tags" : [ "league-admin-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tags" : {
+      "get" : {
+        "operationId" : "leagueTags",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TagDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tag-controller" ]
       }
     },
     "/v1/leagues/{leagueId}/titles" : {

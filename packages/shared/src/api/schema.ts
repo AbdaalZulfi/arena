@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/leagues/{leagueId}/me/tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["wearTag"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/leagues/{leagueId}/me/wears": {
         parameters: {
             query?: never;
@@ -333,6 +349,22 @@ export interface paths {
         };
         get?: never;
         put: operations["setSeasonEnd"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leagues/{leagueId}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["leagueTags"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1890,6 +1922,7 @@ export interface components {
             photo?: number | null;
             /** Format: int32 */
             sortOrder: number;
+            tag?: components["schemas"]["WornTagDto"] | null;
             /** Format: int64 */
             userId: number;
         };
@@ -2170,6 +2203,21 @@ export interface components {
             /** Format: int64 */
             winnerId?: number | null;
         };
+        TagBestDto: {
+            /** Format: int32 */
+            best: number;
+            /** Format: int64 */
+            userId: number;
+        };
+        TagDto: {
+            bests: components["schemas"]["TagBestDto"][];
+            how: string;
+            key: string;
+            name: string;
+            /** Format: int32 */
+            need: number;
+            rarity: string;
+        };
         TakenHeroDto: {
             by: string;
             /** Format: int64 */
@@ -2285,9 +2333,17 @@ export interface components {
             titleId?: number | null;
             wears: string;
         };
+        WearTagRequest: {
+            key?: string | null;
+        };
         WinnerRequest: {
             /** Format: int64 */
             winnerId?: number | null;
+        };
+        WornTagDto: {
+            key: string;
+            name: string;
+            rarity: string;
         };
     };
     responses: never;
@@ -2735,6 +2791,32 @@ export interface operations {
             };
         };
     };
+    wearTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WearTagRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MemberDto"];
+                };
+            };
+        };
+    };
     wear: {
         parameters: {
             query?: never;
@@ -2831,6 +2913,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SeasonDto"];
+                };
+            };
+        };
+    };
+    leagueTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagDto"][];
                 };
             };
         };

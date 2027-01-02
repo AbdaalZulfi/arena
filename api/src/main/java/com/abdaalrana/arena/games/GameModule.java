@@ -2,10 +2,12 @@ package com.abdaalrana.arena.games;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import com.abdaalrana.arena.leagues.League;
+import com.abdaalrana.arena.tags.TagCount;
 
 /**
  * One game's module (PLAN.md 1.1): its own match model, endpoints (under /v1/{gameId}/...), stats
@@ -51,6 +53,11 @@ public interface GameModule {
      * so a result fixed or deleted takes it back.
      */
     default void onChargesSettled(Long tournamentId) {
+    }
+
+    /** The tags this game has of its own (PLAN.md 9.3e), and how far everyone in the league has got with each. */
+    default List<TagCount> tags(Long leagueId) {
+        return List.of();
     }
 
     /** Called in the same transaction when the admin creates a league for this game. */

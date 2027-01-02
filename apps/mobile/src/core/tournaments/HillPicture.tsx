@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { Worn } from '@/src/core/tags/Worn';
 import { HILL_WINS, type Hill } from '@/src/core/tournaments/api';
 import { HillPips } from '@/src/core/tournaments/HillPips';
 import type { PictureProps } from '@/src/core/tournaments/Step';
@@ -36,7 +37,7 @@ export function HillPicture({ tournament: t, hill, leagueId, nameOf, face: Face,
     return (
       <View style={[styles.spot, { left: W * x - 60, top: H * y }]} accessible accessibilityLabel={`${nameOf(id)}, ${says}, ${winsOf(id)} of ${HILL_WINS} wins as king`}>
         {Face && <View style={[styles.ring, { borderColor: won ? colors.winner : colors.text }]}><Face leagueId={leagueId} userId={id} name={nameOf(id)} size={size} /></View>}
-        <Text fixed style={styles.name} color={won ? colors.winner : colors.text} numberOfLines={1}>{nameOf(id)}</Text>
+        <Worn userId={id} size={20} middle><Text fixed style={styles.name} color={won ? colors.winner : colors.text} numberOfLines={1}>{nameOf(id)}</Text></Worn>
         <HillPips wins={winsOf(id)} won={won} on={colors.text} />
         <View style={styles.says}>
           {id === next && on && <PulseDot />}
@@ -68,7 +69,7 @@ export function HillPicture({ tournament: t, hill, leagueId, nameOf, face: Face,
             <View key={id} style={[styles.row, i > 0 && styles.divider]} accessible accessibilityLabel={`${nameOf(id)}, ${champion == null ? `${ordinal(i + 2)} in line, ` : ''}${winsOf(id)} of ${HILL_WINS} wins as king`}>
               {Face && <Face leagueId={leagueId} userId={id} name={nameOf(id)} size={40} />}
               <View style={styles.flex}>
-                <Text fixed style={styles.rowName} numberOfLines={1}>{nameOf(id)}</Text>
+                <Worn userId={id} size={22}><Text fixed style={styles.rowName} numberOfLines={1}>{nameOf(id)}</Text></Worn>
                 {champion == null && <Text variant="small" muted>{`${ordinal(i + 2)} in line`}</Text>}
               </View>
               <HillPips wins={winsOf(id)} />
