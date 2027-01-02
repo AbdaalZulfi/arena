@@ -1635,6 +1635,22 @@
         "required" : [ "currentPassword", "newPassword" ],
         "type" : "object"
       },
+      "PastTournamentsDto" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TournamentDto"
+            },
+            "type" : "array"
+          },
+          "next" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
       "PhotoDto" : {
         "properties" : {
           "userId" : {
@@ -3357,6 +3373,49 @@
               }
             },
             "description" : "Created"
+          }
+        },
+        "tags" : [ "tournament-controller" ]
+      }
+    },
+    "/v1/leagues/{leagueId}/tournaments/past" : {
+      "get" : {
+        "operationId" : "past",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leagueId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PastTournamentsDto"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "tournament-controller" ]

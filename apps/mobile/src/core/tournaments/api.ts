@@ -1,6 +1,6 @@
 import { ordinal } from '@arena/shared';
 import type { components } from '@arena/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import { apiMessage } from '@/src/core/apiError';
@@ -42,7 +42,7 @@ export function entriesOpen(t: Tournament, now: number = Date.now()): boolean {
   return t.status === 'announced' && (t.joinBy == null || now <= new Date(t.joinBy).getTime());
 }
 
-/** A league's tournaments, newest first (PLAN.md 3.9). Live updates refresh it (the key holds the league id). */
+/** A league's latest 50 tournaments, newest first (PLAN.md 3.9); every older one is in usePastTournaments. Live updates refresh it (the key holds the league id). */
 export function useTournaments(leagueId: number | null) {
   const api = useApi();
   return useQuery({
@@ -53,6 +53,26 @@ export function useTournaments(leagueId: number | null) {
       if (error || !data) throw new Error('Could not load the tournaments');
       return data;
     },
+  });
+}
+
+const PAST_PAGE = 20;
+
+/** Every finished or cancelled tournament, the latest to end first, a page at a time as the page is scrolled (owner 2027-01-02). */
+export function usePastTournaments(leagueId: number | null) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: ['tournaments', leagueId, 'past'],
+    enabled: leagueId !== null,
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await api.GET('/v1/leagues/{leagueId}/tournaments/past', {
+        params: { path: { leagueId: leagueId! }, query: { before: pageParam, limit: PAST_PAGE } },
+      });
+      if (error || !data) throw new Error('Could not load the past tournaments');
+      return data;
+    },
+    getNextPageParam: (page) => page.next ?? undefined,
   });
 }
 
