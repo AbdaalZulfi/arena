@@ -1,8 +1,8 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, ChessKnight, ChevronsUp, Crown, Dices, Flag, HeartCrack, ShieldAlert, Swords, Users, type LucideIcon } from 'lucide-react-native';
+import { ArrowDown, Coins, ArrowUp, ArrowUpDown, Ban, ChessKnight, ChevronsUp, Crown, Dices, Flag, HeartCrack, ShieldAlert, Swords, Users, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { HILL_WINS, ladderRounds, LAST_STEP, type Tournament } from '@/src/core/tournaments/api';
+import { BOUNTY, bountyRounds, HILL_WINS, ladderRounds, LAST_STEP, type Tournament } from '@/src/core/tournaments/api';
 import { LIVES_ROUNDS } from '@/src/core/tournaments/story';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
@@ -39,6 +39,13 @@ function rulesOf(t: Tournament): Rule[] {
         [Users, 'The line', 'Everyone else lines up. The first in line plays the king.'],
         [ArrowUp, 'Beat the king', 'You\'re the king now. The loser goes to the back of the line.'],
         [Crown, 'Win the title', `Win ${HILL_WINS} games while you're king. They don't have to be in a row.`],
+      ];
+    case 'bounty':
+      return [
+        [Swords, 'Play', started ? `Everyone plays everyone ${bountyRounds(n) === 2 ? 'twice' : `${bountyRounds(n)} times`}.` : 'Everyone plays everyone, 5 times with 3 players.'],
+        [Coins, 'Collect', `Everyone starts with a bounty of ${BOUNTY} gold. Beat someone and you get theirs.`],
+        [ArrowUp, 'Your bounty', `Every win in a row adds ${BOUNTY}. Lose and it drops back to ${BOUNTY}.`],
+        [Crown, 'Win the title', 'Have the most gold. If the top two are level, they play one more game.'],
       ];
     case 'climb':
       return [

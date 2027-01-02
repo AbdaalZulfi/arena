@@ -105,9 +105,9 @@ export function tournamentPages(view: TournamentView, userId: number): Page[] {
       { kind: 'gap', height: 16 },
       line(`♛ ${nameOf(champ)}`, gold, { bar: true, maxHeight: 90 }),
       line(how),
-      ...(final ? [line(`${score} in the final against ${nameOf(loserOf(final.series))}`, faint)] : t.format === 'king_of_the_hill' ? [line(`${HILL_WINS} wins as king`, faint)] : ladderOf(t) ? [line(wonBy(t, nameOf), faint)] : []),
-      // On the hill and the ladder nobody is put out: losing there only sends you back.
-      say(mine ? "It's yours. Until somebody beats you for it." : last && !last.won && last.stage !== 'hill' && last.stage !== 'ladder' ? `${nameOf(last.opponentId)} put you out.` : 'Not this time.'),
+      ...(final ? [line(`${score} in the final against ${nameOf(loserOf(final.series))}`, faint)] : t.format === 'king_of_the_hill' ? [line(`${HILL_WINS} wins as king`, faint)] : ladderOf(t) || t.format === 'bounty' ? [line(wonBy(t, nameOf), faint)] : []),
+      // On the hill, the ladder and in Bounty nobody is put out: losing there only sends you back.
+      say(mine ? "It's yours. Until somebody beats you for it." : last && !last.won && last.stage !== 'hill' && last.stage !== 'ladder' && last.stage !== 'bounty' ? `${nameOf(last.opponentId)} put you out.` : 'Not this time.'),
     ],
   });
   if (road.length === 0) return pages;
@@ -141,16 +141,16 @@ export function tournamentPages(view: TournamentView, userId: number): Page[] {
   const yourFinal = !!final && road.some((r) => r.seriesId === final.series.id);
   if (road.length > 1 || !yourFinal) {
     // A table played before a knockout (the Climb's qualifier, a group stage) is one line; The Joust lists its matches.
-    // King of the Hill is three: the first round, as king and as the one taking them on. The Climb is one for each opponent.
-    const TABLES = new Set(['qualifier', 'group', 'round_robin', 'joust', 'hill', 'ladder']);
+    // King of the Hill is three: the first round, as king and as the one taking them on. The Climb and Bounty are one for each opponent.
+    const TABLES = new Set(['qualifier', 'group', 'round_robin', 'joust', 'hill', 'ladder', 'bounty']);
     const hillGames = t.format === 'king_of_the_hill';
-    const knockout = hillGames || !!ladderOf(t) || road.some((r) => !TABLES.has(r.stage));
+    const knockout = hillGames || !!ladderOf(t) || t.format === 'bounty' || road.some((r) => !TABLES.has(r.stage));
     const steps: { text: string; won: boolean }[] = [];
     const tables = new Map<string, { wins: number; losses: number; at: number }>();
     for (const r of road) {
       if (knockout && TABLES.has(r.stage)) {
         const asKing = t.series.find((s) => s.id === r.seriesId)?.player1Id === userId;
-        const name = r.stage === 'ladder' ? `Against ${nameOf(r.opponentId)}` : r.stage === 'hill' ? (asKing ? 'As king' : 'As challenger') : r.stage === 'group' ? 'Group stage' : hillGames ? 'First round' : 'Qualifier';
+        const name = r.stage === 'ladder' || r.stage === 'bounty' ? `Against ${nameOf(r.opponentId)}` : r.stage === 'hill' ? (asKing ? 'As king' : 'As challenger') : r.stage === 'group' ? 'Group stage' : hillGames ? 'First round' : 'Qualifier';
         const tally = tables.get(name) ?? { wins: 0, losses: 0, at: steps.push({ text: '', won: false }) - 1 };
         tables.set(name, { ...tally, wins: tally.wins + (r.won ? 1 : 0), losses: tally.losses + (r.won ? 0 : 1) });
       } else {

@@ -359,7 +359,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: shownTab === k }} onPress={() => switchTab(k)}
                 style={[styles.tab, shownTab === k && styles.tabOn]}>
                 <Text variant="label" color={shownTab === k ? colors.text : colors.textMuted}>
-                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : t.format === 'lucky_lives' ? 'Lives' : t.format === 'king_of_the_hill' ? 'The hill' : t.format === 'climb' ? 'Ladder' : 'Bracket'}
+                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : t.format === 'lucky_lives' ? 'Lives' : t.format === 'king_of_the_hill' ? 'The hill' : t.format === 'climb' ? 'Ladder' : t.format === 'bounty' ? 'Wanted' : 'Bracket'}
                 </Text>
               </Pressable>
             ))}

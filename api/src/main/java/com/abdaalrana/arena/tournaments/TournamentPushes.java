@@ -70,7 +70,7 @@ public class TournamentPushes {
                 "New heroes for your next game. Pick again.", path(t));
     }
 
-    /** Lucky Lives and The Climb: a new round's games are on. Each of its players once, however many games they have in it. */
+    /** Lucky Lives, The Climb and Bounty: a new round's games are on. Each of its players once, however many games they have in it. */
     void round(Tournament t, int round, Collection<Long> players) {
         notifier.toUsers(List.copyOf(players), "Round " + round + " is on", "Your games for " + title(t) + " are up. Pick your heroes.", path(t));
     }

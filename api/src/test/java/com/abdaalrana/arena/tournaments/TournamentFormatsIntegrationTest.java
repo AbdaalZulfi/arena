@@ -334,7 +334,12 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
 
     /** The game of the ladder's newest round between these two. */
     private JsonNode rung(League league, long id, long one, long two) {
-        List<JsonNode> games = series(tournament(league, id), "ladder");
+        return newest(league, id, "ladder", one, two);
+    }
+
+    /** The game between these two in the newest round of this stage. */
+    private JsonNode newest(League league, long id, String stage, long one, long two) {
+        List<JsonNode> games = series(tournament(league, id), stage);
         int round = games.stream().mapToInt(s -> s.get("round").asInt()).max().orElseThrow();
         return games.stream().filter(s -> s.get("round").asInt() == round).filter(s -> {
             List<Long> both = List.of(s.get("player1Id").asLong(), s.get("player2Id").asLong());
@@ -529,7 +534,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
             assertThat(r).hasStatus(201);
             JsonNode t = read(r);
             String format = t.get("format").asString();
-            assertThat(format).isIn("round_robin", "climb", "double_elim", "lucky_lives", "king_of_the_hill").isNotEqualTo(last);
+            assertThat(format).isIn("round_robin", "climb", "double_elim", "lucky_lives", "king_of_the_hill", "bounty").isNotEqualTo(last);
             assertThat(t.get("joinBy").isNull()).as("no entry deadline").isTrue();
             last = format;
             assertThat(postJson(base(league) + "/" + t.get("id").asLong() + "/cancel", Map.of(), league.adminToken())).hasStatusOk();
@@ -1019,5 +1024,77 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
             playOk(league, onTheHill(league, id), b);
         }
         assertThat(tournament(league, id).get("championUserId").asLong()).isEqualTo(b);
+    }
+
+    // ------------------------------------------------------------------ Bounty (owner 2027-01-02)
+
+    /** The winner beats the loser in the newest round. Returns the match's id. */
+    private long collect(League league, long id, long winner, long loser) {
+        return playOk(league, newest(league, id, "bounty", winner, loser), winner);
+    }
+
+    @Test
+    void bountyIsPlayedARoundAtATimeAndAResultTakenBackHoldsTheNextRound() {
+        League league = newLeague();
+        JsonNode t = startWithThree(league, "bounty");
+        long id = t.get("id").asLong();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        assertThat(series(t, null)).hasSize(3).allMatch(s -> s.get("stage").asString().equals("bounty") && s.get("winsNeeded").asInt() == 1);
+        assertThat(rolesByRound(t, "bounty").get(1)).hasSize(3).doesNotHaveDuplicates();
+        // In any order; the next round waits for all three.
+        collect(league, id, a, c);
+        long taken = collect(league, id, a, b);
+        assertThat(series(tournament(league, id), "bounty")).hasSize(3);
+        collect(league, id, b, c);
+        assertThat(series(tournament(league, id), "bounty")).hasSize(6);
+        assertThat(heroes(league, newest(league, id, "bounty", a, b), a)).isEqualTo(3);
+
+        assertThat(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + taken, league.adminToken())).hasStatus(204);
+        assertThat(series(tournament(league, id), "bounty")).hasSize(3);
+        collect(league, id, b, a);
+        assertThat(series(tournament(league, id), "bounty")).hasSize(6);
+        assertThat(tournament(league, id).get("status").asString()).isEqualTo("live");
+    }
+
+    @Test
+    void afterFiveRoundsOfBountyLevelOnGoldOneGameDecidesIt() {
+        League league = newLeague();
+        long id = startWithThree(league, "bounty").get("id").asLong();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        long[][] games = {{c, a}, {b, c}, {b, a}, {a, c}, {b, c}, {b, a}, {b, a}, {c, a}, {b, c}, {c, a}, {b, a}, {c, b}, {a, b}, {b, c}, {c, a}};
+        long last = 0;
+        for (long[] g : games) last = collect(league, id, g[0], g[1]);
+        // a has 200; b (eight wins) and c (five) both have 1300: b and c play for it.
+        JsonNode t = tournament(league, id);
+        assertThat(series(t, "bounty")).hasSize(15);
+        assertThat(t.get("status").asString()).isEqualTo("live");
+        JsonNode decider = series(t, "decider").get(0);
+        assertThat(List.of(decider.get("player1Id").asLong(), decider.get("player2Id").asLong())).containsExactly(b, c);
+
+        // The last result taken back: no decider yet. Played again, still level: c wins the decider, and with it the title.
+        assertThat(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + last, league.adminToken())).hasStatus(204);
+        assertThat(series(tournament(league, id), "decider")).isEmpty();
+        collect(league, id, c, a);
+        playOk(league, series(tournament(league, id), "decider").get(0), c);
+        assertThat(tournament(league, id).get("status").asString()).isEqualTo("finished");
+        assertThat(tournament(league, id).get("championUserId").asLong()).isEqualTo(c);
+    }
+
+    @Test
+    void theMostGoldTakesTheTitleNotTheMostWins() {
+        League league = newLeague();
+        long id = startWithThree(league, "bounty").get("id").asLong();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        long[][] games = {{b, c}, {c, a}, {a, b}, {b, a}, {b, c}, {c, a}, {b, a}, {a, c}, {c, b}, {a, c}, {a, b}, {b, c}, {c, b}, {c, a}, {b, a}};
+        for (long[] g : games) collect(league, id, g[0], g[1]);
+        // b won six games for 800 gold, c only five but for 1200.
+        assertThat(tournament(league, id).get("status").asString()).isEqualTo("finished");
+        assertThat(tournament(league, id).get("championUserId").asLong()).isEqualTo(c);
     }
 }

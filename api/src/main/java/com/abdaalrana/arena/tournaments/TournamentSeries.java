@@ -38,6 +38,8 @@ public class TournamentSeries {
     public static final String LIVES = "lives";
     /** King of the Hill (owner 2027-01-01): a game on the hill. Player 1 is the king, player 2 the challenger. */
     public static final String HILL = "hill";
+    /** Bounty (owner 2027-01-02): a round's game. */
+    public static final String BOUNTY = "bounty";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

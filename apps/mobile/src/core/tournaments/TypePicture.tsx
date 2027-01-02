@@ -19,6 +19,7 @@ const NIGHT: Art = {
   round_robin: { phone: require('@/assets/tournaments/round_robin.webp') as number, wide: require('@/assets/tournaments/round_robin-wide.webp') as number },
   double_elim: { phone: require('@/assets/tournaments/double_elim.webp') as number, wide: require('@/assets/tournaments/double_elim-wide.webp') as number },
   king_of_the_hill: { phone: require('@/assets/tournaments/king_of_the_hill.webp') as number, wide: require('@/assets/tournaments/king_of_the_hill-wide.webp') as number },
+  bounty: { phone: require('@/assets/tournaments/bounty.webp') as number, wide: require('@/assets/tournaments/bounty-wide.webp') as number },
   challenge: { phone: require('@/assets/tournaments/challenge.webp') as number, wide: require('@/assets/tournaments/challenge-wide.webp') as number },
 };
 /** The same scenes in daylight, for the light theme (owner 2027-01-02: the dark ones there looked "very ugly"). */
@@ -28,6 +29,7 @@ const DAY: Art = {
   round_robin: { phone: require('@/assets/tournaments/round_robin-day.webp') as number, wide: require('@/assets/tournaments/round_robin-wide-day.webp') as number },
   double_elim: { phone: require('@/assets/tournaments/double_elim-day.webp') as number, wide: require('@/assets/tournaments/double_elim-wide-day.webp') as number },
   king_of_the_hill: { phone: require('@/assets/tournaments/king_of_the_hill-day.webp') as number, wide: require('@/assets/tournaments/king_of_the_hill-wide-day.webp') as number },
+  bounty: { phone: require('@/assets/tournaments/bounty-day.webp') as number, wide: require('@/assets/tournaments/bounty-wide-day.webp') as number },
   challenge: { phone: require('@/assets/tournaments/challenge-day.webp') as number, wide: require('@/assets/tournaments/challenge-wide-day.webp') as number },
 };
 const day = themeName === 'light';
