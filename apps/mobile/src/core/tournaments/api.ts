@@ -449,6 +449,14 @@ export function separation(t: Tournament, stages: string[], rows: TableRow[], i:
   return because ? { text: because, level: true } : null;
 }
 
+/** A Challenge waiting for its second title: its holder is picking it. */
+export const awaitsStake = (t: Tournament): boolean => t.format === 'challenge' && t.status === 'announced' && t.stake?.titleId == null;
+
+/** What a tournament is called: its title; a Challenge is its two players (owner 2027-01-02: "person versus person"). */
+export function headline(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
+  return t.format === 'challenge' && t.stake ? `${nameOf(t.stake.challengerId)} vs ${nameOf(t.defenderUserId)}` : t.title;
+}
+
 /** How the champion won: "Beat Rauf 3–1 in the final", "Won from step 4", "The last one in, 2 lives left", "3 wins as king", "Most wins, 5". */
 export function wonBy(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
   const champ = t.championUserId;

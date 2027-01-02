@@ -7,9 +7,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useCards, type Card } from '@/src/core/cards/api';
 import { outline } from '@/src/core/cards/outline';
 import { CARD_RATIO, KIND_COLOURS } from '@/src/core/cards/PowerCard';
-import { entriesOpen, FORMAT_NAMES, nextSeries, tookIt, useTournamentAction, wonBy, type Tournament } from '@/src/core/tournaments/api';
+import { awaitsStake, entriesOpen, FORMAT_NAMES, headline, nextSeries, tookIt, useTournamentAction, wonBy, type Tournament } from '@/src/core/tournaments/api';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
+import { StakePick } from '@/src/core/tournaments/StakePick';
 import { PHONE_RATIO, PowerUp, STAGE, STEEL, TypePicture } from '@/src/core/tournaments/TypePicture';
 import { gameModules } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
@@ -35,20 +36,22 @@ export function fitted(lines: string[], room: number, most: number): number {
  * standing beside it, the type small in one corner and how many are in in the other, the title they play for in big words, and one row with the
  * faces, who defends and the one action. The power card opens on a tap; the rest opens the tournament.
  */
-export function TournamentCard({ format, live, when, lines, powerUp = null, faces, holder = null, who, corner, champion = null, leagueId, gameId, nameOf, action, error, label, onOpen }: {
+export function TournamentCard({ format, live, when, lines, powerUp = null, rival = null, faces, holder = null, who, corner, champion = null, leagueId, gameId, nameOf, action, error, label, onOpen }: {
   format: string;
   live: boolean;
   /** When it starts by itself: "starts in 20m". */
   when?: string | null;
-  /** The title played for; a Challenge has two. */
+  /** The title played for; a Challenge its two players. */
   lines: string[];
   powerUp?: Card | null;
+  /** A Challenge: the power-up of the challenger's title, standing on the left. */
+  rival?: Card | null;
   faces: number[];
   /** Who holds the title: a small crown over their face. */
   holder?: number | null;
-  /** Who defends it, or who challenges whom. */
+  /** Who defends it, or what a Challenge is for. */
   who: string;
-  /** The top right corner: "3 in", or a Challenge's "Best of 5". */
+  /** The top right corner: "3 in". */
   corner: string;
   /** Once it's won: the champion is the headline, their face beside it, the title tiny under it and a crown on the right (owner 2027-01-02). */
   champion?: number | null;
@@ -70,9 +73,9 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
   const words = lines.join('\n');
   // Once it's won the champion is the headline, and the title a small line under their name.
   const won = champion !== null;
-  const headline = won ? nameOf(champion) : words;
-  const size = useMemo(() => won ? fitted([headline], w - pad * 2 - WON_FACE - CROWN_W - space.md * 2, wide ? 64 : 48)
-    : fitted(headline.split('\n'), w - pad * 2, wide ? 84 : headline.includes('\n') ? 44 : 58), [headline, w, pad, wide, won]);
+  const big = won ? nameOf(champion) : words;
+  const size = useMemo(() => won ? fitted([big], w - pad * 2 - WON_FACE - CROWN_W - space.md * 2, wide ? 64 : 48)
+    : fitted(big.split('\n'), w - pad * 2, wide ? 84 : big.includes('\n') ? 44 : 58), [big, w, pad, wide, won]);
   // Small, clear of the picture (owner 2027-01-01: "the card is still huge").
   const cardW = Math.round(tall * 0.305);
   const cardAt = { right: Math.round(w * (wide ? 0.12 : 0.08)), top: Math.round((tall - cardW * CARD_RATIO) * 0.45) };
@@ -99,6 +102,7 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
             </View>
           </Pressable>
           {powerUp && <PowerUp card={powerUp} width={cardW} at={cardAt} />}
+          {rival && <PowerUp card={rival} width={cardW} at={{ ...cardAt, right: w - cardAt.right - cardW }} left />}
           <View style={[styles.foot, { paddingHorizontal: pad, paddingBottom: pad }, won && styles.footWon]}>
             <Pressable accessible={false} disabled={!onOpen} onPress={onOpen} style={styles.people}>
               {champion !== null && (
@@ -201,18 +205,24 @@ export function OpenTournament({ tournament: t, leagueId, gameId, nameOf, canJoi
 
   const holder = t.defenderUserId ?? null;
   const defending = holder !== null && holder === myId;
-  const who = holder === null ? 'Nobody holds it' : defending ? 'You defend it' : `${nameOf(holder)} defends it`;
+  // A Challenge is the same card: its two players are the headline, and its holder may still have to pick the other title.
+  const challenge = t.format === 'challenge';
+  const picking = awaitsStake(t);
+  const rival = (challenge && deck.data?.find((c) => c.titleId === t.stake?.titleId)) || null;
+  const title = headline(t, nameOf);
+  const who = picking ? (defending ? 'Pick the title they put up' : `${nameOf(holder)} is picking a title`) : challenge ? 'Winner takes both titles' : holder === null ? 'Nobody holds it' : defending ? 'You defend it' : `${nameOf(holder)} defends it`;
   const inIt = t.entries.length === 0 ? 'Nobody in yet' : `${t.entries.length} in`;
   const when = live ? null : startsIn(t.startsAt ?? t.joinBy);
-  // The holder first, so the crown is always among the faces shown.
-  const faces = t.entries.map((e) => e.userId).sort((a, b) => Number(b === holder) - Number(a === holder)).slice(0, wide ? 6 : 3);
+  // The holder first, so the crown is always among the faces shown; a Challenge's two as its headline names them.
+  const faces = t.entries.map((e) => e.userId).sort((a, b) => (Number(b === holder) - Number(a === holder)) * (challenge ? -1 : 1)).slice(0, wide ? 6 : 3);
 
   return (
-    <TournamentCard format={t.format} live={live} when={when} lines={[t.title]} powerUp={powerUp} faces={faces} holder={holder} who={who} corner={inIt}
+    <TournamentCard format={t.format} live={live} when={when} lines={[title]} powerUp={powerUp} rival={rival} faces={faces} holder={holder} who={who} corner={inIt}
       leagueId={leagueId} gameId={gameId} nameOf={nameOf} error={error} onOpen={open}
-      label={`${t.title}, ${FORMAT_NAMES[t.format] ?? t.format}, ${live ? 'live' : (when ?? 'open to join')}, ${who}, ${inIt}. Open the tournament`}
+      label={`${title}, ${FORMAT_NAMES[t.format] ?? t.format}, ${live ? 'live' : (when ?? 'open to join')}, ${who}, ${inIt}. Open the tournament`}
       action={
-        does === 'ready' ? <CardAction label={step?.verb ?? 'Play'} onPress={open} />
+        picking ? defending && <StakePick tournament={t} leagueId={leagueId} nameOf={nameOf}>{(pick) => <CardAction label="Pick" onPress={pick} />}</StakePick>
+          : does === 'ready' ? <CardAction label={step?.verb ?? 'Play'} onPress={open} />
           : does === 'play' ? <CardAction label="Play" onPress={play} />
             : does === 'open' ? <CardAction label="Open" onPress={open} quiet />
               : does === 'wait' ? <CardNote>Waiting</CardNote>
@@ -240,10 +250,13 @@ export function WonTournament({ tournament: t, leagueId, gameId, nameOf }: {
   // Read out only: the card itself has no details (owner 2027-01-02).
   const by = wonBy(t, nameOf);
   const how = by.startsWith('Beat') ? by : tookIt(t, nameOf);
+  // A Challenge's two names don't fit under the champion's.
+  const took = t.stake?.title ? 'Both titles' : t.title;
+  const cardOf = (id: number | null | undefined) => deck.data?.find((c) => c.titleId === id) ?? null;
   return (
-    <TournamentCard format={t.format} live={false} lines={[t.title]} powerUp={deck.data?.find((c) => c.titleId === t.titleId) ?? null} faces={[]}
+    <TournamentCard format={t.format} live={false} lines={[took]} powerUp={cardOf(t.titleId)} rival={t.stake ? cardOf(t.stake.titleId) : null} faces={[]}
       champion={t.championUserId} who={how} corner={wonAgo(t.endedAt!)} leagueId={leagueId} gameId={gameId} nameOf={nameOf}
-      label={`${nameOf(t.championUserId)} is the champion of ${t.title}. ${how}. Open the tournament`} onOpen={() => router.push(`/tournaments/${t.id}`)} />
+      label={`${nameOf(t.championUserId)} is the champion of ${headline(t, nameOf)}. ${how}. Open the tournament`} onOpen={() => router.push(`/tournaments/${t.id}`)} />
   );
 }
 

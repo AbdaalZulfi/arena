@@ -74,13 +74,13 @@ export function TypePicture({ format, width: w, height, wide, hue, glow }: {
   );
 }
 
-/** The real power card standing beside the picture, tilted; a tap opens it big. */
-export function PowerUp({ card, width, at }: { card: Card; width: number; at: { right: number; top: number } }) {
+/** The real power card standing beside the picture, tilted (the other way on the left); a tap opens it big. */
+export function PowerUp({ card, width, at, left }: { card: Card; width: number; at: { right: number; top: number }; left?: boolean }) {
   const [reading, setReading] = useState<boolean>(false);
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`Power-up: ${card.name}. Read the card`} onPress={() => setReading(true)} hitSlop={space.sm}
-        style={({ pressed }) => [styles.power, at, pressed && styles.pressed]}>
+        style={({ pressed }) => [styles.power, at, left && styles.leans, pressed && styles.pressed]}>
         <PowerCardLite card={card} width={width} />
       </Pressable>
       <CardViewer card={reading ? card : null} onClose={() => setReading(false)} />
@@ -90,5 +90,6 @@ export function PowerUp({ card, width, at }: { card: Card; width: number; at: { 
 
 const styles = StyleSheet.create({
   power: { position: 'absolute', transform: [{ rotate: '5deg' }], boxShadow: day ? '0 10px 18px rgba(30, 50, 90, 0.35)' : '0 10px 18px rgba(0, 0, 0, 0.5)' },
+  leans: { transform: [{ rotate: '-5deg' }] },
   pressed: { opacity: 0.8 },
 });

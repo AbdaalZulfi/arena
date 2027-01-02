@@ -112,6 +112,7 @@ export function story(t: Tournament, nameOf: NameOf): Story {
   }
 
   const on = open[0];
+  if (on && t.format === 'challenge') return { now: `${nameOf(on.player1Id)} and ${nameOf(on.player2Id)} play a best of ${on.winsNeeded * 2 - 1}.`, then: stakes(t, on, nameOf) };
   if (!on) return { now: 'Waiting for the next match.', then: '' };
   const pair = (s: Series) => `${nameOf(s.player1Id)} and ${nameOf(s.player2Id)}`;
   if (open.length === 1) return { now: `${pair(on)} play ${inWords(t, on)}.`, then: stakes(t, on, nameOf) };
@@ -216,7 +217,7 @@ export function standing(t: Tournament): Stand[] {
     const level = (s: Series | undefined) => (s ? knockout.indexOf(s) + 1 : 0);
     if (!at) {
       const won = id === t.championUserId;
-      const text = won ? 'Won it' : last ? `Out in ${inWords(t, last)}` : 'Missed the bracket';
+      const text = won ? 'Won it' : t.format === 'challenge' ? 'Lost it' : last ? `Out in ${inWords(t, last)}` : 'Missed the bracket';
       return { userId: id, text, figure: won ? null : 'Out', out: !won, rank: won ? 1000 : level(last), seed };
     }
     const isReady = playable(t, at);
@@ -225,7 +226,7 @@ export function standing(t: Tournament): Stand[] {
     if (rungs.length > 0) {
       const final = at === rungs[rungs.length - 1];
       const up = rungs[rungs.indexOf(at) + 1];
-      const text = !isReady ? `Waits in ${inWords(t, at)}${at.headStart2 > 0 && !isOne ? ', 1–0 up' : ''}` : `${count(at.winsNeeded - w, 'win')} from ${final ? 'the title' : inWords(t, up!)}`;
+      const text = !isReady ? `Waits in ${inWords(t, at)}${at.headStart2 > 0 && !isOne ? ', 1–0 up' : ''}` : `${count(at.winsNeeded - w, 'win')} from ${t.format === 'challenge' ? 'both titles' : final ? 'the title' : inWords(t, up!)}`;
       return { userId: id, text, figure: isReady ? `${w}–${l}` : final ? 'Final' : inWords(t, at), rank: 100 + level(at) + (isReady ? (w - l) / 10 : 0), seed };
     }
     const where = `${isReady ? 'In' : 'Waits for'} ${inWords(t, at)}`;

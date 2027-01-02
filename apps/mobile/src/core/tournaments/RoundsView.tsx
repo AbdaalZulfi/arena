@@ -359,7 +359,7 @@ function buildStages(t: Tournament, nameOf: (id: number | null | undefined) => s
     const ph = placeholders(t, s, nameOf);
     out.push({
       key: `rung-${s.id}`,
-      name: final ? 'The final' : `Rung ${i + 1}`,
+      name: t.format === 'challenge' ? 'The match' : final ? 'The final' : `Rung ${i + 1}`,
       meta: `Best of ${s.winsNeeded * 2 - 1}`,
       series: [s],
       summary: s.winnerId != null ? `♛ ${nameOf(s.winnerId)} won ${Math.max(s.wins1, s.wins2)}–${Math.min(s.wins1, s.wins2)}` : `${ph.a} vs ${ph.b}${s.headStart2 > 0 ? ', 1–0 up' : ''}`,
