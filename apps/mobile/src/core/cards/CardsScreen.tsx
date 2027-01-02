@@ -10,7 +10,8 @@ import { KIND_ORDER, useCards, useMyCards, usePacks, type Card, type Pack } from
 import { ScratchPack } from '@/src/core/cards/ScratchPack';
 import { UseCardSheet } from '@/src/core/cards/UseCardSheet';
 import { CardViewer, type StageAction } from '@/src/core/cards/CardViewer';
-import { CardBack, copyOf, KIND_COLOURS, PowerCardLite } from '@/src/core/cards/PowerCard';
+import { CardBack, copyOf, type Finish, KIND_COLOURS, PowerCardLite } from '@/src/core/cards/PowerCard';
+import { RaritySwitch } from '@/src/core/cards/RaritySwitch';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useLayout } from '@/src/theme/layout';
 import { colors, fonts, space } from '@/src/theme/tokens';
@@ -23,7 +24,8 @@ import { Text } from '@/src/ui/Text';
  * scratch, then the cards you hold, by kind; the top right icon opens every card on its own page (a sheet
  * of twenty cards was heavy: owner 2026-12-18). Otherwise:
  * Every power card there is, by kind (PLAN.md 3.9; user decision 2026-12-17: the library never shows who
- * holds what; 2026-12-30: it shows that a card somebody else holds is taken, and a crown on yours). Tap one to read it big. Two to a row on phones, more on wide screens.
+ * holds what; 2026-12-30: it shows that a card somebody else holds is taken, and a crown on yours). Tap one to read it big.
+ * On top, and under the big one, a switch shows them all as the rare or the legendary one (owner 2027-01-02). Two to a row on phones, more on wide screens.
  */
 export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   const router = useRouter();
@@ -33,7 +35,8 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   const deck = useCards(leagueId);
   const mine = useMyCards(leagueId);
   const { pageWidth, gutter, wide } = useLayout();
-  const [open, setOpen] = useState<Card | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [look, setLook] = useState<Finish>('rare');
   const useSheet = useRef<BottomSheetModal>(null);
   const [using, setUsing] = useState<Card | null>(null);
   const packs = usePacks(mineOnly ? leagueId : null);
@@ -47,9 +50,10 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
   if (deck.isPending) return <StateView loading />;
   if (deck.isError || !deck.data) return <StateView message="Couldn't load the cards." action={{ label: 'Try again', onPress: () => void deck.refetch() }} />;
   const myIds = new Map((mine.data ?? []).map((m) => [m.cardId, m.wonIn ?? null]));
-  // Yours are drawn as the copies you hold, rare or legendary; everyone else's as the rare one.
+  // My packs: the copies you hold, rare or legendary. The library: all of them as the one the switch says.
   const copies = new Map((mine.data ?? []).map((m) => [m.cardId, m.rarity]));
-  const all = deck.data.map((c) => copyOf(c, copies.get(c.id)));
+  const all = deck.data.map((c) => copyOf(c, mineOnly ? copies.get(c.id) : look));
+  const open = all.find((c) => c.id === openId) ?? null;
   const shown = mineOnly ? all.filter((c) => myIds.has(c.id)) : all;
   /**
    * A card of yours used outside a game (its play.timing): Use it opens its choices. The viewer closes
@@ -57,7 +61,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
    */
   const openUse = (c: Card) => {
     setUsing(c);
-    setOpen(null);
+    setOpenId(null);
     setTimeout(() => useSheet.current?.present(), 250);
   };
   const action: StageAction | undefined = mineOnly && open && open.play.timing === 'outside' && !open.play.inMatch
@@ -65,7 +69,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
     : undefined;
 
   const show = (c: Card) => {
-    setOpen(c);
+    setOpenId(c.id);
   };
   const sealed = (packs.data ?? []).filter((p) => p.openedAt == null);
   // The page as rows (a kind's heading, then its cards a row at a time), so only the rows on screen are
@@ -83,7 +87,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
       <View style={[styles.cards, { width: content }]}>
         {item.cards.map((x) => (
           <Pressable key={x.id} accessibilityRole="button" onPress={() => show(x)}
-            accessibilityLabel={`${x.name}${myIds.has(x.id) ? `, ${x.rarity}` : ''}${mineOnly ? '' : myIds.has(x.id) ? ', yours' : x.taken ? ', taken' : ''}. ${x.description}`}
+            accessibilityLabel={`${x.name}${mineOnly ? `, ${x.rarity}` : ''}${mineOnly ? '' : myIds.has(x.id) ? ', yours' : x.taken ? ', taken' : ''}. ${x.description}`}
             style={({ pressed }) => [{ width: cardW }, pressed && styles.pressed]}>
             {/* In the library every card exists once (owner 2026-12-30): somebody else's is stamped Taken, never whose.
                 Your own carry a faint crown watermark (he didn't want a "Yours" tag). */}
@@ -122,6 +126,7 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
                 ? shown.length === 0 && sealed.length === 0 ? 'Nothing yet. Win a tournament for a pack.' : 'Only you can see these.'
                 : `${deck.data.length} cards. Win them in tournaments.`}
             </Text>
+            {!mineOnly && <View style={styles.look}><RaritySwitch on={look} onChange={setLook} /></View>}
             {sealed.length > 0 && (
               <View style={styles.section}>
                 <View style={styles.kindHead}>
@@ -142,8 +147,8 @@ export function CardsScreen({ mineOnly = false }: { mineOnly?: boolean }) {
           </View>
         }
       />
-      <CardViewer card={open} mine={mineOnly && open ? (myIds.get(open.id) ?? null) : undefined} onClose={() => setOpen(null)}
-        action={action} />
+      <CardViewer card={open} mine={mineOnly && open ? (myIds.get(open.id) ?? null) : undefined} onClose={() => setOpenId(null)}
+        action={action} onRarity={mineOnly ? undefined : setLook} />
       <UseCardSheet ref={useSheet} card={using} />
       {scratching && leagueId !== null && (
         <ScratchPack leagueId={leagueId} pack={scratching} card={deck.data.find((x) => x.id === scratching.card.id)} onClose={() => setScratching(null)} />
@@ -157,6 +162,7 @@ const styles = StyleSheet.create({
   page: { alignSelf: 'center', gap: space.sm },
   top: { marginLeft: -10, minHeight: space.touch, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { fontFamily: fonts.display, fontSize: 52, lineHeight: 52, color: colors.text, letterSpacing: 0.6 },
+  look: { marginTop: space.md },
   section: { gap: space.md, marginTop: space.lg },
   kindHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: space.sm },
   kind: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: 0.5 },
