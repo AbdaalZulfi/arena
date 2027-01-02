@@ -10,20 +10,19 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { apiMessage } from '@/src/core/apiError';
 import { Challenges } from '@/src/core/tournaments/Challenges';
-import { OnTheLine } from '@/src/core/cards/OnTheLine';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { entriesOpen, FORMAT_NAMES, useTournamentAction, useTournaments, type Tournament } from '@/src/core/tournaments/api';
 import { Bracket } from '@/src/core/tournaments/Bracket';
 import { LivesRoll } from '@/src/core/tournaments/LivesRoll';
+import { ChampionPoster, NowCard, Numbers, Prize, Where, WhosIn } from '@/src/core/tournaments/OverviewParts';
 import { MatchCards } from '@/src/core/cards/MatchCards';
 import { RoundsView, type Part } from '@/src/core/tournaments/RoundsView';
 import { gameModules } from '@/src/games/registry';
 import { PANEL_MIN, useLayout } from '@/src/theme/layout';
 import { colors, fonts, iconSize, iconStroke, radius, space } from '@/src/theme/tokens';
 import { Button } from '@/src/ui/Button';
-import { Group, Row } from '@/src/ui/List';
 import { IconButton } from '@/src/ui/IconButton';
 import { Sheet } from '@/src/ui/Sheet';
 import { StateView } from '@/src/ui/StateView';
@@ -178,51 +177,33 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   // Overview's parts, shared by the phone's tabs and the wide layouts.
   const bracket = (width?: number) => (
     <Bracket tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} scoreLabel={core.data?.game.definition.score.label ?? 'points'}
-      roles={roles} myId={me?.id ?? null} width={width} />
+      myId={me?.id ?? null} width={width} />
   );
-  const championBlock = t.status === 'finished' && (
-    <View style={styles.champion}>
-      <Text variant="small" muted>
-        Champion
-      </Text>
-      <Text fixed style={styles.championName}>{`♛ ${nameOf(t.championUserId)}`}</Text>
-      <Text muted>
-        {t.defenderUserId === t.championUserId
-          ? 'Defended the title.'
-          : t.defenderUserId
-            ? `Took the title from ${nameOf(t.defenderUserId)}.`
-            : 'First to hold this title in the league.'}
-      </Text>
-    </View>
+  const Face = current ? gameModules[current.gameId]?.ProfileAvatar : undefined;
+  const scoreLabel = core.data?.game.definition.score.label ?? 'points';
+  const part = { tournament: t, leagueId, nameOf, myId: me?.id ?? null };
+  const finished = t.status === 'finished' && t.championUserId != null;
+  const isChallenge = t.format === 'challenge';
+  // Phones: the page less its edges.
+  const phoneW = window - space.edge * 2;
+  const championBlock = finished && <ChampionPoster {...part} face={Face} />;
+  const numbers = finished && <Numbers {...part} gameId={current?.gameId} scoreLabel={scoreLabel} />;
+  const now = t.status === 'live' && (
+    <NowCard {...part} gameId={current?.gameId} isAdmin={isAdmin} scoreLabel={scoreLabel} roles={roles} width={phoneW} onRounds={() => switchTab('rounds')} />
   );
+  const where = hasRounds && !isChallenge && t.status !== 'cancelled' && <Where {...part} face={Face} />;
+  // A Challenge shows its two titles itself.
+  const prize = (width: number) => !isChallenge && <Prize {...part} width={width} heading={t.status === 'live'} />;
   const rounds = (wideAs?: { width: number; parts: Part[]; playedColumns?: 1 | 2; horizontal?: boolean }) => hasRounds && (
     <RoundsView tournament={t} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} roles={roles}
       myId={me?.id ?? null} isAdmin={isAdmin} {...wideAs} />
   );
   const panel = Panel && <Panel leagueId={leagueId} tournament={t} myId={me?.id ?? null} />;
-  const how = <HowItWorks format={t.format} players={t.entries.length} />;
+  const how = <HowItWorks key={hasRounds ? 'on' : 'before'} format={t.format} players={t.entries.length} openAtFirst={!hasRounds}>{panel}</HowItWorks>;
   // A Challenge: who called out whom and the two titles; while it waits, its holder picks the second one here.
   const challenge = t.format === 'challenge' ? <Challenges tournamentId={t.id} /> : null;
-  // With rounds, everyone is in the Bracket's table.
-  const players = !hasRounds && (
-    <Group title={`Players · ${t.entries.length}`}>
-      {t.entries.length === 0 ? (
-        <Row>
-          <Text muted>Nobody yet.</Text>
-        </Row>
-      ) : (
-        t.entries.map((e) => e.userId).map((uid, i) => {
-          return (
-            <Row key={uid} divider={i > 0} label={nameOf(uid)}>
-              <Text style={styles.flex}>{nameOf(uid)}</Text>
-              {uid === t.defenderUserId && <Text variant="small" muted>Defending</Text>}
-              {uid === t.championUserId && <Text variant="label" color={colors.winner}>♛</Text>}
-            </Row>
-          );
-        })
-      )}
-    </Group>
-  );
+  // With rounds, everyone is under Where it stands.
+  const players = !hasRounds && <WhosIn {...part} face={Face} />;
   const actions = (
     <Actions tournament={t} leagueId={leagueId} myId={me?.id ?? null} isAdmin={isAdmin} onStart={() => void startNow()} starting={menuBusy === 'start'}
       isMember={!!me && !!core.data?.members.some((m) => m.userId === me.id && m.active)} />
@@ -290,12 +271,13 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
   const wideBody = !wide ? null : desktop ? (
     <View style={[styles.columns, { gap }]}>
       <View style={[styles.stack, { width: mainW }]}>
-        {hasRounds ? bracket(Math.min(mainW, TOWER_MAX)) : <>{players}{actions}</>}
+        {hasRounds ? bracket(Math.min(mainW, TOWER_MAX)) : <>{prize(Math.min(mainW, TOWER_MAX))}{players}{actions}</>}
       </View>
       <View style={[styles.stack, { width: sideW }]}>
         {rounds({ width: sideW, parts: ['stage', 'turn', 'others', 'played'] })}
+        {numbers}
         {challenge}
-        {panel}
+        {hasRounds && prize(sideW)}
         {how}
         {hasRounds && actions}
       </View>
@@ -305,12 +287,12 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       {rounds({ width: pageW, parts: ['turn'], horizontal: true })}
       {hasRounds && bracket(Math.min(pageW, TOWER_MAX))}
       {rounds({ width: pageW, parts: ['stage', 'others', 'played'], playedColumns: 2 })}
+      {numbers}
       {challenge}
-        {panel}
-      {how}
+      {prize(Math.min(pageW, TOWER_MAX))}
       {players}
-      
       {actions}
+      {how}
     </View>
   );
 
@@ -376,7 +358,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
               <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: shownTab === k }} onPress={() => switchTab(k)}
                 style={[styles.tab, shownTab === k && styles.tabOn]}>
                 <Text variant="label" color={shownTab === k ? colors.text : colors.textMuted}>
-                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : t.format === 'lucky_lives' ? 'Lives' : 'Bracket'}
+                  {k === 'overview' ? 'Overview' : k === 'rounds' ? 'Rounds' : t.format === 'round_robin' ? 'Standings' : t.format === 'lucky_lives' ? 'Lives' : t.format === 'king_of_the_hill' ? 'The hill' : 'Bracket'}
                 </Text>
               </Pressable>
             ))}
@@ -405,12 +387,14 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
         ) : (
           <>
             {championBlock}
-            {t.format !== 'challenge' && <OnTheLine leagueId={leagueId} titleId={t.titleId} finished={t.status === 'finished'} />}
+            {numbers}
+            {now}
+            {where}
             {challenge}
-        {panel}
-            {how}
+            {prize(phoneW)}
             {players}
             {actions}
+            {how}
           </>
         )}
         </View>
@@ -450,6 +434,14 @@ const STEPS: Record<string, string[]> = {
     'You only lose your last life by losing a game. Win and you stay in.',
     'Out of lives, you\'re out. The others play on, and the last one in takes the title.',
   ],
+  king_of_the_hill: [
+    'Everyone plays everyone once. Most wins is the first king.',
+    'The others line up in the order they finished.',
+    'First in line plays the king. Whoever loses goes to the back.',
+    'Win as king and it counts. Taking the hill doesn\'t.',
+    'Lose the hill and you keep your wins. First to 3 wins as king takes the title.',
+    'Every game has a random role and new hands.',
+  ],
   round_robin: [
     'Everyone plays everyone, one game each.',
     'Every round has its own role.',
@@ -463,16 +455,18 @@ const GIST: Record<string, string> = {
   climb: 'Qualifier, then climb the ladder to the title.',
   round_robin: 'Everyone plays everyone. Most wins takes it.',
   lucky_lives: 'Every death costs a life. Last one in takes it.',
+  king_of_the_hill: 'Take the hill and hold it. 3 wins as king takes it.',
   double_elim: 'Lose twice and you\'re out. Grand final best of 5.',
   challenge: 'Best of 5, title against title, no cards.',
 };
 
 /**
  * How it works as a panel (user decision 2026-12-14): closed it's one row with the format's gist;
- * a tap opens the numbered one-liners.
+ * a tap opens the numbered one-liners, with the module's part under them (how heroes work, the bans). Open
+ * from the start while the tournament hasn't begun (owner 2027-01-02).
  */
-function HowItWorks({ format, players }: { format: string; players: number }) {
-  const [open, setOpen] = useState<boolean>(false);
+function HowItWorks({ format, players, openAtFirst, children }: { format: string; players: number; openAtFirst?: boolean; children?: ReactNode }) {
+  const [open, setOpen] = useState<boolean>(!!openAtFirst);
   // With exactly 3 players The Climb's qualifier goes round twice (PLAN.md 3.9).
   const steps = (STEPS[format] ?? []).map((step, i) =>
     format === 'climb' && i === 0 && players === 3 ? 'Qualifier: everyone plays everyone twice, one game each.' : step,
@@ -505,6 +499,7 @@ function HowItWorks({ format, players }: { format: string; players: number }) {
             <Text style={styles.flex}>{step}</Text>
           </View>
         ))}
+      {open && children && <View style={styles.howMore}>{children}</View>}
     </View>
   );
 }
@@ -612,8 +607,6 @@ const styles = StyleSheet.create({
   tabsBar: { paddingHorizontal: space.edge, paddingVertical: space.sm, backgroundColor: colors.bg },
   title: { fontFamily: fonts.display, fontSize: 52, lineHeight: 54, color: colors.text, letterSpacing: 0.5 },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  champion: { gap: space.xs, padding: space.lg, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.winnerEdge, backgroundColor: colors.winnerTint },
-  championName: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, color: colors.winner },
   flex: { flex: 1 },
   tabs: { flexDirection: 'row', gap: space.xs, padding: space.xs, borderRadius: radius.surface, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.control },
@@ -630,6 +623,7 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.5 },
   howHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm },
   howRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
+  howMore: { paddingHorizontal: space.lg, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.border },
   page: { alignSelf: 'center', gap: space.section },
   topWide: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, marginLeft: -10 },
   titleWide: { fontFamily: fonts.display, fontSize: 68, lineHeight: 64, paddingTop: 4, color: colors.text, letterSpacing: 0.5 },

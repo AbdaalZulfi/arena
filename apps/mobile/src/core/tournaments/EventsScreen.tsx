@@ -9,7 +9,7 @@ import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
 import { useHeaderSlot } from '@/src/core/shell/HeaderSlot';
-import { isOpen, nextUpLine, useNextTournament, useTitleHolds, useTournaments, type Tournament } from '@/src/core/tournaments/api';
+import { isOpen, nextUpLine, tookIt, useNextTournament, useTitleHolds, useTournaments, wonBy, type Tournament } from '@/src/core/tournaments/api';
 import { useLeagueRefresh } from '@/src/core/league/useLeagueRefresh';
 import { EventsWide } from '@/src/core/tournaments/EventsWide';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
@@ -131,7 +131,7 @@ const CHAMPION_DAYS = 3;
 /** After the champion's name, how they won: " beat Rauf 2–1 in the final.", " defended it.", " is the first to hold it." */
 function wonLine(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
   const champ = t.championUserId;
-  const final = [...t.series].reverse().find((s) => (s.stage === 'climb' || s.stage === 'decider') && s.winnerId === champ);
+  const final = [...t.series].reverse().find((s) => ['climb', 'decider', 'grand'].includes(s.stage) && s.winnerId === champ);
   if (final) {
     const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
     return ` beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the final.`;
@@ -139,20 +139,10 @@ function wonLine(t: Tournament, nameOf: (id: number | null | undefined) => strin
   return t.defenderUserId === champ ? ' defended it.' : t.defenderUserId ? ` took it from ${nameOf(t.defenderUserId)}.` : ' is the first to hold it.';
 }
 
-/** One line on how the champion won: the final's score, or the table. */
+/** One line on how the champion won: a final's score says it all (owner 2026-12-18), else what it did to the title first. */
 function howWon(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
-  const champ = t.championUserId;
-  const final = [...t.series].reverse().find((s) => (s.stage === 'climb' || s.stage === 'decider') && s.winnerId === champ);
-  const verb = t.defenderUserId === champ ? 'Defended it' : t.defenderUserId ? `Took it from ${nameOf(t.defenderUserId)}` : 'First to hold it';
-  // Lucky Lives has no table: it goes to the last one in.
-  if (!final && t.format === 'lucky_lives') {
-    const mine = t.entries.find((e) => e.userId === champ)?.livesLeft;
-    return `${verb}. The last one in${mine ? `, ${mine} ${mine === 1 ? 'life' : 'lives'} left` : ''}.`;
-  }
-  if (!final) return `${verb}. Topped the table.`;
-  const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
-  // With a final, its score says it all (owner 2026-12-18).
-  return `Beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the final.`;
+  const how = wonBy(t, nameOf);
+  return how.startsWith('Beat') ? `${how}.` : `${tookIt(t, nameOf)}. ${how}.`;
 }
 
 /** The latest champion, for a few days after the tournament ends: amber, theirs to enjoy. */

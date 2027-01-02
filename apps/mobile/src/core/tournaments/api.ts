@@ -199,7 +199,7 @@ export function useRollLives(leagueId: number) {
 
 export type Series = Tournament['series'][number];
 
-export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb', double_elim: 'Double elimination', lucky_lives: 'Lucky Lives', challenge: 'Challenge' };
+export const FORMAT_NAMES: Record<string, string> = { round_robin: 'Round robin', climb: 'The Climb', double_elim: 'Double elimination', lucky_lives: 'Lucky Lives', king_of_the_hill: 'King of the Hill', challenge: 'Challenge' };
 
 /** A series that can be played now: the tournament is live, both players are known and it isn't won. */
 export function playable(t: Tournament, s: Series): boolean {
@@ -295,6 +295,39 @@ function measures(t: Tournament, decided: Series[], rows: Map<number, TableRow>)
   };
 }
 
+/** King of the Hill: wins as king that take the title, all of a player's added up (Bracket.HILL_WINS on the server). */
+export const HILL_WINS = 3;
+
+/** King of the Hill as its games leave it: who is king, the line (first is next up) and everyone's wins as king. */
+export interface Hill {
+  king: number;
+  line: number[];
+  wins: Map<number, number>;
+}
+
+/**
+ * Who is king and who waits (Bracket.hill on the server); null until everyone has played everyone, which
+ * decides the first king. In a game on the hill player 1 is the king. The winner has the hill, the loser
+ * goes to the back of the line, and only a game won as king counts.
+ */
+export function hillOf(t: Tournament): Hill | null {
+  const games = t.series.filter((s) => s.stage === 'hill' && s.player1Id != null && s.player2Id != null).sort((a, b) => a.round - b.round);
+  if (games.length === 0) return null;
+  // The order they came up in, then whoever hasn't yet, as the table has them.
+  const [first, ...rest] = [...new Set([...games.flatMap((s) => [s.player1Id!, s.player2Id!]), ...table(t, ['qualifier']).map((r) => r.userId)])];
+  let king = first!;
+  let line = rest;
+  const wins = new Map(t.entries.map((e) => [e.userId, 0]));
+  for (const s of games) {
+    if (s.winnerId == null) continue;
+    king = s.winnerId;
+    const loser = other(s, king);
+    line = [...line.filter((id) => id !== king && id !== loser), loser];
+    if (king === s.player1Id) wins.set(king, (wins.get(king) ?? 0) + 1);
+  }
+  return { king, line, wins };
+}
+
 /** "+3", "0", "−2". */
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
@@ -333,6 +366,27 @@ export function topLevel(t: Tournament, stage: string, rows: TableRow[]): boolea
   const measure = measures(t, decidedIn(t, [stage]), new Map(rows.map((r) => [r.userId, r])));
   const [x, y] = [measure(rows[0]!.userId), measure(rows[1]!.userId)];
   return x.wins === y.wins && x.h2h === y.h2h;
+}
+
+/** How the champion won: "Beat Rauf 3–1 in the final", "The last one in, 2 lives left", "3 wins as king", "Topped the table". */
+export function wonBy(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
+  const champ = t.championUserId;
+  const final = [...t.series].reverse().find((s) => ['climb', 'decider', 'grand'].includes(s.stage) && s.winnerId === champ);
+  if (final) {
+    const loser = final.player1Id === champ ? final.player2Id : final.player1Id;
+    return `Beat ${nameOf(loser)} ${Math.max(final.wins1, final.wins2)}–${Math.min(final.wins1, final.wins2)} in the ${t.format === 'challenge' ? 'Challenge' : final.stage === 'decider' ? 'decider' : 'final'}`;
+  }
+  // Lucky Lives has no table: it goes to the last one in.
+  if (t.format === 'lucky_lives') {
+    const mine = t.entries.find((e) => e.userId === champ)?.livesLeft;
+    return `The last one in${mine ? `, ${mine} ${mine === 1 ? 'life' : 'lives'} left` : ''}`;
+  }
+  return t.format === 'king_of_the_hill' ? `${HILL_WINS} wins as king` : 'Topped the table';
+}
+
+/** What that did to the title: "Defended it", "Took it from Rauf", "First to hold it". */
+export function tookIt(t: Tournament, nameOf: (id: number | null | undefined) => string): string {
+  return t.defenderUserId === t.championUserId ? 'Defended it' : t.defenderUserId ? `Took it from ${nameOf(t.defenderUserId)}` : 'First to hold it';
 }
 
 /** One side of a ladder match as things stand. */
@@ -394,6 +448,9 @@ export function seriesLabel(t: Tournament, s: Series): string {
   if (s.stage === 'decider') return 'Decider';
   // Lucky Lives: its rounds are numbered as they're played.
   if (s.stage === 'lives') return `Round ${s.round}`;
+  // King of the Hill: everyone against everyone for the first king, then its games are numbered as they're played.
+  if (s.stage === 'hill') return `Hill game ${t.series.filter((x) => x.stage === 'hill' && x.round <= s.round).length}`;
+  if (t.format === 'king_of_the_hill') return 'First round';
   if (s.stage === 'grand') return 'Grand final';
   if (s.stage === 'upper' || s.stage === 'lower') {
     const side = t.series.filter((x) => x.stage === s.stage);

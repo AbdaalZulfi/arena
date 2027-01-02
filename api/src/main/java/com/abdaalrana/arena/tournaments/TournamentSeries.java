@@ -30,6 +30,8 @@ public class TournamentSeries {
     public static final String GRAND = "grand";
     /** Lucky Lives (owner 2026-12-30): a round's game. */
     public static final String LIVES = "lives";
+    /** King of the Hill (owner 2027-01-01): a game on the hill. Player 1 is the king, player 2 the challenger. */
+    public static final String HILL = "hill";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -73,8 +75,9 @@ public class TournamentSeries {
         this.winsNeeded = winsNeeded;
     }
 
-    /** Series whose players depend on earlier results: the ladder, the decider and the knockout. */
+    /** Series whose players depend on earlier results: the ladder, the decider, the knockout and the hill. */
     public boolean isDependent() {
-        return CLIMB.equals(stage) || DECIDER.equals(stage) || UPPER.equals(stage) || LOWER.equals(stage) || GRAND.equals(stage);
+        return CLIMB.equals(stage) || DECIDER.equals(stage) || UPPER.equals(stage) || LOWER.equals(stage) || GRAND.equals(stage)
+                || HILL.equals(stage);
     }
 }

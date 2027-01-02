@@ -375,7 +375,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
             assertThat(r).hasStatus(201);
             JsonNode t = read(r);
             String format = t.get("format").asString();
-            assertThat(format).isIn("round_robin", "climb", "double_elim", "lucky_lives").isNotEqualTo(last);
+            assertThat(format).isIn("round_robin", "climb", "double_elim", "lucky_lives", "king_of_the_hill").isNotEqualTo(last);
             assertThat(t.get("joinBy").isNull()).as("no entry deadline").isTrue();
             last = format;
             assertThat(postJson(base(league) + "/" + t.get("id").asLong() + "/cancel", Map.of(), league.adminToken())).hasStatusOk();
@@ -690,5 +690,144 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         // Once a game has been played it stays as it is.
         beat(league, id, 1, league.a().userId(), league.b().userId(), 3, 0);
         assertThat(postJson(path, Map.of(), league.adminToken())).hasStatus(409);
+    }
+
+    // ------------------------------------------------------------------ King of the Hill
+
+    /** The one game that is on, on the hill: player 1 is the king, player 2 the challenger. */
+    private JsonNode onTheHill(League league, long id) {
+        List<JsonNode> open = series(tournament(league, id), "hill").stream().filter(s -> s.get("winnerId").isNull()).toList();
+        assertThat(open).hasSize(1);
+        return open.get(0);
+    }
+
+    private static void assertUp(JsonNode game, long king, long challenger) {
+        assertThat(List.of(game.get("player1Id").asLong(), game.get("player2Id").asLong())).containsExactly(king, challenger);
+    }
+
+    /** A King of the Hill with its first stage played: a beat both others and b beat c, so a is king, then b, then c. */
+    private long hillWithAFirst(League league) {
+        JsonNode t = startWithThree(league, "king_of_the_hill");
+        long a = league.a().userId();
+        for (JsonNode s : series(t, "qualifier")) {
+            boolean hasA = s.get("player1Id").asLong() == a || s.get("player2Id").asLong() == a;
+            playOk(league, s, hasA ? a : league.b().userId());
+        }
+        return t.get("id").asLong();
+    }
+
+    @Test
+    void everyonePlaysEveryoneOnceForWhoIsKingFirst() {
+        League league = newLeague();
+        JsonNode t = startWithThree(league, "king_of_the_hill");
+        long id = t.get("id").asLong();
+        List<JsonNode> first = series(t, "qualifier");
+        assertThat(series(t, null)).hasSize(3);
+        assertThat(first).hasSize(3).allMatch(s -> s.get("winsNeeded").asInt() == 1);
+        assertThat(first.stream().map(s -> s.get("role").asString()).distinct().count()).isEqualTo(3);
+        playOk(league, first.get(0), league.b().userId()); // b beats a
+        playOk(league, first.get(1), league.c().userId()); // c beats a
+        assertThat(series(tournament(league, id), "hill")).isEmpty();
+        playOk(league, first.get(2), league.c().userId()); // c beats b
+        // c won both: king. b, second, is first in line.
+        assertUp(onTheHill(league, id), league.c().userId(), league.b().userId());
+        assertThat(tournament(league, id).get("status").asString()).isEqualTo("live");
+    }
+
+    @Test
+    void levelOnWinsTheKillsSayWhoIsKingFirst() {
+        League league = newLeague();
+        JsonNode t = startWithThree(league, "king_of_the_hill");
+        long id = t.get("id").asLong();
+        List<JsonNode> first = series(t, "qualifier"); // a-b, c-a, b-c
+        playKills(league, first.get(0), league.a().userId(), 3, 2); // a +1
+        playKills(league, first.get(1), league.c().userId(), 3, 1); // c +2, a -2
+        playKills(league, first.get(2), league.b().userId(), 3, 0); // b +3, c -3
+        assertUp(onTheHill(league, id), league.b().userId(), league.a().userId()); // b +2, a -1, c -1: a has more kills over the stage
+    }
+
+    @Test
+    void theLoserGoesToTheBackAndThreeWinsAsKingInAllTakeTheTitle() {
+        League league = newLeague();
+        long id = hillWithAFirst(league);
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        String role = null;
+        // king, challenger, winner of each game.
+        long[][] games = {{a, b, a}, {a, c, a}, {a, b, b}, {b, c, b}, {b, a, a}, {a, c, a}};
+        for (long[] g : games) {
+            JsonNode on = onTheHill(league, id);
+            assertUp(on, g[0], g[1]);
+            assertThat(on.get("role").asString()).isNotEqualTo(role);
+            role = on.get("role").asString();
+            // A new hand every time: nothing is picked yet.
+            JsonNode hand = read(get("/v1/mlbb/leagues/" + league.id() + "/series/" + on.get("id").asLong() + "/hand", league.a().token()));
+            assertThat(hand.get("pickedHeroId") == null || hand.get("pickedHeroId").isNull()).isTrue();
+            assertThat(tournament(league, id).get("status").asString()).isEqualTo("live");
+            playOk(league, on, g[2]);
+        }
+        // a won two, lost the hill, took it back (which counts for nothing) and won the third.
+        JsonNode over = tournament(league, id);
+        assertThat(over.get("status").asString()).isEqualTo("finished");
+        assertThat(over.get("championUserId").asLong()).isEqualTo(a);
+        assertThat(series(over, "hill")).hasSize(6).allMatch(s -> !s.get("winnerId").isNull());
+    }
+
+    @Test
+    void onlyTheLastGameOnTheHillCanBeTakenBackAndTheNextOneFollowsIt() {
+        League league = newLeague();
+        long id = hillWithAFirst(league);
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        String matches = "/v1/mlbb/leagues/" + league.id() + "/matches/";
+        long first = playOk(league, onTheHill(league, id), a);
+        long second = playOk(league, onTheHill(league, id), c); // c takes the hill from a
+        assertUp(onTheHill(league, id), c, b);
+        assertThat(delete(matches + first, league.adminToken())).hasStatus(409); // the game after it was played on it
+        assertThat(delete(matches + second, league.adminToken())).hasStatus2xxSuccessful();
+        // a is king again with c still to beat, and there is only that one game on.
+        assertUp(onTheHill(league, id), a, c);
+        assertThat(series(tournament(league, id), "hill")).hasSize(2);
+        playOk(league, onTheHill(league, id), a);
+        assertUp(onTheHill(league, id), a, b);
+    }
+
+    @Test
+    void aFirstStageGameTakenBackClearsTheHillUntilItIsPlayedAgain() {
+        League league = newLeague();
+        long id = hillWithAFirst(league);
+        long a = league.a().userId();
+        long b = league.b().userId();
+        long c = league.c().userId();
+        JsonNode bc = series(tournament(league, id), "qualifier").stream()
+                .filter(s -> s.get("player1Id").asLong() != a && s.get("player2Id").asLong() != a).findFirst().orElseThrow();
+        String match = "/v1/mlbb/leagues/" + league.id() + "/matches/" + bc.get("matchIds").get(0).asLong();
+        assertThat(delete(match, league.adminToken())).hasStatus2xxSuccessful();
+        assertThat(series(tournament(league, id), "hill")).isEmpty();
+        long again = playOk(league, bc, c); // now c is second
+        assertUp(onTheHill(league, id), a, c);
+        // Once the hill has been played on, the stage before it stays.
+        playOk(league, onTheHill(league, id), a);
+        assertThat(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + again, league.adminToken())).hasStatus(409);
+        assertUp(onTheHill(league, id), a, b);
+    }
+
+    @Test
+    void twoCanPlayKingOfTheHillToo() {
+        League league = newLeague();
+        long id = announceTournament(league, "king_of_the_hill");
+        for (Player p : List.of(league.a(), league.b())) assertThat(postJson(base(league) + "/" + id + "/join", Map.of(), p.token())).hasStatusOk();
+        assertThat(postJson(base(league) + "/" + id + "/start", Map.of(), league.adminToken())).hasStatusOk();
+        long a = league.a().userId();
+        long b = league.b().userId();
+        playOk(league, series(tournament(league, id), "qualifier").get(0), a);
+        playOk(league, onTheHill(league, id), b); // b takes the hill
+        for (int i = 0; i < 3; i++) {
+            assertUp(onTheHill(league, id), b, a);
+            playOk(league, onTheHill(league, id), b);
+        }
+        assertThat(tournament(league, id).get("championUserId").asLong()).isEqualTo(b);
     }
 }

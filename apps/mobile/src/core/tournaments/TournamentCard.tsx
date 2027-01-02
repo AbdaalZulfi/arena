@@ -1,39 +1,25 @@
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Crown } from 'lucide-react-native';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useCards, type Card } from '@/src/core/cards/api';
-import { CardViewer } from '@/src/core/cards/CardViewer';
 import { outline } from '@/src/core/cards/outline';
-import { CARD_RATIO, KIND_COLOURS, PowerCardLite } from '@/src/core/cards/PowerCard';
+import { CARD_RATIO, KIND_COLOURS } from '@/src/core/cards/PowerCard';
 import { entriesOpen, FORMAT_NAMES, nextSeries, useTournamentAction, type Tournament } from '@/src/core/tournaments/api';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
+import { PHONE_RATIO, PowerUp, STAGE, TypePicture } from '@/src/core/tournaments/TypePicture';
 import { gameModules } from '@/src/games/registry';
 import { useLayout } from '@/src/theme/layout';
 import { fonts, iconStroke, palettes, radius, space } from '@/src/theme/tokens';
 import { Text } from '@/src/ui/Text';
 
-/**
- * Each type's picture, made in Blender (owner 2027-01-01: "the image should say it all"): one thing, close up on
- * the left, with room on the right for the power card. Twice as wide as tall for tablets and desktops.
- */
-const ART: Record<string, { phone: number; wide: number } | undefined> = {
-  lucky_lives: { phone: require('@/assets/tournaments/lucky_lives.webp') as number, wide: require('@/assets/tournaments/lucky_lives-wide.webp') as number },
-  climb: { phone: require('@/assets/tournaments/climb.webp') as number, wide: require('@/assets/tournaments/climb-wide.webp') as number },
-  round_robin: { phone: require('@/assets/tournaments/round_robin.webp') as number, wide: require('@/assets/tournaments/round_robin-wide.webp') as number },
-  double_elim: { phone: require('@/assets/tournaments/double_elim.webp') as number, wide: require('@/assets/tournaments/double_elim-wide.webp') as number },
-  challenge: { phone: require('@/assets/tournaments/challenge.webp') as number, wide: require('@/assets/tournaments/challenge-wide.webp') as number },
-};
-/** The pictures' height over their width, and how tall a wide one may get on a large screen. */
-const PHONE_RATIO = 780 / 1080, WIDE_RATIO = 860 / 1800, WIDE_MAX = 400;
+/** A wide picture's height over its width, and how tall it may get on a large screen. */
+const WIDE_RATIO = 860 / 1800, WIDE_MAX = 400;
 
 // The pictures are lit in the dark, so the card is dark in both themes, like a power card.
 const dark = palettes.dark;
-const STAGE = '#0E1524';
 const STEEL = '#E5E7EB';
 const FACE = 32;
 
@@ -73,13 +59,9 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
   onOpen?: () => void;
 }) {
   const { wide, pageWidth, gutter } = useLayout();
-  // Gradient ids are page-wide on the web.
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [w, setW] = useState<number>(wide ? 0 : pageWidth - gutter * 2);
-  const [reading, setReading] = useState<boolean>(false);
   const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
   const hue = powerUp ? KIND_COLOURS[powerUp.kind]?.mid : undefined;
-  const art = ART[format];
   const tall = Math.round(wide ? Math.min(w * WIDE_RATIO, WIDE_MAX) : w * PHONE_RATIO);
   const pad = wide ? 24 : space.lg;
   const words = lines.join('\n');
@@ -94,24 +76,7 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
         <>
           <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!onOpen} onPress={onOpen} style={({ pressed }) => pressed && styles.pressed}>
             <View style={{ height: tall }}>
-              {art && <Image source={wide ? art.wide : art.phone} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ left: '50%', top: '35%' }} />}
-              {/* The power-up's colour behind its card, and the picture melting into the card under it. */}
-              <Svg style={StyleSheet.absoluteFill} width={w} height={tall + 1} pointerEvents="none">
-                <Defs>
-                  <LinearGradient id={`f${uid}`} x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0.64" stopColor={STAGE} stopOpacity={0} />
-                    <Stop offset="0.98" stopColor={STAGE} stopOpacity={1} />
-                  </LinearGradient>
-                  {hue && (
-                    <RadialGradient id={`g${uid}`} gradientUnits="userSpaceOnUse" cx={w - cardAt.right - cardW / 2} cy={cardAt.top + (cardW * CARD_RATIO) / 2} r={cardW * 1.45}>
-                      <Stop offset="0" stopColor={hue} stopOpacity={0.42} />
-                      <Stop offset="1" stopColor={hue} stopOpacity={0} />
-                    </RadialGradient>
-                  )}
-                </Defs>
-                {hue && <Rect width={w} height={tall} fill={`url(#g${uid})`} />}
-                <Rect width={w} height={tall + 1} fill={`url(#f${uid})`} />
-              </Svg>
+              <TypePicture format={format} wide={wide} width={w} height={tall} hue={hue} glow={{ x: w - cardAt.right - cardW / 2, y: cardAt.top + (cardW * CARD_RATIO) / 2, r: cardW * 1.45 }} />
             </View>
             <View style={{ paddingHorizontal: pad }}>
               {lines.map((l) => (
@@ -126,12 +91,7 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
               <Text variant="small" color={dark.text} numberOfLines={1}>{[FORMAT_NAMES[format] ?? format, when].filter(Boolean).join(' · ')}</Text>
             </View>
           </Pressable>
-          {powerUp && (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Power-up: ${powerUp.name}. Read the card`} onPress={() => setReading(true)} hitSlop={space.sm}
-              style={({ pressed }) => [styles.power, cardAt, pressed && styles.pressed]}>
-              <PowerCardLite card={powerUp} width={cardW} />
-            </Pressable>
-          )}
+          {powerUp && <PowerUp card={powerUp} width={cardW} at={cardAt} />}
           <View style={[styles.foot, { paddingHorizontal: pad, paddingBottom: pad }]}>
             <Pressable accessible={false} disabled={!onOpen} onPress={onOpen} style={styles.people}>
               {faces.map((id, i) => (
@@ -147,7 +107,6 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
           {error && <Text variant="small" color={dark.danger} style={[styles.error, { paddingHorizontal: pad }]}>{error}</Text>}
         </>
       )}
-      <CardViewer card={reading ? powerUp : null} onClose={() => setReading(false)} />
     </View>
   );
 }
@@ -255,7 +214,6 @@ const styles = StyleSheet.create({
   atLeft: { left: space.md },
   atRight: { right: space.md },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: dark.danger },
-  power: { position: 'absolute', transform: [{ rotate: '5deg' }], boxShadow: '0 10px 18px rgba(0, 0, 0, 0.5)' },
   foot: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.lg },
   people: { flex: 1, minHeight: space.touch, flexDirection: 'row', alignItems: 'center' },
   face: { borderRadius: radius.full, borderWidth: 2, borderColor: STAGE },
