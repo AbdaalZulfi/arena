@@ -1384,6 +1384,10 @@
           "source" : {
             "type" : "string"
           },
+          "tournamentId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "winnerId" : {
             "format" : "int64",
             "type" : "integer"

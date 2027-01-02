@@ -43,15 +43,19 @@ public final class MlbbDtos {
         }
     }
 
-    /** One 1v1 result. role and heroes can be null for imported matches (PLAN.md 3.5). */
+    /**
+     * One 1v1 result. role and heroes can be null for imported matches (PLAN.md 3.5). tournamentId: the
+     * tournament it was played for, null for a game from the dice.
+     */
     public record MatchDto(Long id, int matchNo, @ApiNullable String role, Long player1Id,
             @ApiNullable Long character1Id, Long player2Id, @ApiNullable Long character2Id, Long winnerId, int score1,
-            int score2, @ApiNullable String externalRef, String source, Instant createdAt) {
+            int score2, @ApiNullable String externalRef, String source, Instant createdAt,
+            @ApiNullable Long tournamentId) {
 
-        public static MatchDto of(Match m) {
+        public static MatchDto of(Match m, Long tournamentId) {
             return new MatchDto(m.getId(), m.getMatchNo(), m.getRole(), m.getPlayer1Id(), m.getCharacter1Id(),
                     m.getPlayer2Id(), m.getCharacter2Id(), m.getWinnerId(), m.getScore1(), m.getScore2(),
-                    m.getExternalRef(), m.getSource(), m.getCreatedAt());
+                    m.getExternalRef(), m.getSource(), m.getCreatedAt(), tournamentId);
         }
     }
 

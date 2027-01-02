@@ -1,6 +1,7 @@
 package com.abdaalrana.arena.games.mlbb;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,7 @@ import com.abdaalrana.arena.games.mlbb.roles.LeagueRoleRepository;
 import com.abdaalrana.arena.leagues.LeagueReadService;
 import com.abdaalrana.arena.leagues.ReadDtos.LeagueCoreDto;
 import com.abdaalrana.arena.leagues.Season;
+import com.abdaalrana.arena.tournaments.TournamentPlay;
 
 /** Public MLBB reads (guests included), PLAN.md 6.2. */
 @RestController
@@ -39,10 +41,11 @@ public class MlbbReadController {
     private final AvatarRepository avatars;
     private final LeagueSettingsRepository settings;
     private final LiveMatches live;
+    private final TournamentPlay play;
 
     public MlbbReadController(MlbbModule module, LeagueReadService core, LeagueRoleRepository roles,
             CharacterRepository characters, MatchRepository matches, AvatarRepository avatars, LiveMatches live,
-            LeagueSettingsRepository settings) {
+            LeagueSettingsRepository settings, TournamentPlay play) {
         this.module = module;
         this.core = core;
         this.roles = roles;
@@ -51,6 +54,7 @@ public class MlbbReadController {
         this.avatars = avatars;
         this.settings = settings;
         this.live = live;
+        this.play = play;
     }
 
     /** Everything an MLBB league's screens need. With ?since=&lt;version&gt; equal to the current version: 304. */
@@ -87,6 +91,8 @@ public class MlbbReadController {
     }
 
     private List<MatchDto> saved(Long seasonId) {
-        return matches.findBySeasonIdAndDeletedAtIsNullOrderByMatchNoAsc(seasonId).stream().map(MatchDto::of).toList();
+        Map<Long, Long> tournaments = play.tournamentsOfSeason(seasonId);
+        return matches.findBySeasonIdAndDeletedAtIsNullOrderByMatchNoAsc(seasonId).stream()
+                .map(m -> MatchDto.of(m, tournaments.get(m.getId()))).toList();
     }
 }
