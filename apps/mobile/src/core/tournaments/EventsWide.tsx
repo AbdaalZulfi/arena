@@ -1,18 +1,16 @@
 import { useRouter } from 'expo-router';
 import { ChevronRight, Trophy } from 'lucide-react-native';
-import { useId, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type RefreshControlProps } from 'react-native';
-import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
 
-import { FORMAT_NAMES, isOpen, month, type TitleHold, type Tournament } from '@/src/core/tournaments/api';
+import { FORMAT_NAMES, isOpen, month, type NextTournament, type TitleHold, type Tournament } from '@/src/core/tournaments/api';
 import { HallOfFame } from '@/src/core/tournaments/HallOfFame';
-import { OpenTournament } from '@/src/core/tournaments/TournamentCard';
+import { OpenTournament, WonTournament } from '@/src/core/tournaments/TournamentCard';
 import { gameModules } from '@/src/games/registry';
 import { Challenges } from '@/src/core/tournaments/Challenges';
 import { NextCountdown } from '@/src/core/tournaments/NextCountdown';
 import { PANEL_MIN, useLayout } from '@/src/theme/layout';
-import { colors, fonts, iconStroke, radius, space } from '@/src/theme/tokens';
+import { colors, fonts, iconStroke, space } from '@/src/theme/tokens';
 import { EmptyState } from '@/src/ui/EmptyState';
 import { Text } from '@/src/ui/Text';
 
@@ -33,13 +31,12 @@ interface Props {
   /** While no tournament is on: "Next up: a title fight" or "…a new title". */
   nextUp: string | null;
   /** While none is on: what comes next and when Arena announces it (the countdown). */
-  next: { kind: string; at: string } | null;
+  next: NextTournament | null;
   champion: Tournament | null;
   myId: number | null;
   isAdmin: boolean;
   canJoin: boolean;
   nameOf: (id: number | null | undefined) => string;
-  howWon: (t: Tournament) => string;
   /** Pull to refresh, as on phones. */
   refresh: ReactElement<RefreshControlProps>;
 }
@@ -62,7 +59,7 @@ export function EventsWide(p: Props) {
   const shown = p.open ?? p.champion;
 
   const nextUp = !p.open && p.next ? (
-    <View style={styles.countdown}><NextCountdown kind={p.next.kind} at={p.next.at} large adminOf={p.isAdmin ? p.leagueId : null} /></View>
+    <View style={styles.countdown}><NextCountdown next={p.next} leagueId={p.leagueId} gameId={p.gameId} nameOf={p.nameOf} myId={p.myId} isAdmin={p.isAdmin} /></View>
   ) : p.nextUp && <Text variant="small" muted style={styles.nextUp}>{p.nextUp}</Text>;
   const card = shown ? (
     <View>
@@ -70,7 +67,7 @@ export function EventsWide(p: Props) {
     {p.open ? (
       <OpenTournament tournament={p.open} leagueId={p.leagueId} gameId={p.gameId} nameOf={p.nameOf} canJoin={p.canJoin} myId={p.myId} isAdmin={p.isAdmin} />
     ) : (
-      <ChampionPoster {...p} tournament={shown} height={desktop ? 430 : 400} titleSize={!desktop ? 84 : slim ? 72 : 92} onOpen={() => router.push(`/tournaments/${shown.id}`)} />
+      <WonTournament tournament={shown} leagueId={p.leagueId} gameId={p.gameId} nameOf={p.nameOf} />
     )}
     {nextUp}
     </View>
@@ -114,49 +111,6 @@ export function EventsWide(p: Props) {
         </View>
       )}
     </ScrollView>
-  );
-}
-
-/** For a few days after a tournament: its champion as a poster, their hero printed in ink, in amber. */
-function ChampionPoster({ tournament: t, height: H, titleSize, leagueId, gameId, nameOf, howWon, onOpen }: Pick<Props, 'leagueId' | 'gameId' | 'nameOf' | 'howWon'> & {
-  tournament: Tournament;
-  height: number;
-  titleSize: number;
-  onOpen: () => void;
-}) {
-  const Ink = gameId ? gameModules[gameId]?.PlayerInk : undefined;
-  const [w, setW] = useState<number>(0);
-  // Unique per card: the web resolves gradient ids page-wide.
-  const fadeId = `underTitle${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const line = `♛ ${nameOf(t.championUserId)}. ${howWon(t)}`;
-  return (
-    <View style={[styles.card, { height: H }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}. ${line}. Open the tournament`} onPress={onOpen}
-        style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.pressed]}>
-        {w > 0 && (
-          <>
-            <Svg style={StyleSheet.absoluteFill} width={w} height={H} pointerEvents="none">
-              <Polygon points={`0,0 ${w * 0.62},0 ${w * 0.38},${H} 0,${H}`} fill={colors.winner} fillOpacity={0.22} />
-            </Svg>
-            {Ink && t.championUserId != null && <Ink leagueId={leagueId} userId={t.championUserId} width={w * 0.6} height={H - 74} ink={colors.winnerEdge} style={styles.ink} />}
-            {/* The print melts into the card under the title. */}
-            <Svg style={[StyleSheet.absoluteFill, { top: H * 0.4 }]} width={w} height={H * 0.6} pointerEvents="none">
-              <Defs>
-                <LinearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0" stopColor={colors.surface} stopOpacity={0} />
-                  <Stop offset="0.72" stopColor={colors.surface} stopOpacity={1} />
-                </LinearGradient>
-              </Defs>
-              <Rect width={w} height={H * 0.6} fill={`url(#${fadeId})`} />
-            </Svg>
-          </>
-        )}
-      </Pressable>
-      <View style={styles.inner} pointerEvents="none">
-        <Text fixed accessibilityRole="header" style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 0.87 }]} numberOfLines={2}>{t.title}</Text>
-        <Text color={colors.winner} numberOfLines={2}>{line}</Text>
-      </View>
-    </View>
   );
 }
 
@@ -207,11 +161,6 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', alignItems: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: 36 },
   stack: { gap: 36 },
-  card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.winnerEdge, backgroundColor: colors.surface, overflow: 'hidden' },
-  pressed: { opacity: 0.85 },
-  ink: { position: 'absolute', left: 0, top: 0 },
-  inner: { position: 'absolute', left: 28, right: 28, bottom: 26, gap: space.md },
-  title: { fontFamily: fonts.display, color: colors.text, letterSpacing: 0.5, paddingTop: 6 },
   pastHead: { paddingBottom: space.md },
   past: { flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 60, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
   pastPressed: { opacity: 0.7 },

@@ -99,12 +99,17 @@ public class TournamentService {
         return dtos(ids.stream().map(byId::get).toList());
     }
 
-    /** What comes next: a title fight when it's the fight's turn and someone active holds a title. */
+    /**
+     * What comes next: a title fight when it's the fight's turn and someone active holds a title, with the
+     * title that will come back and who defends it (the same one {@link #announceAs} draws).
+     */
     @Transactional(readOnly = true)
     public NextTournamentDto next(Long leagueId) {
         access.requireLeague(leagueId);
-        boolean fight = fightTurn(leagueId) && !heldByWait(leagueId).isEmpty();
-        return new NextTournamentDto(fight ? "fight" : "new", nextAt(leagueId));
+        Long titleId = fightTurn(leagueId) ? fightable(leagueId).stream().findFirst().orElse(null) : null;
+        if (titleId == null) return new NextTournamentDto("new", nextAt(leagueId), null, null, null);
+        return new NextTournamentDto("fight", nextAt(leagueId), titleId, titles.findById(titleId).orElseThrow().getName(),
+                currentHolders(leagueId, true).get(titleId));
     }
 
     /**
@@ -217,7 +222,7 @@ public class TournamentService {
         Set<Long> playedFor = new HashSet<>(jdbc.sql("""
                 select distinct title_id from tournaments where league_id = :league and status <> 'cancelled'""")
                 .param("league", leagueId).query(Long.class).list());
-        List<Long> held = heldByWait(leagueId).stream().filter(id -> !inPlay.contains(id)).toList();
+        List<Long> held = fightable(leagueId);
         Long titleId = draw.draw(pool, held, playedFor, fightTurn(leagueId));
         if (titleId == null) throw ApiException.conflict("NO_TITLES", "This game has no titles to play for.");
         // Always a surprise, and never the format just played.
@@ -639,6 +644,12 @@ public class TournamentService {
                 order by created_at desc, id desc limit :n""")
                 .param("l", leagueId).param("n", NEW_BEFORE_A_FIGHT).query(Boolean.class).list();
         return last.size() == NEW_BEFORE_A_FIGHT && !last.contains(false);
+    }
+
+    /** The titles a title fight can be for, the next one first: never one on the line in a Challenge. */
+    private List<Long> fightable(Long leagueId) {
+        Set<Long> inPlay = inPlay(leagueId);
+        return heldByWait(leagueId).stream().filter(id -> !inPlay.contains(id)).toList();
     }
 
     /**

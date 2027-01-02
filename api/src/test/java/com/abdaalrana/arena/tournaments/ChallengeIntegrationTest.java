@@ -352,11 +352,15 @@ class ChallengeIntegrationTest extends IntegrationTest {
     void challengesDontTakeATurnBetweenTitleFightsAndNewTitles() {
         League league = newLeague();
         titled(league, league.c(), "swap"); // held from before, so there's a title to fight for
-        titled(league, league.b(), "peek");
+        long spare = titled(league, league.b(), "peek");
         long title = titled(league, league.a(), "reroll"); // the third new title: a fight is next
         assertThat(read(get(base(league) + "/tournaments/next", null)).get("kind").asString()).isEqualTo("fight");
         give(league, league.c(), "challenge");
         long t = challenged(league, league.c(), title);
+        // Both titles in the Challenge are taken, so the fight to come is for the one that's left.
+        JsonNode next = read(get(base(league) + "/tournaments/next", null));
+        assertThat(next.get("titleId").asLong()).isEqualTo(spare);
+        assertThat(next.get("defenderUserId").asLong()).isEqualTo(league.b().userId());
         sweep(league, t, league.a());
         assertThat(read(get(base(league) + "/tournaments/next", null)).get("kind").asString()).isEqualTo("fight");
     }

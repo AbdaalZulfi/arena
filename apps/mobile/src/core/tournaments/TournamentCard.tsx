@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Crown } from 'lucide-react-native';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -6,7 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useCards, type Card } from '@/src/core/cards/api';
 import { outline } from '@/src/core/cards/outline';
 import { CARD_RATIO, KIND_COLOURS } from '@/src/core/cards/PowerCard';
-import { entriesOpen, FORMAT_NAMES, nextSeries, useTournamentAction, type Tournament } from '@/src/core/tournaments/api';
+import { entriesOpen, FORMAT_NAMES, nextSeries, tookIt, useTournamentAction, wonBy, type Tournament } from '@/src/core/tournaments/api';
 import { useOpenMatch } from '@/src/core/tournaments/openMatch';
 import { seriesAction, useReadiness } from '@/src/core/tournaments/readiness';
 import { PHONE_RATIO, PowerUp, STAGE, TypePicture } from '@/src/core/tournaments/TypePicture';
@@ -22,9 +23,12 @@ const WIDE_RATIO = 860 / 1800, WIDE_MAX = 400;
 const dark = palettes.dark;
 const STEEL = '#E5E7EB';
 const FACE = 32;
+const WON_FACE = 56, CROWN_W = 74;
+// Made in Blender, the one from King of the Hill's peak.
+const CROWN = require('@/assets/tournaments/crown.webp') as number;
 
 /** The largest size, up to `most`, at which every line fits `room` in Bebas Neue. */
-function fitted(lines: string[], room: number, most: number): number {
+export function fitted(lines: string[], room: number, most: number): number {
   const widest = Math.max(...lines.map((l) => outline(l, 100, { letterSpacing: 2 }).width));
   return Math.floor(Math.min(most, widest > 0 ? (room * 100) / widest : most));
 }
@@ -34,7 +38,7 @@ function fitted(lines: string[], room: number, most: number): number {
  * standing beside it, the type small in one corner and how many are in in the other, the title they play for in big words, and one row with the
  * faces, who defends and the one action. The power card opens on a tap; the rest opens the tournament.
  */
-export function TournamentCard({ format, live, when, lines, powerUp = null, faces, holder = null, who, corner, leagueId, gameId, nameOf, action, error, label, onOpen }: {
+export function TournamentCard({ format, live, when, lines, powerUp = null, faces, holder = null, who, corner, champion = null, leagueId, gameId, nameOf, action, error, label, onOpen }: {
   format: string;
   live: boolean;
   /** When it starts by itself: "starts in 20m". */
@@ -49,6 +53,8 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
   who: string;
   /** The top right corner: "3 in", or a Challenge's "Best of 5". */
   corner: string;
+  /** Once it's won: the champion is the headline, their face beside it, the title tiny under it and a crown on the right (owner 2027-01-02). */
+  champion?: number | null;
   leagueId: number;
   gameId: string | undefined;
   nameOf: (id: number | null | undefined) => string;
@@ -65,7 +71,11 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
   const tall = Math.round(wide ? Math.min(w * WIDE_RATIO, WIDE_MAX) : w * PHONE_RATIO);
   const pad = wide ? 24 : space.lg;
   const words = lines.join('\n');
-  const size = useMemo(() => fitted(words.split('\n'), w - pad * 2, wide ? 84 : words.includes('\n') ? 44 : 58), [words, w, pad, wide]);
+  // Once it's won the champion is the headline, and the title a small line under their name.
+  const won = champion !== null;
+  const headline = won ? nameOf(champion) : words;
+  const size = useMemo(() => won ? fitted([headline], w - pad * 2 - WON_FACE - CROWN_W - space.md * 2, wide ? 64 : 48)
+    : fitted(headline.split('\n'), w - pad * 2, wide ? 84 : headline.includes('\n') ? 44 : 58), [headline, w, pad, wide, won]);
   // Small, clear of the picture (owner 2027-01-01: "the card is still huge").
   const cardW = Math.round(tall * 0.305);
   const cardAt = { right: Math.round(w * (wide ? 0.12 : 0.08)), top: Math.round((tall - cardW * CARD_RATIO) * 0.45) };
@@ -78,11 +88,11 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
             <View style={{ height: tall }}>
               <TypePicture format={format} wide={wide} width={w} height={tall} hue={hue} glow={{ x: w - cardAt.right - cardW / 2, y: cardAt.top + (cardW * CARD_RATIO) / 2, r: cardW * 1.45 }} />
             </View>
-            <View style={{ paddingHorizontal: pad }}>
+            {!won && <View style={{ paddingHorizontal: pad }}>
               {lines.map((l) => (
                 <Text key={l} fixed accessibilityRole="header" numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{l}</Text>
               ))}
-            </View>
+            </View>}
             <View style={[styles.chip, styles.atRight]}>
               <Text variant="small" color={dark.text} numberOfLines={1}>{corner}</Text>
             </View>
@@ -92,15 +102,25 @@ export function TournamentCard({ format, live, when, lines, powerUp = null, face
             </View>
           </Pressable>
           {powerUp && <PowerUp card={powerUp} width={cardW} at={cardAt} />}
-          <View style={[styles.foot, { paddingHorizontal: pad, paddingBottom: pad }]}>
+          <View style={[styles.foot, { paddingHorizontal: pad, paddingBottom: pad }, won && styles.footWon]}>
             <Pressable accessible={false} disabled={!onOpen} onPress={onOpen} style={styles.people}>
+              {champion !== null && (
+                <>
+                  {Avatar ? <Avatar leagueId={leagueId} userId={champion} name={nameOf(champion)} size={WON_FACE} /> : <View style={styles.faceStub} />}
+                  <View style={styles.wonWho}>
+                    <Text fixed accessibilityRole="header" numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.06) }]}>{nameOf(champion)}</Text>
+                    <Text variant="small" color={dark.textMuted} numberOfLines={1}>{words}</Text>
+                  </View>
+                  <Image source={CROWN} style={styles.crownWon} contentFit="contain" />
+                </>
+              )}
               {faces.map((id, i) => (
                 <View key={id} style={[styles.face, i > 0 && styles.overlap]}>
                   {Avatar ? <Avatar leagueId={leagueId} userId={id} name={nameOf(id)} size={FACE} /> : <View style={styles.faceStub} />}
                   {id === holder && <View style={styles.crown}><Crown size={14} strokeWidth={iconStroke} color={STEEL} /></View>}
                 </View>
               ))}
-              <Text variant="label" color={dark.text} numberOfLines={2} style={[styles.say, faces.length > 0 && styles.beside]}>{who}</Text>
+              {champion === null && <Text variant="label" color={dark.text} numberOfLines={2} style={[styles.say, faces.length > 0 && styles.beside]}>{who}</Text>}
             </Pressable>
             {action}
           </View>
@@ -205,6 +225,31 @@ export function OpenTournament({ tournament: t, leagueId, gameId, nameOf, canJoi
   );
 }
 
+/** "Won 2h ago". */
+function wonAgo(iso: string): string {
+  const h = Math.floor((Date.now() - Date.parse(iso)) / 3_600_000);
+  return h < 1 ? 'Just won' : h < 24 ? `Won ${h}h ago` : `Won ${Math.floor(h / 24)}d ago`;
+}
+
+/** The latest champion, for a few days: the tournament's own poster stays up, with who won it as its headline. */
+export function WonTournament({ tournament: t, leagueId, gameId, nameOf }: {
+  tournament: Tournament;
+  leagueId: number;
+  gameId: string | undefined;
+  nameOf: (id: number | null | undefined) => string;
+}) {
+  const router = useRouter();
+  const deck = useCards(leagueId);
+  // Read out only: the card itself has no details (owner 2027-01-02).
+  const by = wonBy(t, nameOf);
+  const how = by.startsWith('Beat') ? by : tookIt(t, nameOf);
+  return (
+    <TournamentCard format={t.format} live={false} lines={[t.title]} powerUp={deck.data?.find((c) => c.titleId === t.titleId) ?? null} faces={[]}
+      champion={t.championUserId} who={how} corner={wonAgo(t.endedAt!)} leagueId={leagueId} gameId={gameId} nameOf={nameOf}
+      label={`${nameOf(t.championUserId)} is the champion of ${t.title}. ${how}. Open the tournament`} onOpen={() => router.push(`/tournaments/${t.id}`)} />
+  );
+}
+
 const styles = StyleSheet.create({
   // Squarer than the app's other cards (owner 2027-01-01: "a bit too rounded").
   card: { borderRadius: radius.control, borderWidth: 1, backgroundColor: STAGE, overflow: 'hidden' },
@@ -215,12 +260,15 @@ const styles = StyleSheet.create({
   atRight: { right: space.md },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: dark.danger },
   foot: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.lg },
+  footWon: { paddingTop: space.sm },
   people: { flex: 1, minHeight: space.touch, flexDirection: 'row', alignItems: 'center' },
   face: { borderRadius: radius.full, borderWidth: 2, borderColor: STAGE },
   overlap: { marginLeft: -12 },
   faceStub: { width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: dark.surfaceRaised },
   crown: { position: 'absolute', left: 0, right: 0, top: -15, alignItems: 'center' },
   say: { flex: 1 },
+  crownWon: { width: CROWN_W, height: 62 },
+  wonWho: { flex: 1, marginHorizontal: space.md },
   beside: { marginLeft: space.sm },
   pill: { minWidth: 84, height: space.touch, paddingHorizontal: space.lg, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   pillMain: { backgroundColor: dark.accent },

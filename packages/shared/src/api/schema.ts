@@ -1901,7 +1901,12 @@ export interface components {
         NextTournamentDto: {
             /** Format: date-time */
             at?: string | null;
+            /** Format: int64 */
+            defenderUserId?: number | null;
             kind: string;
+            title?: string | null;
+            /** Format: int64 */
+            titleId?: number | null;
         };
         Noun: {
             many: string;

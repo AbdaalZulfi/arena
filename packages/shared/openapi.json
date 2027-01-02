@@ -1521,8 +1521,19 @@
             "format" : "date-time",
             "type" : [ "string", "null" ]
           },
+          "defenderUserId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "kind" : {
             "type" : "string"
+          },
+          "title" : {
+            "type" : [ "string", "null" ]
+          },
+          "titleId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           }
         },
         "required" : [ "kind" ],
