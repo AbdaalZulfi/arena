@@ -95,7 +95,7 @@ export function EventsScreen() {
       {tab === 'tournament' && <Challenges style={styles.challenges} />}
       {tab === 'hall' ? (
         <HallOfFame members={core.data?.members ?? []} holds={holds.data ?? []}
-          tournaments={list.data} myId={me?.id ?? null} />
+          tournaments={list.data} />
       ) : open ? (
         <OpenTournament tournament={open} leagueId={leagueId} gameId={current?.gameId} nameOf={nameOf} canJoin={!!me && memberIds.has(me.id)}
           myId={me?.id ?? null} isAdmin={admin} />

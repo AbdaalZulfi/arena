@@ -90,7 +90,7 @@ export function EventsWide(p: Props) {
   );
   const list = past.length > 0 && <PastRows leagueId={p.leagueId} gameId={p.gameId} tournaments={past} nameOf={p.nameOf} />;
   const hall = (width: number, split: boolean) => (
-    <HallOfFame members={p.members} holds={p.holds} tournaments={p.tournaments} myId={p.myId} width={width} split={split} />
+    <HallOfFame members={p.members} holds={p.holds} tournaments={p.tournaments} width={width} split={split} />
   );
 
   return (
