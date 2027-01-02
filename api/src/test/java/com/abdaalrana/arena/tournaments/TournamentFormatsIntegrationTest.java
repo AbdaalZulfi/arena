@@ -418,7 +418,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         long jump = climb(league, id, b, a);
         assertThat(steps(league, id)).containsExactly(1, 2, 1);
         assertThat(heroes(league, rung(league, id, b, c), b)).isEqualTo(2);
-        assertThat(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + jump, league.adminToken())).hasStatusOk();
+        assertThat(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + jump, league.adminToken())).hasStatus(204);
         assertThat(steps(league, id)).containsExactly(2, 0, 1);
         assertThat(heroes(league, rung(league, id, b, c), b)).isEqualTo(4);
     }
@@ -472,7 +472,7 @@ class TournamentFormatsIntegrationTest extends IntegrationTest {
         assertThat(List.of(decider.get("player1Id").asLong(), decider.get("player2Id").asLong())).containsExactlyInAnyOrder(b, c);
 
         // The last result taken back: no decider yet. Played again the other way round, a is alone on step 2.
-        assertThat(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + last, league.adminToken())).hasStatusOk();
+        assertThat(delete("/v1/mlbb/leagues/" + league.id() + "/matches/" + last, league.adminToken())).hasStatus(204);
         assertThat(series(tournament(league, id), "decider")).isEmpty();
         climb(league, id, a, c);
         assertThat(tournament(league, id).get("status").asString()).isEqualTo("finished");
