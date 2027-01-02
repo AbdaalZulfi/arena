@@ -13,7 +13,7 @@ import { StakePick } from '@/src/core/tournaments/StakePick';
 import { useLeague } from '@/src/core/league/LeagueProvider';
 import { useApi, useSession } from '@/src/core/session/SessionProvider';
 import { useLeagueCore } from '@/src/core/settings/useLeagueCore';
-import { awaitsStake, entriesOpen, FORMAT_NAMES, headline, useTournamentAction, useTournaments, type Tournament } from '@/src/core/tournaments/api';
+import { awaitsStake, entriesOpen, FORMAT_NAMES, headline, useTournament, useTournamentAction, useTournaments, type Tournament } from '@/src/core/tournaments/api';
 import { Bracket } from '@/src/core/tournaments/Bracket';
 import { HowItWorks } from '@/src/core/tournaments/HowItWorks';
 import { LivesRoll } from '@/src/core/tournaments/LivesRoll';
@@ -84,7 +84,10 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
     if (y.value > heroH.value) scroller.current?.scrollTo({ y: heroH.value, animated: false });
   };
 
-  const t = list.data?.find((x) => x.id === id);
+  const listed = list.data?.find((x) => x.id === id);
+  // Older than the latest 50 (opened from Past tournaments): fetched by itself.
+  const old = useTournament(leagueId, list.data && !listed ? id : null);
+  const t = listed ?? old.data ?? undefined;
   const cancelSheet = useRef<BottomSheetModal>(null);
   const menuSheet = useRef<BottomSheetModal>(null);
   const crownSheet = useRef<BottomSheetModal>(null);
@@ -162,7 +165,7 @@ export function TournamentScreen({ id, startOn = 'overview' }: { id: number; sta
       {canCancel && <IconButton icon={EllipsisVertical} label="Tournament options" onPress={() => menuSheet.current?.present()} />}
     </View>
   );
-  if (!leagueId || list.isPending) return <View style={styles.root}>{top}<StateView loading /></View>;
+  if (!leagueId || list.isPending || (!t && old.isLoading)) return <View style={styles.root}>{top}<StateView loading /></View>;
   const Panel = current ? gameModules[current.gameId]?.TournamentPanel : undefined;
   if (!t) return <View style={styles.root}>{top}<StateView message="This tournament isn't in this league." /></View>;
 

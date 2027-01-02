@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,6 +20,7 @@ import com.abdaalrana.arena.auth.AuthUser;
 import com.abdaalrana.arena.tournaments.TournamentDtos.CrownRequest;
 import com.abdaalrana.arena.tournaments.TournamentDtos.LiveSeriesDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.NextTournamentDto;
+import com.abdaalrana.arena.tournaments.TournamentDtos.PastTournamentsDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.PresenceRequest;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TitleHoldDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
@@ -55,6 +57,13 @@ public class TournamentController {
     @GetMapping("/v1/leagues/{leagueId}/tournaments")
     public List<TournamentDto> list(@PathVariable Long leagueId) {
         return service.list(leagueId);
+    }
+
+    /** The league's past tournaments, a page at a time, however old: the latest to end first. before: the last page's next. */
+    @GetMapping("/v1/leagues/{leagueId}/tournaments/past")
+    public PastTournamentsDto past(@PathVariable Long leagueId, @RequestParam(required = false) Long before,
+            @RequestParam(required = false) Integer limit) {
+        return service.past(leagueId, before, limit);
     }
 
     /** Every finished tournament you played, newest first, however old (your recaps). Only yours. */

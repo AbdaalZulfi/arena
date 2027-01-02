@@ -45,7 +45,7 @@ interface Props {
  * Events on tablets and desktops (PLAN.md 8, user decision 2026-12-17: no tabs on a page when there's room).
  * Desktop: the tournament card and the past tournaments on the left, the Hall of Fame wall in a column on
  * the right (400 px, 360 under 1280). Tablet: the card, then the Hall of Fame split in two (the King's print
- * beside the titles), then the past tournaments. The past tournaments' own page stays for links.
+ * beside the titles), then the past tournaments. Their heading opens the past tournaments' own page.
  */
 export function EventsWide(p: Props) {
   const router = useRouter();
@@ -116,20 +116,23 @@ export function EventsWide(p: Props) {
 
 /**
  * Past tournaments as lines (prototype `past()`): the champion's face, the title, the format and month,
- * the champion in amber. On the Events page on wide screens, and on the past tournaments page there.
+ * the champion in amber. On the Events page on wide screens; the heading opens them all, as posters.
  */
-export function PastRows({ leagueId, gameId, tournaments, nameOf, heading = true }: {
+export function PastRows({ leagueId, gameId, tournaments, nameOf }: {
   leagueId: number;
   gameId: string | undefined;
   tournaments: Tournament[];
   nameOf: (id: number | null | undefined) => string;
-  heading?: boolean;
 }) {
   const router = useRouter();
   const Avatar = gameId ? gameModules[gameId]?.ProfileAvatar : undefined;
   return (
     <View>
-      {heading && <Text variant="subheading" accessibilityRole="header" style={styles.pastHead}>Past tournaments</Text>}
+      <Pressable accessibilityRole="button" accessibilityLabel="All past tournaments" onPress={() => router.push('/tournaments/past')}
+        style={({ pressed }) => [styles.pastHead, pressed && styles.pastPressed]}>
+        <Text variant="subheading">Past tournaments</Text>
+        <ChevronRight size={18} strokeWidth={iconStroke} color={colors.textMuted} />
+      </Pressable>
       {tournaments.map((t) => {
         const won = t.status === 'finished' && t.championUserId != null;
         return (
@@ -161,7 +164,7 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', alignItems: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: 36 },
   stack: { gap: 36 },
-  pastHead: { paddingBottom: space.md },
+  pastHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingBottom: space.md },
   past: { flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 60, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
   pastPressed: { opacity: 0.7 },
   noFace: { width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.border },

@@ -107,6 +107,10 @@ public final class TournamentDtos {
             @ApiNullable StakeDto stake) {
     }
 
+    /** A page of past tournaments, the latest to end first. next: what to send as before for the page after it; null: that's all of them. */
+    public record PastTournamentsDto(List<TournamentDto> items, @ApiNullable Long next) {
+    }
+
     /**
      * A Challenge has two titles on the line (owner 2026-12-18): the holder's (the tournament's title)
      * and one of the challenger's, picked by the holder. titleId null: not picked yet, and choices is what

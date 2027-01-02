@@ -388,6 +388,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/leagues/{leagueId}/tournaments/past": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["past"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/leagues/{leagueId}/tournaments/{id}": {
         parameters: {
             query?: never;
@@ -1942,6 +1958,11 @@ export interface components {
             deviceName?: string | null;
             newPassword: string;
         };
+        PastTournamentsDto: {
+            items: components["schemas"]["TournamentDto"][];
+            /** Format: int64 */
+            next?: number | null;
+        };
         PhotoDto: {
             /** Format: int64 */
             userId: number;
@@ -2920,6 +2941,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TournamentDto"];
+                };
+            };
+        };
+    };
+    past: {
+        parameters: {
+            query?: {
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                leagueId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PastTournamentsDto"];
                 };
             };
         };

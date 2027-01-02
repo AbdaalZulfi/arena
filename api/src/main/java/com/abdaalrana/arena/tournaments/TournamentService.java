@@ -32,6 +32,7 @@ import com.abdaalrana.arena.tournaments.TournamentEngine.SeriesView;
 import com.abdaalrana.arena.leagues.ReadDtos.FrameDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.EntryDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.NextTournamentDto;
+import com.abdaalrana.arena.tournaments.TournamentDtos.PastTournamentsDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.SeriesGameDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.SeriesDto;
 import com.abdaalrana.arena.tournaments.TournamentDtos.TitleHoldDto;
@@ -43,6 +44,10 @@ import com.abdaalrana.arena.tournaments.TournamentDtos.TournamentDto;
 public class TournamentService {
 
     /** How far ahead the join-by time may be. */
+    /** Past tournaments a page brings unless told otherwise, and at most. */
+    private static final int PAST_PAGE = 20;
+    private static final int PAST_MOST = 50;
+
     private final TournamentRepository tournaments;
     private final TitleRepository titles;
     private final SeasonRepository seasons;
@@ -94,9 +99,33 @@ public class TournamentService {
                 select t.id from tournaments t join tournament_entries e on e.tournament_id = t.id and e.user_id = :u
                 where t.league_id = :l and t.status = 'finished' order by t.ended_at desc, t.id desc""")
                 .param("l", leagueId).param("u", userId).query(Long.class).list();
+        return dtos(inOrder(ids));
+    }
+
+    /**
+     * Finished and cancelled tournaments, a page at a time, the latest to end first (owner 2027-01-02). before: the
+     * last tournament of the page before this one; null for the first page.
+     */
+    @Transactional(readOnly = true)
+    public PastTournamentsDto past(Long leagueId, Long before, Integer limit) {
+        access.requireLeague(leagueId);
+        int size = limit == null ? PAST_PAGE : Math.clamp(limit, 1, PAST_MOST);
+        // One more than asked for says whether there is another page.
+        List<Long> ids = jdbc.sql("""
+                select t.id from tournaments t
+                where t.league_id = :l and t.status in ('finished', 'cancelled')
+                and (cast(:before as bigint) is null or (coalesce(t.ended_at, t.created_at), t.id) <
+                    (select coalesce(b.ended_at, b.created_at), b.id from tournaments b where b.id = cast(:before as bigint) and b.league_id = :l))
+                order by coalesce(t.ended_at, t.created_at) desc, t.id desc limit :n""")
+                .param("l", leagueId).param("before", before, java.sql.Types.BIGINT).param("n", size + 1).query(Long.class).list();
+        List<Long> page = ids.subList(0, Math.min(size, ids.size()));
+        return new PastTournamentsDto(dtos(inOrder(page)), ids.size() > size ? page.getLast() : null);
+    }
+
+    private List<Tournament> inOrder(List<Long> ids) {
         Map<Long, Tournament> byId = new HashMap<>();
         tournaments.findAllById(ids).forEach(t -> byId.put(t.getId(), t));
-        return dtos(ids.stream().map(byId::get).toList());
+        return ids.stream().map(byId::get).toList();
     }
 
     /**
