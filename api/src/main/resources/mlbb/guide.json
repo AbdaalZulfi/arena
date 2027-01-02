@@ -1386,13 +1386,13 @@
   {
    "fact": "HEAL",
    "thing": "dominance-ice",
-   "why": "On any hero. Cuts healing near you to 60%.",
+   "why": "On any hero. Cuts healing and shields near you to 60%.",
    "only": true
   },
   {
    "fact": "HEAL",
    "thing": "sea-halberd",
-   "why": "If you fight with attack. Cuts healing to 60%.",
+   "why": "If you fight with attack. Cuts healing and shields to 60%.",
    "only": true
   },
   {

@@ -449,7 +449,70 @@ describe("a build for one fight", () => {
     expect(f.rows.slice(0, 3).every((r) => !r.thing.tags.defence)).toBe(true);
     expect(f.skip[0]?.reason).toBe("Sage hits with magic. Armour does nothing.");
     expect(f.skip[0]?.things.map((t) => t.key)).toEqual(["blade-armor", "chastise-pauldron", "antique-cuirass"]);
-    expect(f.skip.map((s) => s.reason)).toContain("Sage doesn’t heal, so there is nothing to cut.");
+    // Sage has a shield, and what cuts healing cuts shields: only a hero with neither gives it nothing to do.
+    expect(f.skip.map((s) => s.reason).join(" ")).not.toContain("nothing to cut");
+    expect(fight(lancer, duelist).skip.map((s) => s.reason)).toContain("Duelist doesn’t heal, so there is nothing to cut.");
+  });
+
+  it("reads a hero who deals both kinds in one skill and turns her shield into health (owner's Esmeralda, 2027-01-02)", () => {
+    const twin = readHero({
+      heroId: 20,
+      name: "Twin",
+      role: "Tank",
+      durability: 90,
+      specialities: ["Regen", "Mixed Damage"],
+      skills: [
+        skill(0, "Casket", "", "Dust deals Physical Damage while Frost deals Magic Damage. Each Basic Attack deals (+1.0 Total Physical Attack) Physical Damage and 100 (+0.75 Total Magic Power) Magic Damage. The damage dealt by Twin ignores all shield effects and gradually converts her shield into HP."),
+        skill(1, "Frost Shield", "CD: 8", "Twin gains a 500 (+1.5 Total Magic Power) shield and 40% Movement Speed."),
+        skill(2, "Dance", "CD: 4.5", "Deals 220 (+0.6 Total Physical Attack) Physical Damage and 280 (+1.2 Total Magic Power) Magic Damage to nearby enemies."),
+        skill(3, "Fall", "CD: 30", "Deals 350 (+0.9 Total Physical Attack) Physical Damage, then 350 (+1.4 Total Magic Power) Magic Damage."),
+      ],
+    });
+    expect(twin.skills[2]?.deals).toEqual(["p", "m"]);
+    expect(profile(twin)).toMatchObject({ magic: true, mixed: true, hitsMagic: true, hitsPhysical: true, ignoresShields: true, plainHits: false });
+    expect(profile(twin).heal?.label).toBe("Passive");
+    expect(profile(twin).shield?.label).toBe("Skill 1");
+
+    const f = fight(oak, twin);
+    const keys = f.rows.map((r) => r.thing.key);
+    // One item for both defences and the cut, then the side she leans to; nothing else that cuts healing.
+    expect(f.rows.find((r) => r.thing.key === "dominance-ice")?.why).toBe("Both defences in one item. Cuts healing and shields near you to 60%.");
+    expect(keys).toContain("radiant-armor");
+    expect(keys).not.toContain("glowing-wand");
+    expect(f.rows).toHaveLength(5);
+    // Somebody whose magic ticks all the time cuts it with Glowing Wand, which adds damage; then one defence for each kind.
+    const slime = readHero({
+      heroId: 21,
+      name: "Slime",
+      role: "Tank",
+      skills: [
+        skill(0, "Stick", "", "Slows enemies."),
+        skill(1, "Slam", "CD: 10", "Deals 80 (+0.8 Total Magic Power) Magic Damage and recovers 2.5% Max HP."),
+        skill(2, "Spread", "CD: 12", "For the next 4s, deals 80 (+0.15 Total Magic Power) Magic Damage every 0.25s to enemies it touches."),
+        skill(3, "Grab", "", "Attaches itself to the target, recovering 20% Max HP."),
+      ],
+    });
+    const s = fight(slime, twin).rows.map((r) => r.thing.key);
+    expect(s).toContain("glowing-wand");
+    expect(s).not.toContain("dominance-ice");
+    expect(s).toEqual(expect.arrayContaining(["radiant-armor", "antique-cuirass"]));
+    expect(s).not.toContain("athenas-shield");
+    // None of the three things the page used to say.
+    expect(f.skip.map((s) => s.reason)).toEqual(["Twin’s damage goes through shields. A shield won’t save you."]);
+    expect(f.skip[0]?.things.map((t) => t.key)).toEqual(["blood-wings", "flask-of-the-oasis", "rose-gold-meteor"]);
+    // Magic items work for her own build as well.
+    expect(match(twin, thing("glowing-wand")).waste).toEqual([]);
+  });
+
+  it("never lists an item under both buy and skip", () => {
+    const all = [lancer, gunner, duelist, wall, sage, rider, sharpshooter, oak];
+    for (const a of all) {
+      for (const e of all) {
+        const f = fight(a, e);
+        const bought = f.rows.map((r) => r.thing.key);
+        expect(f.skip.flatMap((s) => s.things).filter((t) => bought.includes(t.key))).toEqual([]);
+      }
+    }
   });
 
   it("never says a defence does nothing against a hero who deals both kinds of damage", () => {
@@ -485,7 +548,7 @@ describe("a build for one fight", () => {
 
   it("cuts a healer's healing with an item that suits the buyer", () => {
     // An attack hero buys the attack one, a mage the magic one.
-    expect(fight(gunner, lancer).rows[0]).toMatchObject({ forEnemy: true, why: "Cuts healing to 60%." });
+    expect(fight(gunner, lancer).rows[0]).toMatchObject({ forEnemy: true, why: "Cuts healing and shields to 60%." });
     expect(fight(gunner, lancer).rows[0]?.thing.key).toBe("sea-halberd");
     expect(fight(sage, lancer).rows[0]?.thing.key).toBe("glowing-wand");
     // And never a second item that cuts healing.

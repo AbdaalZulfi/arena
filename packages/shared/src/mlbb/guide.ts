@@ -106,7 +106,10 @@ export interface GuideSkill {
   hpBonus: number;
   /** "converts each point of Extra Physical Defense and Extra Magic Defense into 3.5 Magic Power"; null when none. */
   defPower: { per: number; stat: string } | null;
+  /** The first kind of damage its text names. */
   damage: GuideDamage;
+  /** Every kind it deals: one skill can deal physical and magic at once (owner's Esmeralda, 2027-01-02). */
+  deals: Exclude<GuideDamage, "">[];
   description: string;
   iconAt: string | null;
 }
@@ -229,7 +232,7 @@ function givesLifesteal(text: string): boolean {
 export function readSkill(source: GuideSkillSource, index: number, count: number, label?: string): GuideSkill {
   const text = source.description.replace(/\s+/g, " ").trim();
   const cd = seconds(source.cooldown);
-  const kind = /(Magic|Physical|True) Damage/.exec(text)?.[1];
+  const deals = [...new Set([...text.matchAll(/(Magic|Physical|True) Damage/g)].map((m) => (m[1] === "Magic" ? "m" : m[1] === "Physical" ? "p" : "t") as Exclude<GuideDamage, "">))];
   const button = label ?? (index === 0 ? "Passive" : index === count - 1 ? "Ultimate" : `Skill ${index}`);
   const turns = /converts? each point of (?:Extra )?(?:Physical|Magic) Defense[^.]*? into ([\d.]+) (Magic Power|Physical Attack)/i.exec(text);
   return {
@@ -241,16 +244,18 @@ export function readSkill(source: GuideSkillSource, index: number, count: number
     scales: readScales(text),
     countsAsBasic: /attack effects?|Basic Attack Damage|(counts?|considered|treated) as (a )?Basic Attack/i.test(text),
     mentionsBasic: /Basic Attack/i.test(text),
-    heals: /(recover|restor|regenerat|heal)[^!?;]{0,60}\bHP\b/i.test(text),
+    // "gradually converts her shield into HP" is a heal too.
+    heals: /(recover|restor|regenerat|heal)[^!?;]{0,60}\bHP\b/i.test(text) || /\bconvert[^.!?;]*\binto (?:his |her |its |their )?HP\b/i.test(text),
     steals: givesLifesteal(text),
     shields: /\bshield\b/i.test(text),
     nextHit: /next (?:\d+ )?(?:enhanced )?Basic Attack/i.test(text),
     swift: /Attack Speed/i.test(text),
     crits: /crit chance|crit damage|can crit/i.test(text),
-    takesMaxHp: !!kind && /(?:target|enem(?:y|ies))['’]?s?['’]? Max HP/i.test(text),
+    takesMaxHp: deals.length > 0 && /(?:target|enem(?:y|ies))['’]?s?['’]? Max HP/i.test(text),
     hpBonus: Number(/HP (?:obtained|gained) from (?:equipment|items)[^.]*?increased by (\d+)%/i.exec(text)?.[1] ?? 0),
     defPower: turns ? { per: Number(turns[1]), stat: /Magic/i.test(turns[2] ?? "") ? "magic power" : "attack" } : null,
-    damage: kind === "Magic" ? "m" : kind === "Physical" ? "p" : kind === "True" ? "t" : "",
+    damage: deals[0] ?? "",
+    deals,
     description: text,
     iconAt: source.iconAt ?? null,
   };
@@ -278,7 +283,7 @@ export function readHero(input: {
   const physical = grows("pa") + grows("xpa");
   const magic =
     grows("mp") > physical ||
-    (physical === 0 && all.filter((s) => s.damage === "m").length > all.filter((s) => s.damage === "p").length);
+    (physical === 0 && all.filter((s) => s.deals.includes("m")).length > all.filter((s) => s.deals.includes("p")).length);
   const mentions = all.filter((s) => s.mentionsBasic).length;
   const basic: 0 | 1 | 2 =
     // A marksman lives on basic attacks, unless no skill of theirs speaks of one: that one shoots with skills (owner's Granger, 2026-12-27).
@@ -353,7 +358,7 @@ export function match(hero: GuideHero, thing: GuideThing): GuideMatch {
   const ad = stat("ad") + (hero.magic ? 0 : stat("aa"));
   const vamp = stat("sv") + stat("hl");
   const steal = stat("ls") + stat("hl");
-  const magicSkills = hero.skills.filter((s) => s.damage === "m" && s.kind !== "Passive");
+  const magicSkills = hero.skills.filter((s) => s.deals.includes("m") && s.kind !== "Passive");
   const damaging = hero.skills.filter((s) => s.damage !== "");
   const anyCounts = hero.skills.some((s) => s.countsAsBasic);
   const usesBasic = hero.basic > 0 || anyCounts;
@@ -366,7 +371,7 @@ export function match(hero: GuideHero, thing: GuideThing): GuideMatch {
       r.push([`${s.heals ? "Its heal" : "Its shield"} gets ${tags.heal}% bigger.`, tags.heal / 25]);
     }
     if (tags.skillHit && s.damage && s.kind !== "Passive") r.push([tags.skillHit, s.cooldown > 0 && s.cooldown <= 6 ? 1.2 : 0.6]);
-    if (tags.magicHit && s.damage === "m" && s.kind !== "Passive" && (!tags.fade || (s.cooldown > 0 && s.cooldown <= tags.fade + 1))) {
+    if (tags.magicHit && s.deals.includes("m") && s.kind !== "Passive" && (!tags.fade || (s.cooldown > 0 && s.cooldown <= tags.fade + 1))) {
       r.push([tags.magicHit, 0.8]);
     }
     if (tags.ult && s.kind === "Ultimate") r.push([tags.ult, 0.8]);
@@ -411,7 +416,7 @@ export function match(hero: GuideHero, thing: GuideThing): GuideMatch {
   const waste: string[] = [];
   const part: string[] = [];
   const grows = (k: keyof GuideSkill["scales"]) => hero.skills.some((s) => s.scales[k] !== undefined);
-  const deals = (kind: GuideDamage) => hero.skills.some((s) => s.damage === kind);
+  const deals = (kind: "m" | "p") => hero.skills.some((s) => s.deals.includes(kind));
   if (stat("mp") > 0 && !grows("mp")) waste.push(`No ${hero.name} skill uses magic power.`);
   // One odd ratio doesn't make a magic item fit an attack hero, nor the other way round.
   else if (stat("mp") > 0 && !hero.magic && (grows("pa") || grows("xpa")) && !deals("m")) waste.push(`${hero.name} fights with attack, not magic power.`);
@@ -680,7 +685,7 @@ export function reasons(hero: GuideHero, thing: GuideThing, m: GuideMatch = matc
   const slow = timed[timed.length - 1];
   const ult = hero.skills.find((s) => s.kind === "Ultimate" && s.cooldown > 0);
   const counts = hero.skills.find((s) => s.countsAsBasic);
-  const magicSkills = dealt.filter((s) => s.damage === "m");
+  const magicSkills = dealt.filter((s) => s.deals.includes("m"));
   const ad = stat("ad") + (hero.magic ? 0 : stat("aa"));
   const mp = stat("mp") + (hero.magic ? stat("aa") : 0);
   const grow = (list: GuideSkill[], first: GuideSkill, what: string) =>
@@ -755,6 +760,12 @@ export interface GuideProfile {
   mixed: boolean;
   /** The first skill that heals the hero, or failing that gives lifesteal or spell vamp, if any. */
   heal: GuideSkill | null;
+  /** A skill that gives the hero a shield, if any: what cuts healing cuts it too. */
+  shield: GuideSkill | null;
+  /** "The damage dealt by Esmeralda ignores all shield effects": a shield of yours is no help. */
+  ignoresShields: boolean;
+  /** Its basic attacks do nothing special; false when the passive makes every one of them hit harder. */
+  plainHits: boolean;
   /** Has a skill that deals magic damage, and one that deals physical: the other defence still does something. */
   hitsMagic: boolean;
   hitsPhysical: boolean;
@@ -768,15 +779,20 @@ export interface GuideProfile {
 }
 
 export function profile(hero: GuideHero): GuideProfile {
-  const dealt = hero.skills.filter((s) => s.damage === "m" || s.damage === "p");
-  const m = dealt.filter((s) => s.damage === "m").length + (hero.magic ? hero.basic : 0);
-  const p = dealt.filter((s) => s.damage === "p").length + (hero.magic ? 0 : hero.basic);
+  // A skill that deals both kinds counts for both.
+  const m = hero.skills.filter((s) => s.deals.includes("m")).length + (hero.magic ? hero.basic : 0);
+  const p = hero.skills.filter((s) => s.deals.includes("p")).length + (hero.magic ? 0 : hero.basic);
+  // Moonton calls the hero Regen and no skill says it outright: Ruby lives on the spell vamp her passive lets her use.
+  const regen = hero.specialities.some((s) => /^regen$/i.test(s.trim()));
   return {
     magic: m > p || (m === p && hero.magic),
     mixed: m > 0 && p > 0 && Math.min(m, p) / Math.max(m, p) >= 0.6,
-    heal: hero.skills.find((s) => s.heals) ?? hero.skills.find((s) => s.steals) ?? null,
-    hitsMagic: dealt.some((s) => s.damage === "m"),
-    hitsPhysical: dealt.some((s) => s.damage === "p"),
+    heal: hero.skills.find((s) => s.heals) ?? hero.skills.find((s) => s.steals) ?? (regen ? hero.skills.find((s) => /Lifesteal|Spell Vamp/i.test(s.description)) : null) ?? null,
+    shield: hero.skills.find((s) => /\b(?:gain|get|grant|receiv)[^.!?;]*(?:\([^)]*\)[^.!?;()]*)*\bshield\b/i.test(s.description)) ?? null,
+    ignoresShields: hero.skills.some((s) => /\bignor\w+ (?:all |any )?(?:enemy |enemies['’] )?shields?\b/i.test(s.description)),
+    plainHits: !hero.skills.some((s) => s.kind === "Passive" && /(?:\beach|['’]s|['’]|\bhis|\bher|\bits) Basic Attacks? (?:also |will )?deals? /i.test(s.description)),
+    hitsMagic: hero.skills.some((s) => s.deals.includes("m")),
+    hitsPhysical: hero.skills.some((s) => s.deals.includes("p")),
     maxHp: hero.skills.find((s) => s.takesMaxHp) ?? null,
     basic: hero.basic === 2,
     burst: hero.burst && hero.basic < 2,
@@ -807,7 +823,8 @@ export function facing(enemy: GuideHero, things: readonly GuideThing[], answers:
     }
     if (picks.length) out.push({ fact, says, picks });
   };
-  if (p.mixed) add(`${n} deals both magic and physical damage.`, "MIXED");
+  // Both defences in one item first, then those for the side the hero leans to, then the other side.
+  if (p.mixed) add(`${n} deals both magic and physical damage.`, "MIXED", ...(p.magic ? (["MAGIC", "PHYSICAL"] as const) : (["PHYSICAL", "MAGIC"] as const)));
   else if (p.magic) add(`${n} hits with magic.`, p.burst ? "MAGIC_BURST" : "MAGIC");
   else if (p.basic) add(`${n} fights with basic attacks.`, "BASIC");
   else add(`${n} hits with physical damage.`, "PHYSICAL");
@@ -829,6 +846,13 @@ const FIGHT_DAMAGE = 3;
 const FIGHT_DAMAGE_TANK = 2;
 /** This much health on a defence item and it is bought for the health. */
 const BIG_HEALTH = 1000;
+/** Which damage a defence item is against: armour, magic defence, or both. */
+const side = (thing: GuideThing) => (thing.stats.pd && thing.stats.md ? "both" : thing.stats.pd ? "p" : "m");
+/** Magic damage that ticks ("every 0.25s") or is back within 5 seconds: what a magic hit sets off for 3 seconds hardly stops. */
+const keepsBurning = (hero: GuideHero) =>
+  hero.magic && hero.skills.some((s) => s.deals.includes("m") && s.kind !== "Passive" && (/Magic Damage every (?:0?\.\d+|1)s/i.test(s.description) || (s.cooldown > 0 && s.cooldown <= 5)));
+/** Bought for the shield it gives you: our own line on it starts with that. */
+const shieldItem = (thing: GuideThing) => /^A shield\b/.test(thing.text);
 /** "If you fight with attack. Cuts healing to 60%." is said to a buyer we don't know; here we do. */
 const plain = (why: string) => why.replace(/^(If you [^.]*\.|On any hero\.)\s*/, "");
 
@@ -861,6 +885,19 @@ export function versus(
   const damage: GuideFight["rows"] = [];
   const live: GuideFight["rows"] = [];
 
+  // One defence item that answers two things at once comes first for a tank, who stands next to the enemy: against
+  // mixed damage and healing, Dominance Ice does both, and a second item that cuts healing adds nothing. Not for one
+  // whose magic keeps landing (owner's Gloo, 2027-01-02): Glowing Wand keeps the cut on and adds damage.
+  if (hero.tank && p.mixed && !keepsBurning(hero)) {
+    const healing = groups.find((g) => g.fact === "HEAL")?.picks ?? [];
+    const both = (groups.find((g) => g.fact === "MIXED")?.picks ?? []).find((x) => x.thing.tags.defence && healing.some((h) => h.thing.key === x.thing.key));
+    if (both) {
+      const cut = healing.find((h) => h.thing.key === both.thing.key)?.why ?? "";
+      live.push({ thing: both.thing, why: `${both.why} ${plain(cut)}`.trim(), forEnemy: true });
+      chosen.push(both.thing.key);
+    }
+  }
+
   // A damage item that also answers the enemy, when one suits the hero.
   for (const fact of ["HEAL", "TANK"] as const) {
     if (damage.length >= nDamage) break;
@@ -871,7 +908,7 @@ export function versus(
     damage.push({ thing: best.thing, why: plain(best.why), forEnemy: true });
     chosen.push(best.thing.key);
   }
-  const items = things.filter((t) => t.kind === "ITEM" && !isBoots(t) && fine(of(t))).sort((a, b) => of(b).score - of(a).score);
+  const items = things.filter((t) => t.kind === "ITEM" && !isBoots(t) && fine(of(t)) && !(p.ignoresShields && shieldItem(t))).sort((a, b) => of(b).score - of(a).score);
   for (const thing of items) {
     if (damage.length >= nDamage) break;
     if (thing.tags.defence || !free(thing)) continue;
@@ -883,7 +920,11 @@ export function versus(
   for (let round = 0; round < 3 && live.length < nDefence; round++) {
     for (const g of groups) {
       if (live.length >= nDefence) break;
-      const x = g.picks.filter((c) => (c.thing.tags.defence || (g.fact === "BURST" && fine(of(c.thing)))) && free(c.thing))[0];
+      // Against both kinds: the item with both defences and one for the heavier side, or one for each side. Never two
+      // for the same side; the rest is the hero's own.
+      const have = g.fact === "MIXED" ? live.filter((r) => g.picks.some((c) => c.thing.key === r.thing.key)).map((r) => side(r.thing)) : [];
+      if (have.length >= 2) continue;
+      const x = g.picks.filter((c) => !have.includes(side(c.thing)) && (c.thing.tags.defence || (g.fact === "BURST" && fine(of(c.thing)))) && free(c.thing))[0];
       if (!x || (round === 0 && live.some((r) => r.thing.key === x.thing.key))) continue;
       live.push({ thing: x.thing, why: plain(x.why), forEnemy: true });
       chosen.push(x.thing.key);
@@ -908,17 +949,21 @@ export function versus(
   };
   const skip: GuideFight["skip"] = [];
   const leave = (reason: string, list: GuideThing[]) => {
-    if (list.length) skip.push({ reason, things: list });
+    // Never an item the build above just told them to buy.
+    const things = list.filter((t) => !chosen.includes(t.key));
+    if (things.length) skip.push({ reason, things });
   };
   const n = enemy.name;
   if (!p.mixed && p.magic && !p.hitsPhysical) leave(`${n} hits with magic. Armour does nothing.`, bought("PHYSICAL", "BASIC"));
   if (!p.mixed && !p.magic && !p.hitsMagic) leave(`${n} hits with physical damage. Magic defence does nothing.`, bought("MAGIC_BURST", "MAGIC"));
-  if (!p.magic && !p.basic) leave(`${n} fights with skills, not basic attacks.`, bought("BASIC"));
-  if (!p.heal) leave(`${n} doesn’t heal, so there is nothing to cut.`, bought("HEAL"));
+  if (!p.magic && !p.basic && p.plainHits) leave(`${n} fights with skills, not basic attacks.`, bought("BASIC"));
+  // What cuts healing cuts shields as well, so a hero with a shield still gives it something to do.
+  if (!p.heal && !p.shield) leave(`${n} doesn’t heal, so there is nothing to cut.`, bought("HEAL"));
+  if (p.ignoresShields) leave(`${n}’s damage goes through shields. A shield won’t save you.`, things.filter((t) => t.kind === "ITEM" && shieldItem(t)));
   if (p.maxHp) {
     leave(
       `${n}’s ${skillName(p.maxHp)} takes a share of your max health. More health feeds it.`,
-      things.filter((t) => t.kind === "ITEM" && forHealth(t) && !chosen.includes(t.key)),
+      things.filter((t) => t.kind === "ITEM" && forHealth(t)),
     );
   }
   return { rows: [...damage, ...live], skip };
